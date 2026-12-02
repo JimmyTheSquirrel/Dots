@@ -64,33 +64,49 @@ Consequences:
 `skwd-helm outputs --json` gives each output's `type` (`static` / `video` /
 `we`), `path`, `we_id` and `fill`. `skwd-helm watch` streams daemon events;
 every apply broadcasts **`skwd.wall.applied`**. shell.qml keeps a `watch`
-running, re-reads the pictures 400 ms after each event and crossfades the new
-one in under the rain (1.4 s). If the daemon is down, `watch` exits and is
-retried every 5 s; each reconnect re-reads the pictures.
+running, re-reads the pictures 150 ms after each event (and again at 1.5 s)
+and crossfades the new one in under the rain (1.4 s). skwd publishes the event
+**after** the change is committed, so its outputs already name the new picture;
+it writes `last-wallpaper.json` (the Wallpaper Engine fallback) just after, which
+the second read catches. Re-reading the same picture does nothing. If the
+daemon is down, `watch` exits and is retried every 5 s; each reconnect re-reads
+the pictures, and an empty answer after a good one keeps what is on the glass
+rather than dropping the rain.
 
 This needs **no skwd integration and no change to `Modules/Desktop/skwd.nix`.**
 
-## Layering, and the re-raise
+## Layering: the Bottom layer, and why
 
 | Layer | Who |
 |---|---|
 | Top / Overlay | noctalia bar, panels, OSD |
 | *windows* | |
-| Bottom | **noctalia desktop widgets** (`desktop_widgets_host.cpp`) |
-| Background | `skwd-paper` (the wallpaper), **`rainglass`**, `skwd-paper-backdrop` (placed in the overview by a layer-rule) |
+| Bottom | **`rainglass`**; noctalia's desktop widgets would live here (`desktop_widgets_host.cpp`), but there are none |
+| Background | `skwd-paper` (the wallpaper, a NEW surface per change), `skwd-paper-backdrop` (placed in the overview by a layer-rule) |
 
-Rainglass sits on **Background**, not Bottom: on Bottom it would stack with
-noctalia's desktop widgets, and being created after them it would paint over
-them.
+⚠️ **Within one layer the newest surface draws on top**, and skwd starts a new
+renderer surface for every wallpaper change. Rainglass started on Background
+(2026-12-02), where each change put skwd's new wallpaper over the rain; it then
+unmapped and remapped itself to get back on top. On niri that showed as a
+**flick**: the new wallpaper with no rain for ~0.4 s, back to the old one with
+rain (the remap, before the new picture had loaded), then the crossfade, and a
+blink 2.5 s later from a second remap. With skwd's own transition on, that
+played in the gap too, so the change "flipped twice". Same day it moved to
+**Bottom**, which is above every Background surface whatever its age, so skwd's
+surfaces can never cover it, nothing is ever remapped, and a change is only
+rainglass's crossfade. skwd's own transition still runs, unseen underneath, so
+it can stay on for when rainglass is off.
 
-⚠️ On one layer the **newest surface draws on top**, and skwd starts a new
-renderer surface for each wallpaper change, so the new wallpaper lands over
-rainglass and the rain vanishes. **Re-raise:** on `skwd.wall.applied`,
-rainglass unmaps and remaps its own surfaces (400 ms after the event, and again
-at +2.9 s for a renderer that maps late). Verified on a headless sway with a
-competing background surface; **not yet watched on niri.** If it ever loses
-the race on niri, `rainglass reload` re-raises by hand. The fallback would be
-the Bottom layer, at the cost of the desktop widgets.
+The cost of Bottom is noctalia's **desktop widgets**: they share the layer, and
+rainglass, started later, would draw over them. There are none:
+`desktop_widgets.widget_order = [ ]` is locked in `Modules/Desktop/noctalia.nix`.
+⚠️ If widgets are ever added there, they will be under the rain while it
+rains. The widget editor (`Mod+M`) is a newer Bottom surface, so it opens on top.
+
+Verified on a headless sway: two background surfaces created after rainglass
+(one at the moment of the change) never showed, and the change was one smooth
+fade with no step back, in four runs out of four. (The Background flick was
+rock's report from niri; the Bottom fix was verified on sway when it was made.)
 
 ## Lifecycle
 
@@ -112,7 +128,7 @@ rainglass on | off
 rainglass preset NAME     drizzle, rain, downpour, storm (starts it if needed)
 rainglass set KEY VALUE   rain fog dropSize speed wind outside gloom | lightning on/off
 rainglass flash           a lightning flash now
-rainglass reload          re-read the wallpaper and re-raise
+rainglass reload          re-read the wallpaper on each monitor
 rainglass status          JSON: preset, settings, which picture per monitor
 ```
 
@@ -178,7 +194,7 @@ Settled over nine drafts with rock. What each fixed, so it is not undone:
 
 ```bash
 rainglass on; sleep 8; rainglass status     # monitors: one picture per output
-niri msg layers                             # rainglass under Background on each output
+niri msg layers                             # rainglass under Bottom on each output
 journalctl --user -u rainglass -f           # sources warnings, IPC errors
 ```
 
