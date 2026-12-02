@@ -17,7 +17,7 @@ rainglass preset NAME     drizzle, rain, downpour or storm (starts it if needed)
 rainglass set KEY VALUE   rain, fog, dropSize, speed, wind, outside, gloom (numbers)
                           or lightning (on/off), until it next stops
 rainglass flash           a lightning flash now
-rainglass reload          re-read the wallpaper and come back on top
+rainglass reload          re-read the wallpaper on each monitor
 rainglass status
 USAGE
 }

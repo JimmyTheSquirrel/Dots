@@ -7,7 +7,7 @@
 #
 # Pieces, all in Resources/Rainglass/:
 #   rain.frag             the shader, compiled here to rain.frag.qsb (Qt's format)
-#   shell.qml             a Quickshell program: one background-layer surface per
+#   shell.qml             a Quickshell program: one bottom-layer surface per
 #                         monitor drawing the wallpaper with the glass over it
 #   rainglass-sources.sh  asks skwd which picture is on each monitor (a still
 #                         frame for video / Wallpaper Engine wallpapers)
@@ -33,8 +33,9 @@
 # It is NOT autostarted. rainglass.service is started by `rainglass` and exits
 # by itself once the glass has dried, so nothing runs while it is off.
 #
-# Claude/rainglass.md has the rest: layering against skwd and noctalia, the
-# re-raise after a wallpaper change, and how to retune the look.
+# Claude/rainglass.md has the rest: why it sits on the Bottom layer (skwd's
+# surfaces, noctalia's widgets), following wallpaper changes, and how to retune
+# the look.
 # ============================================================================
 { inputs, ... }:
 {
@@ -64,7 +65,6 @@
       var outside = ${num cfg.outside};
       var gloom = ${num cfg.gloom};
       var lightning = ${lib.boolToString cfg.lightning};
-      var raiseOnChange = true;
       var helm = "${skwd.deck}/bin/skwd-helm";
       var sourcesCmd = "${lib.getExe sources}";
     '';

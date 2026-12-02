@@ -7,11 +7,20 @@
 // Modules/Desktop/rainglass.nix builds all three. `rainglass toggle` (Mod+Shift+R)
 // talks to it over Quickshell IPC, target "rainglass".
 //
-// One surface per monitor, on the BACKGROUND layer, namespace "rainglass". Each
+// One surface per monitor, on the BOTTOM layer, namespace "rainglass". Each
 // draws that monitor's current wallpaper itself, fitted the way skwd fits it,
 // with the glass over it: drops can only bend a picture the program holds, and
 // it cannot see skwd's surface. So while it rains, rainglass IS the wallpaper,
 // and the shader output with no rain and no fog is that picture unchanged.
+//
+// ⚠ Bottom, not Background. skwd starts a new renderer surface for every
+// wallpaper change, and within one layer the newest surface draws on top: on
+// Background the new wallpaper landed over the rain, and the remap that brought
+// rainglass back on top flicked new → old → crossfade (2026-12-02). On Bottom,
+// skwd's surfaces are always beneath, so a change is only ever rainglass's own
+// crossfade, and skwd's transition plays unseen underneath. The one thing that
+// shares Bottom is noctalia's desktop widgets, and there are none
+// (desktop_widgets.widget_order = [ ] in Modules/Desktop/noctalia.nix).
 //
 // Lifecycle: starts with the glass dry and eases into rain; `stop` lets the drops
 // run off and the condensation clear, then the program exits, so nothing runs
@@ -143,7 +152,15 @@ ShellRoot {
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
-                    root.sources = JSON.parse(text || "{}");
+                    const next = JSON.parse(text || "{}");
+                    // An empty answer after a good one is skwd hiccuping (a
+                    // restart, a timeout), not every monitor losing its
+                    // wallpaper: keep what is on the glass.
+                    if (Object.keys(next).length === 0 && Object.keys(root.sources).length > 0) {
+                        console.warn("rainglass: skwd gave no wallpapers this time; keeping the last ones");
+                        return;
+                    }
+                    root.sources = next;
                 } catch (e) {
                     console.warn("rainglass: could not read the wallpaper list:", e);
                 }
@@ -171,25 +188,18 @@ ShellRoot {
     }
     Timer { id: rewatch; interval: 5000; onTriggered: watcher.running = true }
 
-    // After a change: read the new picture, then come back on top. skwd starts a
-    // new renderer surface for the new wallpaper, and on the background layer the
-    // newest surface draws over older ones, so rainglass would end up under it.
-    // Re-mapping our own surfaces puts them back on top; the second pass catches
-    // a renderer that maps late.
+    // After a change: read the new picture and crossfade to it. skwd publishes
+    // the event after the change is committed, so its outputs already name the
+    // new picture; it writes last-wallpaper.json (the Wallpaper Engine fallback)
+    // just after, so a second read catches that. Re-reading the same picture is
+    // a no-op (load() compares paths). Nothing here moves the surfaces: on the
+    // Bottom layer, skwd's new surface is always underneath.
     Timer {
         id: settle
-        interval: 400
-        onTriggered: { root.refresh(); root.raise(); lateRaise.restart(); }
+        interval: 150
+        onTriggered: { root.refresh(); recheck.restart(); }
     }
-    Timer { id: lateRaise; interval: 2500; onTriggered: root.raise() }
-
-    property bool raising: false
-    function raise() {
-        if (!Defaults.raiseOnChange) return;
-        raising = true;
-        unraise.restart();
-    }
-    Timer { id: unraise; interval: 50; onTriggered: root.raising = false }
+    Timer { id: recheck; interval: 1500; onTriggered: root.refresh() }
 
     // ── one surface per monitor ──────────────────────────────────────────────
     Variants {
@@ -202,11 +212,11 @@ ShellRoot {
 
             readonly property var src: root.sources[modelData.name] || null
 
-            visible: src !== null && !root.raising
+            visible: src !== null
             // A re-shown surface may come back with empty layer textures.
             onVisibleChanged: if (visible) { texA.scheduleUpdate(); texB.scheduleUpdate(); }
             color: "transparent"
-            WlrLayershell.layer: WlrLayer.Background
+            WlrLayershell.layer: WlrLayer.Bottom     // above every skwd surface; see the header
             WlrLayershell.namespace: "rainglass"
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
             exclusionMode: ExclusionMode.Ignore
@@ -402,7 +412,7 @@ ShellRoot {
         }
 
         function flash(): void { root.flashT = 0; }
-        function reload(): void { root.refresh(); root.raise(); }
+        function reload(): void { root.refresh(); }
 
         function status(): string {
             const r = x => Math.round(x * 100) / 100;
