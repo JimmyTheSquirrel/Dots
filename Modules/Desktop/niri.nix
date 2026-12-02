@@ -104,6 +104,16 @@
       action.spawn-sh = "noctalia msg desktop-widgets-edit";
     }
     {
+      key = "Mod+Shift+R";
+      title = "Rain on the Glass";
+      category = "Applications";
+      # A bare command for the same reason as Mod+E's `file-manager`: these binds
+      # are baked into the niri package Apollo shares, so a store path here would
+      # drag Quickshell into the rescue ISO. `rainglass` exists on Sisyphus only
+      # (Modules/Desktop/rainglass.nix); on Apollo this bind does nothing.
+      action.spawn-sh = "rainglass toggle";
+    }
+    {
       key = "Mod+Shift+Delete";
       title = "Power Menu";
       category = "Applications";

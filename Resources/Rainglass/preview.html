@@ -1,0 +1,1411 @@
+<!-- Rainglass look-dev page: the WebGL copy of rain.frag with sliders, settled on 2026-12-02.
+     Open it in a browser (it is an artifact body: no doctype, fonts from Google). F = fullscreen at
+     real drop size, R = toggle. Retune here, then copy shader changes into rain.frag (everything
+     from "// Hashes" down is the same code) and the slider values into my.rainglass. -->
+<title>Rainglass</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: the monitor (DP-2's 64:27) is the hero, a control deck under it, then the plan in one reading column.
+   One deliberate dark look: a window at night, lit by a sodium street lamp. */
+:root {
+  --night: #0f1219;
+  --deck: #161b24;
+  --rim: #283040;
+  --ink: #e4e8ef;
+  --mist: #939dac;
+  --sodium: #f0a24a;
+  --glass: #9ccbe0;
+  --well: #0b0e14;
+  --display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--night);
+  color: var(--ink);
+  font-family: var(--body);
+  font-size: 15px;
+  line-height: 1.55;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 64px;
+}
+.page { max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 56px; }
+.column { max-width: 780px; width: 100%; margin: 0 auto; }
+
+h1, h2, h3 { font-family: var(--display); font-weight: 600; text-wrap: balance; margin: 0; letter-spacing: -0.01em; }
+h1 { font-size: clamp(34px, 5vw, 52px); line-height: 1.05; }
+h2 { font-size: 24px; line-height: 1.2; }
+h3 { font-size: 16px; line-height: 1.3; }
+p { margin: 0; }
+code, kbd, .mono { font-family: var(--mono); font-size: 0.88em; }
+code { color: var(--glass); }
+a { color: var(--glass); }
+
+.eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--mist); }
+.intro { display: flex; flex-direction: column; gap: 12px; }
+.lede { font-size: 17px; color: var(--ink); max-width: 64ch; }
+.lede em { font-style: normal; color: var(--sodium); }
+
+/* ── the monitor ───────────────────────────────────────── */
+.stage { display: flex; flex-direction: column; gap: 18px; }
+.monitor {
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  aspect-ratio: 64 / 27;
+  background: #000;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--rim);
+  box-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.8);
+  container-type: inline-size;
+}
+.monitor canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.monitor:fullscreen { aspect-ratio: auto; width: 100vw; height: 100vh; border: 0; border-radius: 0; }
+.monitor.dragging::after {
+  content: "Drop the image to use it as the wallpaper";
+  position: absolute; inset: 0;
+  display: grid; place-items: center;
+  font-family: var(--display); font-size: clamp(16px, 2.2cqw, 28px);
+  background: rgba(15, 18, 25, 0.7);
+  border: 2px dashed var(--sodium);
+  border-radius: inherit;
+}
+.hud {
+  position: absolute; left: 1cqw; bottom: 1cqw; right: 1cqw;
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  pointer-events: none;
+}
+.hud > * { pointer-events: auto; }
+.tag {
+  font-family: var(--mono); font-size: 11px; letter-spacing: 0.04em;
+  color: rgba(228, 232, 239, 0.8);
+  background: rgba(10, 12, 18, 0.55);
+  border-radius: 6px; padding: 3px 8px;
+  backdrop-filter: blur(6px);
+}
+.hud-buttons { display: flex; gap: 6px; }
+.icon-btn {
+  font: 500 12px var(--body);
+  color: var(--ink);
+  background: rgba(10, 12, 18, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px; padding: 4px 10px;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+}
+.icon-btn:hover { border-color: var(--sodium); }
+.icon-btn:focus-visible, button:focus-visible, input:focus-visible + .tile-face, input[type="range"]:focus-visible, label.tile:focus-within { outline: 2px solid var(--sodium); outline-offset: 2px; }
+
+/* mock desktop on top of the glass: niri columns + a noctalia-ish bar */
+.desk { position: absolute; inset: 0; pointer-events: none; font-size: 1cqw; }
+.bar {
+  position: absolute; left: 0.8cqw; right: 0.8cqw; top: 0.6cqw; height: 2.1cqw;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 1cqw;
+  background: rgba(14, 16, 22, 0.78);
+  border-radius: 0.8cqw;
+  font-family: var(--mono); font-size: 0.85cqw; color: #d9dde5;
+}
+.bar .ws { display: flex; gap: 0.4cqw; }
+.bar .ws i { width: 0.6cqw; height: 0.6cqw; border-radius: 50%; background: #5b6372; display: block; }
+.bar .ws i.on { width: 1.6cqw; border-radius: 0.4cqw; background: var(--sodium); }
+.win {
+  position: absolute; top: 4.2cqw; bottom: 8cqw;
+  background: rgba(16, 19, 26, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 0.7cqw;
+  overflow: hidden;
+}
+.win.term { left: 9cqw; width: 30cqw; padding: 1.2cqw 1.4cqw; font-family: var(--mono); font-size: 0.95cqw; line-height: 1.6; color: #cfd5de; border-color: rgba(240, 162, 74, 0.45); }
+.win.term .p { color: var(--sodium); }
+.win.term .d { color: #7f8897; }
+.win.web { left: 40.5cqw; width: 38cqw; }
+.win.web .chrome { height: 2.4cqw; background: rgba(255, 255, 255, 0.04); border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+.win.web .blk { margin: 1.6cqw 2cqw 0; height: 1.2cqw; border-radius: 0.3cqw; background: rgba(255, 255, 255, 0.07); }
+.win.web .blk.big { height: 9cqw; background: rgba(156, 203, 224, 0.08); }
+.win.web .blk.s { width: 60%; }
+
+/* ── control deck ──────────────────────────────────────── */
+.deck {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 1px;
+  background: var(--rim);
+  border: 1px solid var(--rim);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.pane { background: var(--deck); padding: 18px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.pane-title { font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--mist); }
+
+.toggle {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  width: 100%;
+  padding: 14px 16px;
+  background: var(--well);
+  border: 1px solid var(--rim);
+  border-radius: 8px;
+  color: var(--ink);
+  font: 600 16px var(--display);
+  cursor: pointer;
+  text-align: left;
+}
+.toggle:hover { border-color: var(--sodium); }
+.toggle .keys { display: flex; gap: 4px; flex-shrink: 0; }
+kbd {
+  display: inline-block;
+  font-size: 11px; line-height: 1;
+  padding: 5px 7px;
+  border-radius: 5px;
+  background: #222937;
+  border: 1px solid #343e50;
+  border-bottom-width: 2px;
+  color: var(--ink);
+}
+.state { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--mist); }
+.state .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--sodium); box-shadow: 0 0 10px var(--sodium); }
+.state.dry .dot { background: #4b5465; box-shadow: none; }
+
+.seg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.seg button {
+  font: 500 13px var(--body);
+  color: var(--ink);
+  background: var(--well);
+  border: 1px solid var(--rim);
+  border-radius: 6px;
+  padding: 8px 4px;
+  cursor: pointer;
+}
+.seg button:hover { border-color: #4a5568; }
+.seg button[aria-pressed="true"] { background: rgba(240, 162, 74, 0.14); border-color: var(--sodium); color: #ffd7a8; }
+.note { font-size: 13px; color: var(--mist); }
+.split { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.ghost {
+  font: 500 12px var(--body);
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--rim);
+  border-radius: 6px;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+.ghost:hover { border-color: var(--sodium); }
+.changes { font-size: 14px; color: var(--mist); max-width: 64ch; border-left: 2px solid var(--sodium); padding-left: 12px; }
+.changes b { color: var(--ink); font-weight: 600; }
+
+.sliders { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 20px; }
+.slider { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.slider .row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.slider label { font-size: 13px; font-weight: 500; }
+.slider output { font-family: var(--mono); font-size: 12px; color: var(--sodium); font-variant-numeric: tabular-nums; }
+.slider small { font-size: 12px; color: var(--mist); line-height: 1.35; }
+input[type="range"] { width: 100%; accent-color: var(--sodium); margin: 2px 0; }
+.check { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+.check input { accent-color: var(--sodium); width: 16px; height: 16px; }
+.checks { display: flex; flex-wrap: wrap; gap: 10px 18px; }
+
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.tile { position: relative; display: flex; flex-direction: column; gap: 5px; cursor: pointer; min-width: 0; }
+.tile input { position: absolute; opacity: 0; pointer-events: none; }
+.tile-face {
+  display: block; width: 100%; aspect-ratio: 64 / 27;
+  border-radius: 6px;
+  border: 1px solid var(--rim);
+  background: var(--well) center / cover no-repeat;
+}
+.tile input:checked + .tile-face { border-color: var(--sodium); box-shadow: 0 0 0 1px var(--sodium); }
+.tile span.name { font-size: 12px; color: var(--mist); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile.upload .tile-face { display: grid; place-items: center; font-size: 20px; color: var(--mist); border-style: dashed; }
+.file-input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+
+.snippet { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.snippet pre {
+  margin: 0;
+  padding: 12px 14px;
+  background: var(--well);
+  border: 1px solid var(--rim);
+  border-radius: 8px;
+  font-family: var(--mono); font-size: 12px; line-height: 1.6;
+  color: #cdd3dc;
+  overflow-x: auto;
+  white-space: pre;
+}
+.snippet pre .c { color: #6f7889; }
+.snippet-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.copy {
+  font: 500 12px var(--body);
+  color: var(--night); background: var(--sodium);
+  border: 0; border-radius: 5px; padding: 4px 10px; cursor: pointer;
+}
+.err { font-family: var(--mono); font-size: 12px; color: #ffb4a8; white-space: pre-wrap; padding: 12px; background: #2a1414; border-radius: 8px; }
+
+/* ── plan ──────────────────────────────────────────────── */
+.plan { display: flex; flex-direction: column; gap: 56px; }
+.block { display: flex; flex-direction: column; gap: 18px; }
+.block > p { color: #c9cfd8; max-width: 66ch; }
+
+.anatomy { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; border-top: 1px solid var(--rim); }
+.anatomy div { padding: 14px 16px 14px 0; border-bottom: 1px solid var(--rim); display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.anatomy div:nth-child(even) { padding-left: 16px; border-left: 1px solid var(--rim); }
+.anatomy dt { font-family: var(--display); font-weight: 600; font-size: 15px; }
+.anatomy dd { margin: 0; font-size: 14px; color: #b9c0cb; }
+
+.stack { display: flex; flex-direction: column; gap: 6px; }
+.layer {
+  display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 16px; align-items: baseline;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--deck);
+  border: 1px solid var(--rim);
+}
+.layer .who { font-family: var(--mono); font-size: 13px; color: var(--ink); }
+.layer .what { font-size: 14px; color: #b9c0cb; }
+.layer.new { border-color: var(--glass); background: rgba(156, 203, 224, 0.07); }
+.layer.new .who { color: var(--glass); }
+.layer .lvl { display: block; font-size: 11px; color: var(--mist); margin-top: 2px; }
+
+.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0; counter-reset: step; }
+.steps li { counter-increment: step; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; padding: 16px 0; border-top: 1px solid var(--rim); }
+.steps li::before { content: counter(step); font-family: var(--display); font-weight: 600; font-size: 22px; color: var(--sodium); line-height: 1.1; }
+.steps li.later::before { color: var(--mist); }
+.steps h3 { margin-bottom: 4px; }
+.steps p { font-size: 14px; color: #b9c0cb; }
+.steps .now { font-family: var(--mono); font-size: 11px; color: var(--night); background: var(--sodium); border-radius: 4px; padding: 1px 6px; margin-left: 8px; vertical-align: 2px; }
+
+.weather { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 10px; }
+.weather th, .weather td { text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--rim); }
+.weather th { font-weight: 500; color: var(--mist); font-size: 12px; }
+.table-wrap { overflow-x: auto; }
+
+.decisions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.decision { background: var(--deck); border: 1px solid var(--rim); border-radius: 10px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.decision p { font-size: 14px; color: #b9c0cb; }
+.decision .pick { font-size: 14px; color: var(--ink); }
+.decision .pick b { color: var(--sodium); font-weight: 600; }
+
+.unknowns { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; color: #b9c0cb; font-size: 14px; }
+
+@media (max-width: 1000px) {
+  .deck { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .pane.sliders-pane { grid-column: 1 / -1; order: 3; }
+}
+@media (max-width: 640px) {
+  .deck { grid-template-columns: minmax(0, 1fr); }
+  .pane.sliders-pane { order: 0; }
+  .sliders { grid-template-columns: minmax(0, 1fr); }
+  .anatomy, .decisions { grid-template-columns: minmax(0, 1fr); }
+  .anatomy div:nth-child(even) { padding-left: 0; border-left: 0; }
+  .layer { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .tag.res { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { scroll-behavior: auto !important; }
+}
+</style>
+
+<main class="page">
+  <header class="intro column">
+    <p class="eyebrow">Sisyphus · new module · look-dev draft 9</p>
+    <h1>Rainglass</h1>
+    <p class="lede">Rain on your desktop, as if the monitor were a window. This is the shader I would ship, running live in your browser over a stand-in wallpaper. <em>Tune it until it looks right</em>, then copy the settings at the bottom of the panel and send them back to me. They become the defaults.</p>
+    <p class="changes"><b>Draft 9.</b> The small drops on the glass drift slowly down while they're there: about 5 px a second for the biggest, 3 for the middle ones, 1 for the tiniest, each with a little sag of its own on top. Big drops are unchanged. <b>Draft 7.</b> Trails are short and soft: the glass fogs back over within about 3 seconds of a drop passing, so no long clear strands. Paths are calmer, with fewer and smaller sideways jogs. <b>Draft 6.</b> Big drops are slower and change speed on a curve. Each one sets off from rest, speeds up and slows down a few times, and comes to rest, never jumping between speeds. Each keeps its own average pace of about 25 to 65 px a second. <b>Draft 5</b> gave each drop its own crooked line, started from your settings, and stopped the presets changing drop size. <b>Draft 4</b> made the small drops come and go. <b>Draft 3</b> kept clinging drops small. <b>Draft 2</b> rebuilt the drops to look like water and made lightning its own switch.</p>
+  </header>
+
+  <section class="stage" aria-label="Live preview">
+    <div class="monitor" id="monitor">
+      <canvas id="glass" aria-label="Rain on glass over the wallpaper"></canvas>
+      <div class="desk" id="desk" hidden>
+        <div class="bar">
+          <div class="ws"><i class="on"></i><i></i><i></i><i></i></div>
+          <span>21:47</span>
+          <span>rain · 11°C</span>
+        </div>
+        <div class="win term">
+          <div><span class="p">❯</span> system-rebuild rock Sisyphus</div>
+          <div class="d">  building the system configuration…</div>
+          <div class="d">  activating home-manager for rock</div>
+          <div>  switched to generation 412</div>
+          <div><span class="p">❯</span> rainglass toggle</div>
+          <div class="d">  raining on DP-2, HDMI-A-1</div>
+          <div><span class="p">❯</span> _</div>
+        </div>
+        <div class="win web">
+          <div class="chrome"></div>
+          <div class="blk big"></div>
+          <div class="blk"></div>
+          <div class="blk s"></div>
+          <div class="blk"></div>
+        </div>
+      </div>
+      <div class="hud">
+        <span class="tag res" id="resTag">DP-2 · 2560 × 1080 · drawn at 1:1 scale when fullscreen</span>
+        <span class="hud-buttons">
+          <button class="icon-btn" id="pauseBtn" type="button">Pause</button>
+          <button class="icon-btn" id="fsBtn" type="button">Fullscreen</button>
+        </span>
+      </div>
+    </div>
+
+    <div class="err" id="err" hidden></div>
+
+    <div class="deck">
+      <div class="pane">
+        <span class="pane-title">Keybind</span>
+        <button class="toggle" id="toggle" type="button" aria-pressed="true">
+          <span id="toggleLabel">Turn rain off</span>
+          <span class="keys"><kbd>Mod</kbd><kbd>Shift</kbd><kbd>R</kbd></span>
+        </button>
+        <div class="state" id="state"><span class="dot"></span><span id="stateText">Raining</span></div>
+        <p class="note">On the desktop this bind runs <code>rainglass toggle</code>. Rain builds up over a few seconds; off lets the drops run down and the glass clear before it stops. Press <kbd>R</kbd> here to try it.</p>
+
+        <span class="pane-title">Weather preset</span>
+        <div class="seg" id="presets">
+          <button type="button" data-preset="drizzle" aria-pressed="false">Drizzle</button>
+          <button type="button" data-preset="rain" aria-pressed="true">Rain</button>
+          <button type="button" data-preset="downpour" aria-pressed="false">Downpour</button>
+          <button type="button" data-preset="storm" aria-pressed="false">Storm</button>
+        </div>
+        <p class="note">Later, the weather picks one of these for you. Rain is your tuning. Presets leave drop size and lightning alone.</p>
+
+        <div class="split">
+          <label class="check"><input type="checkbox" id="c-lightning" checked> Lightning</label>
+          <button type="button" class="ghost" id="flashBtn">Flash now</button>
+        </div>
+        <p class="note">Its own switch, so changing the preset leaves it alone. A double flash every 6 to 18 seconds, less often in light rain.</p>
+      </div>
+
+      <div class="pane sliders-pane">
+        <span class="pane-title">Look</span>
+        <div class="sliders">
+          <div class="slider">
+            <div class="row"><label for="s-rain">Rain</label><output id="o-rain" for="s-rain"></output></div>
+            <input type="range" id="s-rain" min="0" max="1" step="0.01" value="0.4">
+            <small>How much water is on the glass</small>
+          </div>
+          <div class="slider">
+            <div class="row"><label for="s-fog">Condensation</label><output id="o-fog" for="s-fog"></output></div>
+            <input type="range" id="s-fog" min="0" max="1" step="0.01" value="0.55">
+            <small>Fogged glass between the drops</small>
+          </div>
+          <div class="slider">
+            <div class="row"><label for="s-size">Drop size</label><output id="o-size" for="s-size"></output></div>
+            <input type="range" id="s-size" min="0.5" max="2" step="0.01" value="0.75">
+            <small>Scale of every drop</small>
+          </div>
+          <div class="slider">
+            <div class="row"><label for="s-speed">Speed</label><output id="o-speed" for="s-speed"></output></div>
+            <input type="range" id="s-speed" min="0.2" max="2.5" step="0.01" value="1">
+            <small>How fast drops form and run</small>
+          </div>
+          <div class="slider">
+            <div class="row"><label for="s-wind">Wind</label><output id="o-wind" for="s-wind"></output></div>
+            <input type="range" id="s-wind" min="-1" max="1" step="0.01" value="0.1">
+            <small>Slants the runners and the rain outside</small>
+          </div>
+          <div class="slider">
+            <div class="row"><label for="s-outside">Rain outside</label><output id="o-outside" for="s-outside"></output></div>
+            <input type="range" id="s-outside" min="0" max="1" step="0.01" value="0.45">
+            <small>Streaks falling behind the glass</small>
+          </div>
+          <div class="slider">
+            <div class="row"><label for="s-gloom">Gloom</label><output id="o-gloom" for="s-gloom"></output></div>
+            <input type="range" id="s-gloom" min="0" max="1" step="0.01" value="0.3">
+            <small>Overcast dimming of the whole scene</small>
+          </div>
+          <div class="slider">
+            <div class="row"><span class="pane-title">Preview</span></div>
+            <div class="checks">
+              <label class="check"><input type="checkbox" id="c-desk"> Windows on top</label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="pane">
+        <span class="pane-title">Wallpaper</span>
+        <div class="tiles" id="tiles">
+          <label class="tile"><input type="radio" name="wall" value="city" checked><span class="tile-face" data-thumb="city"></span><span class="name">City, 2 am</span></label>
+          <label class="tile"><input type="radio" name="wall" value="ridge"><span class="tile-face" data-thumb="ridge"></span><span class="name">Ridge at dusk</span></label>
+          <label class="tile"><input type="radio" name="wall" value="pines"><span class="tile-face" data-thumb="pines"></span><span class="name">Pine valley</span></label>
+          <label class="tile upload" id="userTile"><input type="radio" name="wall" value="user" id="userRadio" disabled><span class="tile-face" id="userFace">+</span><span class="name">Your own</span></label>
+        </div>
+        <input class="file-input" type="file" id="file" accept="image/*">
+        <p class="note">Click <b>Your own</b> or drop an image on the monitor to try one of your real wallpapers. It stays in your browser. Switching crossfades under the rain, the way it will when skwd changes the wallpaper.</p>
+
+        <div class="snippet">
+          <div class="snippet-head">
+            <span class="pane-title">Settings to send me</span>
+            <button class="copy" id="copyBtn" type="button">Copy</button>
+          </div>
+          <pre id="snippet"></pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="plan column">
+    <section class="block">
+      <h2>What you're looking at</h2>
+      <dl class="anatomy">
+        <div><dt>Beads</dt><dd>Small drops clinging to the glass, gathered in patches. They keep landing: each fades in, clings for 4 to 12 seconds and fades away, faster when Speed is up. They drift slowly down the glass while they're there, about 1 to 5 px a second depending on size, roughly ten times slower than the runners. The Rain slider sets how many there are at once.</dd></div>
+        <div><dt>Runners</dt><dd>Drops heavy enough to slide. These are the only big drops. Each one gathers for a moment, then sets off slowly, speeding up and easing off a few times at random. It takes its own crooked line, jogging sideways where it meets another drop, and comes to rest wherever it runs out of water. Its tail stretches only while it's moving.</dd></div>
+        <div><dt>Trails</dt><dd>A runner wipes a narrow, partly cleared streak through the condensation and sweeps up the beads in its way. The streak fogs back over within about 3 seconds, and a few tiny drops stay behind a little longer.</dd></div>
+        <div><dt>Condensation</dt><dd>The fogged glass between drops: your wallpaper frosted and slightly lifted, with a fine grain of droplets too small to see one by one. Heavier along the bottom edge.</dd></div>
+        <div><dt>Lenses</dt><dd>Each drop is a tiny wide-angle lens. It holds a small, sharp, upside-down copy of the scene around it, squeezed at the rim. No outline, no painted highlight.</dd></div>
+        <div><dt>Rain outside</dt><dd>Faint streaks falling behind the glass, out in the scene. They soften as the glass fogs.</dd></div>
+        <div><dt>Lightning</dt><dd>Its own switch, in any preset. A double flash every 6 to 18 seconds, rarer in light rain.</dd></div>
+        <div><dt>Colour</dt><dd>None of its own. Every colour you see comes from the wallpaper, so it matches whatever skwd has on.</dd></div>
+      </dl>
+    </section>
+
+    <section class="block">
+      <h2>Where it sits on Sisyphus</h2>
+      <p>Rain goes on the wallpaper only. Your windows stay dry. Top to bottom, each monitor looks like this:</p>
+      <div class="stack">
+        <div class="layer"><span class="who">Windows<span class="lvl">kitty, Helium, games</span></span><span class="what">Never rained on. Tick <b>Windows on top</b> above to see it.</span></div>
+        <div class="layer"><span class="who">noctalia<span class="lvl">bar, desktop widgets</span></span><span class="what">Stays dry and readable on top of the rain.</span></div>
+        <div class="layer new"><span class="who">rainglass<span class="lvl">new · background layer</span></span><span class="what">One surface per monitor. It draws your current wallpaper itself with the glass over it, which is what lets the drops bend the picture.</span></div>
+        <div class="layer"><span class="who">skwd-paper<span class="lvl">background layer</span></span><span class="what">Your wallpaper as it is today, untouched. Rainglass fades in over it and fades away again.</span></div>
+      </div>
+    </section>
+
+    <section class="block">
+      <h2>How the build would go</h2>
+      <ol class="steps">
+        <li>
+          <div>
+            <h3>Settle the look <span class="now">now</span></h3>
+            <p>This page. You tune, I take your numbers as the defaults. Nothing touches the system yet.</p>
+          </div>
+        </li>
+        <li>
+          <div>
+            <h3>Run it on Sisyphus, on a keybind</h3>
+            <p>A new <code>Modules/Desktop/rainglass.nix</code>, Sisyphus only. A small Quickshell program runs this same shader, compiled at build time. <kbd>Mod</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> runs <code>rainglass toggle</code>. While it is off, nothing runs. While it is on, it is capped at 60 fps on both monitors, since DP-2's 144 Hz buys nothing for rain.</p>
+          </div>
+        </li>
+        <li>
+          <div>
+            <h3>Follow the wallpaper</h3>
+            <p>Rainglass reads which image skwd has on each monitor, so DP-2 and HDMI-A-1 each get their own. skwd calls <code>rainglass reload</code> after every change (the same kind of hook that runs <code>noctalia-apply-palette</code> today), and the new wallpaper crossfades in under the rain.</p>
+          </div>
+        </li>
+        <li class="later">
+          <div>
+            <h3>Link it to the weather (later)</h3>
+            <p>A timer checks the forecast for your location and calls <code>rainglass set</code>. Temperature and humidity could drive the condensation: a cold, damp night fogs the glass more.</p>
+            <div class="table-wrap">
+              <table class="weather">
+                <thead><tr><th>Weather</th><th>Rainglass</th></tr></thead>
+                <tbody>
+                  <tr><td>Drizzle, light showers</td><td>Drizzle</td></tr>
+                  <tr><td>Rain</td><td>Rain</td></tr>
+                  <tr><td>Heavy rain</td><td>Downpour</td></tr>
+                  <tr><td>Thunderstorm</td><td>Storm, with flashes if Lightning is on</td></tr>
+                  <tr><td>Rain stops</td><td>Glass dries off, then rainglass stops</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </li>
+      </ol>
+    </section>
+
+    <section class="block">
+      <h2>Decisions to settle</h2>
+      <div class="decisions">
+        <div class="decision">
+          <h3>Wallpaper only, or over windows too?</h3>
+          <p>Drops bend whatever is behind them, and rainglass can only see the wallpaper image, not your windows. Over windows it would also sit on top of games and video.</p>
+          <p class="pick"><b>My pick:</b> wallpaper only.</p>
+        </div>
+        <div class="decision">
+          <h3>Video and Wallpaper Engine wallpapers</h3>
+          <p>The glass needs a still picture to bend. Still images work exactly. For a video wallpaper, rainglass would use skwd's still frame of it, so the video stops moving while it rains.</p>
+          <p class="pick"><b>Question:</b> do you use video wallpapers?</p>
+        </div>
+        <div class="decision">
+          <h3>What runs it</h3>
+          <p>Quickshell: a short QML file plus this shader, both from nixpkgs and cached, so no long builds. A custom Rust program gives finer control over frame pacing but is a lot more code to look after.</p>
+          <p class="pick"><b>My pick:</b> Quickshell. Rust only if it can't hold 60 fps.</p>
+        </div>
+        <div class="decision">
+          <h3>Keybind</h3>
+          <p><kbd>Mod</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> is free today. <kbd>Mod</kbd>+<kbd>R</kbd> is Reset Height, so R for rain sits beside it.</p>
+          <p class="pick"><b>My pick:</b> <kbd>Mod</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd>.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="block">
+      <h2>Still to check on the machine</h2>
+      <ul class="unknowns">
+        <li>Exactly how skwd reports the current wallpaper for each monitor. <code>skwd-helm ui state</code> is the likely place.</li>
+        <li>skwd starts a new renderer on every wallpaper change, and a newer background surface draws on top of an older one. Rainglass would re-raise itself on the same reload hook. If that flickers, it moves up to the bottom layer instead.</li>
+        <li>Which layer noctalia's desktop widgets use, so they stay above the glass.</li>
+        <li>Whether it should pause itself while a game is fullscreen. It costs little, but nothing at all is better while gaming or streaming through Wolf.</li>
+      </ul>
+    </section>
+  </div>
+</main>
+
+<script id="vs" type="x-shader/x-vertex">#version 300 es
+void main() {
+  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}
+</script>
+
+<script id="fs" type="x-shader/x-fragment">#version 300 es
+// Rainglass: rain on a window, refracting the wallpaper behind it.
+// Glass units: 1.0 = the screen's height, so drops are the same size on any monitor.
+precision highp float;
+
+uniform sampler2D uTexA;   // current wallpaper (mipmapped)
+uniform sampler2D uTexB;   // incoming wallpaper during a crossfade
+uniform vec2 uSizeA;
+uniform vec2 uSizeB;
+uniform float uLodA;       // mip level where one texel ~ one screen pixel
+uniform float uLodB;
+uniform float uMix;        // 0 = A, 1 = B
+uniform vec2 uRes;
+uniform float uTime;       // speed-scaled seconds
+uniform float uRain;       // 0..1 water on the glass
+uniform float uFog;        // 0..1 condensation
+uniform float uSize;       // drop scale
+uniform float uWind;       // -1..1
+uniform float uOutside;    // 0..1 streaks behind the glass
+uniform float uGloom;      // 0..1 overcast dimming
+uniform float uFlash;      // 0..1 lightning
+out vec4 fragColor;
+
+// Hashes: Dave Hoskins, "Hash without Sine" (MIT).
+float hash11(float p) { p = fract(p * .1031); p *= p + 33.33; p *= p + p; return fract(p); }
+float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+vec4 hash42(vec2 p) { vec4 p4 = fract(vec4(p.xyxy) * vec4(.1031, .1030, .0973, .1099)); p4 += dot(p4, p4.wzxy + 33.33); return fract((p4.xxyz + p4.yzzw) * p4.zywx); }
+
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3. - 2. * f);
+  return mix(mix(hash12(i), hash12(i + vec2(1., 0.)), f.x),
+             mix(hash12(i + vec2(0., 1.)), hash12(i + vec2(1., 1.)), f.x), f.y);
+}
+float fbm(vec2 p) {
+  float s = 0., a = .5;
+  for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = p * 2.03 + 17.17; a *= .5; }
+  return s;
+}
+
+// Fill the screen the way the wallpaper does (cover, centred).
+vec2 cover(vec2 uv, vec2 tex) {
+  float sa = uRes.x / uRes.y, ta = tex.x / tex.y;
+  vec2 s = sa > ta ? vec2(1., ta / sa) : vec2(sa / ta, 1.);
+  return (uv - .5) * s + .5;
+}
+vec3 scene(vec2 uv, float lod) {
+  vec3 c = textureLod(uTexA, cover(uv, uSizeA), uLodA + lod).rgb;
+  if (uMix > .001) c = mix(c, textureLod(uTexB, cover(uv, uSizeB), uLodB + lod).rgb, uMix);
+  return c;
+}
+// Frosted glass: a mip level plus a ring of taps to round off the blocks.
+vec3 frosted(vec2 uv, float amt) {
+  if (amt < .01) return scene(uv, 0.);
+  float lod = amt * 4.5;
+  vec2 rr = exp2(lod) * 1.6 / uRes;
+  // Rotate the taps per pixel so the mip texels never line up into a grid.
+  float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+  vec3 c = vec3(0.);
+  for (int i = 0; i < 9; i++) {
+    float fi = float(i);
+    float a = (fi + j) * 2.39996;
+    float rad = sqrt((fi + .5) / 9.);
+    c += scene(uv + vec2(cos(a), sin(a)) * rr * rad, lod - .5);
+  }
+  return c / 9.;
+}
+
+// Smooth 0 -> 1 that starts and ends with zero speed and zero acceleration.
+float ease(float t) { t = clamp(t, 0., 1.); return t * t * t * (t * (t * 6. - 15.) + 10.); }
+float easeD(float t) { return (t <= 0. || t >= 1.) ? 0. : 30. * t * t * (1. - t) * (1. - t); }
+
+// Give a drop its outline. Small drops are held round by surface tension; big ones
+// sag and go irregular. q: offset from the centre in radii (screen orientation, y up).
+// h: per-drop randoms. tail: 0 at rest, 1 while sliding. px: radius in screen pixels.
+// Returns (lens.xy, mask); lens has length 1 at the edge.
+vec3 dropShape(vec2 q, vec4 h, float tail, float px) {
+  float irr = smoothstep(3., 14., px);
+  q.x *= mix(1., mix(.86, 1.1, h.x), irr);
+  q.y *= mix(1., mix(.72, .45, h.y), tail * smoothstep(-.4, 1., q.y));   // a tail while it slides
+  q.y *= 1. + .08 * (1. - tail) * irr * smoothstep(0., 1., q.y);         // resting drops sag
+  float a = atan(q.y, q.x + 1e-6);
+  float edge = 1. + irr * (.06 * sin(a * 2. + h.z * 6.283) + .04 * sin(a * 3. + h.w * 6.283) + .02 * sin(a * 5. + h.x * 12.57));
+  vec2 lens = q / edge;
+  return vec3(lens, smoothstep(1., 1. - clamp(1. / max(px, .5), .03, .6), length(lens)));
+}
+
+// Drops stuck to the glass, on a grid turned to `angle` so no two layers line up.
+// Each cell is a spot where rain lands now and then, and every landing is a new drop:
+// new position, size and shape. `cap` keeps them small enough to cling: anything bigger
+// would slide, so big drops only ever appear as runners.
+// Returns (lens.xy, mask, radius in glass units).
+// `fall`: how fast this layer drifts down the glass, in glass units per second.
+vec4 beads(vec2 p, float scale, float amount, float seed, float angle, float cap, float fall) {
+  vec2 p0 = p;
+  p.y += uTime * fall;                                               // the whole layer drifts slowly down
+  float cs = cos(angle), sn = sin(angle);
+  vec2 g = vec2(cs * p.x - sn * p.y, sn * p.x + cs * p.y) * scale + seed;
+  vec2 id = floor(g);
+  vec2 f = fract(g) - .5;
+  vec4 r = hash42(id + seed * 7.31);
+  // Each landing lives 4 to 12 s: it fades in, clings, then fades and shrinks away
+  // while new drops land elsewhere, so the glass keeps changing as if it's still raining.
+  float lt = uTime * (.08 + r.w * .17) + r.z;
+  float cyc = floor(lt);
+  float life = fract(lt);
+  vec4 q = hash42(id * 1.7 + cyc * 9.13 + seed);
+  vec4 h = hash42(id * 2.3 + cyc * 4.71 + seed + 1.1);
+  float patchy = vnoise(p0 * 2.7 + seed * 3.1);                      // some areas hold more water
+  float vis = smoothstep(q.w, q.w + .15, amount * (.35 + patchy * 1.1));
+  float arrive = smoothstep(0., .05, life);
+  float leave = smoothstep(.55, 1., life);
+  float rMax = mix(.07, cap, q.z * q.z * q.z);                        // mostly tiny, a few larger
+  float rad = rMax * vis * mix(.6, 1., arrive) * (1. - .35 * leave);
+  if (rad < .01) return vec4(0.);
+  // The bigger ones sag a few pixels down the glass over their life; tiny ones stay put.
+  float room = .5 - 1.4 * rMax;                                      // how far the centre can go in its cell
+  vec2 down = vec2(sn, -cs);                                         // screen-down, in this grid's turned coordinates
+  float pxMax = rMax / scale * uSize * uRes.y;
+  float creep = room * mix(.4, 1.3, h.w) * smoothstep(2., 5., pxMax) * ease(life);
+  vec2 c = clamp((q.xy - .5) * 2. * room - down * room * .5 + down * creep, -room, room);
+  vec2 d = f - c;
+  d = vec2(cs * d.x + sn * d.y, -sn * d.x + cs * d.y);               // back to screen orientation
+  float R = rad / scale;
+  vec3 sh = dropShape(d / rad, h, 0., R * uSize * uRes.y);
+  return vec4(sh.xy, sh.z * arrive * (1. - leave), R);
+}
+
+// Condensation is made of droplets too small to see one by one; this is their grain.
+vec4 mist(vec2 p, float amount) {
+  vec2 g = p * 230.;
+  vec2 id = floor(g);
+  vec4 r = hash42(id + 3.3);
+  float rad = mix(.12, .3, r.z * r.z) * smoothstep(r.w, r.w + .1, amount);
+  if (rad < .05) return vec4(0.);
+  vec2 d = fract(g) - .5 - (r.xy - .5) * (1. - 2. * rad);
+  float R = rad / 230.;
+  float px = R * uSize * uRes.y;
+  return vec4(d / rad, smoothstep(1., 1. - clamp(1. / max(px, .5), .03, .6), length(d) / rad) * .45, R);
+}
+
+// The line a drop takes down the glass, as x (cell fraction) for height y (cell fraction):
+// straight stretches, then a sideways jog where it met another drop or a speck on the
+// glass, with a slow meander over it. A function of height only, so the trail follows it.
+float path(float y, vec4 r) {
+  float yy = y * (1.2 + r.x * 1.8) + r.y * 10.;     // one to three jogs a cell
+  float seg = floor(yy);
+  float a = hash11(seg * 1.73 + r.z * 91.) - .5;
+  float b = hash11((seg + 1.) * 1.73 + r.z * 91.) - .5;
+  float jog = mix(a, b, smoothstep(.55, 1., fract(yy)));
+  float meander = sin(y * 4.3 + r.w * 6.283) * .4 + sin(y * 11.3 + r.x * 6.283) * .1;
+  return .5 + .2 * (jog + meander * .5);
+}
+
+// How far along its run a drop is (x) and how fast it is going (y, 1 = its average).
+// It sets off from rest, speeds up and slows down a few times at random, and comes to
+// rest at the end, always on a curve, never jumping from one speed to another.
+vec2 slipSlide(float k, float seed) {
+  float m = .35 * ease(k), dm = .35 * easeD(k), total = .35;
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i);
+    float len = .25 + hash11(seed + fi * 3.71 + 11.) * .25;    // each surge takes 25-50% of the run
+    float at = (1. - len) * (fi + hash11(seed + fi * 7.13)) / 3.;
+    float c = hash11(seed + fi * 5.37 + 23.);
+    float w = .3 + c * c * .8;
+    float t = (k - at) / len;
+    m += w * ease(t);
+    dm += w * easeD(t) / len;
+    total += w;
+  }
+  return vec2(m, dm) / total;
+}
+
+// Drops that slide. Each cell gets at most one run per cycle, with its own start time,
+// length, line and rhythm; whole lanes wake and sleep slowly so the same columns don't
+// always run. `trail` is how clear the glass is behind the drop.
+vec4 runners(vec2 p, vec2 grid, float amount, float seed, out float trail) {
+  trail = 0.;
+  vec2 g = p * grid;
+  float column = floor(g.x);
+  g.y += hash11(column * 1.37 + seed) * 7.;
+  vec2 id = floor(g);
+  vec2 f = fract(g);
+  vec2 cell = 1. / grid;
+  vec4 r = hash42(id + seed);
+  float period = 10. + r.w * 10.;
+  float ph = uTime / period + r.z;
+  float cyc = floor(ph);
+  float u = fract(ph);
+  vec4 rc = hash42(id * 1.31 + cyc * 13.17 + seed);
+  vec4 rd = hash42(id * 2.71 + cyc * 7.91 + seed + 5.3);
+  float lane = vnoise(vec2(column * .61 + seed, uTime * .03 + seed));
+  float on = smoothstep(rc.x, rc.x + .12, amount * (.35 + lane * 1.2) * 1.4);
+  if (on <= 0.) return vec4(0.);
+
+  // Each run has its own pace: 2.5-6% of the screen height per second on average.
+  // A run that wouldn't finish in time at that pace is cut short rather than sped up.
+  float t0 = .03 + rd.y * .15;                      // gathers for a moment, then lets go
+  float pace = mix(.025, .06, rd.x);
+  float top = .6 + rd.z * .28;
+  float bot = max(.05, top - mix(.25, .8, rd.w));   // some runs stop halfway
+  float runT = (top - bot) * cell.y * uSize / pace;
+  float avail = (.88 - t0) * period;
+  if (runT > avail) { runT = avail; bot = top - avail * pace / (cell.y * uSize); }
+  float dur = runT / period;
+  float k = clamp((u - t0) / dur, 0., 1.);
+  vec2 mv = slipSlide(k, rc.z * 113. + rd.x * 7.);
+  float dy = mix(top, bot, mv.x);
+  vec4 pr = vec4(rc.y, rd.z, rc.w, rd.w);
+  float dx = path(dy, pr);
+  float px = path(f.y, pr);
+  // which way the line is heading here, in glass units, so the tail leans into a jog
+  float slope = (path(dy + .01, pr) - path(dy - .01, pr)) / .02 * cell.x / cell.y;
+
+  float R0 = .13 * cell.x * mix(.45, 1., rc.w * rc.w) * on;
+  float born = smoothstep(t0 - .05, t0, u);
+  float done = t0 + dur;
+  float R = R0 * born * (1. - .35 * k) * (1. - smoothstep(done, done + .1, u));
+  float moving = smoothstep(.3, 2., mv.y);          // a tail only while it's really moving
+  vec4 res = vec4(0.);
+  if (R > 1e-5) {
+    vec2 lp = (f - vec2(dx, dy)) * cell;
+    lp.x -= lp.y * slope;
+    vec3 sh = dropShape(lp / R, rd.wzyx, moving, R * uSize * uRes.y);
+    res = vec4(sh.xy, sh.z, R);
+  }
+
+  float above = f.y - dy;
+  if (above > 0. && f.y < top && u > t0) {
+    float tdx = (f.x - px) * cell.x;
+    float yy = (id.y + f.y) * cell.y;
+    float w = R0 * (.22 + .25 * vnoise(vec2(yy * 60., column * 3.7 + seed)));   // narrow, uneven
+    // How long ago the drop passed here, in seconds; the glass fogs back over in ~3 s,
+    // and from where it came to rest once it has stopped.
+    float age = above * cell.y * uSize / pace + max(0., u - done) * period;
+    float fade = 1. - smoothstep(.3, 3., age);
+    trail = smoothstep(w, w * .3, abs(tdx)) * fade * .8;
+
+    // a few tiny drops left behind, unevenly spaced
+    float spacing = R0 * 2.4;
+    float s = above * cell.y / max(spacing, 1e-5);
+    float sid = floor(s);
+    vec4 rb = hash42(vec2(sid, id.x * 3.1 + id.y * 7.7 + cyc * 1.3 + seed));
+    vec2 bl = vec2(tdx - (rb.x - .5) * R0 * .5, (fract(s) - .5 - (rb.w - .5) * .4) * spacing);
+    float bR = R0 * mix(.18, .4, rb.y * rb.y) * step(.45, rb.z) * step(1., sid)
+             * (1. - smoothstep(2., 6., age)) * (1. - smoothstep(done, 1., u));
+    if (bR > 1e-5) {
+      vec3 sb = dropShape(bl / bR, rb.yzwx, 0., bR * uSize * uRes.y);
+      if (sb.z > res.z) res = vec4(sb.xy, sb.z, bR);
+    }
+  }
+  return res;
+}
+
+// Rain falling outside, behind the glass.
+float streaks(vec2 p, float t) {
+  float s = 0.;
+  for (int i = 0; i < 2; i++) {
+    float fi = float(i);
+    float sc = mix(70., 130., fi);
+    vec2 q = p * vec2(sc, sc * .05);
+    float column = floor(q.x);
+    float r = hash11(column * 3.7 + fi * 19.1);
+    q.y += t * mix(5., 3.5, fi) * (.8 + r * .4) + r * 13.;
+    vec2 id = vec2(column, floor(q.y));
+    float on = step(.6, hash12(id + fi * 7.));
+    float cx = fract(q.x) - .5 - (hash12(id + 3.) - .5) * .6;
+    float cy = fract(q.y);
+    s += smoothstep(.06, 0., abs(cx)) * smoothstep(0., .25, cy) * smoothstep(1., .5, cy) * on * mix(1., .55, fi);
+  }
+  return s;
+}
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / uRes;
+  vec2 p = gl_FragCoord.xy / uRes.y;
+  vec2 gp = vec2(p.x + p.y * uWind * .4, p.y) / uSize;
+
+  // Three sets of lanes at sizes that never line up, so no regular columns show.
+  float t1, t2, t3;
+  vec4 d = runners(gp, vec2(5.9, 1.3), uRain, 1.7, t1);
+  vec4 e = runners(gp + vec2(.031, .37), vec2(8.9, 2.1), uRain, 8.3, t2);
+  if (e.z > d.z) d = e;
+  e = runners(gp + vec2(.017, .71), vec2(13.8, 3.3), uRain * .8, 4.9, t3);
+  if (e.z > d.z) d = e;
+  float trail = max(t1, max(t2, t3));
+  float sweep = 1. - clamp(trail * 1.6, 0., 1.);       // runners sweep up the beads in their way
+  // Drops that cling: at most ~5 px radius on a 1080-line screen.
+  // ...and drift down: biggest ~5 px/s, middle ~3, tiniest ~1 (at drop size 0.75, 1080 lines).
+  e = beads(gp, 34., uRain * .8, 0., .52, .17, .006);
+  e.z *= sweep; if (e.z > d.z) d = e;
+  e = beads(gp + .5, 58., uRain, 3., -.91, .28, .004);
+  e.z *= sweep; if (e.z > d.z) d = e;
+  e = beads(gp + .25, 101., uRain * .8, 6., 1.73, .36, .0015);
+  e.z *= sweep; if (e.z > d.z) d = e;
+  e = mist(p / uSize, uFog * .9 * smoothstep(0., .3, uRain));
+  e.z *= sweep; if (e.z > d.z) d = e;
+
+  // Condensation, wiped clear by drops and their trails.
+  float clearing = clamp(trail + d.z, 0., 1.);
+  float n = fbm(p * 2.5 + vec2(3.1, uTime * .003));
+  float edge = smoothstep(.4, 0., uv.y) * .3 + pow(abs(uv.x - .5) * 2., 4.) * .15;
+  float fog = clamp(uFog * (.45 + n * .9 + edge), 0., 1.) * (1. - clearing);
+
+  vec3 bg = frosted(uv, fog);
+  float lum = dot(bg, vec3(.299, .587, .114));
+  float st = streaks(vec2(p.x + p.y * uWind * .7, p.y), uTime) * uOutside * (1. - fog * .75);
+  bg += st * .12 * (.45 + lum);
+  bg = mix(bg, vec3(lum) * .8 + .1, fog * .38);
+
+  // Each drop: a tiny fisheye showing the world sharp and upside down.
+  vec2 nrm = d.xy;
+  float R = d.w * uSize;
+  float l = length(nrm);
+  float flatness = smoothstep(.006, .022, R);           // big drops sit flatter on the glass
+  // Each drop is a wide-angle lens: it holds a small, upside-down copy of a big piece
+  // of the scene around it (fov, in screen heights), squeezed hardest at the rim.
+  float fov = mix(.2, .11, flatness);
+  vec2 off = -nrm * fov * (.45 + .55 * l * l);
+  float shrink = log2(max(1., fov / max(R, 1e-4))) - .8;      // mip level for the squeeze
+  vec3 dc = scene(uv + off * vec2(uRes.y / uRes.x, 1.), clamp(shrink, 0., 7.));
+  dc = mix(vec3(dot(dc, vec3(.299, .587, .114))), dc, 1.12);     // water looks a touch more vivid
+  // No drawn outline: the rim just loses light, most along the top,
+  // and light focused through the drop pools in a faint crescent inside the bottom.
+  dc *= 1. - smoothstep(.72, 1., l) * (.1 + .2 * smoothstep(-.2, .8, nrm.y));
+  dc += smoothstep(.45, .85, l) * (1. - smoothstep(.85, .98, l)) * smoothstep(.1, .9, -nrm.y) * .09 * (.4 + lum);
+  // On bigger drops, a faint glint along the upper-left inner edge.
+  float glint = smoothstep(.7, .86, l) * (1. - smoothstep(.86, .95, l)) * smoothstep(.55, .95, dot(nrm / max(l, 1e-4), vec2(-.55, .83)));
+  dc += glint * smoothstep(.004, .015, R) * .16 * (.5 + lum);
+  vec3 col = mix(bg, dc, d.z);
+
+  col = mix(col, vec3(dot(col, vec3(.299, .587, .114))), uGloom * .25) * (1. - uGloom * .3);
+  col += uFlash * (col * .8 + vec3(.09, .1, .13));
+  fragColor = vec4(col, 1.);
+}
+</script>
+
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const monitor = $("#monitor");
+  const canvas = $("#glass");
+  const errBox = $("#err");
+  const showError = (msg) => { errBox.textContent = msg; errBox.hidden = false; };
+
+  const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" });
+  if (!gl) {
+    showError("This browser has no WebGL2, so the preview can't run here. Any current Chrome, Firefox or Safari on a desktop will.");
+    return;
+  }
+
+  // ── shader program ────────────────────────────────────
+  function compile(type, src) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+    return sh;
+  }
+  let prog;
+  try {
+    prog = gl.createProgram();
+    gl.attachShader(prog, compile(gl.VERTEX_SHADER, $("#vs").textContent.trim()));
+    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, $("#fs").textContent.trim()));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+  } catch (e) {
+    showError("The shader failed to compile:\n" + e.message);
+    return;
+  }
+  gl.useProgram(prog);
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  const U = {};
+  ["uTexA", "uTexB", "uSizeA", "uSizeB", "uLodA", "uLodB", "uMix", "uRes", "uTime", "uRain", "uFog", "uSize", "uWind", "uOutside", "uGloom", "uFlash"]
+    .forEach((n) => { U[n] = gl.getUniformLocation(prog, n); });
+  gl.uniform1i(U.uTexA, 0);
+  gl.uniform1i(U.uTexB, 1);
+  const maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+
+  // ── stand-in wallpapers, painted at any size ──────────
+  function rng(seed) {
+    let s = seed >>> 0;
+    return () => {
+      s = (s + 0x6D2B79F5) >>> 0;
+      let t = s;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const lerpHex = (a, b, t) => {
+    const pa = [1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16));
+    const pb = [1, 3, 5].map((i) => parseInt(b.slice(i, i + 2), 16));
+    return "rgb(" + pa.map((v, i) => Math.round(v + (pb[i] - v) * t)).join(",") + ")";
+  };
+  function glow(x, cx, cy, r, color, a) {
+    const g = x.createRadialGradient(cx, cy, 0, cx, cy, r);
+    g.addColorStop(0, color.replace("A", a));
+    g.addColorStop(0.35, color.replace("A", a * 0.55));
+    g.addColorStop(1, color.replace("A", 0));
+    x.fillStyle = g;
+    x.fillRect(cx - r, cy - r, r * 2, r * 2);
+  }
+
+  function paintCity(W, H) {
+    const c = document.createElement("canvas"); c.width = W; c.height = H;
+    const x = c.getContext("2d"); const r = rng(7);
+    let g = x.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "#05081a"); g.addColorStop(0.45, "#17134a"); g.addColorStop(0.75, "#4c2163"); g.addColorStop(1, "#24102e");
+    x.fillStyle = g; x.fillRect(0, 0, W, H);
+    glow(x, W * 0.5, H * 0.85, W * 0.6, "rgba(255,120,90,A)", 0.35);
+    const layers = [
+      { hmin: 0.22, hmax: 0.46, wmin: 0.06, wmax: 0.14, col: "#231d4e", lit: 0.12, a: 0.35 },
+      { hmin: 0.32, hmax: 0.62, wmin: 0.07, wmax: 0.17, col: "#150f31", lit: 0.2, a: 0.7 },
+      { hmin: 0.4, hmax: 0.8, wmin: 0.1, wmax: 0.24, col: "#08060f", lit: 0.16, a: 0.95 },
+    ];
+    layers.forEach((L, li) => {
+      let bx = -r() * H * 0.1;
+      while (bx < W) {
+        const bw = H * (L.wmin + r() * (L.wmax - L.wmin));
+        const bh = H * (L.hmin + r() * (L.hmax - L.hmin));
+        const top = H - bh;
+        x.fillStyle = L.col; x.fillRect(bx, top, bw, bh);
+        const ww = H * 0.0065, wh = H * 0.009, gx = H * 0.0125, gy = H * 0.018;
+        const cols = Math.floor((bw - gx) / gx), rows = Math.floor((bh - gy) / gy);
+        const warm = r() > 0.25;
+        for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+          if (r() > L.lit) continue;
+          const cool = !warm && r() > 0.3;
+          x.fillStyle = cool ? `rgba(160,215,255,${L.a * (0.5 + r() * 0.5)})` : `rgba(255,${200 + Math.floor(r() * 30)},${140 + Math.floor(r() * 50)},${L.a * (0.5 + r() * 0.5)})`;
+          x.fillRect(bx + gx * 0.6 + i * gx, top + gy * 0.8 + j * gy, ww, wh);
+        }
+        if (li === 2 && r() > 0.55) {
+          const neon = ["#ff3d9a", "#3de0ff", "#ff7a2f", "#b46bff"][Math.floor(r() * 4)];
+          x.save(); x.shadowColor = neon; x.shadowBlur = H * 0.03; x.fillStyle = neon;
+          const nx = bx + bw * (0.2 + r() * 0.5), ny = top + bh * (0.1 + r() * 0.3);
+          x.fillRect(nx, ny, H * 0.008, bh * (0.12 + r() * 0.15));
+          x.restore();
+        }
+        bx += bw + H * (li === 0 ? 0.004 : 0.01) * r();
+      }
+      if (li < 2) {
+        const hz = x.createLinearGradient(0, H * 0.55, 0, H);
+        hz.addColorStop(0, "rgba(90,50,130,0)"); hz.addColorStop(1, "rgba(90,50,130,0.22)");
+        x.fillStyle = hz; x.fillRect(0, H * 0.55, W, H * 0.45);
+      }
+    });
+    x.globalCompositeOperation = "lighter";
+    const lamps = ["rgba(255,170,70,A)", "rgba(255,60,50,A)", "rgba(255,240,220,A)", "rgba(80,220,255,A)", "rgba(255,90,170,A)"];
+    for (let i = 0; i < 70; i++) {
+      const pick = r();
+      const col = lamps[pick < 0.4 ? 0 : pick < 0.62 ? 1 : pick < 0.8 ? 2 : pick < 0.9 ? 3 : 4];
+      glow(x, r() * W, H * (0.8 + r() * 0.22), H * (0.012 + r() * r() * 0.07), col, 0.25 + r() * 0.5);
+    }
+    x.globalCompositeOperation = "source-over";
+    return c;
+  }
+
+  function paintRidge(W, H) {
+    const c = document.createElement("canvas"); c.width = W; c.height = H;
+    const x = c.getContext("2d"); const r = rng(21);
+    let g = x.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "#1e1640"); g.addColorStop(0.32, "#5e3576"); g.addColorStop(0.55, "#d36a7a"); g.addColorStop(0.72, "#f9a861"); g.addColorStop(1, "#ffd9a0");
+    x.fillStyle = g; x.fillRect(0, 0, W, H);
+    const sx = W * 0.64, sy = H * 0.6;
+    glow(x, sx, sy, H * 0.7, "rgba(255,200,140,A)", 0.55);
+    x.fillStyle = "#fff0d4"; x.beginPath(); x.arc(sx, sy, H * 0.055, 0, Math.PI * 2); x.fill();
+    const n = 6;
+    for (let i = 0; i < n; i++) {
+      const t = i / (n - 1);
+      const base = H * (0.56 + t * 0.36), amp = H * (0.05 + t * 0.1);
+      const waves = [0, 1, 2, 3].map((k) => ({ f: (1.5 + r() * 2) * Math.pow(2.1, k), p: r() * 6.28, a: Math.pow(0.5, k) }));
+      x.fillStyle = lerpHex("#c27390", "#140d24", Math.pow(t, 0.8));
+      x.beginPath(); x.moveTo(0, H);
+      for (let px = 0; px <= W; px += Math.max(2, W / 600)) {
+        const u = px / W;
+        let y = 0; waves.forEach((w) => { y += w.a * Math.sin(u * w.f * 6.28 + w.p); });
+        x.lineTo(px, base - amp * (0.5 + 0.45 * y));
+      }
+      x.lineTo(W, H); x.closePath(); x.fill();
+      const hz = x.createLinearGradient(0, base - amp, 0, base + H * 0.06);
+      hz.addColorStop(0, "rgba(255,180,150,0)"); hz.addColorStop(1, `rgba(255,180,150,${0.18 * (1 - t)})`);
+      x.fillStyle = hz; x.fillRect(0, base - amp, W, amp + H * 0.06);
+    }
+    return c;
+  }
+
+  function paintPines(W, H) {
+    const c = document.createElement("canvas"); c.width = W; c.height = H;
+    const x = c.getContext("2d"); const r = rng(5);
+    let g = x.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "#8fb0bf"); g.addColorStop(0.5, "#d3e0de"); g.addColorStop(1, "#eef1ea");
+    x.fillStyle = g; x.fillRect(0, 0, W, H);
+    glow(x, W * 0.22, H * 0.18, H * 0.9, "rgba(255,244,214,A)", 0.75);
+    const n = 5;
+    for (let i = 0; i < n; i++) {
+      const t = i / (n - 1);
+      const base = H * (0.52 + t * 0.4), th = H * (0.07 + t * 0.2);
+      const col = lerpHex("#a3b9b8", "#10261f", Math.pow(t, 0.75));
+      x.fillStyle = col;
+      x.fillRect(0, base, W, H - base);
+      let tx = -r() * th * 0.3;
+      while (tx < W + th) {
+        const h = th * (0.6 + r() * 0.6), w = h * 0.34, cx = tx, by = base + th * 0.05 * r();
+        x.beginPath();
+        for (let k = 0; k < 4; k++) {
+          const kt = k / 4, ky = by - h * kt * 0.78, kw = w * (1 - kt * 0.7);
+          x.moveTo(cx - kw / 2, ky); x.lineTo(cx, ky - h * 0.42); x.lineTo(cx + kw / 2, ky);
+        }
+        x.fill();
+        x.fillRect(cx - w * 0.05, by - h * 0.1, w * 0.1, h * 0.12);
+        tx += w * (0.35 + r() * 0.6);
+      }
+      const mist = x.createLinearGradient(0, base - th * 0.6, 0, base + th * 0.15);
+      mist.addColorStop(0, "rgba(236,241,236,0)"); mist.addColorStop(1, `rgba(236,241,236,${0.55 - t * 0.25})`);
+      x.fillStyle = mist; x.fillRect(0, base - th * 0.6, W, th * 0.75);
+    }
+    return c;
+  }
+  const painters = { city: paintCity, ridge: paintRidge, pines: paintPines };
+
+  // Thumbnails are painted small rather than scaled down.
+  document.querySelectorAll("[data-thumb]").forEach((el) => {
+    try { el.style.backgroundImage = `url(${painters[el.dataset.thumb](256, 108).toDataURL("image/jpeg", 0.85)})`; } catch (e) { /* thumbnails are optional */ }
+  });
+
+  // ── textures and crossfade ────────────────────────────
+  function makeSlot() {
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return { tex, w: 1, h: 1 };
+  }
+  function upload(slot, src, w, h) {
+    gl.bindTexture(gl.TEXTURE_2D, slot.tex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    slot.w = w; slot.h = h;
+  }
+  let A = makeSlot(), B = makeSlot();
+  let mix = 0, mixing = false;
+  const MIX_SECONDS = 1.4;
+
+  function setWallpaper(src, w, h, instant) {
+    if (mixing) { const t = A; A = B; B = t; mixing = false; mix = 0; }
+    if (instant) { upload(A, src, w, h); bindSlots(); return; }
+    upload(B, src, w, h);
+    mix = 0; mixing = true;
+    bindSlots();
+  }
+  function lodFor(slot) {
+    const sa = canvas.width / canvas.height, ta = slot.w / slot.h;
+    const visible = sa > ta ? slot.h * (ta / sa) : slot.h;
+    return Math.max(0, Math.log2(visible / canvas.height));
+  }
+  function bindSlots() {
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, A.tex);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, B.tex);
+    gl.uniform2f(U.uSizeA, A.w, A.h); gl.uniform2f(U.uSizeB, B.w, B.h);
+    gl.uniform1f(U.uLodA, lodFor(A)); gl.uniform1f(U.uLodB, lodFor(B));
+    dirty = true;
+  }
+
+  const SCENE_W = 2560, SCENE_H = 1080;
+  const sceneCache = {};
+  function scenePainted(name) {
+    if (!sceneCache[name]) sceneCache[name] = painters[name](SCENE_W, SCENE_H);
+    return sceneCache[name];
+  }
+  let userImage = null;
+
+  // ── settings ──────────────────────────────────────────
+  const PRESETS = {
+    drizzle:  { rain: 0.25, fog: 0.4, speed: 0.75, wind: 0.05, outside: 0.2, gloom: 0.15 },
+    rain:     { rain: 0.4, fog: 0.55, speed: 1.0, wind: 0.1, outside: 0.45, gloom: 0.3 },
+    downpour: { rain: 0.75, fog: 0.7, speed: 1.35, wind: 0.2, outside: 0.8, gloom: 0.45 },
+    storm:    { rain: 0.95, fog: 0.6, speed: 1.6, wind: 0.45, outside: 1.0, gloom: 0.6 },
+  };
+  const KEYS = ["rain", "fog", "size", "speed", "wind", "outside", "gloom"];
+  // Drop size and lightning are a matter of taste, not weather: presets never touch them.
+  // Starting point: rock's tuning from draft 4.
+  const target = Object.assign({ size: 0.75, lightning: true }, PRESETS.rain);
+  let preset = "rain";
+  let active = true;
+  // Start fully raining so the first frame already shows the effect.
+  const live = { rain: target.rain, fog: target.fog, outside: target.outside, gloom: target.gloom, wind: target.wind };
+  let sim = 37.0, flash = 0, flashT = -1, nextFlash = 3;
+  let running = !reduceMotion, onScreen = true, dirty = true;
+
+  const fmt = (v) => (Math.round(v * 100) / 100).toFixed(2);
+  function syncControls() {
+    KEYS.forEach((k) => {
+      $("#s-" + k).value = target[k];
+      $("#o-" + k).textContent = fmt(target[k]);
+    });
+    $("#c-lightning").checked = target.lightning;
+    document.querySelectorAll("#presets button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.preset === preset)));
+    renderSnippet();
+  }
+  function renderSnippet() {
+    const pad = (s, n) => s + " ".repeat(Math.max(1, n - s.length));
+    const line = (k, v, c) => "  " + pad(k + " = " + v + ";", 22) + '<span class="c"># ' + c + "</span>";
+    $("#snippet").innerHTML = [
+      "my.rainglass = {" + (preset ? '  <span class="c"># from ' + preset + "</span>" : '  <span class="c"># custom</span>'),
+      line("rain", fmt(target.rain), "water on the glass"),
+      line("fog", fmt(target.fog), "condensation"),
+      line("dropSize", fmt(target.size), "scale of every drop"),
+      line("speed", fmt(target.speed), "how fast drops run"),
+      line("wind", fmt(target.wind), "slant, -1 to 1"),
+      line("outside", fmt(target.outside), "rain behind the glass"),
+      line("gloom", fmt(target.gloom), "overcast dimming"),
+      line("lightning", String(target.lightning), "its own switch"),
+      "};",
+    ].join("\n");
+  }
+  KEYS.forEach((k) => {
+    $("#s-" + k).addEventListener("input", (e) => {
+      target[k] = parseFloat(e.target.value);
+      if (k === "size" || k === "speed") live[k] = target[k];
+      preset = null;
+      syncControls();
+      dirty = true;
+    });
+  });
+  $("#c-lightning").addEventListener("change", (e) => { target.lightning = e.target.checked; renderSnippet(); });
+  $("#flashBtn").addEventListener("click", () => { flashT = 0; if (!running) setRunning(true); });
+  document.querySelectorAll("#presets button").forEach((b) => b.addEventListener("click", () => {
+    preset = b.dataset.preset;
+    Object.assign(target, PRESETS[preset]);
+    if (!active) setActive(true);
+    syncControls();
+    dirty = true;
+  }));
+  $("#c-desk").addEventListener("change", (e) => { $("#desk").hidden = !e.target.checked; });
+
+  function setActive(on) {
+    active = on;
+    $("#toggle").setAttribute("aria-pressed", String(on));
+    $("#toggleLabel").textContent = on ? "Turn rain off" : "Turn rain on";
+    dirty = true;
+  }
+  $("#toggle").addEventListener("click", () => setActive(!active));
+
+  function setRunning(on) {
+    running = on;
+    $("#pauseBtn").textContent = on ? "Pause" : "Play";
+    dirty = true;
+  }
+  $("#pauseBtn").addEventListener("click", () => setRunning(!running));
+  setRunning(running);
+
+  function toggleFullscreen() {
+    const doc = document;
+    if (doc.fullscreenElement || doc.webkitFullscreenElement) {
+      (doc.exitFullscreen || doc.webkitExitFullscreen).call(doc);
+      return;
+    }
+    const req = monitor.requestFullscreen || monitor.webkitRequestFullscreen;
+    if (!req) return;
+    try { const p = req.call(monitor); if (p && p.catch) p.catch(() => {}); } catch (e) { /* not allowed here */ }
+  }
+  $("#fsBtn").addEventListener("click", toggleFullscreen);
+  document.addEventListener("fullscreenchange", () => { $("#fsBtn").textContent = document.fullscreenElement ? "Exit fullscreen" : "Fullscreen"; });
+
+  document.addEventListener("keydown", (e) => {
+    const tag = (e.target.tagName || "").toLowerCase();
+    if (tag === "input" && e.target.type !== "range" && e.target.type !== "checkbox" && e.target.type !== "radio") return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "r" || e.key === "R") { setActive(!active); e.preventDefault(); }
+    else if (e.key === "f" || e.key === "F") { toggleFullscreen(); e.preventDefault(); }
+  });
+
+  // ── wallpaper choice ──────────────────────────────────
+  document.querySelectorAll('input[name="wall"]').forEach((el) => el.addEventListener("change", () => {
+    if (!el.checked) return;
+    if (el.value === "user") { if (userImage) setWallpaper(userImage.src, userImage.w, userImage.h); return; }
+    setWallpaper(scenePainted(el.value), SCENE_W, SCENE_H);
+  }));
+  $("#userTile").addEventListener("click", (e) => {
+    if (!userImage) { e.preventDefault(); $("#file").click(); }
+  });
+  $("#userTile").addEventListener("dblclick", () => $("#file").click());
+  $("#file").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; if (f) loadUserImage(f); });
+
+  function loadUserImage(file) {
+    if (!file.type || !file.type.startsWith("image/")) { showError("That file isn't an image. Try a .jpg, .png or .webp wallpaper."); return; }
+    errBox.hidden = true;
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      let src = img, w = img.naturalWidth, h = img.naturalHeight;
+      const limit = Math.min(maxTex, 8192);
+      if (w > limit || h > limit) {
+        const s = limit / Math.max(w, h);
+        const c = document.createElement("canvas");
+        c.width = Math.round(w * s); c.height = Math.round(h * s);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        src = c; w = c.width; h = c.height;
+      }
+      userImage = { src, w, h };
+      const t = document.createElement("canvas"); t.width = 256; t.height = 108;
+      const tx = t.getContext("2d");
+      const sa = 256 / 108, ta = w / h;
+      let sw = w, sh = h, sx = 0, sy = 0;
+      if (ta > sa) { sw = h * sa; sx = (w - sw) / 2; } else { sh = w / sa; sy = (h - sh) / 2; }
+      tx.drawImage(src, sx, sy, sw, sh, 0, 0, 256, 108);
+      const face = $("#userFace");
+      face.textContent = "";
+      face.style.backgroundImage = `url(${t.toDataURL("image/jpeg", 0.85)})`;
+      face.style.borderStyle = "solid";
+      $("#userTile .name").textContent = file.name;
+      const radio = $("#userRadio");
+      radio.disabled = false;
+      radio.checked = true;
+      setWallpaper(src, w, h);
+    };
+    img.onerror = () => showError("That image couldn't be read. Try a .jpg, .png or .webp file.");
+    img.src = url;
+  }
+  monitor.addEventListener("dragover", (e) => { e.preventDefault(); monitor.classList.add("dragging"); });
+  monitor.addEventListener("dragleave", () => monitor.classList.remove("dragging"));
+  monitor.addEventListener("drop", (e) => {
+    e.preventDefault(); monitor.classList.remove("dragging");
+    const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) loadUserImage(f);
+  });
+
+  // ── copy settings ─────────────────────────────────────
+  $("#copyBtn").addEventListener("click", () => {
+    const text = $("#snippet").textContent;
+    const done = () => { $("#copyBtn").textContent = "Copied"; setTimeout(() => { $("#copyBtn").textContent = "Copy"; }, 1600); };
+    const fallback = () => {
+      const range = document.createRange();
+      range.selectNodeContents($("#snippet"));
+      const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+      $("#copyBtn").textContent = "Selected, press Ctrl+C";
+    };
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback);
+      else fallback();
+    } catch (e) { fallback(); }
+  });
+
+  // ── sizing ────────────────────────────────────────────
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let w = Math.max(2, Math.round(canvas.clientWidth * dpr));
+    let h = Math.max(2, Math.round(canvas.clientHeight * dpr));
+    const maxPx = 4.2e6;
+    if (w * h > maxPx) { const s = Math.sqrt(maxPx / (w * h)); w = Math.round(w * s); h = Math.round(h * s); }
+    if (w !== canvas.width || h !== canvas.height) {
+      canvas.width = w; canvas.height = h;
+      gl.viewport(0, 0, w, h);
+      bindSlots();
+    }
+    const fs = document.fullscreenElement === monitor;
+    $("#resTag").textContent = fs
+      ? `${Math.round(canvas.clientWidth * (window.devicePixelRatio || 1))} × ${Math.round(canvas.clientHeight * (window.devicePixelRatio || 1))} · this is the real drop size on a 1080-line monitor`
+      : "DP-2 · 2560 × 1080 · press F for fullscreen at real size";
+  }
+  new ResizeObserver(resize).observe(canvas);
+  if ("IntersectionObserver" in window) {
+    new IntersectionObserver((entries) => { onScreen = entries[0].isIntersecting; }).observe(monitor);
+  }
+
+  // ── frame loop ────────────────────────────────────────
+  const chase = (cur, to, dt, tau) => cur + (to - cur) * (1 - Math.exp(-dt / tau));
+  function flashEnvelope(t) {
+    const p1 = Math.exp(-Math.pow((t - 0.05) / 0.04, 2)) * 0.85;
+    const p2 = Math.exp(-Math.pow((t - 0.24) / 0.05, 2));
+    const tail = t > 0.24 ? Math.exp(-(t - 0.24) / 0.35) * 0.45 : 0;
+    return Math.min(1, p1 + p2 + tail) * 0.75;
+  }
+  let lastState = "";
+  function step(dt) {
+    const on = active ? 1 : 0;
+    const before = live.rain + live.fog + live.outside + live.gloom + live.wind + mix + flash;
+    live.rain = chase(live.rain, target.rain * on, dt, active ? 2.0 : 3.2);
+    live.fog = chase(live.fog, target.fog * on, dt, active ? 3.5 : 5.0);
+    live.outside = chase(live.outside, target.outside * on, dt, 1.5);
+    live.gloom = chase(live.gloom, target.gloom * on, dt, 2.5);
+    live.wind = chase(live.wind, target.wind, dt, 0.6);
+    if (mixing) {
+      mix = Math.min(1, mix + dt / MIX_SECONDS);
+      if (mix >= 1) { const t = A; A = B; B = t; mix = 0; mixing = false; bindSlots(); }
+    }
+    if (running) {
+      sim += dt * target.speed;
+      if (target.lightning && active && live.rain > 0.15) {
+        nextFlash -= dt;
+        // every 6 to 18 s in heavy rain, up to twice as long in a drizzle
+        if (nextFlash <= 0) { flashT = 0; nextFlash = (6 + Math.random() * 12) * (2 - Math.min(1, live.rain)); }
+      }
+      if (flashT >= 0) { flashT += dt; flash = flashEnvelope(flashT); if (flashT > 1.6) { flashT = -1; flash = 0; } }
+    }
+    const after = live.rain + live.fog + live.outside + live.gloom + live.wind + mix + flash;
+    if (Math.abs(after - before) > 1e-5) dirty = true;
+
+    let s;
+    if (active && live.rain < target.rain * 0.97) s = "Starting to rain…";
+    else if (active) s = "Raining" + (preset ? " · " + preset : "");
+    else if (live.rain > 0.01 || live.fog > 0.01) s = "Drying off…";
+    else s = "Dry. On the desktop, rainglass would stop here";
+    if (s !== lastState) {
+      lastState = s;
+      $("#stateText").textContent = s;
+      $("#state").classList.toggle("dry", !active);
+    }
+  }
+  function draw() {
+    gl.uniform2f(U.uRes, canvas.width, canvas.height);
+    gl.uniform1f(U.uTime, sim);
+    gl.uniform1f(U.uRain, live.rain);
+    gl.uniform1f(U.uFog, live.fog);
+    gl.uniform1f(U.uSize, target.size);
+    gl.uniform1f(U.uWind, live.wind);
+    gl.uniform1f(U.uOutside, live.outside);
+    gl.uniform1f(U.uGloom, live.gloom);
+    gl.uniform1f(U.uFlash, flash);
+    gl.uniform1f(U.uMix, mix);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    dirty = false;
+  }
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    step(dt);
+    if (onScreen && (running || dirty)) draw();
+    requestAnimationFrame(frame);
+  }
+
+  setWallpaper(scenePainted("city"), SCENE_W, SCENE_H, true);
+  syncControls();
+  resize();
+  draw();
+  requestAnimationFrame(frame);
+  window.__rainglass = { target, live, setActive, setWallpaper, scenePainted, get sim() { return sim; }, set sim(v) { sim = v; dirty = true; } };
+})();
+</script>

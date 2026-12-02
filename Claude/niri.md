@@ -151,6 +151,7 @@ rather than your session — a config typo can't lock you out.
 | `Mod+Shift+F` | Fullscreen |
 | `Mod+Shift+Delete` | Noctalia power menu |
 | `Mod+M` | Noctalia desktop widget edit mode |
+| `Mod+Shift+R` | Rain on the glass (`rainglass toggle`, Sisyphus only; dead on Apollo — `Claude/rainglass.md`) |
 | `Mod+J` / `Mod+R` | Cycle column width / reset window height |
 | `Mod+Left/Right` | Focus column |
 | `Mod+Up/Down` | Focus workspace |

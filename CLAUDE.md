@@ -15,6 +15,7 @@ Detailed topic docs live in `Claude/` — read the relevant file before working 
 | Niri compositor | `Claude/niri.md` | Layout, keybinds, window rules, startup, Spotify/Steam launchers |
 | Noctalia shell | `Claude/noctalia.md` | Bar, IPC, font packaging, **idle/monitor power-save**. **Nix owns `settings.toml`** — the bar/lockscreen/widget layout lives in `lockedSettings` and a rebuild forces it back over any GUI change, so edit Nix, not the GUI. Templates fan the skwd palette out to other apps; `builtin_ids`/`community_ids` are deliberately empty, and a per-host one (Luciole's) goes in `my.noctalia.lockedSettingsExtra`, never the shared lock |
 | SKWD wallpaper | `Claude/skwd-wall.md` | skwd v2 (Rust) on Sisyphus + Elektra: matugen flow, integrations, troubleshooting |
+| **Rainglass** (rain on the glass) | `Claude/rainglass.md` | **Sisyphus only**, `Mod+Shift+R` → `rainglass toggle`. A Quickshell program (`Resources/Rainglass/shell.qml`) running `rain.frag` on one **background-layer** surface per monitor, behind the windows. ⛔ Not a niri shader: niri's `custom-shader` exists only for window open/close/resize animations. It **draws the wallpaper itself** (a client can't read skwd's surface), so while it rains it IS the wallpaper, and video/WE wallpapers show a still frame. Follows skwd via `skwd-helm watch` (`skwd.wall.applied`), no skwd integration. ⚠️ skwd's new renderer surface lands on top of it on every change, so it **re-raises itself** (remaps) after each one. Not autostarted; `off` dries the glass and the program exits. Look tuned on `preview.html` with rock over nine drafts: defaults in `my.rainglass`, presets never touch `dropSize`/`lightning` |
 | Spicetify | `Claude/spicetify.md` | Text theme, CDP color injection, CSS fixes |
 | Helium browser | `Claude/helium.md` | Extensions, policies, dark theme, Bitwarden |
 | Game streaming | `Claude/streaming.md` | Moonlight clients, Sunshine (installed, not autostarted), Tailscale |
@@ -94,7 +95,7 @@ Modules/
                           #   sddm (qylock theme picked by my.sddm.theme)
   Desktop/                # desktop (GUI packages + bits both compositors share), niri,
                           #   hyprland, noctalia, skwd (v2), luciole (Sisyphus),
-                          #   thunar (Elektra), screenshot
+                          #   rainglass (Sisyphus), thunar (Elektra), screenshot
   Shell/                  # zsh, starship, kitty, fastfetch, btop, git, navi,
                           #   deploy-tools (rock's admin scripts), sleepy-cat
   Apps/                   # helium, brave, vscodium, discord (Vesktop), spicetify
@@ -115,7 +116,9 @@ Resources/                # static files the modules reference:
                           #   Shopping-List/ (the shared list's backend),
                           #   ESPHome/ (the bedside bulbs' firmware override + flash.sh —
                           #     run by hand from a workstation, NOT part of any rebuild),
-                          #   Wolf-Bridge/ (Sisyphus), Scripts/ (deploy-tools + lib/ui.sh),
+                          #   Wolf-Bridge/ (Sisyphus), Rainglass/ (rain shader + its Quickshell
+                          #     program + the WebGL preview page it was tuned on),
+                          #   Scripts/ (deploy-tools + lib/ui.sh),
                           #   Rebuild/ (system-rebuild's full-screen app, Python + Textual),
                           #   Eclipse-Skin/ (Bingie layout overlay + eclipse-skin-push.sh —
                           #     re-run after any skin update or her layout reverts),
@@ -130,7 +133,7 @@ Claude/                   # topic docs
 
 | System | Desktop | Entry Point | Where | Key Modules |
 |--------|---------|-------------|-------|-------------|
-| **Sisyphus** | Niri | `Hosts/Sisyphus/system.nix` | rock's desktop, AMD | niri, noctalia, skwd, luciole, spicetify, wolf, sunshine, rpcs3, battlenet, deploy-tools, grub, sddm (nier-automata) |
+| **Sisyphus** | Niri | `Hosts/Sisyphus/system.nix` | rock's desktop, AMD | niri, noctalia, skwd, luciole, rainglass, spicetify, wolf, sunshine, rpcs3, battlenet, deploy-tools, grub, sddm (nier-automata) |
 | **Elektra** | Hyprland | `Hosts/Elektra/system.nix` | her machine, **NVIDIA** | hyprland, noctalia, skwd, nvidia, grub-celeste, sddm (women-umbrella), sops-kitkat, brave, sleepy-cat, deploy-tools (no admin); disko + facter |
 | **Asgard** | headless | `Hosts/Asgard/system.nix` | media server | server (incl. the shared shopping list), home-assistant, marsbar; disko; systemd-boot |
 | **Apollo** | Niri (live, not autostarted) | `Hosts/Apollo/system.nix` | USB stick | the deployer/rescue ISO — `Claude/deploy.md` |
