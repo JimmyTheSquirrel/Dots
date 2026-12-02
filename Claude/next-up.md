@@ -8,7 +8,8 @@ Ordered roughly by value. Written 2026-09-15, extended 2026-09-27 (items 7–8).
 ⚠️ **Two exceptions to "nothing here is broken today":** item 8 — Sisyphus has real fixes
 living only as hand-edits, waiting on a `nixos-rebuild switch` — and the **2026-11-01
 media-stack section** at the bottom, where a film is occupying a TV episode slot and TV is
-still acquiring unplayable Dolby Vision.
+still acquiring unplayable Dolby Vision (the Sonarr half was closed and deployed 2026-11-30,
+and the two bad files replaced).
 
 ---
 
@@ -787,12 +788,16 @@ addon directory is writable and before/with `kodi.service`. Also **diff the mirr
 against the one living at `/storage/patch_dv.py`** before trusting it; nothing enforces that
 they match.
 
-### 3. Sonarr has no DV Profile 5 penalty — only Radarr does
+### ✅ 3. Sonarr has no DV Profile 5 penalty — only Radarr does (CLOSED 2026-11-30)
 
 `Modules/Server/recyclarr.nix:543` scores `923b6abef9b17f937fab56cfcf89e1f1`
 (*DV (w/o HDR fallback)*) at **-10000**, but only under `Asgard - Movies`. `sonarr-main` has
-no equivalent, so TV keeps acquiring P5 — which is why there are 42 of them. Mirroring the
-line into the Sonarr block closes the acquisition hole; offered and not yet decided.
+no equivalent, so TV kept acquiring P5 — which is why there are 42 of them. Mirroring the
+line into the Sonarr block closes the acquisition hole. **Done 2026-11-30** — Sonarr's own
+trash_id `9b27ab6498ec0f31a3353992e19434ca` at -10000 on all three profiles, fetched from the
+Guides repo, after *Lucky* S01E06 played pink. ✅ Deployed and synced the same day
+(*"Created 1 New Custom Formats"*, 3 profiles updated), and both offending files were deleted
+through Sonarr and replaced — the sweep now reports 0 invisible P5s.
 ⚠️ Remembered `trash_id`s go stale — fetch, don't trust ([[recyclarr-upstream-restructure]]).
 
 ### 4. The last 5 Doctor Who specials — a real numbering divergence, pick a route

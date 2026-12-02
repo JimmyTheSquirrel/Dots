@@ -264,6 +264,32 @@ sonarr:
           - name: Asgard - TV
           - name: Asgard TV - 1080p
           - name: Asgard - Anime
+      # Dolby Vision Profile 5 — the TV half of the block Radarr has had since
+      # 2026-09-07 (see the matching comment under radarr-main). P5's base layer
+      # is IPT-C2 with no HDR10 fallback, so Eclipse — a Pi 5 with no DV support
+      # — decodes it as YCbCr and the picture comes out GREEN AND PINK.
+      #
+      # Added 2026-11-30, after Lucky S01E06 played pink on the TV. Sonarr had
+      # never scored video range at all, so it took the one DV-only release in a
+      # season whose other six are DV.HDR10 (Profile 8.1, whose base layer IS
+      # HDR10 — those direct-play correctly and are deliberately NOT caught).
+      #
+      # ⛔ For that episode's class of file this CF is the ONLY defence. The
+      # client-side patch in plugin.video.jellyfin refuses direct play when the
+      # server reports VideoRangeType == DOVI — but this file was muxed with NO
+      # Dolby Vision configuration record in the container, so ffprobe (and so
+      # Jellyfin) reports plain SDR with no colour metadata at all, and the
+      # patch never sees it. The RPU is there in the bitstream; only the release
+      # NAME gives it away, which is exactly what this matches.
+      # Library sweep 2026-11-30: 57 files the server sees as DOVI, 2 it does
+      # not (Lucky S01E06, Our Flag Means Death S01E09).
+      - trash_ids:
+          - 9b27ab6498ec0f31a3353992e19434ca  # DV (w/o HDR fallback)
+        score: -10000
+        assign_scores_to:
+          - name: Asgard - TV
+          - name: Asgard TV - 1080p
+          - name: Asgard - Anime
       # Accessibility variants — releases where the ONLY audio track is an
       # alternate accessibility mix, not the normal one. Added 2026-08-28
       # after Mythic Quest was found unwatchable: 15 of its episodes were

@@ -143,7 +143,12 @@ Recovery needs remove + re-pair, not `connect`.
 
 ## `diagnostics/` — one-off investigation scripts
 
-Kept for reference, not for re-running. `agg.sh`, `apply.sh`, `lantest.sh`, `par.sh`, `post.sh`,
+**`dv-sweep.py` is the exception — it is meant to be re-run.** It asks Jellyfin for every item
+and lists the Dolby Vision Profile 5 files the SERVER cannot see: a P5 muxed with no DV
+configuration record probes as plain SDR, so the add-on patch never fires and the picture comes
+out green and pink (Lucky S01E06, 2026-11-30). Run it after a batch of new downloads.
+
+The rest are kept for reference, not for re-running. `agg.sh`, `apply.sh`, `lantest.sh`, `par.sh`, `post.sh`,
 `probe.py`, `verify.py`, `final.py`, `scan.sh`, `scan2.sh`, `uncap.sh` are from the September
 network/bitrate investigation; `pair.sh` is from the original controller pairing. They reference
 absolute paths on the Pi and assume state that may no longer exist — read them, don't run them.
@@ -231,3 +236,28 @@ ip route | grep default      # exactly one, dev eth0
 ```
 ⚠️ **`ip route get <dest>` is the honest check** — with both interfaces on one subnet, the
 address a service binds to is decided by the route, not by what looks "primary".
+
+---
+
+## `addon-settings/` — add-on settings worth keeping (added 2026-11-30)
+
+Kodi add-on settings live in `/storage/.kodi/userdata/addon_data/<id>/settings.xml`. They survive
+add-on updates and LibreELEC OS updates; a card re-flash loses them. Only the ones that were a
+decision are mirrored here — not the whole directory.
+
+### `service.upnext.settings.xml` → `addon_data/service.upnext/settings.xml`
+
+The **next-episode button** near the end of an episode (Up Next 1.4.1, official repo). The
+jellyfin add-on was already broadcasting the next episode (`enableUpNext`, on by default) with
+nothing installed to draw it, so the add-on alone was the fix. Three settings are ours:
+
+| setting | ours | why |
+|---|---|---|
+| `autoPlayMode` | `1` (*Stop playing*) | **No autoplay** — ignore the popup and the episode ends as before. |
+| `includeWatched` | `true` | ⛔ the default `false` **hides the popup when the next episode is already watched**, i.e. on every re-watch. It also makes the add-on look dead when you test it on watched episodes. |
+| `enableSkipSegments` | `false` | jellyfin-kodi already draws its own intro/credits skip buttons from the server's media segments. |
+
+Kodi rewrites this file only when a setting is changed through its own UI, so a hand-written
+minimal file sticks — but write it with **Kodi stopped**. Full story, the two-way signal handshake
+with `plugin.video.jellyfin`, and the headless test: `Claude/eclipse.md` → *"Next episode" at the
+end of an episode*.

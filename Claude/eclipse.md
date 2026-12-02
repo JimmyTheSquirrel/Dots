@@ -883,10 +883,11 @@ Two things that look like failures during the first play of a P5 title and are n
 
 **Also fixed at acquisition (2026-09-08).** Radarr now scores TRaSH's **`DV (w/o HDR fallback)`**
 (`923b6abef9b17f937fab56cfcf89e1f1`) at **-10000** in `Asgard - Movies`, so it can never grab a
-P5 movie again. Details and the verification in `Claude/server-info.md`. ⚠️ **`sonarr-main` has no
-equivalent**, so TV keeps acquiring P5 — that is why the count grew from 38 to 42. Mirroring the
-score into the Sonarr block is tracked in `Claude/next-up.md`. None of this does anything for the
-files already on disk — the addon patch above is what covers those.
+P5 movie again. Details and the verification in `Claude/server-info.md`. ✅ **`sonarr-main` now has
+its own** (`9b27ab6498ec0f31a3353992e19434ca`, added 2026-11-30 after *Lucky* S01E06) — until then
+TV kept acquiring P5, which is why the count grew from 38 to 42. None of this does anything for the
+files already on disk — the addon patch above is what covers those, except for the two it cannot
+see (next section).
 
 > An earlier version of this section said acquisition was "deliberately not fixed" and quoted
 > trash_id `58d6a88f13e2db7f5059c41047876f00`. **Both are wrong** — it is now fixed, and that
@@ -898,6 +899,98 @@ files already on disk — the addon patch above is what covers those.
 sets `ForceTranscode`, which empties `DirectPlayProfiles` entirely. Useful for any other
 direct-play-related fault on the remote.
 
+### ⛔⛔ The P5 the server cannot see — *Lucky* S01E06, 2026-11-30
+
+Reported as *"one of the Lucky episodes shows up pink"*. It is DV Profile 5 again — but **the
+add-on patch above cannot catch this one, and no client-side setting can.**
+
+The patch refuses direct play when the server reports `VideoRangeType == DOVI`. This file was
+muxed **with no Dolby Vision configuration record in the container**: the RPU is in the HEVC
+bitstream, but there is no `dvcC`/`dvvC` block for ffprobe to read. So Jellyfin probes it, finds
+no DV and *no colour metadata at all*, and files it as plain **`SDR`** — and the patch, reading
+the server's answer, lets it direct-play.
+
+```
+# E05 (fine)                              # E06 (pink)
+color_space=bt2020nc                      color_space=unknown
+color_transfer=smpte2084                  color_transfer=unknown
+color_primaries=bt2020                    color_primaries=unknown
+dv_profile=8  dv_bl_signal_compat=1       (no stream side data at all)
+                                          frame side data: "Dolby Vision RPU Data"   ← it IS DV
+```
+
+The last line is the tell, and it needs `-show_frames`, not `-show_streams`:
+
+```bash
+ffprobe -v error -select_streams v:0 -read_intervals "%+#2" -show_frames \
+        -show_entries frame_side_data=side_data_type <file>
+```
+
+**It is the file, not Eclipse.** A bare `ffmpeg -frames:v 1` on Asgard — no Kodi, no Pi, no HDMI —
+produces the same green-and-pink frame, while E05 from the same season decodes normally. That also
+settles the escape hatch: **forcing a transcode does not help here.** Jellyfin tone-maps on the
+video range it detected, it detected `SDR`, so it inserts no tone-mapping and re-encodes the
+IPT-C2 base layer exactly as it is. The *Transcode* context action rescues a `DOVI` title; it
+cannot rescue this one.
+
+| | the 57 `DOVI` files | these 2 |
+|---|---|---|
+| Jellyfin sees | `VideoRangeType = DOVI` | `SDR`, no colour fields |
+| add-on patch | refuses direct play → server tone-maps | never fires |
+| *Transcode* context action | works | **does not work** |
+| only defence | — | the release **name**, at acquisition |
+
+**Library sweep, 2026-11-30** (`Resources/Eclipse-Box/diagnostics/dv-sweep.py`, 4182 items):
+
+```
+DOVI 57   DOVIWithHDR10 286   DOVIWithHDR10Plus 92   DOVIInvalid 9   DOVIWithEL 2
+HDR10 267   HDR10Plus 61   HLG 7   SDR 3401
+```
+
+- the **57** `DOVI` are the known P5s — covered by the patch;
+- `DOVIInvalid` (9) and `DOVIWithEL` (2) look alarming and are **fine**: all are Profile 8/7 with
+  a real HDR10 base layer and full `bt2020nc/smpte2084/bt2020` tagging. Do not "fix" them;
+- exactly **two** files are DV in the name, HEVC, with no colour metadata and not reported as
+  `DOVI` — *Lucky* S01E06 and *Our Flag Means Death* S01E09. Those are the invisible P5s.
+
+**Fix — acquisition, finally including TV.** The only signal that survives a bad mux is the
+release name, which is what TRaSH's *DV (w/o HDR fallback)* matches. Radarr has scored it at
+-10000 since 2026-09-08; **Sonarr now does too** (`9b27ab6498ec0f31a3353992e19434ca`, added
+2026-11-30 to all three profiles in `Modules/Server/recyclarr.nix`). It would have rejected this
+release: the name carries `DV` with no `HDR`, from a WEB-DL, group RAWR — the other six episodes
+of the season are `DV.HDR10` and are deliberately left alone.
+
+✅ **Both steps were done on 2026-11-30 and the two files are replaced** (detail after them):
+
+1. `system-rebuild rock Asgard`, then `sudo systemctl restart recyclarr-sync` — the CF is a repo
+   change until it is synced into Sonarr. Asgard needs a password for sudo, so this is rock's to
+   run. The sync logged *"sonarr-main: Created 1 New Custom Formats"* and *"Updated 3 Profiles"*.
+2. **Re-search the two episodes.** The CF only governs new grabs — but once synced, Sonarr also
+   scores the *existing* file by its name at -10000, so almost any other release is an upgrade and
+   a plain *Search* on the episode replaces it. No blocklist and no manual delete needed.
+
+
+**Outcome, 2026-11-30.** Both files were deleted through Sonarr's API and re-searched; both
+replacements imported within ~2 minutes and the sweep now reports **0** invisible P5s.
+
+| | before | after |
+|---|---|---|
+| *Lucky* S01E06 | `SDR`, no colour fields, DV RPU in the bitstream — pink | **`HDR10Plus`**, HEVC Main 10, `bt2020nc/smpte2084/bt2020`, no DV |
+| *OFMD* S01E09 | `SDR`, no colour fields, DV RPU — pink | **`SDR`** for real, HEVC Main, `bt709/bt709/bt709` |
+
+⚠️ Note what *Lucky*'s replacement is: **HDR10+ with no Dolby Vision at all**, so it is now subject
+to the separate, still-open HDR question further down this file (no `HDR_OUTPUT_METADATA` on the
+wire → HDR titles look desaturated). The hue fault is gone; if that episode now looks *washed out*
+rather than pink, that is the other problem, not this one. The rest of the season is DV 8.1 over an
+HDR10 base, so it is no worse than its neighbours.
+
+⚠️ Doing this by hand needed care that is worth repeating: the Sonarr API key is
+`-r-------- root` and Asgard's sudo wants a password, so the operation ran as a script over
+`ssh -t … sudo`. **Match the series by its on-disk FOLDER, not its title** — a title grep for
+`"title":"Lucky",` found nothing and aborted the first run. jq is not on `PATH` on Asgard but
+**is in the store** (`ls -d /nix/store/*-jq-*/bin/jq`); ⛔ `ffprobe` has no `-nostdin` (that is
+ffmpeg only) and **ffprobe reads stdin**, so a script piped in over ssh gets eaten by it — redirect
+each call from `/dev/null`.
 ## Subtitles never came on by themselves — patched 2026-11-21
 
 **The complaint:** "Kodi still won't play English subtitles — we always have to select them by
@@ -1014,6 +1107,111 @@ subtitle track carries no language tag — like the *Lucky* episode above, whose
 `'LocalizedUndefined': 'Undefined'` with no `Language` key at all. It would fall through to
 `BehaviorOnlyForced`, the track is not forced, and nothing is selected. Our releases tag
 inconsistently, so the wildcard is the safer setting.
+
+## "Next episode" at the end of an episode — Up Next (added 2026-11-30)
+
+`service.upnext` **1.4.1**, installed from the bundled official repo (`repository.xbmc.org`).
+
+**Half of this was already on the box, doing nothing.** `plugin.video.jellyfin` has an
+`enableUpNext` setting (default **true**, and it was true here): on every episode start,
+`jellyfin_kodi/player.py`'s `next_up()` asks the server for the adjacent episodes and broadcasts
+the next one. So `kodi.log` has been full of `--[ next up ] {...}` lines for months with **no
+receiver installed to draw them**. Installing the add-on was the whole fix — no patch, no skin
+work, nothing on the server.
+
+The handshake runs both ways, by sender name:
+
+| | sender | message |
+|---|---|---|
+| jellyfin → Up Next | `plugin.video.jellyfin` | `Other.upnext_data`, hex-encoded JSON |
+| Up Next → jellyfin | `upnextprovider.SIGNAL` | `Other.plugin.video.jellyfin_play_action` |
+
+Both names are **load-bearing**: jellyfin's `monitor.py` ignores any sender that is not
+`plugin.video.jellyfin`, `xbmc` or `upnextprovider.signal`, and Up Next names the play-back
+message after whoever sent it the data (`'%s_play_action' % sender`). Press the button and
+jellyfin — not Kodi — plays the next episode, so the server sees a normal play and resume,
+watched state and transcoding decisions all behave as usual.
+
+Installed headlessly the documented way (it opens a confirm dialog on the TV):
+
+```bash
+kodi-send --action="InstallAddon(service.upnext)"
+kodi-send --action="SendClick(11)"        # the affirmative button, accepted blind
+```
+
+### What it looks like
+
+Bingie ships its **own** `script-upnext-upnext.xml` (and `-simple`, `stillwatching`,
+`stillwatching-simple`) — the skin was built expecting this add-on, and the popup is themed. It
+has two completely different looks, chosen by the skin bool **`NextUpNotificationSlim`**, whose
+name is backwards:
+
+| `NextUpNotificationSlim` | what you get |
+|---|---|
+| **false** (what we run) | Two buttons bottom-right over the still-playing video: **Watch credits** and **▶ Next episode in 39**, counting down. |
+| true | A full card: show title, *Starting in Ns…*, the next episode's still with a countdown ring, `S2: E8`, episode title, air date and plot — **and no visible buttons**, OK on the remote plays it. |
+
+Toggle with `kodi-send --action="Skin.SetBool(NextUpNotificationSlim)"` /
+`Skin.Reset(...)`; it lands in `addon_data/skin.bingie/settings.xml`, which Kodi only rewrites on
+shutdown, so **don't read that file to find out which mode is live.**
+
+Focus lands on the ▶ button, not on *Watch credits* — the dialog's `defaultcontrol` is a hidden
+button (3012) whose `onfocus` forwards to the visible one (3097). Verified with
+`System.CurrentControlId`. So **OK on the remote plays the next episode**; Back dismisses.
+
+### Settings — `addon_data/service.upnext/settings.xml`
+
+Mirrored in `Resources/Eclipse-Box/addon-settings/`. Only three are set; everything else is the
+add-on's default.
+
+| setting | ours | why |
+|---|---|---|
+| `autoPlayMode` | `1` = *Stop playing* | **No autoplay.** rock asked for a button, not Netflix: ignore the popup and the episode ends as it always did. `0` makes the countdown roll into the next episode by itself. |
+| `includeWatched` | `true` | ⛔ The default `false` **hides the popup whenever the next episode is already watched** (`playbackmanager.py`'s `include_play_count` gate). That kills it for any re-watch. |
+| `enableSkipSegments` | `false` | jellyfin-kodi already draws its own skip buttons — `skipIntroductionMode`/`skipCreditsMode` are both `2` (*Show skip button*). Two addons offering to skip the same intro is a mess, and jellyfin's is the one fed by the server's segments. |
+
+Kodi only rewrites this file when a setting is changed **through its own UI**, so a hand-written
+minimal file survives — but write it with **Kodi stopped**.
+
+The popup's lead time comes from `customAutoPlayTime` (on by default) in `api.py`'s
+`notification_time()`, by episode length: **>60 min → 60 s, >40 → 50 s, >20 → 40 s, >10 → 30 s,
+else 15 s** before the end. A 26-minute episode gets 40 s.
+
+### ⛔ Testing it on an episode you have already watched shows nothing
+
+With the stock `includeWatched = false`, Up Next receives the data, decides the next episode is
+already watched and **returns before drawing anything** — no popup, no log line, an install that
+looks dead. The first test here did exactly that on *The Good Place* S01E01→E02 and looked like a
+broken handshake. Turning `includeWatched` on is both the fix and the reason the popup now shows
+on a re-watch.
+
+Headless end-to-end test (Kodi idle, nobody watching):
+
+```python
+# JSON-RPC on 127.0.0.1:9090 — see "Kodi settings over JSON-RPC"
+Player.Open {"item": {"episodeid": <a watched episode>}}      # pick one already watched
+Player.Seek  → 55 s before the end                            # popup is due at 40 s
+XBMC.GetInfoLabels {"labels": ["System.CurrentControlId"]}    # 3097 = the ▶ button has focus
+Input.Select                                                  # presses it
+Player.GetItem                                                # → the NEXT episode, at 0:00
+```
+
+Verified 2026-11-30: *The Good Place* S01E01 → **S01E02 "Flying"** started from 0:00 on the press.
+
+⚠️ **Playing a test episode writes to Caitlin's Jellyfin account.** Seeking past 90% marks the
+episode watched, and jellyfin-kodi pushed a `playcount 0` for the *next* episode back to the
+server when it was started and stopped within seconds. Pick a pair that is **already watched**,
+stop within ~15 s (under Kodi's 180 s `ignoresecondsatstart` and Jellyfin's 300 s
+`MinResumeDurationSeconds`, so no resume point is written), and put the playcounts back with
+`VideoLibrary.SetEpisodeDetails` — the add-on syncs that to the server.
+
+### What survives what
+
+Nothing here is a source patch, so **an add-on update does not clobber it** — unlike the DV and
+subtitle patches. `addon_data/service.upnext/settings.xml` survives add-on updates and LibreELEC
+OS updates; only a card re-flash loses it, and then it comes back from
+`Resources/Eclipse-Box/addon-settings/`. A **skin** update could restore
+`NextUpNotificationSlim` to its default — which is the default we want anyway.
 
 ## Video decode: this box has NO H.264 hardware decoder
 

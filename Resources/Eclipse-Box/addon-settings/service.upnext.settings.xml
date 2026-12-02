@@ -1,0 +1,5 @@
+<settings version="2">
+    <setting id="autoPlayMode">1</setting>
+    <setting id="enableSkipSegments">false</setting>
+    <setting id="includeWatched">true</setting>
+</settings>
