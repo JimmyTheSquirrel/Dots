@@ -223,7 +223,9 @@ local function netPill(h)
   return U.pill("Unknown", c)
 end
 
--- What a machine is up to, in a few words: text, colour, glyph
+-- What a machine is up to, in a few words: text, colour, glyph. Only the
+-- Overview's machine cards show it, a quarter of the page wide: about 24
+-- characters fit on the line, so keep the fixed ones under that.
 local function hostState(h)
   local jh = M.jobHost(job)
   if job and jh == h.name then
@@ -235,7 +237,7 @@ local function hostState(h)
     elseif ph == "activate" then
       return M.action(job) == "boot" and "Setting the next boot" or "Switching", U.ACCENT, nil
     elseif ph == "review" then
-      return `Built · {M.changes(job.review)} changes to review`, U.warn(), "eye"
+      return `{F.plural(M.changes(job.review), "change")} to review`, U.warn(), "eye"
     elseif ph == "buildfail" then
       return "The build failed", U.BAD, "alert-triangle"
     elseif ph == "actfail" then
@@ -245,16 +247,16 @@ local function hostState(h)
     end
   end
   if h.mode == "stick" then
-    return "Boot it to install a machine", U.MUTED, "moon"
+    return "Boot it to install", U.MUTED, "moon"
   end
   if M.kept(h) then
     return "Built · not switched yet", U.warn(), "eye"
   end
   if h.state == "offline" then
-    return "Can't see it on the tailnet", U.MUTED, "moon"
+    return "Not on the tailnet", U.MUTED, "moon"
   end
   if h.state == "unreachable" then
-    return "Online, but ssh doesn't answer", U.warn(), "alert-triangle"
+    return "ssh doesn't answer", U.warn(), "alert-triangle"
   end
   if M.waiting(h) > 0 then
     return `{F.plural(M.waiting(h), "commit")} waiting`, U.warn(), "git-commit"
@@ -351,6 +353,22 @@ local function group(label)
   return ui.row({ paddingH = 12 }, { U.small(string.upper(label), nil, { size = 10, weight = "bold" }) })
 end
 
+-- What a running job is doing this second, in one line, for the places with
+-- room for only one (the sidebar card, the Overview's banner): its own words
+-- while it has some (a flake update's input, a download), else the last thing
+-- it printed, else its clock.
+local function jobNow(j)
+  local p = j.progress or {}
+  if p.now and p.now ~= "" then
+    return p.now
+  end
+  local lines = j.lines or {}
+  if #lines > 0 and lines[#lines] ~= "" then
+    return F.cut(lines[#lines], 160)
+  end
+  return p.elapsed and `working · {F.dur(p.elapsed)}` or "working…"
+end
+
 local function sideFoot()
   local kind, host, text = M.headline(status, job)
   if job and (kind == "build" or kind == "activate" or kind == "running" or kind == "ask") then
@@ -361,9 +379,7 @@ local function sideFoot()
         U.text(text, { size = 12, weight = "bold", grow = 1, lines = 2 })
       )),
       kind == "build" and U.bar(frac, U.ACCENT, 4),
-      U.small(kind == "build" and `{F.pct(frac)} · no password yet` or kind == "ask" and "needs your answer"
-        or (job.progress and job.progress.now and job.progress.now ~= "" and job.progress.now)
-        or (job.progress and job.progress.elapsed and `working · {F.dur(job.progress.elapsed)}`) or "working…",
+      U.small(kind == "build" and `{F.pct(frac)} · no password yet` or kind == "ask" and "needs your answer" or jobNow(job),
         nil, { size = 11, lines = 2 })
     ), {
       padding = 12,
@@ -376,12 +392,18 @@ local function sideFoot()
   end
   local repo = status and status.repo or {}
   local clean = (repo.dirty or 0) == 0
+  -- The branch has the top line to itself, cut short with … if it must be (on
+  -- Sisyphus it's "main"), and the counts go under it. Sharing one wrapping
+  -- line, a long branch broke at a hyphen and pushed the count off the end.
+  local sub = `{clean and "clean" or F.plural(repo.dirty, "change")} · {F.short(repo.head)}`
+    .. ((repo.ahead or 0) > 0 and ` · ↑{repo.ahead} to push` or "")
+    .. ((repo.behind or 0) > 0 and ` · ↓{repo.behind}` or "")
   return U.card({
     ui.row({ gap = 8, align = "center" }, {
       U.dot(clean and U.good() or U.warn(), 7),
-      U.text(`{repo.branch or "main"} · {clean and "clean" or F.plural(repo.dirty, "change")}`, { size = 12, weight = "bold", grow = 1, lines = 2 }),
+      U.text(repo.branch or "main", { size = 12, weight = "bold", grow = 1, lines = 1 }),
     }),
-    U.small(`{F.short(repo.head)}{(repo.ahead or 0) > 0 and ` · ↑{repo.ahead} to push` or ""}{(repo.behind or 0) > 0 and ` · ↓{repo.behind}` or ""}`, nil, { size = 11 }),
+    U.small(sub, nil, { size = 11, lines = 2 }),
   }, { padding = 12, gap = 6, fill = "surface_container_high" })
 end
 
@@ -690,7 +712,7 @@ local function stepCaps(h, cur, review)
   local remote = h.name ~= here
   local caps = {
     remote and `here on {here} · no password` or "here · no password",
-    "every package, before anything happens",
+    "every package that changes",
     remote and `asks for {h.user}'s password on {h.name}` or "asks for your password",
   }
   if cur >= 1 and job and job.fin and job.verb == "build" then
@@ -1042,9 +1064,13 @@ end
 local function genList(h)
   local list = gens[h.name]
   if not list then
+    -- listing them is an ssh look, so a machine that's away can't be asked
+    local away = h.state == "offline" or h.state == "unreachable"
+    local note = h.generation and `{h.name} runs generation {h.generation}`
+      or away and `{h.name} has to be online to list them` or ""
     return U.buttons({ U.btn(gensBusy[h.name] and "Looking…" or "Show generations", "stack-2", function()
       fetchGens(h.name)
-    end, { size = "sm", enabled = not gensBusy[h.name] }) }, U.small(h.generation and `{h.name} runs generation {h.generation}` or ""))
+    end, { size = "sm", enabled = not away and not gensBusy[h.name] }) }, U.small(note))
   end
   local rows = {}
   for i, g in ipairs(list) do
@@ -1260,7 +1286,7 @@ local function hero()
     return U.card({ U.cardHead("lock", U.warn(), text, "It's waiting for your answer.", open("Answer it", "chevron-right", true)) },
       { border = U.a(U.warn(), 0.5) })
   elseif kind == "activate" or kind == "running" then
-    return U.card({ U.cardHead("loader-2", U.ACCENT, text, "Working on it.", open("Open", "chevron-right")) },
+    return U.card({ U.cardHead("loader-2", U.ACCENT, text, job and jobNow(job) or "Working on it.", open("Open", "chevron-right")) },
       { border = U.a(U.ACCENT, 0.4) })
   elseif kind == "review" then
     return U.card({ U.cardHead("eye", U.warn(), text,

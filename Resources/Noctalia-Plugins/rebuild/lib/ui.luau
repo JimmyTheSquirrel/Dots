@@ -378,9 +378,13 @@ function U.steps(cur: number, caps: { string }, verb: string?)
       done and ui.glyph({ name = "check", size = 14, color = color })
         or U.text(tostring(i), { size = 12, weight = "bold", color = color }),
     })
-    table.insert(out, ui.row({ gap = 10, align = "center", flexGrow = 1 }, kids(
+    -- Top-aligned, so a caption that wraps grows downwards and the three titles
+    -- stay level; centred, a two-line caption lifted its own title above the
+    -- others. The spacer puts the title's middle on the mark's.
+    table.insert(out, ui.row({ gap = 10, align = "start", flexGrow = 1 }, kids(
       mark,
       ui.column({ gap = 1, flexGrow = 1 }, kids(
+        ui.box({ height = 4 }),
         ui.row({ gap = 5, align = "center" }, kids(
           U.text(names[i], { size = 13, weight = (done or on) and "bold" or "normal", color = (done or on) and U.TEXT or U.MUTED }),
           i == 3 and not done and ui.glyph({ name = "lock", size = 12, color = U.MUTED })
@@ -389,10 +393,13 @@ function U.steps(cur: number, caps: { string }, verb: string?)
       ))
     )))
     if i < 3 then
-      table.insert(out, ui.box({ width = 28, height = 2, radius = 1, fill = done and U.a(U.good(), 0.6) or U.a(U.LINE, 0.8) }))
+      -- level with the marks' middles, however tall the captions make the row
+      table.insert(out, ui.row({ height = 26, align = "center" }, {
+        ui.box({ width = 28, height = 2, radius = 1, fill = done and U.a(U.good(), 0.6) or U.a(U.LINE, 0.8) }),
+      }))
     end
   end
-  return ui.row({ gap = 10, align = "center" }, out)
+  return ui.row({ gap = 10, align = "start" }, out)
 end
 
 -- ── the package diff ────────────────────────────────────────────────────────

@@ -733,7 +733,9 @@ The same jobs in a window: `Resources/Noctalia-Plugins/rebuild/` (Luau, plugin
   Help is the ? at the top. A machine's page is the terminal's three steps, with
   *Switch now* / *At next boot* / *Not now* at the review, and *Forget it* for a
   kept build. Esc, ✕ or a click outside shuts it, and nothing that runs stops
-  with it.
+  with it. While a job runs, the card at the bottom of the sidebar and the
+  Overview's banner both say what it's doing this second (`jobNow`): a flake
+  update's input or download, else the last line it printed, else its clock.
 - **service** (`service.luau`) — follows the running job's log (`tail -F --pid`)
   even with the window shut, keeps the status fresh, sends a notification when a
   job wants you, and picks a running job up again after a shell reload
