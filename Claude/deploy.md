@@ -468,9 +468,12 @@ it, all of them still in the boot menu.
 ## One command, not six
 
 `system-rebuild` is the single entry point. **Run with no arguments it opens a
-full-screen app** (2026-10-06, see "The app" below); the command line, `help` and
-the old inline menus (`system-rebuild --classic`) stay in the bash script. The
-menus are the same in both. The home screen is the DOTS
+full-screen app** (2026-10-06, redesigned 2026-12-03 — see "The app" below: one
+list and one box, and a deploy stops at a review before anything asks for a
+password). On Sisyphus the same jobs are also a **noctalia panel** ("The panel"
+below). The command line, `help` and the old inline menus (`system-rebuild
+--classic`) stay in the bash script, and the rest of this section is about them —
+the app no longer shares their layout. The classic home screen is the DOTS
 wordmark (branch, dirty state, ahead/behind, nixpkgs lock age beside it) and a
 MACHINES panel: this machine's generation, every other machine's tailnet state
 (online / direct or relay / last seen). Below it, four sections:
@@ -559,76 +562,212 @@ no menus, same build → diff → activate output.
 A full-screen terminal app — `Resources/Rebuild/rebuild/`, Python + Textual 8,
 packaged as `system-rebuild-tui` by `Modules/Shell/deploy-tools.nix` and exec'd by
 `system-rebuild.sh` when it gets no arguments in a terminal (`--classic` skips it,
-so the inline menus are the fallback if the app ever breaks). Same menus, same
-jobs, same commands underneath; what's different:
+so the inline menus are the fallback if the app ever breaks). **Redesigned
+2026-12-03** ("cluttered, all over the place"): the machine cards, the preview
+beside every menu and the section menus are gone. The home screen (`home.py`) is
+one list and one box:
 
-- **It owns the screen and animates.** The home screen is the DOTS wordmark
-  (figlet "ANSI Shadow", the gradient, drawn in from the left the first time,
-  then a shine every 10 s) with six lines beside it — host, repo, inputs, a store
-  bar, the last run — and a **card per machine**: online/offline, its generation
-  (remote ones probed over ssh in batch mode every 5 min) and its last deploy —
-  no sparkline (removed 2026-10-06: it read as decoration there; the rebuild-time
-  bars live in the previews and History). A card flashes when its machine changes state,
-  an online one pings every few seconds, and clicking one goes to it. Narrow
-  terminals (< 96 cols) get the small logo and the cards two by two.
-- **A preview beside every menu** (≥ 110 cols, `panels.py`): what ⏎ will do on the
-  highlighted row — the steps, the exact command, the target machine and how its
-  last run went ("✔ switched 2h ago · 3m 12s", "usually ~2m 56s ▂▅▃"). It
-  cross-fades as you move; the highlight wipes in from the left; the mouse
-  highlights on hover.
-- **ctrl+p (or `/`) jumps to anything** (`ui.JumpModal`): type "sw asg", ⏎ —
-  every rebuild of every machine, SSH, the utilities, the Apollo tools, every help
-  page. It's the app's own palette (Textual's is switched off).
-- **A job** has a ticking clock in its banner ("usually 3m" from the history), a
-  progress rail edge to edge (the build's own fraction from nixmon while it
-  builds), stage chips with each stage's time under it, chips counting the
-  package changes (+added −removed ↑upgraded) above the dix diff, and it ends in a
-  card with **tiles** — took, built, changes, closure (+delta), generation —
-  confetti when it worked, a shake when it didn't.
-- **History** (`history.py`): every job the app runs is a line in
-  `~/.local/state/system-rebuild/history.jsonl` (a log, not config — delete it and
-  the app just forgets). Utilities › History shows them by day with each machine's
-  rebuild times. Only the app writes it; the bash command line doesn't.
-- **It tells you when you've wandered off.** The terminal's title follows the job
-  ("⋯ SWITCH Asgard · Build", "✔ Asgard switched"; the old title comes back on
-  exit). If you're in another window when a job of 15 s+ finishes — or when a
-  password or a yes/no is wanted — it rings the bell and sends a desktop
-  notification (`notify-send`, so Noctalia shows it).
-- **The build is drawn live by the app itself** (`nixmon.py`): `nix build
-  --log-format internal-json -v` parsed into every running derivation (phase,
-  elapsed, last log line), every download (bytes, rate), a gradient progress bar.
-  No `nom`. A failed build shows the failing derivation's last log lines.
-- **Prompts are pop-up boxes.** Every command runs in a pty the app owns, made its
-  controlling terminal (`runner.py`), so `sudo`'s password prompt, nixos-rebuild's
-  `--ask-sudo-password` and ssh's "trust this host?" all land in the app: it shows
-  a box, types the answer into that one command, never shows or keeps it. Esc in
-  the box stops the command.
-- **Waiting is a screen, not a question.** Pushing to an offline machine shows a
-  pulse travelling from here to there, pings it every few seconds and carries on
-  by itself when it answers (`t` tries anyway, esc stops).
-- **Faster where it can be.** Every status lookup (tailscale, git, the ssh probe of
-  a remote machine) is async, so menus never freeze; Check hosts evaluates all four
-  hosts at once. Idle, it redraws only for the pings and the shine (~4 % of a core
-  in focus, ~1 % in another window — every idle animation pauses when the terminal
-  loses focus). A border restyle relayouts the screen, so nothing animates a border
-  continuously: the cards only flash on a state change.
-- **Stopping.** Esc during a job asks, then stops it (nix gets SIGTERM and a few
-  seconds to wind down). It refuses mid-activation — a half-switched machine is
-  worse than waiting.
-- **Commands that need the real terminal** — SSH, and the apollo-* tools (INSTALL
-  makes you type the host's name) — run with the app stepped aside, then it comes
-  back.
+```
+  top    the logo (a shine sweeps it now and then) · this machine · one sentence
+         about what matters right now
+  list   machines — Sisyphus, Elektra, Asgard, Apollo — then tools — Control,
+         Maintain, History, Help.  ↑↓ / j k, 1-4 for the machines, or a click
+  box    whatever the list has selected. The keys it takes are drawn along its
+         bottom as bordered buttons (they click too); the hint line under it is
+         only the keys that work everywhere: ctrl+p or / jumps to anything,
+         ? help, q quits
+```
+
+**A machine's box:** online/asleep, its generation and when it was made, NixOS
+and kernel, failed units, a kernel waiting for a reboot; *waiting* — the commits
+on top of what it runs (known once it has been deployed from here: each deploy
+writes the commit it was built from to `deployed/<Host>.json`); *usually* — how
+long its builds take, with a sparkline. Other machines are looked at over ssh
+(batch mode) every 3 min, this one every 30 s. Buttons: ⏎ **Build & review**
+(*Review the changes* when a build is kept) · g **Generations** (⏎ on an older
+one makes it the one the next boot starts — the way back from a bad deploy; asks
+the password) · x **Clean up** · s **SSH** (other machines).
+
+**Deploying happens in the box, in three steps** — `deploy.py`, the one pipeline
+both front ends drive:
+
+1. **Build** — `nix build …toplevel --out-link ~/.local/state/system-rebuild/kept/<Host>`,
+   here, as you. No password, and nothing changes anywhere. Drawn live by
+   `nixmon.py` (every running derivation, every download). esc stops it.
+2. **Review** — `dix <what it runs> <the build>`: every package that changes, the
+   kernel called out, the closure's size and how much it moved, and the commits
+   it was built from (or "+ N uncommitted changes"). ↑↓ / pgup pgdn scroll it.
+3. **Switch now** (⏎) or **Next boot** (b) — only now does sudo ask, in a
+   password box of its own: yours here, the machine's own user's over ssh
+   (`--ask-sudo-password`). The password goes from the box into that one
+   command and is never kept. An activation can't be stopped halfway.
+
+⭐ **The build is kept.** The out-link is a GC root, so *Not now* (esc at the
+review) — or cancelling the password box — loses nothing: the machine shows
+*built · not switched yet*, and ⏎ on it later, from here or from the panel, goes
+straight back to the review without building again. A switch or boot drops it
+(the new generation roots the system from then on). A failed activation keeps it,
+so ⏎ goes back to the review and trying again is one key. A build identical to
+what runs is dropped on the spot (nothing to switch, nothing asked), and a new
+build replaces the old one. The panel's *Forget it* throws one away (`--json
+discard <Host>`).
+
+After it works the box shows took · built · changes · closure · generation and
+what restarted, and **r reboots** — it always asks first ("anything unsaved is
+lost" here, "whatever it's doing stops" for another machine). After *Next boot*
+it says plainly that nothing has changed yet.
+
+⚠ The command line (`system-rebuild USER SYSTEM`) and the classic menus have **no
+review stop**: they diff and activate in one go, as before.
+
+**The tools.**
+- **Control** (`control.py`) — this desktop's own switches. Each part shows only
+  where its command or unit exists, which today means Sisyphus. **Rain**: r on/off,
+  1–4 the presets (drizzle · rain · downpour · storm — on Control the digits pick
+  presets, not machines), l lightning, f flash (`rainglass …`). **Wallpaper**: w
+  opens skwd's picker. **Streaming**: t swaps Wolf ⇄ Sunshine — it asks the
+  password (Wolf is a system unit) and lasts until the next boot, when Wolf is
+  back. **No lights and no Eclipse/Kodi**, on purpose (2026-12-03): those belong
+  to the Asgard dashboards, and rock doesn't want them here.
+- **Maintain** — g Git sync · u Update inputs · x Clean up (this machine) · c
+  Check hosts · k Sync books (Sisyphus) · R Reset to GitHub; with no `~/Dots`, c
+  is *Get the repo* and C is Check hosts. Clean up and Reset ask first. These —
+  and Apollo's tools — still run on the full job screen (live log, stage chips,
+  nixmon, tiles, confetti).
+- **History** — the jobs from `~/.local/state/system-rebuild/history.jsonl`
+  (a log, not config: delete it and the app just forgets), newest first. The panel
+  reads and writes the same file; the bash command line doesn't.
+- **Help** (`help.py`) — a page each: Getting around, Deploying, Control,
+  Maintain, Apollo, The panel, The machines, Command line, Words. `?` opens it
+  from anywhere. **A new key or button needs a line on its page.**
+- **Apollo** (last in the machine list) — d deploy a machine from the stick, s
+  SSH into it (`apollo-connect`), i build the ISO, k a fresh tailnet key. Its
+  deploy menus keep a preview beside them (`panels.py`, the only previews left).
+
+**Questions are boxes** (`ui.ChoiceModal`). One that could hurt — reboot, clean
+up, reset — **starts on the safe answer**, and only the dangerous answer is red
+(the safe keys are `no · cancel · keep · skip`), so a stray ⏎ never deletes or
+reboots anything. Before 2026-12-03 the clean-up question put *Yes* first and a
+reboot of another machine didn't ask at all.
+
+**Kept from before:** every command runs in a pty the app owns (`runner.py`), so
+sudo's prompt, nixos-rebuild's `--ask-sudo-password` and ssh's "trust this
+host?" all land in the app as pop-up boxes; the terminal's title follows the job,
+and a job of 15 s+ that ends — or wants a password — while you're in another
+window rings the bell and sends a `notify-send`; every status lookup is async, so
+nothing freezes; commands that need the real terminal (SSH, the apollo-* tools)
+run with the app stepped aside.
+
+**JSON mode** (`jsonmode.py`) is the app with no screen, for the panel:
+`system-rebuild-tui --json VERB …` prints one JSON object per line, its `"ev"`
+saying what it is. Verbs: `status [--local]` (everything the panel shows;
+`--local` skips the ssh looks), `build | review | discard | generations <Host>`,
+`activate <Host> switch|boot` (the only one that asks for a password), `bootgen
+<Host> <N>`, `reboot <Host>`, `stream wolf|sunshine`, `gc [Host]`, `sync`,
+`update`, `check`, `books`, `reset`, and `stop` (refused mid-activation).
+`--detach` runs the job in a session of its own and returns at once with
+`{"ev":"detached","pid":…,"log":…}`; `current.json` names the running job, and
+there is one at a time (a second gets `{"ev":"busy"}`). Handy by hand too:
+`system-rebuild-tui --json status --local | jq`.
 
 ⚠ The app keeps its own copy of the host table (`hosts.py`) and of the rebuild
-pipeline (`jobs.py`) — the bash script is still the command line. A new machine,
-or a change to how a rebuild runs, goes in both. The help pages are in `help.py`
-(the app) and the `help_*` functions (the command line's `system-rebuild help`).
+pipeline (`deploy.py` for deploys, `jobs.py` for everything else) — the bash
+script is still the command line. A new machine, or a change to how a rebuild
+runs, goes in both. The help pages are in `help.py` (the app) and the `help_*`
+functions (the command line's `system-rebuild help`).
 
 ⚠ **Glance-style trap, Textual edition:** Textual won't tween a CSS `offset` (it
 only animates plain numbers and colours), so slides step the offset themselves
 (`ui.slide`). And `offset`, `size`, `region`, `name` are Widget attributes — a
 widget's own field with one of those names breaks it. Test headless with
-`App.run_test()` + `save_screenshot()`.
+`App.run_test()` + `save_screenshot()`, with stand-ins for `nix`, `dix`,
+`nixos-rebuild`, `ssh` and `sudo` first on PATH. To read what the box says, parse
+the `<text>` runs out of `export_screenshot()`'s SVG: the box draws with the line
+API, so there are no widgets in it to query.
+
+### The panel (noctalia — Sisyphus, 2026-12-03)
+
+The same jobs in a window: `Resources/Noctalia-Plugins/rebuild/` (Luau, plugin
+`rock/rebuild`, `plugin_api = 48`), packaged and turned on by
+`Modules/Desktop/rebuild-panel.nix`, Sisyphus only. It has three parts:
+
+- **bar** (`bar.luau`) — first in the bar's end section, ahead of volume: a
+  hammer that turns into the job's progress, a lock when a password is wanted,
+  an eye when a build waits for review. A click opens the window.
+- **panel** (`panel.luau`) — 1080×720, floating, mid-screen, with the keyboard
+  (exclusive focus), so a password can be typed the moment it's asked for. The
+  sidebar is Overview · the machines · Control · Maintenance · History, and Help
+  is the ? at the top. A machine's page is the terminal's three steps, with
+  *Switch now* / *At next boot* / *Not now* at the review, and *Forget it* for a
+  kept build. Esc, ✕ or a click outside shuts it, and nothing that runs stops
+  with it.
+- **service** (`service.luau`) — follows the running job's log (`tail -F --pid`)
+  even with the window shut, keeps the status fresh, sends a notification when a
+  job wants you, and picks a running job up again after a shell reload
+  (`current.json`) or a sleep (`onResume`).
+
+It does nothing itself: every action is `system-rebuild-tui --json --detach VERB …`
+(JSON mode, above). Kept builds, the history and `deployed/<Host>.json` are
+shared with the terminal, so a build made in one is reviewed in the other.
+
+**To open it on a page:** `noctalia msg panel-open rock/rebuild:panel <page>`,
+where the page is a host name (`Asgard`), `control`, `maint`, `history` or
+`help`. With no page it keeps the last one.
+
+**Passwords.** A question arrives as `{"ev":"ask", …, "answer": <path>}`. The
+panel writes `{"answer": …}` (or `{"cancel": true}`) to `<path>.tmp` and renames
+it over `<path>`, and the job takes it at once and deletes it. It all lives in
+`$XDG_RUNTIME_DIR/system-rebuild` (0700, tmpfs): a password is on disk for at
+most a tenth of a second, readable only by you, never in a log, and never in
+noctalia's state.
+
+**How it gets in.** A `path` plugin source: noctalia scans a read-only directory
+for subdirectories named after the id (`rock/rebuild` → `rebuild/`).
+`rebuild-panel.nix` builds that directory, `noctalia-plugins-dots`: a copy of
+the plugin plus a generated `config.luau` holding the store paths of
+`system-rebuild-tui` (which isn't on PATH) and `tail`. It then adds the
+directory through `my.noctalia.plugins.sources`, enables the id through
+`my.noctalia.plugins.enabled`, and puts the widget first via
+`my.noctalia.barEndFirst` + `lockedSettingsExtra.widget.rebuild.type =
+"rock/rebuild:bar"`. All of these add to the shared lock rather than restate it
+(`Claude/noctalia.md`). A rebuild changes the store path, and noctalia reloads
+the plugin. The GUI can disable it or move the button; the next rebuild puts
+both back. The manifest's `dependencies` is display-only.
+
+⚠⚠ **noctalia keeps props you stop passing.** Its reconciler
+(`src/scripting/ui/ui_tree_reconciler.cpp` in noctalia's source) applies only
+the props present in a render. A prop that was set once and is then left out
+**keeps its old value**. That holds for `visible`, `opacity`, `flexGrow`, every
+frame prop of a row, column, scroll or box (fill, radius, border, gap, padding,
+align, justify, min sizes), and a button's glyph, variant, enabled and selected.
+Label colour, size and weight, glyph colour, tooltips and callbacks do reset.
+On top of that, a child pairs with the first unused old sibling of the same type
+(and key), so unkeyed nodes pair in order, and a card from one page is reused
+for the next page's card. When this bit, the sidebar's old page stayed lit after
+moving, and cards inherited each other's borders.
+
+**The fix is `U.settle(tree)`** (`lib/ui.luau`), run on the whole tree right
+before `panel.render`. It fills every absent prop with what noctalia gives a
+fresh node, so every render states everything. So write `nil` freely
+(`fill = sel and … or nil`). A new kind of node, or a prop that can come and go,
+needs its default in `DEFAULTS` there. `settle` never touches `visible`, because
+a glyph's `suppress()` uses it. There is no "none" colour token: `U.CLEAR` is
+`#00000000`.
+
+**Testing it:**
+- `noctalia plugins lint <dir>` on the built package should report 0 errors.
+- Drive the JSON mode by hand (above).
+- To see it in the real shell, headless (how it was checked on 2026-12-03):
+  - Run sway with `WLR_BACKENDS=headless WLR_RENDERER=pixman
+    WLR_LIBINPUT_NO_DEVICES=1` and a **short `XDG_RUNTIME_DIR`**: sway's IPC
+    socket path has to fit in 108 bytes, or sway segfaults.
+  - Start `dbus-daemon --session --config-file=<dbus>/share/dbus-1/session.conf`.
+  - Start noctalia on Mesa's software EGL (`__EGL_VENDOR_LIBRARY_DIRS=<mesa>/share/glvnd/egl_vendor.d`,
+    `LD_LIBRARY_PATH=<mesa>/lib`, `LIBGL_ALWAYS_SOFTWARE=1`), with Sisyphus's
+    `noctalia-settings-lock.toml` copied to `$XDG_STATE_HOME/noctalia/settings.toml`.
+  - Open pages with `panel-open … <page>` and grab them with
+    `grim -g "740,180 1080x720"` (the window, on a 2560×1080 output).
+  - The headless seat has no pointer, so clicks can't be tested this way.
 
 ## The blank screen on a booted stick — two separate causes
 

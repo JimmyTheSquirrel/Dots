@@ -68,3 +68,6 @@ Input > .input--placeholder { color: #665c54; }
 Input > .input--cursor { background: #fabd2f; color: #1d2021; }
 JumpModal Input:focus { border: tall #83a598; }
 JumpModal Input > .input--cursor { background: #83a598; }
+SudoModal Input { border: round #8ec07c; background: #1d2021; padding: 0 1; }
+SudoModal Input:focus { border: round #8ec07c; }
+SudoModal Input > .input--cursor { background: #8ec07c; color: #1d2021; }

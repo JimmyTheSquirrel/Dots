@@ -8,6 +8,28 @@ let
   # intended behaviour for rock's machines, but a second person's desktop has to
   # be able to differ without forking the whole snapshot.
   noctaliaOptions = { lib, ... }: {
+    # Lists a host ADDS to the shared lock's, rather than restating it in
+    # lockedSettingsExtra (where a list replaces the shared one wholesale, so a
+    # copy would silently stop following it). Modules/Desktop/rebuild-panel.nix
+    # is the user: Sisyphus's own plugin, its source, and its bar button.
+    options.my.noctalia.plugins = {
+      enabled = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        description = "Plugin ids enabled on this host as well as the shared ones.";
+      };
+      sources = lib.mkOption {
+        type = lib.types.listOf (lib.types.attrsOf lib.types.str);
+        default = [ ];
+        description = "[[plugins.source]] tables appended to the shared official + community ones.";
+      };
+    };
+    options.my.noctalia.barEndFirst = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      description = "Widgets put first in the bar's end section, before the shared ones.";
+    };
+
     options.my.noctalia.lockedSettingsExtra = lib.mkOption {
       type = lib.types.attrsOf lib.types.anything;
       default = { };
@@ -39,7 +61,8 @@ in {
         radius = 80;
         start = [ "workspaces" ];
         center = [ "group:g1" ];
-        end = [ "volume" "network" "bluetooth" "notifications" "tray" "clock" ];
+        end = config.my.noctalia.barEndFirst
+          ++ [ "volume" "network" "bluetooth" "notifications" "tray" "clock" ];
 
         # The media + visualizer pill in the centre of the bar.
         capsule_group = [{
@@ -267,11 +290,11 @@ in {
       # found there; niri.nix generates that file plus the niri-keybinds.kdl it
       # includes.
       plugins = {
-        enabled = [ "kenn/keybind-cheatsheet" ];
+        enabled = [ "kenn/keybind-cheatsheet" ] ++ config.my.noctalia.plugins.enabled;
         source = [
           { kind = "git"; name = "official";  location = "https://github.com/noctalia-dev/official-plugins"; }
           { kind = "git"; name = "community"; location = "https://github.com/noctalia-dev/community-plugins"; }
-        ];
+        ] ++ config.my.noctalia.plugins.sources;
       };
     };
 

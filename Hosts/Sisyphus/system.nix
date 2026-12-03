@@ -37,6 +37,9 @@
       self.nixosModules.navi
       # rock's admin helpers: system-rebuild, git-sync, nix-gc, apollo-*.
       self.nixosModules.deploy-tools
+      # system-rebuild as a noctalia window + bar button (needs deploy-tools and
+      # noctalia above). Modules/Desktop/rebuild-panel.nix.
+      self.nixosModules.rebuild-panel
       self.nixosModules.spicetify
       self.nixosModules.discord
       self.nixosModules.tailscale

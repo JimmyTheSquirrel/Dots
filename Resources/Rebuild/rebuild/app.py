@@ -1,25 +1,29 @@
 """system-rebuild — the full-screen app (Textual).
 
-`system-rebuild` with no arguments, in a terminal, opens this. It is the same
-control panel the bash menus were — rebuild this machine, deploy the others,
-look after the repo and the store, drive the Apollo USB — but it owns the
-screen: the logo draws itself in, every machine is a live card, a panel
-beside each menu previews exactly what ⏎ will do (the steps, the command, the
-target, how it went last time), ctrl+p jumps straight to anything, a build is
-drawn live (nixmon.py) under a progress rail, sudo and ssh questions pop up
-as boxes, and a job ends in a card with its numbers — confetti when it
-worked, a shake when it didn't. The terminal's title follows the job, and a
+`system-rebuild` with no arguments, in a terminal, opens this. The home
+screen (home.py) is one list and one box: pick a machine and the box shows
+what it runs and what's waiting for it; ⏎ builds it here, shows every package
+that would change, and only then — Switch or Next boot — asks for a password.
+The tools (Control, Maintain, History, Help) sit in the same list. ctrl+p
+jumps straight to anything; a maintenance job opens a screen of its own and
+ends in a card with its numbers. The terminal's title follows the job, and a
 long one that finishes while you're in another window sends a notification.
+
+The noctalia panel drives the same pipeline (deploy.py) through
+`system-rebuild-tui --json` (jsonmode.py), so a build kept in one is
+reviewed in the other.
 
 The command-line half — `system-rebuild rock Asgard [--boot|--build]`,
 `system-rebuild help`, and the old inline menus as `--classic` — stays in
 Resources/Scripts/system-rebuild.sh.
 
 Layout of this package:
-  hosts.py    the machines, the flake, generations     probe.py   async lookups
-  runner.py   commands in a pty, prompts → modals       jobs.py    what each row does
-  ui.py       palette, gradient, widgets, modals        panels.py  machine cards, previews
-  history.py  what ran before (~/.local/state)          help.py    the help pages
+  home.py     the home screen and the deploy flow        deploy.py  build → review → activate
+  hosts.py    the machines, the flake, generations       probe.py   async lookups
+  runner.py   commands in a pty, prompts → modals        jobs.py    the maintenance jobs
+  ui.py       palette, gradient, widgets, modals         panels.py  menu previews
+  history.py  what ran before (~/.local/state)           help.py    the help pages
+  control.py  rain, wallpaper, Wolf ⇄ Sunshine           jsonmode.py the panel's way in
   nixmon.py   the live build view (nix's internal-json log)
 """
 from __future__ import annotations
@@ -47,44 +51,23 @@ from textual.widget import Widget
 from textual.widgets import RichLog, Static
 
 from . import help as HELP
+from . import home as HOME
 from . import history as HIST
 from . import hosts as H
 from . import jobs as J
 from . import panels as PN
 from . import probe as P
-from .panels import dot
 from .runner import PtyRun, plain
-from .ui import (AQUA, BG, BLUE, DIM, FAINT, FG, GREEN, LINE, ORANGE, PURPLE, RED, YELLOW, Action, Card,
-                 ChoiceModal, Confetti, Crumbs, Header, Hints, I_BACK, I_NIX, I_QUIT, InputModal, Item, JumpModal,
-                 Menu, PasswordModal, Preview, Rail, Section, SpinLine, Stages, Waiting, clock, fade_in,
-                 gradient_text, info, mix, pill, slide, sparkline, spinner)
+from .ui import (AQUA, BG, BLUE, DIM, FG, GREEN, ORANGE, PURPLE, RED, YELLOW, Action, Card, ChoiceModal, Confetti,
+                 Crumbs, Hints, I_BACK, I_NIX, I_QUIT, InputModal, Item, JumpModal, Menu, PasswordModal, Preview,
+                 Rail, Section, SpinLine, Stages, clock, fade_in, gradient_text, info, pill, slide,
+                 sparkline)
 
-I = dict(rebuild="", remote="", utils="", apollo="", switch="", boot="",
-         build="", other="", ssh="", git="", update="", gc="", check="",
-         clone="", reset="", deploy="", iso="", key="", dry="", vm="", warn="",
-         help="", history="", wait="", tip="", books="")
+I = dict(apollo="", ssh="", git="", update="", gc="", check="", clone="", reset="",
+         deploy="", dry="", vm="", warn="", help="", history="", books="")
 
 Job = Callable[["JobScreen"], Awaitable[bool]]
 WIDE = 110          # columns from which a menu gets its preview panel
-
-
-def peer_short(p: P.Peer) -> Text:
-    """For a menu row's right-hand side: just the state and how it's reached."""
-    if p.state == "online":
-        return Text.assemble(("● online", GREEN), (f" · {p.path.split()[0]}", DIM))
-    if p.state == "offline":
-        return Text.assemble(("○ offline", RED), (f" · {P.ago(p.seen) if p.seen else 'never seen'}", DIM))
-    return Text("◌ not on the tailnet" if p.state == "missing" else "◌ unknown", DIM)
-
-
-def peer_phrase(p: P.Peer) -> Text:
-    if p.state == "online":
-        return Text.assemble(("● online", GREEN), (f" · {p.path} · {p.ip}", DIM))
-    if p.state == "offline":
-        return Text.assemble(("○ offline", RED), (f" · {p.seen_text()}", DIM))
-    if p.state == "missing":
-        return Text("◌ not on the tailnet", DIM)
-    return Text("◌ tailscale unavailable", DIM)
 
 
 def here_name() -> str:
@@ -105,8 +88,6 @@ class RebuildApp(App):
         self.free: int | None = None
         self.mount_point = ""
         self.has_apollo = shutil.which("apollo-deploy") is not None
-        self.probes: dict[str, P.Remote] = {}
-        self.probed_at = 0.0
 
     def reload_repo(self) -> None:
         self.repo = H.find_repo()
@@ -116,7 +97,7 @@ class RebuildApp(App):
     def on_mount(self) -> None:
         self.term("\x1b[22;0t")             # keep the terminal's own title, to give it back on exit
         self.set_title("system-rebuild")
-        self.push_screen(HomeScreen())
+        self.push_screen(HOME.HomeScreen())
         self.refresh_state()
         self.set_interval(30, self.refresh_state)
 
@@ -127,26 +108,19 @@ class RebuildApp(App):
             P.apollo_mount() if self.has_apollo else asyncio.sleep(0, ""))
         self.tailnet, self.repo_st, self.free, self.mount_point = ts, st, free, mnt or ""
         self.redraw_menus()
-        if time.monotonic() - self.probed_at > 300:
-            self.probed_at = time.monotonic()
-            self.probe_remotes()
-
-    @work(exclusive=True, group="probe")
-    async def probe_remotes(self) -> None:
-        """Ask every online machine what it runs, all at once, in the background
-        (ssh in batch mode: a machine that would ask for anything just says no)."""
-        hosts = [h for h in H.HOSTS if h.mode == "push" and not (H.THIS and h.name == H.THIS.name)
-                 and self.tailnet.peer(h.name).state == "online"]
-        results = await asyncio.gather(*(P.remote_probe(h) for h in hosts))
-        for h, r in zip(hosts, results):
-            if r.ok or h.name not in self.probes:
-                self.probes[h.name] = r
-        self.redraw_menus()
 
     def redraw_menus(self) -> None:
         for s in self.screen_stack:
             if isinstance(s, MenuScreen):
                 s.rebuild()
+            elif isinstance(s, HOME.HomeScreen):
+                s.redraw()
+
+    def home(self) -> "HOME.HomeScreen":
+        """Back to the home screen (popping whatever is over it)."""
+        while len(self.screen_stack) > 2 and not isinstance(self.screen, HOME.HomeScreen):
+            self.pop_screen()
+        return next(s for s in self.screen_stack if isinstance(s, HOME.HomeScreen))
 
     # the terminal ────────────────────────────────────────────────────────────
     def term(self, seq: str) -> None:
@@ -196,49 +170,43 @@ class RebuildApp(App):
 
     # jump ─────────────────────────────────────────────────────────────────────
     def actions(self) -> list[Action]:
-        """Everything the jump palette can go to — the same rows as the menus."""
+        """Everything the jump palette can go to."""
         out: list[Action] = []
-        if H.THIS:
-            for a, d in (("switch", "build · diff · activate now"), ("boot", "build · diff · on next boot"),
-                         ("build", "build · diff · activate nothing")):
-                out.append(Action(f"job:{a}:{H.THIS.name}", I[a], f"{a.title()} {H.THIS.name}", d, AQUA,
-                                  "Rebuild", "this machine local"))
         for h in H.HOSTS:
-            if (H.THIS and h.name == H.THIS.name):
-                continue
             if h.mode == "stick":
-                out.append(Action(f"job:build:{h.name}", I["build"], f"Build {h.name}", "build its config here",
-                                  AQUA, "Rebuild › Other host"))
                 continue
-            for a, d in (("switch", "build here, push, activate now"),
-                         ("boot", "build here, push, activate on its next reboot"),
-                         ("build", "build here and diff — nothing deployed")):
-                out.append(Action(f"job:{a}:{h.name}", I[a], f"{a.title()} {h.name}", d, BLUE, "Remote",
-                                  f"push deploy {h.ssh}"))
-            out.append(Action(f"ssh:{h.name}", I["ssh"], f"SSH {h.name}", f"a shell on {h.target}", BLUE, "Remote"))
-            out.append(Action(f"go:host:{h.name}", h.icon, h.name, h.role, BLUE, "Remote", "menu machine"))
+            here = bool(H.THIS and h.name == H.THIS.name)
+            out.append(Action(f"deploy:{h.name}", h.icon, f"Build & review {h.name}",
+                              "build here, see every change, then switch or set the next boot", AQUA if here else BLUE,
+                              h.name, "rebuild switch boot deploy diff"))
+            out.append(Action(f"gens:{h.name}", h.icon, f"{h.name}'s generations", "boot into an older one",
+                              AQUA if here else BLUE, h.name, "rollback generation"))
+            out.append(Action(f"job:gc:{h.name}", I["gc"], f"Clean up {h.name}", "delete old generations · gc the store",
+                              YELLOW, h.name, "gc garbage collect free space"))
+            if not here:
+                out.append(Action(f"ssh:{h.name}", I["ssh"], f"SSH {h.name}", f"a shell on {h.target}", BLUE, h.name))
         if self.repo.path:
-            out.append(Action("job:sync", I["git"], "Git sync", "commit · pull --rebase · push", YELLOW, "Utilities"))
+            out.append(Action("job:sync", I["git"], "Git sync", "commit · pull --rebase · push", YELLOW, "Maintain"))
             out.append(Action("job:reset", I["reset"], "Reset to GitHub", "overwrite ~/Dots with GitHub's main", RED,
-                              "Utilities", "pull overwrite hard discard"))
+                              "Maintain", "pull overwrite hard discard"))
             out.append(Action("job:update", I["update"], "Update inputs", "nix flake update + changelog", YELLOW,
-                              "Utilities", "flake lock"))
+                              "Maintain", "flake lock"))
         else:
-            out.append(Action("job:clone", I["clone"], "Get the repo", "clone it to ~/Dots", YELLOW, "Utilities"))
-        out.append(Action("job:gc", I["gc"], "Garbage collect", "old generations · store · docker", YELLOW,
-                          "Utilities", "gc clean free space"))
+            out.append(Action("job:clone", I["clone"], "Get the repo", "clone it to ~/Dots", YELLOW, "Maintain"))
         out.append(Action("job:check", I["check"], "Check hosts", "evaluate every host, build nothing", YELLOW,
-                          "Utilities", "eval"))
+                          "Maintain", "eval"))
         # Sisyphus only: this is rock's second copy of the library, for sending
         # a book to a Kindle. Meaningless on Elektra, and on Asgard the source
         # and the destination would be the same machine.
         if H.THIS and H.THIS.name == "Sisyphus":
             out.append(Action("job:books", I["books"], "Sync books", f"mirror {H.BOOKS_HOST}'s ebooks here",
-                              YELLOW, "Utilities", "ebook kindle library rsync mirror"))
-        out.append(Action("go:history", I["history"], "History", "every job the app has run", YELLOW, "Utilities",
+                              YELLOW, "Maintain", "ebook kindle library rsync mirror"))
+        out.append(Action("go:history", I["history"], "History", "every job the app has run", YELLOW, "History",
                           "log runs"))
         if self.has_apollo:
             out.append(Action("go:apollo", I["apollo"], "Apollo", "the deployer USB", PURPLE, "Apollo", "usb stick"))
+            out.append(Action("go:apollo-deploy", I["deploy"], "Deploy from the stick", "install a machine", PURPLE,
+                              "Apollo", "install nixos-anywhere disko"))
             for k, cmd in (("iso", "apollo-iso"), ("key", "apollo-key"), ("ssh", "apollo-connect")):
                 out.append(Action(f"out:{cmd}", I[k], cmd, PN.APOLLO_TEXT[k][0][:60], PURPLE, "Apollo"))
         for k, (title, accent, icon, _) in HELP.PAGES.items():
@@ -250,15 +218,18 @@ class RebuildApp(App):
         if not key:
             return
         kind, _, rest = key.partition(":")
-        if kind == "job":
+        if kind == "deploy":
+            self.home().deploy(H.BY_NAME[rest])
+        elif kind == "gens":
+            self.home().show_gens(H.BY_NAME[rest])
+        elif kind == "job":
             what, _, host = rest.partition(":")
-            if host:
-                h = H.BY_NAME[host]
-                self.push_screen(JobScreen(lambda j, a=what, h=h: J.rebuild(j, h, a)))
+            if what == "gc":
+                h = H.BY_NAME.get(host) if host else None
+                self.push_screen(JobScreen(lambda j, h=h: J.collect_garbage(j, h)))
             else:
                 self.push_screen(JobScreen({"sync": J.sync_repo, "reset": J.reset_repo, "update": J.update_inputs,
-                                            "clone": J.clone_repo,
-                                            "gc": J.collect_garbage, "check": J.check_hosts,
+                                            "clone": J.clone_repo, "check": J.check_hosts,
                                             "books": J.sync_books}[what]))
         elif kind == "ssh":
             h = H.BY_NAME[rest]
@@ -269,9 +240,11 @@ class RebuildApp(App):
             if rest == "history":
                 self.push_screen(HistoryScreen())
             elif rest == "apollo":
-                self.push_screen(ApolloMenu())
-            elif rest.startswith("host:"):
-                self.push_screen(HostMenu(H.BY_NAME[rest[5:]]))
+                self.home().select_name("Apollo")
+            elif rest == "apollo-deploy":
+                self.push_screen(ApolloDeployMenu())
+            elif rest == "help":
+                self.push_screen(HelpMenu())
         elif kind == "help":
             self.push_screen(HelpPage(rest))
         elif kind == "quit":
@@ -384,7 +357,6 @@ class MenuScreen(Screen):
         elif k == "q":
             self.app.exit()
         elif k == "r":
-            self.app.probed_at = 0
             self.app.refresh_state()
             self.notify("refreshing…", timeout=1.5)
         else:
@@ -393,301 +365,6 @@ class MenuScreen(Screen):
 
     def job(self, fn: Job) -> None:
         self.app.push_screen(JobScreen(fn))
-
-
-class HomeScreen(MenuScreen):
-    accent = AQUA
-    home = True
-
-    def top(self) -> ComposeResult:
-        yield Header(id="header")
-        yield PN.MachineStrip()
-
-    def rebuild(self) -> None:
-        if not self.is_mounted:
-            return
-        app = self.app
-        ver = H.os_version()
-        last = HIST.last(kinds=("switch", "boot", "build"))
-        lines = [
-            Text.assemble(("system-rebuild", f"bold {FG}"), ("  rebuild · deploy · maintain", DIM)),
-            Text.assemble((here_name(), f"bold {AQUA}"), (" · ", DIM), getpass.getuser(),
-                          (f" · NixOS {ver}" if ver else "", DIM)),
-            PN.repo_line(app),
-        ]
-        if app.repo.path:
-            age = H.lock_age(app.repo)
-            lines.append(Text.assemble((f"{'inputs':<7}", DIM), ("nixpkgs commit ", DIM), (P.ago(age), FG)) if age else
-                         Text.assemble((f"{'inputs':<7}", DIM), ("no nixpkgs in flake.lock", DIM)))
-        lines.append(Text.assemble((f"{'store':<7}", DIM), PN.store_line(16)))
-        lines.append(Text.assemble((f"{'last':<7}", DIM), (f"{last.host} " if last else "", f"bold {FG}"),
-                                   PN.run_line(last, "nothing run from the app yet")))
-        self.query_one(Header).lines = tuple(lines)
-        for card in self.query(PN.MachineCard):
-            card.refresh()
-        super().rebuild()
-
-    def on_resize(self, event: events.Resize) -> None:
-        super().on_resize(event)
-        self._fit(event.size.width, event.size.height)
-
-    def _fit(self, width: int, height: int) -> None:
-        # what the cards have to leave room for: the header, the menu (and its
-        # gap), the hints
-        header = 7 if width - 5 >= Header.BIG_FROM else 4
-        menu = self.query_one(Menu).get_content_height(None, None, width) if self.is_mounted else 7
-        self.query_one(PN.MachineStrip).fit(width, height, header + 1 + menu + 1)
-
-    def on_mount(self) -> None:
-        super().on_mount()
-        self._fit(self.size.width, self.size.height)
-
-    def on_machine_card_picked(self, event: PN.MachineCard.Picked) -> None:
-        h = H.BY_NAME[event.name]
-        if H.THIS and h.name == H.THIS.name:
-            self.app.push_screen(RebuildMenu())
-        elif h.mode == "stick":
-            if self.app.has_apollo:
-                self.app.push_screen(ApolloMenu())
-        else:
-            self.app.push_screen(HostMenu(h))
-
-    def spec(self):
-        app = self.app
-        items: list[Item] = []
-        if H.THIS:
-            items.append(Item("rebuild", I["rebuild"], "Rebuild", f"{H.THIS.name} · this machine",
-                              Text("switch · boot · build", DIM), AQUA, preview=lambda: PN.pv_this(app),
-                              title=f"Rebuild · {H.THIS.name}"))
-        else:
-            items.append(Item("rebuild", I["rebuild"], "Rebuild", "build any host's config here", "", AQUA,
-                              preview=lambda: PN.pv_any_host(app)))
-        remotes = Text()
-        for h in H.HOSTS:
-            if (H.THIS and h.name == H.THIS.name) or h.mode == "stick":
-                continue
-            remotes.append(f"{h.name} ", DIM)
-            remotes.append_text(dot(app.tailnet.peer(h.name).state))
-            remotes.append("  ")
-        items.append(Item("remote", I["remote"], "Remote", "deploy over the tailnet", remotes, BLUE,
-                          preview=lambda: PN.pv_remotes(app)))
-        items.append(Item("utils", I["utils"], "Utilities", "keep the repo and the store tidy",
-                          Text("sync · update · gc", DIM), YELLOW, preview=lambda: PN.pv_utils(app)))
-        if app.has_apollo:
-            p = app.tailnet.peer("Apollo")
-            items.append(Item("apollo", I["apollo"], "Apollo", "the deployer USB",
-                              Text.assemble(("stick ", DIM), dot(p.state), ("  usb ", DIM),
-                                            ("✔", GREEN) if app.mount_point else ("–", DIM)), PURPLE,
-                              preview=lambda: PN.pv_apollo(app)))
-        items.append(Item("help", I["help"], "Help", "what everything here does", Text("?", DIM), GREEN,
-                          preview=PN.pv_help_topics))
-        items.append(Item("quit", I_QUIT, "Quit", "", Text("q", DIM), DIM, gap_before=True, preview=PN.pv_tip,
-                          title="Quit — and a tip"))
-        return [], items
-
-    def pick(self, key: str) -> None:
-        self.app.push_screen({"rebuild": RebuildMenu, "remote": RemoteMenu, "utils": UtilsMenu,
-                              "apollo": ApolloMenu, "help": HelpMenu}[key]())
-
-
-class RebuildMenu(MenuScreen):
-    accent, crumbs, topic = AQUA, ["Rebuild"], "rebuild"
-
-    def spec(self):
-        app = self.app
-        notes, items = [], []
-        if H.THIS:
-            h = H.THIS
-            gen, when = H.generation(h.profile)
-            notes.append(Text.assemble(("◆ ", AQUA), (h.name, f"bold {FG}"),
-                                       (f"  {h.key} · generation {gen or '?'}" + (f", built {P.ago(when)}" if when else ""), DIM)))
-            if app.repo.flake != ".":
-                notes.append(Text.assemble(("! ", YELLOW), ("no ~/Dots here — builds ", DIM), H.DOTS_FLAKE, (" (main)", DIM)))
-            items += [
-                Item("switch", I["switch"], "Switch", "build · diff · activate now", "", AQUA,
-                     preview=lambda: PN.pv_action(app, h, "switch", True), title=f"Switch · {h.name}"),
-                Item("boot", I["boot"], "Boot", "build · diff · on next boot",
-                     Text("next reboot" if h.profile == "system" else f"GRUB › {h.name}", DIM), AQUA,
-                     preview=lambda: PN.pv_action(app, h, "boot", True), title=f"Boot · {h.name}"),
-                Item("build", I["build"], "Build", "build · diff · activate nothing",
-                     Text("./result" if app.repo.path else "", DIM), AQUA,
-                     preview=lambda: PN.pv_action(app, h, "build", True), title=f"Build · {h.name}"),
-            ]
-        else:
-            notes.append(Text.assemble(("! ", YELLOW), platform.node(), (" isn't one of ", DIM),
-                                       " ".join(h.name for h in H.HOSTS)))
-        items.append(Item("other", I["other"], "Other host", "build another machine's config, deploy nothing", "",
-                          AQUA, gap_before=bool(items), preview=lambda: PN.pv_other_hosts(app)))
-        return notes, self.tail(items)
-
-    def pick(self, key: str) -> None:
-        if key in ("switch", "boot", "build"):
-            self.job(lambda j, k=key: J.rebuild(j, H.THIS, k))
-        elif key == "other":
-            self.app.push_screen(OtherHostMenu())
-
-
-class OtherHostMenu(MenuScreen):
-    accent, crumbs, topic = AQUA, ["Rebuild", "Other host"], "rebuild"
-
-    def spec(self):
-        app = self.app
-        items = [Item(h.name, h.icon, h.name, h.role, Text(h.key, DIM), AQUA,
-                      preview=lambda h=h: PN.pv_action(app, h, "build", False), title=f"Build · {h.name}")
-                 for h in H.HOSTS if not (H.THIS and h.name == H.THIS.name)]
-        return [Text("builds the config and diffs it against what that machine runs", DIM)], self.tail(items)
-
-    def pick(self, key: str) -> None:
-        self.job(lambda j: J.rebuild(j, H.BY_NAME[key], "build"))
-
-
-class RemoteMenu(MenuScreen):
-    accent, crumbs, topic = BLUE, ["Remote"], "remote"
-
-    def spec(self):
-        app, items = self.app, []
-        for h in H.HOSTS:
-            if (H.THIS and h.name == H.THIS.name) or h.mode == "stick":
-                continue
-            items.append(Item(h.name, h.icon, h.name, h.role, peer_short(app.tailnet.peer(h.name)), BLUE,
-                              preview=lambda h=h: PN.pv_host(app, h)))
-        return [Text("builds here, copies the closure over the tailnet, activates there", DIM)], self.tail(items)
-
-    def pick(self, key: str) -> None:
-        self.app.push_screen(HostMenu(H.BY_NAME[key]))
-
-
-class HostMenu(MenuScreen):
-    accent, topic = BLUE, "remote"
-
-    def __init__(self, host: H.Host):
-        super().__init__()
-        self.host = host
-        self.crumbs = ["Remote", host.name]
-        self.asking = True
-
-    def on_mount(self) -> None:
-        super().on_mount()
-        self.probe()
-        self.spin = self.set_interval(1 / 10, self._spin)
-
-    def _spin(self) -> None:
-        if self.asking and self.host.name not in self.app.probes:
-            self.rebuild()
-        elif not self.asking:
-            self.spin.stop()
-
-    @work(exclusive=True)
-    async def probe(self) -> None:
-        r = await P.remote_probe(self.host)
-        if r.ok or self.host.name not in self.app.probes:
-            self.app.probes[self.host.name] = r
-        self.asking = False
-        self.rebuild()
-
-    def spec(self):
-        app, h, p = self.app, self.host, self.app.tailnet.peer(self.host.name)
-        notes = [peer_phrase(p)]
-        r = app.probes.get(h.name)
-        if self.asking and r is None:
-            notes.append(Text(f"{spinner()} asking {h.name}…", DIM))
-        elif r and r.ok:
-            notes.append(Text.assemble(("running ", DIM), f"generation {r.generation}", (" · up ", DIM), P.uptime_text(r.uptime)))
-            if r.checkout:
-                br, head, when, dirty = r.checkout
-                notes.append(Text.assemble(("its ~/Dots ", DIM), (br, BLUE), (" @ ", DIM), head, (f" ({when})  ", DIM),
-                                           ("✔ clean", GREEN) if not dirty else (f"● {dirty} changed", YELLOW)))
-        elif r is not None:
-            notes.append(Text("couldn't ask over ssh — key not authorised, or it's busy", DIM))
-        items = [
-            Item("switch", I["switch"], "Switch", "build here, push, activate now", "", BLUE,
-                 preview=lambda: PN.pv_action(app, h, "switch", False), title=f"Switch · {h.name}"),
-            Item("boot", I["boot"], "Boot", "build here, push, activate on its next reboot", "", BLUE,
-                 preview=lambda: PN.pv_action(app, h, "boot", False), title=f"Boot · {h.name}"),
-            Item("build", I["build"], "Build", "build here and diff — nothing deployed", "", BLUE,
-                 preview=lambda: PN.pv_action(app, h, "build", False), title=f"Build · {h.name}"),
-            Item("gc", I["gc"], "Garbage collect", "old generations · store · docker, over ssh",
-                 Text("asks first", RED), BLUE,
-                 preview=lambda: PN.pv_gc(app, h), title=f"Garbage collect · {h.name}"),
-            Item("ssh", I["ssh"], "SSH", f"open a shell on {h.name}", Text(h.target, DIM), BLUE,
-                 preview=lambda: PN.pv_ssh(app, h), title=f"SSH · {h.name}"),
-        ]
-        return notes, self.tail(items)
-
-    def pick(self, key: str) -> None:
-        if key == "ssh":
-            self.app.run_outside(["ssh", "-t", self.host.target], f"SSH · {self.host.name}", pause=False)
-        elif key == "gc":
-            self.job(lambda j: J.collect_garbage(j, self.host))
-        else:
-            self.job(lambda j, k=key: J.rebuild(j, self.host, k))
-
-
-class UtilsMenu(MenuScreen):
-    accent, crumbs, topic = YELLOW, ["Utilities"], "utils"
-
-    def spec(self):
-        app, items = self.app, []
-        if app.repo.path:
-            st = app.repo_st
-            meta = Text("…", DIM) if not st else (Text("✔ clean", GREEN) if not st.dirty else Text(f"● {st.dirty} changed", YELLOW))
-            items.append(Item("sync", I["git"], "Git sync", "commit · pull --rebase · push", meta, YELLOW,
-                              preview=lambda: PN.pv_sync(app)))
-            items.append(Item("reset", I["reset"], "Reset to GitHub", "overwrite ~/Dots with GitHub's main",
-                              Text("asks first", RED), RED, preview=lambda: PN.pv_reset(app)))
-            items.append(Item("update", I["update"], "Update inputs", "nix flake update + changelog",
-                              Text(f"nixpkgs commit {P.ago(H.lock_age(app.repo))}", DIM), YELLOW,
-                              preview=lambda: PN.pv_update(app)))
-        else:
-            items.append(Item("clone", I["clone"], "Get the repo", "clone it to ~/Dots, for sync and update",
-                              Text("github", DIM), YELLOW, preview=lambda: PN.pv_clone(app)))
-        items.append(Item("gc", I["gc"], "Garbage collect", "old generations · store · docker",
-                          Text(f"{P.human_bytes(app.free)} free" if app.free else "", DIM), YELLOW,
-                          preview=lambda: PN.pv_gc(app)))
-        items.append(Item("check", I["check"], "Check hosts", "evaluate every host, build nothing",
-                          Text(f"{len(H.HOSTS)} hosts", DIM), YELLOW, preview=lambda: PN.pv_check(app)))
-        if H.THIS and H.THIS.name == "Sisyphus":
-            items.append(Item("books", I["books"], "Sync books", f"mirror {H.BOOKS_HOST}'s ebooks here",
-                              Text(f"{PN.books_here()} here", DIM), YELLOW,
-                              preview=lambda: PN.pv_books(app)))
-        n = len(HIST.load())
-        items.append(Item("history", I["history"], "History", "every job the app has run",
-                          Text(f"{n} run{'s' if n != 1 else ''}" if n else "", DIM), YELLOW,
-                          preview=lambda: PN.pv_history(app)))
-        return [], self.tail(items)
-
-    def pick(self, key: str) -> None:
-        if key == "history":
-            self.app.push_screen(HistoryScreen())
-            return
-        self.job({"sync": J.sync_repo, "reset": J.reset_repo, "update": J.update_inputs, "clone": J.clone_repo,
-                  "gc": J.collect_garbage, "check": J.check_hosts, "books": J.sync_books}[key])
-
-
-class ApolloMenu(MenuScreen):
-    accent, crumbs, topic = PURPLE, ["Apollo"], "apollo"
-
-    def spec(self):
-        app = self.app
-        notes = [Text.assemble((f"{k:<6}", DIM), v) for k, v in PN.apollo_rows(app)]
-        items = [
-            Item("deploy", I["deploy"], "Deploy", "install onto the booted machine", Text("wipes its disks", RED), PURPLE,
-                 preview=lambda: PN.pv_apollo_item(app, "deploy")),
-            Item("ssh", I["ssh"], "SSH", "connect to the booted stick", Text("apollo-connect", DIM), PURPLE,
-                 preview=lambda: PN.pv_apollo_item(app, "ssh")),
-            Item("iso", I["iso"], "Build ISO", "build the image, copy it to the stick", Text("apollo-iso", DIM), PURPLE,
-                 preview=lambda: PN.pv_apollo_item(app, "iso")),
-            Item("key", I["key"], "Tailnet key", "write the auth key onto the stick", Text("apollo-key", DIM), PURPLE,
-                 preview=lambda: PN.pv_apollo_item(app, "key")),
-        ]
-        return notes, self.tail(items)
-
-    def pick(self, key: str) -> None:
-        if key == "deploy":
-            self.app.push_screen(ApolloDeployMenu())
-        else:
-            cmd = {"ssh": "apollo-connect", "iso": "apollo-iso", "key": "apollo-key"}[key]
-            self.app.run_outside([cmd], f"Apollo · {cmd}", pause=key != "ssh")
 
 
 class ApolloDeployMenu(MenuScreen):
@@ -746,11 +423,7 @@ class HelpMenu(MenuScreen):
     accent, crumbs, topic = GREEN, ["Help"], "basics"
 
     def spec(self):
-        descs = {"basics": "the home screen, the keys, the colours", "rebuild": "switch · boot · build · other host",
-                 "remote": "deploying to the other machines", "utils": "sync · update · garbage collect · check",
-                 "apollo": "the deployer USB", "machines": "who's who, and how each is deployed",
-                 "cli": "the same jobs without the menus", "words": "generation, profile, closure, inputs…"}
-        items = [Item(k, icon, title, descs[k], "", accent if k not in ("basics", "machines", "cli", "words") else FG,
+        items = [Item(k, icon, title, HELP.BLURB[k], "", accent if k not in ("basics", "machines", "cli", "words") else FG,
                       preview=lambda k=k: PN.pv_help_page(k))
                  for k, (title, accent, icon, _) in HELP.PAGES.items()]
         items.append(Item("back", I_BACK, "Back", "", Text("esc", DIM), DIM, gap_before=True))
@@ -937,10 +610,9 @@ class JobScreen(Screen):
         self.fn = fn
         self.cancellable = True
         self.finished = False
-        self.next: Job | None = None
+        self.deploy_next: H.Host | None = None
         self.stages: Stages | None = None
         self.pty: PtyRun | None = None
-        self.try_anyway: asyncio.Event | None = None
         self.nixlog = None
         self.kind, self.host, self.tag, self.job_title = "", "", "", ""
         self.stats: dict = {}
@@ -1010,11 +682,12 @@ class JobScreen(Screen):
         self.app.set_title(f"{'✔' if good else '✘'} {title} — system-rebuild")
         if took >= 15:
             self.app.alert(f"{'✔' if good else '✘'} {title}", f"took {P.duration(took)}", good)
-        self.hints(("⏎", "back to the menu"), ("q", "quit"))
+        if good and self.deploy_next:
+            self.hints(("⏎", f"build & review {self.deploy_next.name}"), ("esc", "back"), ("q", "quit"))
+        else:
+            self.deploy_next = None
+            self.hints(("⏎", "back"), ("q", "quit"))
         self.app.refresh_state()
-        if good and self.next:
-            fn, self.next = self.next, None
-            self.app.push_screen(JobScreen(fn))
 
     def _record(self, good: bool, result: str) -> None:
         if not self.kind:
@@ -1124,36 +797,6 @@ class JobScreen(Screen):
             self.follow()
             await asyncio.sleep(1 / 60)
 
-    async def wait_online(self, host: str, label: str = "") -> bool:
-        self.app.tailnet = await P.tailnet()
-        if self.app.tailnet.peer(host).state == "online":
-            return True
-        here, label = here_name(), label or host
-        sec = await self.section(f"Waiting for {label}", self.accent, I["wait"])
-        wait = Waiting(here, label)
-        await sec.mount(wait)
-        await sec.mount(info(f"{label} is {self.app.tailnet.peer(host).state} on the tailnet — power it on and this "
-                             "carries on by itself"))
-        self.follow()
-        self.try_anyway = asyncio.Event()
-        self.hints(("t", "try anyway"), ("esc", "stop"), ("q", "quit"))
-        self.app.set_title(f"◌ waiting for {label} — system-rebuild")
-        try:
-            while not self.try_anyway.is_set():
-                if await P.ping(host):
-                    wait.done()
-                    await sec.mount(J.ok(f"{label} is online"))
-                    return True
-                try:
-                    await asyncio.wait_for(self.try_anyway.wait(), 2.5)
-                except asyncio.TimeoutError:
-                    pass
-            wait.done()
-            return True
-        finally:
-            self.try_anyway = None
-            self.hints(("esc", "stop"), ("q", "quit"))
-
     async def modal(self, screen):
         fut = asyncio.get_running_loop().create_future()
         self.app.push_screen(screen, callback=lambda r: fut.done() or fut.set_result(r))
@@ -1176,8 +819,9 @@ class JobScreen(Screen):
     async def ask_text(self, prompt: str, default: str = ""):
         return await self.modal(InputModal(prompt, default))
 
-    def next_job(self, fn: Job) -> None:
-        self.next = fn
+    def offer_deploy(self, h: H.Host) -> None:
+        """⏎ on the finished card builds H and stops at its review."""
+        self.deploy_next = h
 
     def card(self, good: bool, title: str, rows, tiles: list[tuple[str, str, str]] | None = None) -> None:
         self.outcome = (good, title)
@@ -1191,14 +835,16 @@ class JobScreen(Screen):
     def on_key(self, event: events.Key) -> None:
         k = event.key
         if self.finished:
-            if k in ("enter", "escape", "left", "h"):
+            if k == "enter" and self.deploy_next:
+                h, self.deploy_next = self.deploy_next, None
+                self.app.pop_screen()
+                self.app.home().deploy(h)
+            elif k in ("enter", "escape", "left", "h"):
                 self.app.pop_screen()
             elif k == "q":
                 self.app.exit()
             else:
                 return
-        elif k == "t" and self.try_anyway is not None:
-            self.try_anyway.set()
         elif k in ("escape", "q"):
             self.confirm_stop(quit_after=k == "q")
         else:

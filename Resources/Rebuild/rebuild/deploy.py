@@ -1,0 +1,578 @@
+"""Deploying a machine: build it here, review what would change, then switch
+it or set it for the next boot. The one pipeline both front ends drive — the
+terminal app (app.py) and the noctalia panel (through jsonmode.py) — each
+handing it a Sink that is told what is happening and asked for passwords.
+
+  build     nix build <flake>#nixosConfigurations.<user>-<Host>…toplevel
+              --out-link ~/.local/state/system-rebuild/kept/<Host>
+  review    dix <what it runs> <the build>, parsed into rows
+  activate  nixos-rebuild <switch|boot> --no-reexec --store-path <the build>
+              [-p <profile>] [--target-host user@host --sudo|--ask-sudo-password]
+
+⭐ The out-link is a GC root, so a finished build is KEPT until it is
+activated or thrown away. That is what makes the review a real stop: "Not
+now" loses nothing, and the review can be opened again later — from either
+front end — without building again. A switch or boot drops it (the new
+generation roots the system from then on); a failed activation keeps it, so
+a retry is one keypress.
+
+Nothing here asks for a password until you have chosen Switch or Next boot
+at the review: the build runs as you, and sudo only appears in activate().
+
+When a deploy works, the commit it was built from is written to
+deployed/<Host>.json. That is how the home screen knows what's waiting for a
+machine — the commits on top of what it runs — without building anything.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import re
+import time
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import TYPE_CHECKING, Callable, Protocol
+
+from . import history as HIST
+from . import hosts as H
+from . import probe as P
+from .runner import PtyRun, plain
+
+if TYPE_CHECKING:                     # nixmon pulls in Textual: only a build needs it
+    from .nixmon import NixLog
+
+
+# Tests point this at a fake root: SYSTEM_REBUILD_ROOT=/tmp/x reads
+# /tmp/x/run/current-system and /tmp/x/nix/var/nix/profiles/… instead.
+ROOT = os.environ.get("SYSTEM_REBUILD_ROOT", "")
+
+
+def profile(h: H.Host) -> str:
+    return ROOT + str(H.profile_link(h.profile or "system"))
+
+
+# ── where things are kept ─────────────────────────────────────────────────────
+def state_dir() -> Path:
+    return HIST.path().parent
+
+
+def kept_link(host: str) -> Path:
+    return state_dir() / "kept" / host
+
+
+def _kept_meta(host: str) -> Path:
+    return state_dir() / "kept" / f"{host}.json"
+
+
+def _deployed_meta(host: str) -> Path:
+    return state_dir() / "deployed" / f"{host}.json"
+
+
+@dataclass
+class Kept:
+    """A finished build waiting at its review."""
+    host: str
+    key: str
+    path: str                 # the system's store path
+    t: float                  # when it finished (epoch)
+    rev: str = ""             # the commit it was built from ("" without a checkout)
+    subject: str = ""
+    dirty: int = 0            # files that were uncommitted when it was built
+    took: float = 0.0         # seconds the build took
+    built: int = 0            # derivations built
+    fetched: int = 0          # paths fetched
+    fetched_bytes: int = 0
+
+
+def load_kept(host: str) -> Kept | None:
+    """HOST's kept build, if there is one and its GC root still points at it."""
+    try:
+        d = json.loads(_kept_meta(host).read_text())
+        k = Kept(**{f: d[f] for f in Kept.__dataclass_fields__ if f in d})
+    except (OSError, ValueError, TypeError):
+        return None
+    try:
+        if os.path.realpath(kept_link(host)) != k.path or not os.path.exists(k.path):
+            return None
+    except OSError:
+        return None
+    return k
+
+
+def save_kept(k: Kept) -> None:
+    p = _kept_meta(k.host)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(asdict(k)))
+
+
+def discard(host: str) -> None:
+    """Forget HOST's kept build (its store paths go at the next GC)."""
+    for p in (kept_link(host), _kept_meta(host)):
+        try:
+            p.unlink()
+        except FileNotFoundError:
+            pass
+
+
+def load_deployed(host: str) -> dict:
+    try:
+        d = json.loads(_deployed_meta(host).read_text())
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_deployed(k: Kept, action: str) -> None:
+    p = _deployed_meta(k.host)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps({"rev": k.rev, "dirty": k.dirty, "path": k.path, "action": action, "t": time.time()}))
+
+
+# ── the repo ──────────────────────────────────────────────────────────────────
+async def repo_head(repo: H.Repo) -> tuple[str, str, int]:
+    """(short commit, subject, uncommitted files) of the checkout; ("", "", 0) without one."""
+    if not repo.path:
+        return "", "", 0
+    (rc, out, _), (rs, st, _) = await asyncio.gather(
+        P.run(["git", "log", "-1", "--format=%h%x1f%s"], cwd=repo.path),
+        P.run(["git", "status", "--porcelain"], cwd=repo.path))
+    head, _, subject = out.strip().partition("\x1f") if rc == 0 else ("", "", "")
+    dirty = len([l for l in st.splitlines() if l.strip()]) if rs == 0 else 0
+    return head, subject, dirty
+
+
+async def commits_since(repo: H.Repo, rev: str, limit: int = 30) -> list[tuple[str, str]] | None:
+    """[(short hash, subject)] on HEAD that REV doesn't have, newest first;
+    None when that can't be told (no checkout, or a commit this clone lacks)."""
+    if not repo.path or not rev:
+        return None
+    rc, out, _ = await P.run(["git", "log", f"-{limit}", "--format=%h%x1f%s", f"{rev}..HEAD"], cwd=repo.path)
+    if rc != 0:
+        return None
+    return [tuple(l.split("\x1f", 1)) for l in out.splitlines() if "\x1f" in l]   # type: ignore[misc]
+
+
+# ── a machine, right now ──────────────────────────────────────────────────────
+@dataclass
+class State:
+    """What a machine runs, in one look (one ssh for a remote one)."""
+    ok: bool = False
+    generation: int | None = None
+    gen_time: float | None = None
+    current: str = ""          # /run/current-system's store path
+    uptime: float = 0.0
+    kernel: str = ""           # uname -r
+    kernel_stale: bool = False # booted kernel ≠ the current system's: a reboot is due
+    failed: int = 0            # units in the failed state
+    os: str = ""
+    gens: int = 0              # generations kept (what a clean-up would delete, but one)
+
+
+_LOOK = ("p={profile}; echo \"gen=$(readlink $p)\"; echo \"gent=$(stat -c %Y \"$(dirname $p)/$(readlink $p)\" 2>/dev/null)\";"
+         " echo \"cur=$(readlink -f {root}/run/current-system)\"; echo \"up=$(cut -d' ' -f1 /proc/uptime)\";"
+         " echo \"bk=$(readlink -f {root}/run/booted-system/kernel)\"; echo \"ck=$(readlink -f {root}/run/current-system/kernel)\";"
+         " echo \"failed=$(systemctl --failed --no-legend --plain --no-pager 2>/dev/null | grep -c .)\";"
+         " echo \"kv=$(uname -r)\"; echo \"gens=$(ls -1d $p-*-link 2>/dev/null | wc -l)\";"
+         " . /etc/os-release 2>/dev/null; echo \"os=$VERSION_ID\"")
+
+
+def is_here(h: H.Host) -> bool:
+    return H.THIS is not None and h.name == H.THIS.name
+
+
+async def look(h: H.Host) -> State:
+    """Generation, what runs, uptime, kernel, failed units — here, or over ssh
+    in batch mode (a machine that would ask for anything just says no)."""
+    cmd = _LOOK.format(profile=profile(h), root=ROOT)
+    if is_here(h):
+        rc, out, _ = await P.run(["sh", "-c", cmd], timeout=5)
+    elif h.ssh:
+        rc, out, _ = await P.run(["ssh", *P.SSH_QUIET, h.target, cmd], timeout=9)
+    else:
+        return State()
+    kv = dict(l.split("=", 1) for l in out.splitlines() if "=" in l)
+    if rc != 0 or not kv.get("cur"):
+        return State()
+    gen = kv.get("gen", "").removesuffix("-link").rsplit("-", 1)[-1]
+
+    def num(k: str) -> float:
+        try:
+            return float(kv.get(k) or 0)
+        except ValueError:
+            return 0.0
+
+    return State(True, int(gen) if gen.isdigit() else None, num("gent") or None, kv["cur"], num("up"),
+                 kv.get("kv", ""), bool(kv.get("bk")) and kv.get("bk") != kv.get("ck"), int(num("failed")),
+                 kv.get("os", ""), int(num("gens")))
+
+
+@dataclass
+class Generation:
+    number: int
+    t: float
+    kernel: str
+    current: bool = False
+
+
+async def generations(h: H.Host) -> list[Generation]:
+    """HOST's generations, newest first."""
+    prof = Path(profile(h))
+    cmd = (f"cd {prof.parent} && for l in {prof.name}-*-link; do printf '%s|%s|%s\\n' \"$l\" "
+           f"\"$(stat -c %Y \"$l\")\" \"$(readlink -f \"$l/kernel\")\"; done; echo \"now=$(readlink {prof.name})\"")
+    if is_here(h):
+        rc, out, _ = await P.run(["sh", "-c", cmd], timeout=8)
+    else:
+        rc, out, _ = await P.run(["ssh", *P.SSH_QUIET, h.target, cmd], timeout=12)
+    if rc != 0:
+        return []
+    now = ""
+    gens: list[Generation] = []
+    for line in out.splitlines():
+        if line.startswith("now="):
+            now = line[4:].strip()
+            continue
+        name, _, rest = line.partition("|")
+        t, _, kernel = rest.partition("|")
+        n = name.removesuffix("-link").rsplit("-", 1)[-1]
+        if not n.isdigit():
+            continue
+        m = re.search(r"-linux-([0-9][^/]*)/", kernel)
+        gens.append(Generation(int(n), float(t or 0), m.group(1) if m else ""))
+    for g in gens:
+        g.current = now == f"{prof.name}-{g.number}-link"
+    return sorted(gens, key=lambda g: -g.number)
+
+
+# ── what the front ends implement ─────────────────────────────────────────────
+class Sink(Protocol):
+    """How the pipeline talks to whoever is showing it."""
+    nixlog: NixLog | None      # set while the build runs: everything the build view needs
+    cancellable: bool          # False while activating: nothing may stop it halfway
+
+    def step(self, name: str, state: str, what: str = "") -> None: ...
+    def line(self, text: str) -> None: ...                       # one line of a command's output
+    def partial(self, text: str) -> None: ...                    # the line being written
+    def note(self, kind: str, text: str) -> None: ...            # ok · warn · info · bad
+    async def ask(self, kind: str, prompt: str) -> str | None: ...   # a pty prompt: password / yesno
+
+
+# ── build ─────────────────────────────────────────────────────────────────────
+@dataclass
+class BuildResult:
+    ok: bool
+    kept: Kept | None = None
+    errors: list[str] = field(default_factory=list)   # nix's own error messages, ANSI stripped
+    log_tail: list[str] = field(default_factory=list)  # the failed build's last lines
+
+
+async def build(sink: Sink, repo: H.Repo, h: H.Host) -> BuildResult:
+    """Build H's system here and keep it for the review. Runs as you: no
+    password, and nothing changes on any machine."""
+    from .nixmon import NixLog, nix_build
+    link = kept_link(h.name)
+    link.parent.mkdir(parents=True, exist_ok=True)
+    attr = f"{repo.flake}#nixosConfigurations.{h.key}.config.system.build.toplevel"
+    head, subject, dirty = await repo_head(repo)
+    log = NixLog()
+    sink.nixlog = log
+    sink.step("build", "running")
+    t0 = time.monotonic()
+    rc, out = await nix_build(["nix", "build", attr, "--out-link", str(link), "--print-out-paths"], log)
+    if rc != 0:
+        sink.step("build", "failed")
+        errs = [_strip(e) for e in (log.error_summaries or log.errors)][-4:]
+        return BuildResult(False, errors=errs, log_tail=log.failed_log(12))
+    built = (out[-1].strip() if out else "") or os.path.realpath(link)
+    sink.step("build", "done")
+    k = Kept(h.name, h.key, built, time.time(), head, subject, dirty, time.monotonic() - t0,
+             log.builds_done, log.transfers_done, log.bytes_done)
+    save_kept(k)
+    return BuildResult(True, k)
+
+
+def _strip(s: str) -> str:
+    return plain(s).strip()
+
+
+# ── review ────────────────────────────────────────────────────────────────────
+@dataclass
+class Row:
+    kind: str                 # U upgraded · D downgraded · A added · R removed · C changed
+    name: str
+    old: str = ""
+    new: str = ""
+    note: str = ""
+
+
+@dataclass
+class Review:
+    host: str
+    kept: Kept
+    current: str = ""         # what it runs ("" if that couldn't be read)
+    same: bool = False        # the build IS what it runs
+    readable: bool = True     # dix could compare them
+    rows: list[Row] = field(default_factory=list)
+    counts: dict[str, int] = field(default_factory=dict)
+    size_old: str = ""        # dix's own SIZE line, as it prints it
+    size_new: str = ""
+    size_diff: str = ""
+    kernel: tuple[str, str] | None = None     # (running, built) when the kernel changes
+    generation: int | None = None             # the generation it runs
+    commits: list[tuple[str, str]] | None = None   # what's in the build that the machine doesn't run
+    note: str = ""            # why there's no diff, when there isn't one
+
+    def as_dict(self) -> dict:
+        d = asdict(self)
+        d["rows"] = [asdict(r) for r in self.rows]
+        return d
+
+
+_DIX_ROW = re.compile(r"^\s*\[([A-Z])[^\]]*\]\s+(\S+)\s*(.*)$")
+
+
+def parse_dix(text: str) -> tuple[list[Row], dict[str, str]]:
+    """dix's text → rows, plus {"old", "new", "diff"} from its SIZE/DIFF lines.
+
+    dix prints sections (ADDED, REMOVED, CHANGED…) of rows like
+        [U.] linux        6.12.58 -> 6.12.61
+        [A.] python3.13-pillow  12.0.0
+    then  SIZE: 6.41 GiB -> 6.45 GiB  and  DIFF: 38 MiB."""
+    rows: list[Row] = []
+    size: dict[str, str] = {}
+    for raw in text.splitlines():
+        line = plain(raw).rstrip()
+        if line.startswith("SIZE:"):
+            old, _, new = line[5:].partition("->")
+            size["old"], size["new"] = old.strip(), new.strip()
+            continue
+        if line.startswith("DIFF:"):
+            size["diff"] = line[5:].strip()
+            continue
+        m = _DIX_ROW.match(line)
+        if not m:
+            continue
+        kind, name, rest = m.group(1), m.group(2), m.group(3).strip()
+        old = new = ""
+        if "->" in rest:
+            old, _, new = (s.strip() for s in rest.partition("->"))
+        elif kind == "R":
+            old = rest
+        else:
+            new = rest
+        if kind not in "UDAR":
+            kind = "C"
+        if kind in "UD" and old == new:
+            kind = "C"
+        rows.append(Row(kind, name, old, new))
+    order = {"U": 0, "D": 1, "A": 2, "R": 3, "C": 4}
+    rows.sort(key=lambda r: (order.get(r.kind, 5), r.name != "linux", r.name.lower()))
+    return rows, size
+
+
+async def review(repo: H.Repo, h: H.Host, k: Kept) -> Review:
+    """What would change if K were activated on H."""
+    rv = Review(h.name, k)
+    st = await look(h)
+    rv.current, rv.generation = st.current, st.generation
+    rv.same = bool(st.current) and st.current == k.path
+    if rv.same:
+        return rv
+    if not st.current:
+        rv.readable, rv.note = False, f"couldn't reach {h.name} to see what it runs"
+    elif not os.path.exists(st.current):
+        rv.readable, rv.note = False, f"{h.name} runs a system this machine never built, so there's no package diff"
+    else:
+        rc, out, _ = await P.run(["dix", "--color", "never", st.current, k.path], timeout=120)
+        if rc != 0:
+            rv.readable, rv.note = False, "dix couldn't compare the two systems"
+        else:
+            rv.rows, size = parse_dix(out)
+            rv.size_old, rv.size_new, rv.size_diff = size.get("old", ""), size.get("new", ""), size.get("diff", "")
+    for r in rv.rows:
+        rv.counts[r.kind] = rv.counts.get(r.kind, 0) + 1
+        if r.name == "linux" and r.kind in "UD":
+            rv.kernel = (r.old, r.new)
+            r.note = "after a reboot"
+    dep = load_deployed(h.name)
+    if dep.get("path") == st.current and dep.get("rev") and k.rev:
+        rv.commits = await commits_since(repo, dep["rev"])
+    return rv
+
+
+async def waiting(repo: H.Repo, h: H.Host, current: str) -> list[tuple[str, str]] | None:
+    """The commits on HEAD that H doesn't run yet — known only when the app
+    deployed what it runs (deployed/<Host>.json). None when it can't tell."""
+    dep = load_deployed(h.name)
+    if not current or dep.get("path") != current:
+        return None
+    return await commits_since(repo, dep.get("rev", ""))
+
+
+# ── activate ──────────────────────────────────────────────────────────────────
+@dataclass
+class Activation:
+    ok: bool
+    action: str
+    title: str
+    nxt: str = ""
+    stopped: list[str] = field(default_factory=list)
+    restarted: list[str] = field(default_factory=list)
+    started: list[str] = field(default_factory=list)
+    failed: list[str] = field(default_factory=list)
+    kernel_stale: bool = False
+    gen_before: int | None = None
+    gen_after: int | None = None
+    copied: int = 0
+    retry: str = ""
+
+    def as_dict(self) -> dict:
+        return asdict(self)
+
+
+_UNITS = [
+    (re.compile(r"^stopping the following units: (.*)$"), "stopped"),
+    (re.compile(r"^restarting the following units: (.*)$"), "restarted"),
+    (re.compile(r"^reloading the following units: (.*)$"), "restarted"),
+    (re.compile(r"^starting the following units: (.*)$"), "started"),
+    (re.compile(r"^the following new units were started: (.*)$"), "started"),
+    (re.compile(r"^warning: the following units failed: (.*)$"), "failed"),
+]
+# The point where the copy is over and the machine itself is changing.
+_ACTIVATING = re.compile(r"activating the configuration|stopping the following units|setting up /etc|"
+                         r"updating GRUB|installing the GRUB|switch-to-configuration|Copied|"
+                         r"restarting the following units|starting the following units")
+_COPYING = re.compile(r"^copying path '|^copying \d+ paths")
+
+
+def ssh_target(h: H.Host) -> str:
+    return f"{h.user}@{h.ssh}"
+
+
+async def activate(sink: Sink, repo: H.Repo, h: H.Host, k: Kept, action: str,
+                   started: Callable[[PtyRun], None] | None = None) -> Activation:
+    """Switch to K (action "switch") or make it what H boots next ("boot").
+    This is the only step that asks for a password."""
+    local = is_here(h)
+    target = None if local else ssh_target(h)
+    pflag = ["-p", h.profile] if h.profile not in ("system", "") else []
+    before = await look(h)
+    act = Activation(False, action, "", gen_before=before.generation)
+    if local:
+        cmd = ["sudo", "nixos-rebuild", action, *pflag, "--no-reexec", "--store-path", k.path]
+        sink.step("activate" if action == "switch" else "boot", "running")
+    else:
+        # Passwordless sudo still needs --sudo: --ask-sudo-password is what
+        # turns remote sudo on (system-rebuild.sh, 2026-10-06).
+        quiet = await P.passwordless_sudo(target)
+        cmd = ["nixos-rebuild", action, *pflag, "--no-reexec", "--store-path", k.path,
+               "--target-host", target, "--sudo" if quiet else "--ask-sudo-password"]
+        sink.step("copy", "running", f"to {h.name}")
+    act.retry = " ".join(cmd)
+    phase = ["copy" if not local else ("activate" if action == "switch" else "boot")]
+
+    def line(text: str) -> None:
+        sink.line(text)
+        p = plain(text).strip()
+        if _COPYING.search(p) and p.startswith("copying path"):
+            act.copied += 1
+        if phase[0] == "copy" and _ACTIVATING.search(p):
+            sink.step("copy", "done", f"{act.copied} paths to {h.name}" if act.copied else f"to {h.name}")
+            phase[0] = "activate" if action == "switch" else "boot"
+            sink.step(phase[0], "running")
+        for rx, kind in _UNITS:
+            m = rx.match(p)
+            if m:
+                getattr(act, kind).extend(u.strip() for u in m.group(1).split(",") if u.strip())
+
+    sink.cancellable = False                  # never stop an activation halfway
+    run = PtyRun(cmd, on_line=line, on_partial=sink.partial, ask=sink.ask)
+    if started:
+        started(run)
+    try:
+        rc = await run.run()
+    finally:
+        sink.cancellable = True
+    after = await look(h)
+    act.gen_after = after.generation
+    if rc != 0:
+        # ⚠ A non-zero exit here does NOT mean the switch failed.
+        # switch-to-configuration exits 4 when the system switched perfectly
+        # well but some unit failed to START, and nixos-rebuild passes that
+        # straight out. Against a remote host nixos-rebuild also logs "did you
+        # forget to use --ask-sudo-password?" for ANY non-zero remote sudo
+        # command (nixos_rebuild/process.py), so one unit that would not start
+        # reads as a permissions problem on a deploy that never ran. Both
+        # readings are wrong, so don't believe the exit code — ask the machine.
+        if action != "switch" or not after.current or after.current != k.path:
+            if run.cancelled:
+                act.title = "Not activated — you closed the password box"
+                act.nxt = "the build is kept: the review is one keypress away"
+            else:
+                act.title = f"Activation failed — {h.name}"
+                act.nxt = "the build is kept; nothing it would change has changed"
+            sink.step(phase[0], "failed")
+            return act
+        act.failed = act.failed or await P.failed_units(target)
+    sink.step(phase[0], "done")
+    act.ok = True
+    act.kernel_stale = after.kernel_stale
+    _save_deployed(k, action)
+    discard(h.name)
+    gen = after.generation                    # a boot makes the new one the profile's newest too
+    if action == "switch":
+        act.title = f"{h.name} is on generation {gen}" if gen else f"{h.name} switched"
+        if act.failed:
+            act.nxt = (f"{len(act.failed)} unit{'s' if len(act.failed) > 1 else ''} failed to start"
+                       + (" — the kernel changed, so a reboot should clear it" if act.kernel_stale else ""))
+        elif act.kernel_stale:
+            act.nxt = "its new kernel waits for a reboot · everything else is live"
+        else:
+            act.nxt = "everything is live"
+    else:
+        act.title = f"{h.name} boots into generation {gen} next time" if gen else f"{h.name} is ready for its next boot"
+        act.nxt = ("pick it under GRUB's System Select" if local and pflag else
+                   "nothing restarted; it all happens at the next boot")
+    return act
+
+
+# ── generations, reboot ───────────────────────────────────────────────────────
+async def boot_generation(sink: Sink, h: H.Host, number: int) -> bool:
+    """Make generation NUMBER what H starts next time. Changes nothing now."""
+    prof = profile(h)
+    sh = (f"set -e; sudo nix-env --profile {prof} --switch-generation {number}; "
+          f"sudo {prof}/bin/switch-to-configuration boot")
+    cmd = ["sh", "-c", sh] if is_here(h) else ["ssh", "-tt", "-o", "ConnectTimeout=5", ssh_target(h), sh]
+    sink.cancellable = False
+    try:
+        rc = await PtyRun(cmd, on_line=sink.line, on_partial=sink.partial, ask=sink.ask).run()
+    finally:
+        sink.cancellable = True
+    return rc == 0
+
+
+async def reboot(sink: Sink, h: H.Host) -> bool:
+    """Reboot H (this machine needs no password: logind lets the seat's user)."""
+    if is_here(h):
+        rc, _, _ = await P.run(["systemctl", "reboot"], timeout=10)
+        return rc == 0
+    rc = await PtyRun(["ssh", "-tt", "-o", "ConnectTimeout=5", ssh_target(h), "sudo systemctl reboot"],
+                      on_line=sink.line, on_partial=sink.partial, ask=sink.ask).run()
+    # The connection drops as it goes down: 255 from ssh is the reboot working.
+    return rc in (0, 255)
+
+
+# ── numbers for the summary ───────────────────────────────────────────────────
+KIND_MARK = {"U": "↑", "D": "↓", "A": "+", "R": "−", "C": "~"}
+
+
+def counts_text(counts: dict[str, int]) -> str:
+    return " ".join(f"{KIND_MARK[k]}{counts[k]}" for k in "UDARC" if counts.get(k))
+
+
+def record(kind: str, h: H.Host, ok: bool, t0: float, took: float, result: str, k: Kept | None = None,
+           rv: Review | None = None) -> None:
+    HIST.record(HIST.Run(kind=kind, host=h.name, ok=ok, t=t0, took=round(took, 1),
+                         build=round(k.took, 1) if k else 0.0, result=result,
+                         changed=sum(rv.counts.values()) if rv else 0, built=k.built if k else 0))
+

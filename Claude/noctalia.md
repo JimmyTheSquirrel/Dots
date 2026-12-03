@@ -100,6 +100,19 @@ On a fresh install there is no `settings.toml` yet; the lock script starts from 
 
 **Plugin sources are fetched from GitHub at runtime**, not pinned by the flake — `[[plugins.source]]` points at `noctalia-dev/official-plugins` and `community-plugins` HEAD. This is the one unpinned input in an otherwise fully-pinned config: a fresh install needs network access and gets whatever is current. Pinning would mean vendoring the plugins as a flake input.
 
+### Plugins of our own — a `path` source in the store (2026-12-03)
+
+A host adds plugins through two options. Both **append** to the shared lists in `noctalia.nix` instead of restating them, because a list in `lockedSettingsExtra` would replace the shared one wholesale:
+
+- `my.noctalia.plugins.enabled` — plugin ids, after `kenn/keybind-cheatsheet`.
+- `my.noctalia.plugins.sources` — `[[plugins.source]]` tables, after official + community.
+
+A plugin that lives in this repo uses `{ kind = "path"; name = "dots"; location = "${pkg}"; }`, where `pkg` is a store directory holding one subdirectory per plugin, named after the part of the id after the slash (`rock/rebuild` → `rebuild/`). Unlike the GitHub sources it is **pinned** like everything else, and a rebuild that changes it changes the store path, which makes noctalia reload the plugin. Today the only one is `rock/rebuild`, the system-rebuild panel. It is Sisyphus only, wired by `Modules/Desktop/rebuild-panel.nix` and described in `Claude/deploy.md` → The panel.
+
+`my.noctalia.barEndFirst` puts widgets **first** in `bar.main.end`, ahead of the shared ones (the rebuild hammer sits before volume). A plugin's bar widget also needs a `[widget.<name>] type = "<id>:<entry>"` table, which goes in `my.noctalia.lockedSettingsExtra`.
+
+⚠ **Writing a plugin's UI:** noctalia's reconciler keeps a prop you **stop passing** at its old value. A fill, border or `selected` set in one render and left out of the next stays on screen. The rebuild panel fixes this with `U.settle` in its `lib/ui.luau`, which states every prop on every render; copy it for any new plugin with a UI that changes. Details are in `Claude/deploy.md` → The panel.
+
 ## Idle / monitor power-save (`[idle]`)
 
 Screens DPMS off after **5 minutes** of no input, and back on at the first key or

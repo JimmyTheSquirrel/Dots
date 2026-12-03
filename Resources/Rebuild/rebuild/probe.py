@@ -12,7 +12,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from .hosts import Host, Repo, profile_link
+from .hosts import Repo
 
 
 # ── running things ────────────────────────────────────────────────────────────
@@ -136,11 +136,6 @@ async def tailnet() -> Tailnet:
     return Tailnet(list((data.get("Peer") or {}).values()), True)
 
 
-async def ping(name: str) -> bool:
-    rc, _, _ = await run(["tailscale", "ping", "-c", "1", "--until-direct=false", name], timeout=5)
-    return rc == 0
-
-
 # ── the repo ──────────────────────────────────────────────────────────────────
 @dataclass
 class RepoStatus:
@@ -166,46 +161,6 @@ async def repo_status(repo: Repo) -> RepoStatus | None:
 
 
 # ── other machines ────────────────────────────────────────────────────────────
-@dataclass
-class Remote:
-    ok: bool = False
-    generation: str = "?"
-    uptime: float = 0
-    checkout: tuple[str, str, str, int] | None = None   # branch, head, when, dirty
-
-
-async def remote_probe(h: Host) -> Remote:
-    """What H is running, how long it's been up, and its own ~/Dots if any."""
-    cmd = (f"readlink {profile_link(h.profile)}; cut -d' ' -f1 /proc/uptime;"
-           " if [ -d ~/Dots/.git ]; then git -C ~/Dots log -1 --format='%h|%cr';"
-           " git -C ~/Dots branch --show-current; git -C ~/Dots status --porcelain | wc -l; fi")
-    rc, out, _ = await run(["ssh", *SSH_QUIET, h.target, cmd], timeout=9)
-    lines = out.splitlines()
-    if rc != 0 or not lines:
-        return Remote()
-    gen = lines[0].removesuffix("-link").rsplit("-", 1)[-1]
-    try:
-        up = float(lines[1])
-    except (IndexError, ValueError):
-        up = 0
-    co = None
-    if len(lines) >= 5:
-        head, _, when = lines[2].partition("|")
-        co = (lines[3], head, when, int(lines[4].strip() or 0))
-    return Remote(True, gen, up, co)
-
-
-async def current_system(target: str | None) -> str:
-    """The store path of what's running: here (None) or at user@host over ssh."""
-    if target is None:
-        rc, out, _ = await run(["readlink", "-f", "/run/current-system"], timeout=3)
-    else:
-        rc, out, _ = await run(["ssh", *SSH_QUIET, target, "readlink -f /run/current-system"], timeout=9)
-    return out.strip() if rc == 0 else ""
-
-
-
-
 async def failed_units(target: str | None) -> list[str]:
     """Units sitting in the failed state: here (None) or at user@host over ssh."""
     sh = "systemctl --failed --no-legend --plain --no-pager"
@@ -233,17 +188,11 @@ async def kernel_stale(target: str | None) -> bool:
         rc, out, _ = await run(["ssh", *SSH_QUIET, target, sh], timeout=9)
     paths = out.split()
     return rc == 0 and len(paths) == 2 and paths[0] != paths[1]
+
+
 async def passwordless_sudo(target: str) -> bool:
     rc, _, _ = await run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", target, "sudo -n true"], timeout=9)
     return rc == 0
-
-
-async def closure_size(path: str) -> int | None:
-    rc, out, _ = await run(["nix", "path-info", "-S", path], timeout=30)
-    try:
-        return int(out.split()[1]) if rc == 0 else None
-    except (IndexError, ValueError):
-        return None
 
 
 async def store_free(target: str | None = None) -> int | None:
