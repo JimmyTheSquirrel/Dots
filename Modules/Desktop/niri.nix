@@ -104,6 +104,16 @@
       action.spawn-sh = "noctalia msg desktop-widgets-edit";
     }
     {
+      key = "Mod+R";
+      title = "System Rebuild";
+      category = "Applications";
+      # The system-rebuild panel (Modules/Desktop/rebuild-panel.nix, Sisyphus
+      # only). Plain IPC like Mod+B's cheatsheet, so nothing lands in Apollo's
+      # closure; where the plugin isn't loaded, noctalia just says so. Mod+R was
+      # Reset Height, which moved to Mod+Ctrl+R (niri's own default for it).
+      action.spawn-sh = "noctalia msg panel-toggle rock/rebuild:panel";
+    }
+    {
       key = "Mod+Shift+R";
       title = "Rain on the Glass";
       category = "Applications";
@@ -288,7 +298,8 @@
       action.switch-preset-column-width = _: {};
     }
     {
-      key = "Mod+R";
+      # Was Mod+R until that became System Rebuild (2026-12-03).
+      key = "Mod+Ctrl+R";
       title = "Reset Height";
       category = "Workspace - Management";
       action.reset-window-height = _: {};

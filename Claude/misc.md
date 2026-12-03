@@ -24,6 +24,16 @@ The system-info panel printed on **every new interactive kitty shell and again
 on every `clear`** (`Modules/Shell/zsh.nix`) — so anything it does costs time
 per terminal, not once.
 
+**A kitty shell includes one reached over ssh from kitty** (2026-12-03), such as
+`ssh asgard` or the rebuild panel's *A shell on it*. That shell has no
+`KITTY_WINDOW_ID`, because ssh carries no environment across, so it used to
+start bare. `_in_kitty` now also accepts `SSH_TTY` with `TERM=xterm-kitty`; ssh
+always forwards `TERM`. The logo is drawn by the kitty at **this** end, which
+reads the store path the far side names (`kitty-direct` sends a path, not
+pixels). It shows when that path exists here too, and the same picture built
+from this flake is the same store path on every host. Otherwise only the logo
+is missing; the text still prints.
+
 `Modules/Shell/fastfetch.nix` holds the universal panel: Hardware / Graphics /
 Software / Session in red / yellow / green / cyan, with the stock logo. It also
 exports the pieces as **`self.lib.fastfetch`** (`flake.lib`, same mechanism as

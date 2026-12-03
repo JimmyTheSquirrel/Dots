@@ -50,10 +50,13 @@ BASICS = [
              "the build is kept."),
     ("head", "Colours"),
     ("item", "aqua", "this machine, and the step a deploy is on"),
+    ("item", "green", "it worked; a machine that's online; in the changes, a newer version (↑) or a new "
+             "package (+)"),
     ("item", "yellow · orange", "something for you to look at: a build kept for review, commits waiting, a "
              "reboot pending"),
     ("item", "red", "it didn't work — or a choice that erases something you can't easily undo, which always "
-             "asks first"),
+             "asks first; a machine that isn't online; in the changes, an older version (↓) or a package taken "
+             "out (−)"),
 ]
 
 DEPLOY = [
@@ -63,8 +66,8 @@ DEPLOY = [
              "building, every download, how far along it is. No password, and nothing changes anywhere. esc "
              "stops it."),
     ("item", "2  Review", "every package that would change against what the machine runs now (dix): ↑ upgraded, "
-             "↓ downgraded, + added, − removed, ~ rebuilt. A new kernel is called out. Below it, the commits it "
-             "was built from. ↑↓ scrolls."),
+             "↓ downgraded, + added, − removed, ~ rebuilt — up or in is green, down or out is red. A new kernel "
+             "is called out. Below it, the commits it was built from. ↑↓ scrolls."),
     ("item", "3  Switch", "⏎ switches now: services restart as needed, no reboot. b sets it for the next boot "
              "instead — nothing changes until then. Either way it asks for the password: yours here, or the "
              "machine's own sudo password when it's another machine."),
@@ -116,8 +119,9 @@ MAINTAIN = [
              "message), pull --rebase (GitHub's new commits go underneath yours), push. Anything it can't "
              "commit is stashed and put back. The same as running git-sync."),
     ("item", "u  Update inputs", "nix flake update: fetch the newest nixpkgs, home-manager and every other "
-             "input, then list what moved (old → new, and how old each was). flake.lock changes but isn't "
-             "committed."),
+             "input, drawn live — which input it's asking GitHub about, which new commit it's downloading and "
+             "how much has come, which ones moved — then list what moved (old → new, and how old each was). "
+             "flake.lock changes but isn't committed."),
     ("item", "x  Clean up", "Garbage-collect this machine: delete every old generation, then everything in the "
              "Nix store only they used; hard-link duplicate files; on Sisyphus also prune stopped Docker "
              "containers. You can't roll back past the current generation afterwards — it asks first."),
@@ -163,8 +167,9 @@ APOLLO = [
 ]
 
 PANEL = [
-    ("text", "On Sisyphus, the hammer at the right of the bar is this app as a noctalia panel. Click it and a "
-             "window opens in the middle of the screen; right-click it to look at every machine again."),
+    ("text", "On Sisyphus, the hammer at the right of the bar is this app as a noctalia panel. Click it, or "
+             "press Mod+R, and a window opens in the middle of the screen; right-click it to look at every "
+             "machine again."),
     ("item", "the button", "a hammer while all is quiet; while a job runs it shows the machine and how far "
              "along it is, a lock when it wants a password, an eye when a build waits for review, a warning "
              "when something failed, a tick for a few minutes after it worked."),

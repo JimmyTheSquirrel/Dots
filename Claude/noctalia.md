@@ -70,6 +70,8 @@ noctalia msg wallpaper-get              # Print current internal wallpaper path
 noctalia msg color-scheme-get           # Print active color scheme source and name
 noctalia msg dpms-off / dpms-on         # Monitors off/on via the compositor's own IPC
 noctalia msg caffeine-toggle            # Idle inhibitor on/off (also a bar widget)
+noctalia msg panel-toggle rock/rebuild:panel     # The system-rebuild panel (Sisyphus; niri's Mod+R)
+noctalia msg plugins disable rock/rebuild        # …then `enable`: reloads a plugin (there's no hot reload)
 ```
 
 `noctalia config …` is a separate command family from `noctalia msg …` — it reads
@@ -112,6 +114,13 @@ A plugin that lives in this repo uses `{ kind = "path"; name = "dots"; location 
 `my.noctalia.barEndFirst` puts widgets **first** in `bar.main.end`, ahead of the shared ones (the rebuild hammer sits before volume). A plugin's bar widget also needs a `[widget.<name>] type = "<id>:<entry>"` table, which goes in `my.noctalia.lockedSettingsExtra`.
 
 ⚠ **Writing a plugin's UI:** noctalia's reconciler keeps a prop you **stop passing** at its old value. A fill, border or `selected` set in one render and left out of the next stays on screen. The rebuild panel fixes this with `U.settle` in its `lib/ui.luau`, which states every prop on every render; copy it for any new plugin with a UI that changes. Details are in `Claude/deploy.md` → The panel.
+
+⚠ **Layout in a plugin's UI.** Learned on 2026-12-03, when the rebuild panel's buttons fell out of their cards on Sisyphus. The rules are in `lib/ui/controls/flex.cpp` and `label.cpp` in noctalia's source:
+- A row measures a child that doesn't grow at its natural width and **never shrinks it**. So a row of buttons wider than its card runs straight out of the card. Only a `flexGrow` child is handed an exact share of the space, so only a growing label can wrap or elide.
+- A row **ignores a label's own `width`** and measures the label at its text. For a fixed column (the keys of a key/value list, the columns of a table), put the label in `ui.row({ width = … })` and let it grow inside. The rebuild panel's `U.text(…, { width = … })` does exactly this.
+- Rows have **no `wrap`**. Chips that may not fit on one line have to be packed into rows by hand (`U.flow` in the rebuild panel).
+- A label given a width wraps at it, up to `maxLines`, then elides.
+- Check it in the font the desktop really uses. noctalia's UI asks for `sans-serif`, which on NixOS is DejaVu Sans; the lock's `font_family` only sets the network widget's. A headless test that falls back to a narrower font hides every one of these overflows. See `Claude/deploy.md` → The panel → Testing it.
 
 ## Idle / monitor power-save (`[idle]`)
 

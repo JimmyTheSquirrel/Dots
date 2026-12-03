@@ -578,6 +578,13 @@ one list and one box:
          ? help, q quits
 ```
 
+**The dots** (both front ends, 2026-12-03): a machine that answers, or the one
+you're on, is a green ●; one that doesn't is red; ◌ means it hasn't been looked
+at yet. Apollo is green when it's there to use either way: plugged in here, or
+booted somewhere and on the tailnet. The panel adds amber for *Online · no ssh*
+(on the tailnet, but ssh didn't get in); the terminal's dot goes by the tailnet
+alone.
+
 **A machine's box:** online/asleep, its generation and when it was made, NixOS
 and kernel, failed units, a kernel waiting for a reboot; *waiting* — the commits
 on top of what it runs (known once it has been deployed from here: each deploy
@@ -597,6 +604,9 @@ both front ends drive:
 2. **Review** — `dix <what it runs> <the build>`: every package that changes, the
    kernel called out, the closure's size and how much it moved, and the commits
    it was built from (or "+ N uncommitted changes"). ↑↓ / pgup pgdn scroll it.
+   **Up or in is green** (↑ a newer version, + added), **down or out is red** (↓
+   an older version, − removed), and a rebuild of the same version is grey (~).
+   That's `KIND` in `home.py` and `U.kindColor` in the panel; keep them the same.
 3. **Switch now** (⏎) or **Next boot** (b) — only now does sudo ask, in a
    password box of its own: yours here, the machine's own user's over ssh
    (`--ask-sudo-password`). The password goes from the box into that one
@@ -634,6 +644,17 @@ review stop**: they diff and activate in one go, as before.
   is *Get the repo* and C is Check hosts. Clean up and Reset ask first. These —
   and Apollo's tools — still run on the full job screen (live log, stage chips,
   nixmon, tiles, confetti).
+
+  **Update inputs is drawn live** (`flakemon.py`, 2026-12-03). Plain `nix flake
+  update` prints nothing until it has finished: its progress bar is in no log,
+  so a slow GitHub or a big tarball looked exactly like a hang. It runs with
+  nix's JSON log now, and the screen shows what it's on this second, a bar of
+  inputs checked, and a row per input: asking GitHub, fetching a new commit
+  (bytes so far, and the rate), moved (old date → new, in green), or failed.
+  When nix is done it reads `flake.lock` again, so the final rows are right even
+  where nix's activities said too little. The input names come from the lock's
+  root, and the activities are matched by GitHub owner/repo (the docstring at
+  the top of `flakemon.py` shows what nix 2.34 emits for one input).
 - **History** — the jobs from `~/.local/state/system-rebuild/history.jsonl`
   (a log, not config: delete it and the app just forgets), newest first. The panel
   reads and writes the same file; the bash command line doesn't.
@@ -670,6 +691,15 @@ saying what it is. Verbs: `status [--local]` (everything the panel shows;
 there is one at a time (a second gets `{"ev":"busy"}`). Handy by hand too:
 `system-rebuild-tui --json status --local | jq`.
 
+A maintenance job also sends `{"ev":"progress","kind":"maint",…}` every half
+second while something moves, and every two seconds while nothing does, so its
+clock keeps ticking. It carries `elapsed`, `quiet` (seconds since it last
+printed a line), `last` (that line), and for an update `now`, `frac` and
+`flake`, the per-input rows (`FlakeLog.as_dict()`). The panel draws those rows.
+For any other job it shows the clock and, after 10 s of silence, says the job
+is still going: some steps, such as optimising the store, print nothing until
+they finish.
+
 ⚠ The app keeps its own copy of the host table (`hosts.py`) and of the rebuild
 pipeline (`deploy.py` for deploys, `jobs.py` for everything else) — the bash
 script is still the command line. A new machine, or a change to how a rebuild
@@ -694,10 +724,13 @@ The same jobs in a window: `Resources/Noctalia-Plugins/rebuild/` (Luau, plugin
 - **bar** (`bar.luau`) — first in the bar's end section, ahead of volume: a
   hammer that turns into the job's progress, a lock when a password is wanted,
   an eye when a build waits for review. A click opens the window.
-- **panel** (`panel.luau`) — 1080×720, floating, mid-screen, with the keyboard
-  (exclusive focus), so a password can be typed the moment it's asked for. The
-  sidebar is Overview · the machines · Control · Maintenance · History, and Help
-  is the ? at the top. A machine's page is the terminal's three steps, with
+- **panel** (`panel.luau`) — 1240×820, floating, mid-screen, with the keyboard
+  (exclusive focus), so a password can be typed the moment it's asked for.
+  **Mod+R** toggles it (`Modules/Desktop/niri.nix`; Reset Height moved from Mod+R
+  to Mod+Ctrl+R, niri's own default for it). It was 1080×720 until the real
+  font, wider than the one it was drawn with, pushed buttons out of their cards.
+  The sidebar is Overview · the machines · Control · Maintenance · History, and
+  Help is the ? at the top. A machine's page is the terminal's three steps, with
   *Switch now* / *At next boot* / *Not now* at the review, and *Forget it* for a
   kept build. Esc, ✕ or a click outside shuts it, and nothing that runs stops
   with it.
@@ -705,6 +738,11 @@ The same jobs in a window: `Resources/Noctalia-Plugins/rebuild/` (Luau, plugin
   even with the window shut, keeps the status fresh, sends a notification when a
   job wants you, and picks a running job up again after a shell reload
   (`current.json`) or a sleep (`onResume`).
+
+A machine's **Housekeeping** card is a list of chores, beside *Generations*. Each
+row says what the chore does and has its own button: *A shell on it* (`ssh` in a
+terminal), *Clean up* (old generations, then the store) and *Reboot*. They used
+to be one row of buttons, and the last ones fell off the card's right edge.
 
 It does nothing itself: every action is `system-rebuild-tui --json --detach VERB …`
 (JSON mode, above). Kept builds, the history and `deployed/<Host>.json` are
@@ -766,8 +804,21 @@ a glyph's `suppress()` uses it. There is no "none" colour token: `U.CLEAR` is
     `LD_LIBRARY_PATH=<mesa>/lib`, `LIBGL_ALWAYS_SOFTWARE=1`), with Sisyphus's
     `noctalia-settings-lock.toml` copied to `$XDG_STATE_HOME/noctalia/settings.toml`.
   - Open pages with `panel-open … <page>` and grab them with
-    `grim -g "740,180 1080x720"` (the window, on a 2560×1080 output).
-  - The headless seat has no pointer, so clicks can't be tested this way.
+    `grim -g "660,130 1240x820"` (the window, on a 2560×1080 output).
+  - **Use Sisyphus's font.** noctalia's own UI asks fontconfig for `sans-serif`
+    (the lock's `font_family` is only the network widget's). On NixOS that is
+    DejaVu Sans, which is wider than what a bare headless box picks. Point
+    `FONTCONFIG_FILE` at a `fonts.conf` that includes the system one and maps
+    `sans-serif` to DejaVu Sans, or the panel looks roomier than it is. That is
+    how the clipping of 2026-12-03 slipped through.
+  - The packaged `system-rebuild-tui` uses the real ssh. To show a machine as
+    online, load a copy of the plugin whose `config.luau` points `tui` at a
+    wrapper with stand-ins first on PATH.
+  - There is no hot reload. To pick up an edited copy, run `noctalia msg plugins
+    disable rock/rebuild`, then `enable` it again.
+  - The headless seat has no pointer, so clicks can't be tested this way. Drive
+    the jobs from the command line instead (`--json --detach build <Host>`, then
+    open the page).
 
 ## The blank screen on a booted stick — two separate causes
 

@@ -23,11 +23,14 @@ entry = "service.luau"
 # The window: opens in the middle of the screen and takes the keyboard straight
 # away, so a password can be typed the moment it's asked for. Esc, the close
 # button or a click outside shuts it; nothing that runs stops with it.
+# 1240x820 fits either of Sisyphus's 1080-line screens with the bar showing; it
+# was 1080x720, where a wider font than the one it was drawn with pushed buttons
+# out of their cards.
 [[panel]]
 id = "panel"
 entry = "panel.luau"
-width = 1080
-height = 720
+width = 1240
+height = 820
 placement = "floating"
 position = "center"
 open_near_click = false

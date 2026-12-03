@@ -58,7 +58,7 @@ from . import jobs as J
 from . import panels as PN
 from . import probe as P
 from .runner import PtyRun, plain
-from .ui import (AQUA, BG, BLUE, DIM, FG, GREEN, ORANGE, PURPLE, RED, YELLOW, Action, Card, ChoiceModal, Confetti,
+from .ui import (AQUA, BG, BLUE, DIM, FG, GREEN, PURPLE, RED, YELLOW, Action, Card, ChoiceModal, Confetti,
                  Crumbs, Hints, I_BACK, I_NIX, I_QUIT, InputModal, Item, JumpModal, Menu, PasswordModal, Preview,
                  Rail, Section, SpinLine, Stages, clock, fade_in, gradient_text, info, pill, slide,
                  sparkline)
@@ -648,8 +648,8 @@ class JobScreen(Screen):
         done = sum(1 for s in st.state if s in ("done", "skipped"))
         part = 0.0
         run = st.running()
-        if run == "Build" and self.nixlog is not None:
-            part = self.nixlog.fraction() * 0.95
+        if run and self.nixlog is not None and self.nixlog.phase != "done":
+            part = self.nixlog.fraction() * 0.95   # a build, or a flake update's inputs
         elif run:
             part = 0.3
         return min(1.0, (done + part) / n), "running"
@@ -730,27 +730,26 @@ class JobScreen(Screen):
         await sec.mount(line)
         return line
 
-    async def build(self, sec: Section, argv: list[str]) -> tuple[int, list[str]]:
-        t0 = time.monotonic()
-        if J.nix_build is None:                  # no live view: the plain log
-            rc = await self.run(sec, argv + ["-L"])
-            self.stats["build"] = time.monotonic() - t0
-            return rc, []
-        log = J.NixLog()
+    async def watch(self, sec: Section, argv: list[str], log) -> int:
+        """Run a nix command with its JSON log read live: a NixLog draws as
+        nixmon's build view, a FlakeLog (flake update) as one row per input."""
+        from .flakemon import FlakeLog, FlakeMonitor
+        from .nixmon import BuildMonitor, nix_build
         self.nixlog = log
-        mon = J.BuildMonitor(log)
+        mon = FlakeMonitor(log) if isinstance(log, FlakeLog) else BuildMonitor(log)
         await sec.mount(mon)
         self.follow()
         follow = self.set_interval(0.5, self.follow)
         try:
-            rc, out = await J.nix_build(argv, log)
+            rc, _ = await nix_build(argv, log)
         finally:
             follow.stop()
         mon.finish(rc == 0)
-        self.stats.update(build=time.monotonic() - t0, built=log.builds_done, fetched=log.transfers_done,
-                          fetched_bytes=log.bytes_done)
+        if rc != 0:
+            for e in (log.error_summaries or log.errors)[-2:]:
+                await sec.mount(J.bad("nix said", e.strip()[-1500:]))
         self.follow()
-        return rc, out
+        return rc
 
     async def run(self, sec: Section, argv: list[str], where: str = "") -> int:
         log = RichLog(max_lines=5000, wrap=False, markup=False, highlight=False, classes="log")
@@ -891,8 +890,8 @@ class DiffSummary(Static):
 
     def __init__(self, counts: dict[str, int]):
         t = Text()
-        style = {"added": ("+", GREEN), "removed": ("−", RED), "upgraded": ("↑", AQUA), "downgraded": ("↓", ORANGE),
-                 "changed": ("~", YELLOW)}
+        style = {"added": ("+", GREEN), "removed": ("−", RED), "upgraded": ("↑", GREEN), "downgraded": ("↓", RED),
+                 "changed": ("~", DIM)}        # up or in green, down or out red (home.py's KIND)
         for k in ("upgraded", "added", "removed", "downgraded", "changed"):
             n = counts.get(k)
             if n:

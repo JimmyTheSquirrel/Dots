@@ -54,7 +54,9 @@ TOOL_NOTE = {"Control": "this desktop", "Maintain": "the repo and the store", "H
              "Help": "how this works"}
 MODE_WORD = {"build": "building", "review": "review the changes", "switch": "switching", "done": "done",
              "failed": "didn't finish"}
-KIND = {"U": ("↑", AQUA), "D": ("↓", ORANGE), "A": ("+", GREEN), "R": ("−", RED), "C": ("~", YELLOW)}
+# Green for what goes up or arrives, red for what goes down or away; a rebuild of
+# the same version is neither. (The panel's diff uses the same rule: lib/ui.luau.)
+KIND = {"U": ("↑", GREEN), "D": ("↓", RED), "A": ("+", GREEN), "R": ("−", RED), "C": ("~", DIM)}
 SELFG = "#fbf1c7"
 
 
@@ -565,13 +567,15 @@ class HomeScreen(Screen):
 
     # list ─────────────────────────────────────────────────────────────────────
     def machine_glyph(self, h: H.Host) -> Text:
+        # online green, offline red (as the panel's dots); not looked at yet, grey
         if D.is_here(h):
-            return Text("●", f"bold {AQUA}")
-        p = self.app.tailnet.peer(h.ssh or h.name)
-        if p.state == "online":
             return Text("●", f"bold {GREEN}")
-        if p.state == "offline":
-            return Text("○", f"bold {FAINT}")
+        p = self.app.tailnet.peer(h.ssh or h.name)
+        # the stick is there to use when it's booted on the tailnet or plugged in here
+        if p.state == "online" or (h.mode == "stick" and getattr(self.app, "mount_point", "")):
+            return Text("●", f"bold {GREEN}")
+        if p.state == "offline" or h.mode == "stick":
+            return Text("●", f"bold {RED}")
         return Text("◌", FAINT)
 
     def row_right(self, key: str) -> Text:
@@ -1002,10 +1006,9 @@ class HomeScreen(Screen):
                          "Nothing to switch.", DIM)]
             return out, [("enter", "Done", True, "⏎")], note
         counts = Text()
-        for kind, word, col in (("U", "upgraded", AQUA), ("D", "downgraded", ORANGE), ("A", "added", GREEN),
-                                ("R", "removed", RED), ("C", "changed", YELLOW)):
+        for kind, word in (("U", "upgraded"), ("D", "downgraded"), ("A", "added"), ("R", "removed"), ("C", "changed")):
             if rv.counts.get(kind):
-                counts.append(f"{KIND[kind][0]}{rv.counts[kind]} {word}", f"bold {col}")
+                counts.append(f"{KIND[kind][0]}{rv.counts[kind]} {word}", f"bold {KIND[kind][1]}")
                 counts.append("  ")
         size = Text(f"closure {rv.size_diff}" if rv.size_diff else "", DIM)
         if rv.size_old and rv.size_new:
@@ -1017,12 +1020,12 @@ class HomeScreen(Screen):
             g, col = KIND[r.kind]
             name = cut(Text(r.name, FG), 24)
             t = Text.assemble((g + " ", f"bold {col}"), name, " " * (24 - name.cell_len))
-            if r.kind in "UD":
-                t.append_text(Text.assemble((f"{r.old:<12}", DIM), ("→  ", FAINT), (r.new, f"bold {FG}")))
+            if r.kind in "UD":                     # the build's side wears the colour
+                t.append_text(Text.assemble((f"{r.old:<12}", DIM), ("→  ", col), (r.new, f"bold {col}")))
             elif r.kind == "A":
-                t.append_text(Text.assemble((f"{'new':<12}", FAINT), ("   ", ""), (r.new, GREEN)))
+                t.append_text(Text.assemble((f"{'—':<12}", FAINT), ("   ", ""), (r.new or "added", f"bold {col}")))
             elif r.kind == "R":
-                t.append_text(Text.assemble((f"{r.old:<12}", RED), ("   ", ""), ("gone", FAINT)))
+                t.append_text(Text.assemble((f"{r.old:<12}", DIM), ("   ", ""), ("removed", f"bold {col}")))
             else:
                 t.append("same version, rebuilt", FAINT)
             out.append(lr(t, Text(r.note, ORANGE if r.kind == "U" else FAINT), w))

@@ -142,11 +142,15 @@ function M.headline(status, job)
   if ph == "review" then
     return "review", jh, `{jh} is built: {M.changes(job.review)} changes to review`
   end
+  -- A job's own titles start lower case ("3 inputs updated"): a headline doesn't.
+  local function cap(s)
+    return string.upper(string.sub(s, 1, 1)) .. string.sub(s, 2)
+  end
   if ph == "buildfail" or ph == "actfail" or ph == "failed" then
-    return "failed", jh, (job.fin and job.fin.title) or "That didn't work"
+    return "failed", jh, cap((job.fin and job.fin.title) or "That didn't work")
   end
   if ph == "done" or ph == "finished" or ph == "same" then
-    return "done", jh, (job.fin and job.fin.title) or "Done"
+    return "done", jh, cap((job.fin and job.fin.title) or "Done")
   end
   for _, h in ipairs(M.machines(status)) do
     if M.kept(h) then

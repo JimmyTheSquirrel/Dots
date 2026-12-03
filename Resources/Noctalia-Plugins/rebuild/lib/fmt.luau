@@ -75,20 +75,23 @@ function M.uptime(secs: number?): string
   return `{m}m`
 end
 
+-- Decimal units, rounded exactly as the terminal app's fmt_bytes (nixmon.py)
+-- does, so a live line the app wrote and a row the panel wrote never disagree:
+-- 512 B, 12.3 kB, 45.2 MB, 1.23 GB.
 function M.bytes(n: number?): string
   if not n or n <= 0 then
     return "0 B"
   end
-  local units = { "B", "KiB", "MiB", "GiB", "TiB" }
-  local i = 1
-  while n >= 1024 and i < #units do
-    n /= 1024
-    i += 1
+  for _, u in ipairs({ { 1e9, "GB" }, { 1e6, "MB" }, { 1e3, "kB" } }) do
+    if n >= u[1] * 0.9995 then
+      local v = n / u[1]
+      if v >= 99.95 then
+        return string.format("%.0f %s", v, u[2])
+      end
+      return string.format((u[2] == "GB" and v < 9.995) and "%.2f %s" or "%.1f %s", v, u[2])
+    end
   end
-  if i == 1 then
-    return `{math.floor(n)} B`
-  end
-  return string.format(n < 10 and "%.1f %s" or "%.0f %s", n, units[i])
+  return `{math.floor(n)} B`
 end
 
 -- plural(3, "change") → "3 changes"; plural(1, "commit") → "1 commit"
