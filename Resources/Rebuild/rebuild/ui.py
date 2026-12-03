@@ -7,7 +7,8 @@ the app and the command-line half look like one thing.
 Everything that moves moves on a timer that only runs while there's something
 to animate (the logo's intro and its shine every few seconds, a spinner while
 a job runs, confetti for a second or two), so an idle menu costs next to
-nothing. The app-aware pieces — machine cards, the previews — are panels.py.
+nothing. The home screen (its logo included) is home.py; the previews beside
+the Apollo and Help menus are panels.py.
 """
 from __future__ import annotations
 
@@ -162,11 +163,6 @@ def clock(s: float) -> str:
 
 
 # ── the logo ──────────────────────────────────────────────────────────────────
-LOGO_SMALL = [
-    "█▀▀▄ ▄▀▀▄ ▀▀█▀▀ ▄▀▀▀",
-    "█  █ █  █   █    ▀▀▄",
-    "█▄▄▀ ▀▄▄▀   █   ▄▄▄▀",
-]
 LOGO_BIG = [                              # figlet "ANSI Shadow"
     "██████╗  ██████╗ ████████╗███████╗",
     "██╔══██╗██╔═══██╗╚══██╔══╝██╔════╝",
@@ -175,107 +171,6 @@ LOGO_BIG = [                              # figlet "ANSI Shadow"
     "██████╔╝╚██████╔╝   ██║   ███████║",
     "╚═════╝  ╚═════╝    ╚═╝   ╚══════╝",
 ]
-
-
-def logo_rows(rows: list[str], reveal: float = 1.0, shine: float | None = None) -> list[Text]:
-    """The logo along the gradient. Solid blocks take the colour; the box
-    lines (the ANSI-shadow 'depth') take a darker shade of it. REVEAL (0–1)
-    draws it in from the left with a bright edge; SHINE sweeps a diagonal band."""
-    width = max(len(r) for r in rows)
-    out = []
-    for y, row in enumerate(rows):
-        t = Text()
-        for x, ch in enumerate(row):
-            u = x / max(1, width - 1)
-            if ch == " ":
-                t.append(" ")
-                continue
-            edge = reveal * (width + 6) - (x + y)          # cells left of the edge are in
-            if edge < 0:
-                t.append(" ")
-                continue
-            base = grad(u)
-            c = base if ch in "█▀▄" else mix(base, BG, 0.55)
-            if edge < 4 and reveal < 1:
-                c = mix(c, "#ffffff", 0.75 * (1 - edge / 4))
-            if shine is not None:
-                d = abs((x + y * 2) / (width + 2 * len(rows)) - shine)
-                if d < 0.07:
-                    c = mix(c, "#ffffff", 0.5 * (1 - d / 0.07))
-            t.append(ch, c)
-        out.append(t)
-    return out
-
-
-class Header(Widget):
-    """The home screen's top: DOTS along the gradient — drawn in from the left
-    the first time, a shine sweeping across it every few seconds — with up to
-    six lines beside it and the time in the corner. Narrow terminals get the
-    three-line logo and the first three lines."""
-
-    DEFAULT_CSS = "Header { height: auto; padding: 1 2 0 3; }"
-    lines: reactive[tuple] = reactive(tuple)
-    played = False                 # the intro plays once per app, not per visit
-    SHINE_EVERY = 10.0
-
-    def on_mount(self) -> None:
-        self.t0 = time.monotonic()
-        self.intro = not Header.played
-        Header.played = True
-        self._minute = ""
-        self.set_interval(1 / 15, self._tick)
-
-    BIG_FROM = 96                  # columns: below this, the small logo
-
-    @property
-    def big(self) -> bool:
-        return self.size.width >= self.BIG_FROM
-
-    def get_content_height(self, container, viewport, width) -> int:
-        return len(LOGO_BIG) if width >= self.BIG_FROM else len(LOGO_SMALL)
-
-    def _phase(self) -> tuple[float, float | None]:
-        age = time.monotonic() - self.t0
-        reveal = min(1.0, age / 0.9) if self.intro else 1.0
-        cycle = (age - (1.0 if self.intro else 0.0)) % self.SHINE_EVERY
-        shine = (cycle / 1.3) * 1.3 - 0.15 if 0 <= cycle < 1.4 and age > (1.0 if self.intro else 0.4) else None
-        return reveal, shine
-
-    def _tick(self) -> None:
-        reveal, shine = self._phase()
-        if reveal >= 1 and not self.app.app_focus:       # in another window: just keep the clock right
-            shine = None
-        minute = time.strftime("%H:%M")
-        if reveal < 1 or shine is not None or getattr(self, "_was", False) or minute != self._minute:
-            self._was = reveal < 1 or shine is not None
-            self._minute = minute
-            self.refresh()
-
-    def render(self) -> Text:
-        reveal, shine = self._phase()
-        rows = LOGO_BIG if self.big else LOGO_SMALL
-        art = logo_rows(rows, ease_out(reveal), shine)
-        width = self.size.width
-        out = Text()
-        info = self.lines
-        for y, a in enumerate(art):
-            line = Text.assemble(a, "    ")
-            if y < len(info):
-                txt = info[y].copy()
-                if reveal < 1:                                    # the lines arrive just after the logo
-                    txt.stylize(f"{mix(BG, FG, max(0.0, reveal * 2 - 1))}")
-                line.append_text(txt)
-            if y == 0:
-                stamp = Text.assemble((f"{I_CLOCK} ", FAINT), (time.strftime("%H:%M"), DIM))
-                pad = width - line.cell_len - stamp.cell_len
-                if pad >= 2:
-                    line.append(" " * pad)
-                    line.append_text(stamp)
-            line.truncate(width)
-            out.append_text(line)
-            if y < len(art) - 1:
-                out.append("\n")
-        return out
 
 
 class Crumbs(Widget):
@@ -761,51 +656,6 @@ class SpinLine(Widget):
         return t
 
 
-class Waiting(Widget):
-    """Waiting for a machine to come online: a pulse travels down the line
-    from here to there, over and over, until it answers."""
-
-    DEFAULT_CSS = "Waiting { height: 3; padding: 1 3 0 3; }"
-
-    def __init__(self, here: str, there: str, **kw):
-        super().__init__(**kw)
-        self.here, self.there, self.t0 = here, there, time.monotonic()
-        self.found = False
-
-    def on_mount(self) -> None:
-        self.timer = self.set_interval(1 / 20, self.refresh)
-
-    def done(self) -> None:
-        self.found = True
-        self.timer.stop()
-        self.refresh()
-
-    def render(self) -> Text:
-        now = time.monotonic()
-        span = max(10, min(40, self.size.width - len(self.here) - len(self.there) - 12))
-        t = Text()
-        t.append(f"{self.here} ", f"bold {AQUA}")
-        t.append("◉ ", AQUA)
-        if self.found:
-            for k in range(span):
-                t.append("━", grad(k / span))
-            t.append(" ● ", f"bold {GREEN}")
-            t.append(self.there, f"bold {GREEN}")
-            return t
-        head = ((now - self.t0) * 0.7) % 1.0
-        for k in range(span):
-            d = k / span - head
-            if -0.12 < d <= 0:
-                t.append("•", mix(LINE, AQUA, 1 + d / 0.12))
-            else:
-                t.append("·", LINE)
-        glow = 0.5 + 0.5 * math.sin(now * 4)
-        t.append(" ○ ", mix(DIM, RED, glow * 0.6))
-        t.append(self.there, f"bold {FG}")
-        t.append(f"   waiting {int(now - self.t0)}s", DIM)
-        return t
-
-
 # ── the end of a job ──────────────────────────────────────────────────────────
 class Confetti(Widget):
     """A job that worked ends with confetti: a burst from the middle that
@@ -997,7 +847,15 @@ class InputModal(_Modal):
 
 
 class ChoiceModal(_Modal):
-    """A question with a few answers, as a little menu. Esc → None."""
+    """A question with a few answers, as a little menu. Esc → None.
+
+    DANGER marks a question whose yes can't easily be undone: a red frame, the
+    answers that DO the thing in red, and the highlight starting on the safe
+    answer (no, cancel, keep…) wherever the caller listed it — so a stray ⏎
+    never does it. The callers don't agree on an order, so this doesn't rely
+    on one."""
+
+    SAFE = ("no", "cancel", "keep", "skip")
 
     def __init__(self, question: str, choices: list[tuple[str, str]], accent: str = AQUA,
                  detail: str = "", danger: bool = False):
@@ -1009,15 +867,19 @@ class ChoiceModal(_Modal):
             yield Static(Text.assemble((f"{I_WARN}  " if self.danger else "", RED), (self.question, f"bold {FG}")), classes="q")
             if self.detail:
                 yield Static(Text(self.detail, DIM), classes="q")
-            yield Menu([Item(k, "›", label, accent=RED if self.danger and n == 0 else self.accent)
-                        for n, (k, label) in enumerate(self.choices)])
+            yield Menu([Item(k, "›", label, accent=RED if self.danger and k not in self.SAFE else self.accent)
+                        for k, label in self.choices])
             yield Static(Text("\n⏎ pick   esc cancel", DIM), classes="hint")
 
     def on_mount(self) -> None:
         super().on_mount()
+        menu = self.query_one(Menu)
         if self.danger:
             self.query_one(Vertical).styles.border = ("round", RED)
-        self.query_one(Menu).focus()
+            safe = [n for n, (k, _) in enumerate(self.choices) if k in self.SAFE]
+            if safe:
+                menu.index = safe[0]
+        menu.focus()
 
     def on_menu_picked(self, event: Menu.Picked) -> None:
         event.stop()

@@ -138,6 +138,11 @@ finds the instance, and both come from the same `shell` derivation.
 
 `set` changes the running program only; a rebuild changes the defaults.
 
+The same commands are buttons in `system-rebuild`'s **Control** tab (r on/off, 1–4
+presets, l lightning, f flash) and in the noctalia panel's Control page. Both read
+`rainglass status` and only show the rain where `rainglass` exists. See
+`Resources/Rebuild/rebuild/control.py` and `Claude/deploy.md`.
+
 ## Settings: `my.rainglass`
 
 Defaults are rock's tuning, settled on the preview page (draft 9). They are
@@ -191,6 +196,10 @@ Settled over nine drafts with rock. What each fixed, so it is not undone:
    already in that shape).
 
 ## Checking it works
+
+**Confirmed on Sisyphus under niri** (December 2026): rock ran the first build
+on the real machine and it "worked perfectly". Everything before that had been
+checked headless only.
 
 ```bash
 rainglass on; sleep 8; rainglass status     # monitors: one picture per output

@@ -1,28 +1,21 @@
-"""The jobs: what each menu row actually does.
+"""The maintenance jobs: git sync, update inputs, reset to GitHub, clone, check
+the hosts, sync the books, collect garbage.
 
-Each is an async function given the JobScreen it runs in (app.JobScreen) and
-drawing into it — sections, live views, a result card. They run the same
-commands the bash version did, in the same order, with the same safety: a
-failed build never activates anything, the running system is only touched by
-nixos-rebuild's own activation, and anything that can't be undone asks first.
+Each is an async function given the screen it runs in and drawing into it —
+sections, lines, a result card. Two screens implement that: app.JobScreen in
+the terminal, and jsonmode.JsonJob, which turns the same calls into events
+for the noctalia panel. Anything that can't be undone asks first.
 
-Every rebuild is three steps (four when it's pushed to another machine):
-   reach     a remote target must be on the tailnet — the job waits for it
-   build     nix build <flake>#nixosConfigurations.<user>-<Host>.config.system.build.toplevel
-   changes   dix <what's running> <what was built>
-   activate  nixos-rebuild <switch|boot> --no-reexec --store-path <built path>
-             (-p <profile> for a named one; --target-host + --sudo for another machine)
-Building first and handing nixos-rebuild the finished store path evaluates
-the flake once and keeps all of nixos-rebuild's activation logic: profiles,
-the systemd-run wrapper that survives a dropped SSH session, and copying the
-closure to a remote host.
+Deploying a machine is NOT here: that is deploy.py (build → review →
+switch), the one pipeline both front ends drive. A job that leaves the
+checkout changed (update, reset) ends with job.offer_deploy(this machine):
+⏎ on its card builds it and stops at the review.
 """
 from __future__ import annotations
 
 import asyncio
 import os
 import platform
-import shutil
 import tempfile
 import time
 from pathlib import Path, PurePosixPath
@@ -32,12 +25,7 @@ from rich.text import Text
 from . import hosts as H
 from . import probe as P
 from .runner import plain
-from .ui import AQUA, BLUE, DIM, FG, GREEN, PURPLE, RED, YELLOW, Line, bad, info, ok, warn
-
-try:
-    from .nixmon import BuildMonitor, NixLog, nix_build
-except Exception:                            # missing or broken: JobScreen.build falls back to the plain log
-    BuildMonitor = NixLog = nix_build = None
+from .ui import AQUA, DIM, FG, GREEN, RED, YELLOW, Line, bad, info, warn
 
 I_BUILD, I_DIFF, I_GO, I_NET = "", "", "", ""
 
@@ -46,196 +34,7 @@ def kv(text: str, extra: str = "") -> Text:
     return Text.assemble((text, FG), (f"  ({extra})" if extra else "", DIM))
 
 
-# ── rebuild ───────────────────────────────────────────────────────────────────
-async def rebuild(job, system: H.Host, action: str, target: str | None = None) -> bool:
-    """Build SYSTEM here; diff it against what it runs; switch/boot it — here
-    when it's this machine, else pushed to TARGET (or its own tailnet name)."""
-    repo = job.app.repo
-    local = target is None and H.THIS is not None and system.name == H.THIS.name
-    host = platform.node() if local else (target or system.ssh)
-    if not local and not host and action != "build":
-        job.card(False, f"{system.name} is a USB stick", [("", "It can only be built (Rebuild › Other host).")])
-        return False
-    ssh_target = f"{system.user}@{host}"
-    pflag = ["-p", system.profile] if system.profile not in ("system", "") else []
-    accent = AQUA if local else BLUE
-    reach = not local and action != "build"
-    stages = (["Reach"] if reach else []) + ["Build", "Changes"] + ([] if action == "build" else ["Activate"])
-    job.begin(stages, accent, action.upper(), system.name,
-              "this machine" if local else ("built here · nothing deployed" if action == "build" else f"→ {ssh_target}"),
-              system.key, kind=action, host=system.name)
-    started = time.monotonic()
-    gen_before = H.generation(system.profile)[0] if local else None
-    if repo.flake != ".":
-        await job.add(info(f"no checkout here — building {repo.flake} (main)"))
-
-    # reach ────────────────────────────────────────────────────────────────────
-    if reach:
-        job.stage("Reach", "running")
-        if not await job.wait_online(host, system.name):
-            job.stage("Reach", "failed")
-            job.card(False, "Nothing done", [("", f"{host} never came online.")])
-            return False
-        job.stage("Reach", "done")
-
-    # build ────────────────────────────────────────────────────────────────────
-    job.stage("Build", "running")
-    sec = await job.section("Build", accent, I_BUILD)
-    tmp = None
-    if action == "build" and repo.path:
-        link = repo.path / "result"          # a plain build leaves ./result, like nix build
-    else:
-        tmp = tempfile.mkdtemp(prefix="system-rebuild-")
-        link = Path(tmp) / "result"          # a GC root for exactly as long as this run needs it
-    attr = f"{repo.flake}#nixosConfigurations.{system.key}.config.system.build.toplevel"
-    argv = ["nix", "build", attr, "--out-link", str(link), "--print-out-paths"]
-    try:
-        rc, out = await job.build(sec, argv)
-        if rc != 0:
-            job.stage("Build", "failed")
-            job.card(False, f"Build failed — {system.key}", [
-                ("", "Nothing was activated; the running system is untouched."),
-                ("full log", Text(f"nix build {attr} -L", AQUA))])
-            return False
-        built = (out[-1].strip() if out else "") or os.path.realpath(link)
-        await sec.mount(ok(f"built in {P.duration(time.monotonic() - started)}", built.split("-", 1)[-1]))
-        job.stage("Build", "done")
-
-        # changes ──────────────────────────────────────────────────────────────
-        job.stage("Changes", "running")
-        sec = await job.section("Changes", accent, I_DIFF)
-        current = await P.current_system(None) if local else await P.current_system(ssh_target) if host else ""
-        same = bool(current) and current == built
-        if same:
-            await sec.mount(ok(f"identical to what's running on {system.name} — nothing changed"))
-        elif current and os.path.exists(current):
-            await job.diff(sec, current, built)
-        elif current:
-            await sec.mount(info(f"{system.name} runs a system this machine never built — no package diff"))
-        elif not host:
-            await sec.mount(info(f"{system.name} is a USB stick — nothing running to compare with"))
-        else:
-            await sec.mount(info(f"couldn't read what {system.name} is running — no package diff"))
-        job.stage("Changes", "done")
-        sizes = asyncio.gather(P.closure_size(built),
-                               P.closure_size(current) if current and os.path.exists(current) else asyncio.sleep(0))
-
-        # activate ─────────────────────────────────────────────────────────────
-        verb, nxt = "built", ""
-        if action == "build":
-            nxt = "nothing activated · ./result → the new system" if repo.path else "nothing activated · in the store until the next GC"
-        elif same and action == "switch":
-            verb, nxt = "already up to date", "nothing to activate"
-            job.stage("Activate", "skipped")
-        else:
-            job.stage("Activate", "running")
-            sec = await job.section(f"Activate · {action}", accent, I_GO)
-            if local:
-                cmd = ["sudo", "nixos-rebuild", action, *pflag, "--no-reexec", "--store-path", built]
-            else:
-                # Passwordless sudo still needs --sudo: --ask-sudo-password is
-                # what turns remote sudo on (system-rebuild.sh, 2026-10-06).
-                quiet = await P.passwordless_sudo(ssh_target)
-                await sec.mount(info(f"{host} has passwordless sudo — no password needed" if quiet else
-                                     f"{host} will ask for {system.user}'s sudo password — the one on {system.name}"))
-                cmd = ["nixos-rebuild", action, *pflag, "--no-reexec", "--store-path", built,
-                       "--target-host", ssh_target, "--sudo" if quiet else "--ask-sudo-password"]
-            job.cancellable = False                  # never stop an activation halfway
-            rc = await job.run(sec, cmd, where=system.name)
-            job.cancellable = True
-            if rc != 0:
-                # ⚠ A non-zero exit here does NOT mean the switch failed.
-                # switch-to-configuration exits 4 when the system switched
-                # perfectly well but some unit failed to START, and
-                # nixos-rebuild passes that straight out. Worse, against a
-                # remote host nixos-rebuild also logs "did you forget to use
-                # --ask-sudo-password?" for ANY non-zero remote sudo command:
-                # it raises that hint from CalledProcessError without ever
-                # checking whether sudo was involved in the failure
-                # (nixos_rebuild/process.py), so one unit that would not start
-                # reads as a permissions problem on a deploy that never ran.
-                # Both readings are alarming and both are wrong, so don't
-                # believe the exit code — ask the machine what it runs now.
-                where = None if local else ssh_target
-                now = await P.current_system(where)
-                if action != "switch" or not now or now != built:
-                    job.stage("Activate", "failed")
-                    job.card(False, f"Activation failed — {system.name}", [
-                        ("", "The new system is built (it's in the store) but did not activate cleanly."),
-                        ("retry", Text(" ".join(cmd), AQUA))])
-                    return False
-                # It switched. Say what actually went wrong: the units.
-                units, stale = await P.failed_units(where), await P.kernel_stale(where)
-                job.stage("Activate", "done")
-                await sec.mount(warn(
-                    f"{system.name} switched — the new system is live, but "
-                    f"{'a unit' if len(units) == 1 else f'{len(units)} units'} failed to start"
-                    if units else
-                    f"{system.name} switched — the new system is live, but a step "
-                    "after the switch reported an error"))
-                for u in units[:6]:
-                    await sec.mount(info(f"{u} — failed to start"))
-                if stale:
-                    await sec.mount(info(
-                        f"{system.name} is still running an older kernel than the system it just "
-                        "switched to, so an out-of-tree module can't load — a reboot clears it, "
-                        "and rebuilding again will not"))
-                verb = "switched"
-                nxt = ("reboot to finish — the kernel changed" if stale else
-                       "the system is the new one; see the units above")
-            else:
-                job.stage("Activate", "done")
-                verb = "switched" if action == "switch" else "ready for next boot"
-                if action == "boot":
-                    nxt = (f"reboot and pick {system.name} under GRUB's System Select" if local and pflag else
-                           "active after the next reboot" if local else f"active after {system.name}'s next reboot")
-
-        # summary ──────────────────────────────────────────────────────────────
-        # The numbers go in tiles across the card; the words under them.
-        st = job.stats
-        tiles = [("took", P.duration(time.monotonic() - started), f"build {P.duration(st.get('build', 0))}")]
-        fetched = st.get("fetched", 0)
-        tiles.append(("built", str(st.get("built", 0)),
-                      f"{fetched} fetched" + (f" · {P.human_bytes(st['fetched_bytes'])}" if st.get("fetched_bytes") else "")))
-        if same:
-            tiles.append(("changes", "0", "identical to what runs"))
-        elif "diff" in st:
-            sym = {"upgraded": "↑", "added": "+", "removed": "−", "downgraded": "↓", "changed": "~"}
-            tiles.append(("changes", str(st.get("changed", 0)),
-                          "  ".join(f"{sym[k]}{n}" for k, n in st["diff"].items()) or "configuration only"))
-        new_size, old_size = await sizes
-        if new_size:
-            st["closure"] = new_size
-            delta = ""
-            if isinstance(old_size, int):
-                d = new_size - old_size
-                delta = ("+" if d >= 0 else "−") + P.human_bytes(abs(d))
-            tiles.append(("closure", P.human_bytes(new_size), delta or "the whole system"))
-        if local and action != "build":
-            gen, _ = H.generation(system.profile)
-            if gen:
-                tiles.append(("generation", str(gen), f"was {gen_before}" if gen_before and gen_before != gen else "unchanged"))
-        elif action != "build" and target is None and not same:
-            # Ask it what it runs now: the tile, and its card on the home screen.
-            before = job.app.probes.get(system.name)
-            r = await P.remote_probe(system)
-            if r.ok:
-                job.app.probes[system.name] = r
-                was = before.generation if before and before.ok else ""
-                tiles.append(("generation", r.generation, f"was {was}" if was and was != r.generation else "on " + system.name))
-        rows: list[tuple[str, Text | str]] = [("host", kv(system.name, system.key))]
-        if not local and host:
-            rows.append(("target", ssh_target))
-        if nxt:
-            rows.append(("next", nxt))
-        job.card(True, f"{system.name} {verb}", rows, tiles)
-        return True
-    finally:
-        if tmp:
-            shutil.rmtree(tmp, ignore_errors=True)
-
-
-# ── utilities ─────────────────────────────────────────────────────────────────
+# ── check ─────────────────────────────────────────────────────────────────────
 async def check_hosts(job) -> bool:
     """Every host's toplevel evaluates (the drvPath check) — all four at once."""
     repo = job.app.repo
@@ -478,10 +277,7 @@ async def update_inputs(job) -> bool:
              [("flake.lock", "changed, not committed")],
              [("moved", str(changed), f"of {len(after)} inputs"), ("newest", P.ago(newest), "commit pulled in")])
     if H.THIS:
-        pick = await job.choose(f"Rebuild {H.THIS.name} on the new inputs?",
-                                [("switch", "Switch now"), ("build", "Build only (see the diff)"), ("later", "Later")])
-        if pick in ("switch", "build"):
-            job.next_job(lambda j: rebuild(j, H.THIS, pick))
+        job.offer_deploy(H.THIS)            # ⏎ builds it and stops at the review
     return True
 
 
@@ -618,10 +414,7 @@ async def reset_repo(job) -> bool:
     job.card(True, "~/Dots is GitHub's main", [("main", new.strip())] + kept,
              [("pulled", str(n), "new commits"), ("kept", str(len(kept)), "copies of yours")])
     if H.THIS:
-        pick = await job.choose(f"Rebuild {H.THIS.name} on it?",
-                                [("switch", "Switch now"), ("build", "Build only (see the diff)"), ("later", "Later")])
-        if pick in ("switch", "build"):
-            job.next_job(lambda j: rebuild(j, H.THIS, pick))
+        job.offer_deploy(H.THIS)            # ⏎ builds it and stops at the review
     return True
 
 

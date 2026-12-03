@@ -92,9 +92,15 @@
     # sudo, nix, nixos-rebuild and tailscale still resolve to the system's own
     # (see the header). git-sync and nix-gc are its jobs; the apollo-* tools
     # are found on PATH, so its Apollo section only shows where they exist.
+    #
+    # The system's own directories are also SUFFIXED: the noctalia panel
+    # (Modules/Desktop/rebuild-panel.nix) runs this as `system-rebuild-tui --json`
+    # from noctalia's user service, and that environment is the session's only as
+    # far as the compositor exported it. At the end of PATH they change nothing
+    # for a terminal, which has them already.
     rebuild-tui = pkgs.stdenvNoCC.mkDerivation {
       pname = "system-rebuild-tui";
-      version = "2";
+      version = "3";
       src = ../../Resources/Rebuild;
       nativeBuildInputs = [ pkgs.makeWrapper ];
       installPhase = let
@@ -106,7 +112,8 @@
         makeWrapper ${python}/bin/python $out/bin/system-rebuild-tui \
           --add-flags "-m rebuild" \
           --prefix PYTHONPATH : $out/share/system-rebuild \
-          --prefix PATH : ${lib.makeBinPath [ pkgs.dix pkgs.git pkgs.openssh pkgs.util-linux pkgs.libnotify git-sync nix-gc ]}
+          --prefix PATH : ${lib.makeBinPath [ pkgs.dix pkgs.git pkgs.openssh pkgs.util-linux pkgs.libnotify git-sync nix-gc ]} \
+          --suffix PATH : /run/wrappers/bin:/run/current-system/sw/bin
       '';
     };
 
@@ -130,12 +137,23 @@
 
     commands = [ system-rebuild git-sync nix-gc ] ++ lib.optionals admin apollo;
   in {
+    # The app's package, for the noctalia panel to call by store path: it is not
+    # on PATH itself (only system-rebuild's wrapper puts it on its own PATH).
+    options.my.deploy-tools.tui = lib.mkOption {
+      type = lib.types.package;
+      readOnly = true;
+      internal = true;
+      description = "system-rebuild-tui, as packaged here.";
+    };
+
     options.my.deploy-tools.admin = lib.mkEnableOption ''
       rock's deployer extras: the Apollo USB commands (rock's sops key, his ssh
       user) and the navi cheats for them, sops and his ssh aliases. Off, the
       host still gets system-rebuild (which then rebuilds it in place),
       git-sync and nix-gc
     '' // { default = true; };
+
+    config.my.deploy-tools.tui = rebuild-tui;
 
     config.home-manager.users.${activeUser} = {
       home.packages = commands;

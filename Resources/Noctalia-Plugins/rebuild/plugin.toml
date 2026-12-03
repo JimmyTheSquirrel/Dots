@@ -1,0 +1,38 @@
+# system-rebuild in noctalia: a bar button and a window. Packaged and turned on by
+# Modules/Desktop/rebuild-panel.nix (Sisyphus only); see Claude/deploy.md → The panel.
+#
+# plugin_api 48: onResume (sleep-callbacks) is the newest thing it uses. It also
+# leans on closures in ui callbacks (9), nowMs (12), ui.markdown (21), require (22),
+# argv runAsync (24) and the container colour roles (43).
+id = "rock/rebuild"
+name = "Rebuild"
+version = "1.0.0"
+plugin_api = 48
+author = "rock"
+license = "MIT"
+icon = "hammer"
+description = "system-rebuild in a window: build a machine, read every change, then switch."
+tags = ["nixos"]
+dependencies = ["system-rebuild-tui"]
+
+# Follows the job that runs (even with the window shut) and keeps the status fresh.
+[[service]]
+id = "service"
+entry = "service.luau"
+
+# The window: opens in the middle of the screen and takes the keyboard straight
+# away, so a password can be typed the moment it's asked for. Esc, the close
+# button or a click outside shuts it; nothing that runs stops with it.
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 1080
+height = 720
+placement = "floating"
+position = "center"
+open_near_click = false
+keyboard_focus = "exclusive"
+
+[[widget]]
+id = "bar"
+entry = "bar.luau"

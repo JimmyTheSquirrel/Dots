@@ -1,0 +1,535 @@
+"""system-rebuild-tui --json …: the app with no screen, for the noctalia panel
+(Resources/Noctalia-Plugins/rebuild). Every line it prints is one JSON object
+whose "ev" says what it is, so the panel reads it a line at a time.
+
+  status [--local]              everything the panel shows, in one go
+                                (--local: don't ssh to the other machines)
+  build <Host>                  build it here and keep it, then its review
+  review <Host>                 the kept build's review, again
+  activate <Host> switch|boot   the only step that asks for a password
+  discard <Host>                forget the kept build
+  generations <Host>            its generations, newest first
+  bootgen <Host> <N>            boot generation N next time
+  reboot <Host>
+  stream wolf|sunshine          which game-streaming server runs (Sisyphus)
+  gc [Host] · sync · update · check · books · reset    the maintenance jobs
+  stop                          stop the running job (refused mid-activation)
+
+--detach runs the job in a session of its own and returns at once with
+{"ev":"detached","pid":…,"log":…}. The job writes its events to that log,
+which the panel follows with `tail -F --pid`; it survives the panel closing or
+the shell reloading, and current.json names the running job so a fresh panel
+picks it up again. One job at a time: a second --detach while one runs gets
+{"ev":"busy", …} back.
+
+A question — a sudo password, ssh's yes/no, "go ahead?" — arrives as
+{"ev":"ask", …, "answer": <path>}. The panel writes {"answer": …} or
+{"cancel": true} to <path>.tmp and renames it over <path>, so it is never
+read half-written; the job takes it at once and deletes it. It all lives in
+$XDG_RUNTIME_DIR/system-rebuild (0700, tmpfs): a password is on disk for at
+most a tenth of a second, readable only by you, and never in a log.
+"""
+from __future__ import annotations
+
+import asyncio
+import fcntl
+import json
+import os
+import signal
+import subprocess
+import sys
+import time
+from dataclasses import asdict
+from pathlib import Path
+
+from . import control as C
+from . import deploy as D
+from . import history as HIST
+from . import hosts as H
+from . import probe as P
+from .runner import PtyRun, plain
+
+REPO: H.Repo = H.Repo(None, H.DOTS_FLAKE, "github main")   # set in main()
+
+
+def emit(ev: str, **kw) -> None:
+    sys.stdout.write(json.dumps({"ev": ev, **kw}, default=str, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+
+
+def rundir() -> Path:
+    base = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    d = Path(base) / "system-rebuild"
+    d.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return d
+
+
+def current_job() -> dict | None:
+    """The job that runs now ({id, pid, log, verb, args, t}), if one does."""
+    try:
+        d = json.loads((rundir() / "current.json").read_text())
+        os.kill(int(d["pid"]), 0)
+        return d
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _host(name: str) -> H.Host:
+    h = next((h for h in H.HOSTS if h.name.lower() == name.lower()), None)
+    if h is None or h.mode == "stick":
+        raise SystemExit(f"no machine called {name!r}")
+    return h
+
+
+# ── a job's voice ─────────────────────────────────────────────────────────────
+class Asker:
+    """Ask the panel something and wait for the answer file."""
+
+    def __init__(self, jid: str):
+        self.jid, self.n = jid, 0
+
+    async def __call__(self, kind: str, prompt: str, **extra) -> str | None:
+        self.n += 1
+        path = rundir() / f"answer-{self.jid}-{self.n}"
+        emit("ask", kind=kind, prompt=prompt, answer=str(path), n=self.n, **extra)
+        deadline = time.monotonic() + 15 * 60
+        try:
+            while time.monotonic() < deadline:
+                try:
+                    raw = path.read_text()
+                except FileNotFoundError:
+                    await asyncio.sleep(0.1)
+                    continue
+                path.unlink(missing_ok=True)
+                try:
+                    d = json.loads(raw)
+                except ValueError:
+                    d = {"cancel": True}
+                emit("asked", n=self.n)
+                return None if not isinstance(d, dict) or d.get("cancel") else str(d.get("answer", ""))
+        finally:
+            path.unlink(missing_ok=True)
+            path.with_name(path.name + ".tmp").unlink(missing_ok=True)
+        emit("asked", n=self.n, timeout=True)
+        return None
+
+
+class JsonSink:
+    """deploy.Sink, as events."""
+
+    def __init__(self, asker: Asker):
+        self.nixlog = None
+        self.cancellable = True
+        self.asker = asker
+        self.last = ""
+        self.who: dict = {}
+
+    def step(self, name: str, state: str, what: str = "") -> None:
+        emit("step", name=name, state=state, what=what)
+
+    def line(self, text: str) -> None:
+        t = plain(text).rstrip()
+        if t.strip():
+            self.last = t
+            emit("line", text=t)
+
+    def partial(self, text: str) -> None:
+        pass
+
+    def note(self, kind: str, text: str) -> None:
+        emit("note", kind=kind, text=text)
+
+    async def ask(self, kind: str, prompt: str) -> str | None:
+        retry = kind == "password" and "try again" in self.last.lower()
+        return await self.asker(kind, prompt, retry=retry, **self.who)
+
+
+def progress(log) -> dict:
+    """The build, right now — what the panel's build view draws."""
+    now = log.clock()
+    run = sorted(log.running_builds, key=lambda b: b.started)
+    tail = [b.last_line for b in run if b.last_line][-3:] or [l for l in list(log.plain)[-3:] if l.strip()]
+    return dict(phase=log.phase, frac=round(log.fraction(), 4),
+                builds=[log.builds_done, log.builds_expected], fetch=[log.transfers_done, log.transfers_expected],
+                bytes=[log.bytes_done, log.bytes_expected], failed=log.builds_failed,
+                running=[{"name": b.name, "phase": b.phase_label, "secs": round(b.duration(now))} for b in run[:4]],
+                fetching=[t.name for t in log.downloads[:3]],
+                detail=log.detail(stale_after=4.0), elapsed=round(log.elapsed(), 1), tail=tail)
+
+
+async def _poll_progress(sink: JsonSink) -> None:
+    while True:
+        if sink.nixlog is not None:
+            emit("progress", **progress(sink.nixlog))
+        await asyncio.sleep(0.5)
+
+
+# ── status ────────────────────────────────────────────────────────────────────
+async def host_status(h: H.Host, net: P.Tailnet, local_only: bool) -> dict:
+    d = {"name": h.name, "user": h.user, "role": h.role, "mode": h.mode, "here": D.is_here(h),
+         "target": h.target if h.ssh else ""}
+    if h.mode == "stick":
+        d["state"] = "stick"
+        d["mount"] = await P.apollo_mount()
+        return d
+    if D.is_here(h):
+        state = "here"
+    else:
+        peer = net.peer(h.ssh) if net.ok else P.Peer()
+        state = peer.state
+        d["seen"] = peer.seen
+    st = D.State()
+    if state == "here" or (state in ("online", "unknown") and not local_only):
+        st = await D.look(h)
+        if state != "here":
+            state = "online" if st.ok else ("unreachable" if state == "online" else "offline")
+    k = D.load_kept(h.name)
+    d.update(state=state, looked=st.ok, generation=st.generation, gen_time=st.gen_time, current=st.current,
+             uptime=st.uptime, kernel=st.kernel, kernel_stale=st.kernel_stale, failed=st.failed, os=st.os,
+             kept=(asdict(k) | {"same": bool(st.current) and k.path == st.current}) if k else None,
+             waiting=await D.waiting(REPO, h, st.current) if st.current else None,
+             deployed=D.load_deployed(h.name) or None)
+    last = HIST.last(h.name, ("switch", "boot", "build"))
+    d["last"] = asdict(last) if last else None
+    d["usual"] = HIST.typical(h.name, ("build",)) or HIST.typical(h.name)
+    d["spark"] = HIST.durations(h.name, 16)
+    return d
+
+
+async def status(local_only: bool) -> None:
+    net = await P.tailnet()
+    hosts, rs, free, head, ctl = await asyncio.gather(
+        asyncio.gather(*(host_status(h, net, local_only) for h in H.HOSTS)),
+        P.repo_status(REPO), P.store_free(), D.repo_head(REPO), C.status())
+    repo = {"label": REPO.label, "path": str(REPO.path or ""), "head": head[0], "subject": head[1]}
+    if rs:
+        repo.update(branch=rs.branch, dirty=rs.dirty, ahead=rs.ahead, behind=rs.behind)
+    emit("status", t=time.time(), here=H.THIS.name if H.THIS else "", user=os.environ.get("USER", ""),
+         os=H.os_version(), repo=repo, store={"free": free, "human": P.human_bytes(free) if free else ""},
+         inputs=H.lock_age(REPO), hosts=list(hosts), control=ctl, job=current_job(),
+         history=[asdict(r) for r in HIST.recent(14)][::-1], tailnet=net.ok)
+
+
+# ── the jobs ──────────────────────────────────────────────────────────────────
+async def v_build(sink: JsonSink, name: str) -> bool:
+    h = _host(name)
+    t0, m0 = time.time(), time.monotonic()
+    emit("start", job="build", host=h.name, title=f"Building {h.name} here", local=D.is_here(h),
+         usual=HIST.typical(h.name, ("build",)))
+    poll = asyncio.ensure_future(_poll_progress(sink))
+    try:
+        res = await D.build(sink, REPO, h)
+    finally:
+        poll.cancel()
+        if sink.nixlog is not None:
+            emit("progress", **progress(sink.nixlog))
+    if not res.ok:
+        D.record("build", h, False, t0, time.monotonic() - m0, "build failed")
+        emit("end", ok=False, title=f"{h.name} didn't build", errors=res.errors, tail=res.log_tail,
+             next="nothing changed on any machine")
+        return False
+    sink.step("review", "running")
+    rv = await D.review(REPO, h, res.kept)
+    sink.step("review", "done")
+    D.record("build", h, True, t0, res.kept.took, "identical" if rv.same else "built", res.kept, rv)
+    if rv.same:
+        D.discard(h.name)                  # nothing to keep: it IS what runs
+    emit("review", **rv.as_dict())
+    emit("end", ok=True, title=f"{h.name} is identical to what it runs" if rv.same else f"{h.name} is built",
+         next="done" if rv.same else "review")
+    return True
+
+
+async def v_review(sink: JsonSink, name: str) -> bool:
+    h = _host(name)
+    k = D.load_kept(h.name)
+    if k is None:
+        emit("end", ok=False, title=f"No build of {h.name} is kept", next="build")
+        return False
+    rv = await D.review(REPO, h, k)
+    if rv.same:
+        D.discard(h.name)
+    emit("review", **rv.as_dict())
+    emit("end", ok=True, title="review", next="done" if rv.same else "review")
+    return True
+
+
+async def v_activate(sink: JsonSink, name: str, action: str = "switch") -> bool:
+    h = _host(name)
+    if action not in ("switch", "boot"):
+        raise SystemExit("activate takes switch or boot")
+    k = D.load_kept(h.name)
+    if k is None:
+        emit("end", ok=False, title=f"Nothing to {action} to — build {h.name} first", next="build")
+        return False
+    sink.who = {"user": h.user, "host": h.name}
+    emit("start", job=action, host=h.name, local=D.is_here(h), kept=asdict(k),
+         title=f"Switching {h.name}" if action == "switch" else f"Setting {h.name}'s next boot")
+    t0, m0 = time.time(), time.monotonic()
+    act = await D.activate(sink, REPO, h, k, action)
+    result = ("switched" if action == "switch" else "boot set") if act.ok else "activation failed"
+    D.record(action, h, act.ok, t0, time.monotonic() - m0, result, k)
+    emit("end", ok=act.ok, title=act.title, next=act.nxt, activation=act.as_dict(), kept=asdict(k))
+    return act.ok
+
+
+async def v_discard(sink: JsonSink, name: str) -> bool:
+    D.discard(_host(name).name)
+    emit("end", ok=True, title="discarded")
+    return True
+
+
+async def v_generations(sink: JsonSink, name: str) -> bool:
+    h = _host(name)
+    gens = await D.generations(h)
+    emit("generations", host=h.name, generations=[asdict(g) for g in gens])
+    return bool(gens)
+
+
+async def v_bootgen(sink: JsonSink, name: str, number: str) -> bool:
+    h = _host(name)
+    sink.who = {"user": h.user, "host": h.name}
+    emit("start", job="bootgen", host=h.name, title=f"Booting {h.name} into {number} next time")
+    ok = await D.boot_generation(sink, h, int(number))
+    emit("end", ok=ok, title=f"{h.name} boots generation {number} next time" if ok else "That didn't take",
+         next="nothing changes until it reboots" if ok else "its next boot is as it was")
+    return ok
+
+
+async def v_reboot(sink: JsonSink, name: str) -> bool:
+    h = _host(name)
+    sink.who = {"user": h.user, "host": h.name}
+    emit("start", job="reboot", host=h.name, title=f"Rebooting {h.name}")
+    ok = await D.reboot(sink, h)
+    emit("end", ok=ok, title=f"{h.name} is rebooting" if ok else f"{h.name} didn't reboot")
+    return ok
+
+
+async def v_stream(sink: JsonSink, to: str) -> bool:
+    if to not in ("wolf", "sunshine"):
+        raise SystemExit("stream takes wolf or sunshine")
+    sink.who = {"user": os.environ.get("USER", ""), "host": H.THIS.name if H.THIS else ""}
+    emit("start", job="stream", host=sink.who["host"], title=f"Switching to {to.title()}")
+    ok = await C.switch_stream(sink, to)
+    emit("end", ok=ok, title=f"{to.title()} is streaming" if ok else "The switch didn't finish",
+         stream=await C.stream())
+    return ok
+
+
+# ── the maintenance jobs (jobs.py), as events ─────────────────────────────────
+def _text(v) -> str:
+    return v.plain if hasattr(v, "plain") else str(v or "")
+
+
+def _widget(w) -> None:
+    """A ui.Line (ok/bad/warn/info) a job mounted → a note."""
+    text = _text(getattr(w, "content", "")).strip()
+    if not text:
+        return
+    kind = {"✔": "ok", "✘": "bad", "!": "warn", "·": "info"}.get(text[:1], "line")
+    emit("note", kind=kind, text=text[1:].strip() if kind != "line" else text)
+
+
+class _Section:
+    async def mount(self, *widgets) -> None:
+        for w in widgets:
+            _widget(w)
+
+
+class _Spin:
+    n = 0
+
+    def __init__(self, text: str):
+        _Spin.n += 1
+        self.id = _Spin.n
+        emit("spin", id=self.id, text=text)
+
+    def finish(self, good: bool, label: str, extra: str = "") -> None:
+        emit("spun", id=self.id, ok=good, label=label.strip(), extra=extra)
+
+
+class _App:
+    def __init__(self):
+        self.repo = REPO
+
+    def reload_repo(self) -> None:
+        self.repo = H.find_repo()
+
+
+class JsonJob:
+    """What jobs.py expects of app.JobScreen, as events."""
+
+    def __init__(self, sink: JsonSink):
+        self.sink, self.app, self.stats = sink, _App(), {}
+        self.title, self.good, self.next = "", None, ""
+
+    @property
+    def cancellable(self) -> bool:
+        return self.sink.cancellable
+
+    @cancellable.setter
+    def cancellable(self, v: bool) -> None:
+        self.sink.cancellable = v
+
+    def begin(self, stages, accent, tag, title, sub, right, kind="", host="") -> None:
+        emit("start", job=kind, host=host, stages=list(stages), title=title, sub=sub, right=right)
+
+    def stage(self, name: str, state: str) -> None:
+        emit("step", name=name, state=state)
+
+    async def section(self, title: str, accent: str = "", icon: str = "") -> _Section:
+        emit("section", title=title)
+        return _Section()
+
+    async def spin_line(self, sec, text: str) -> _Spin:
+        return _Spin(text)
+
+    async def add(self, w):
+        _widget(w)
+        return w
+
+    async def run(self, sec, argv: list[str], where: str = "") -> int:
+        return await PtyRun(argv, on_line=self.sink.line, ask=self.sink.ask).run()
+
+    async def choose(self, question: str, choices, detail: str = "", danger: bool = False):
+        return await self.sink.asker("choice", question, choices=[list(c) for c in choices],
+                                     detail=detail, danger=danger)
+
+    async def ask_text(self, prompt: str, default: str = ""):
+        return await self.sink.asker("text", prompt, default=default)
+
+    def offer_deploy(self, h: H.Host) -> None:
+        self.next = f"build:{h.name}"
+
+    def card(self, good: bool, title: str, rows=(), tiles=None) -> None:
+        self.title, self.good = title, good
+        emit("card", ok=good, title=title, rows=[[k, _text(v)] for k, v in rows],
+             tiles=[list(t) for t in (tiles or [])])
+
+
+async def v_maint(sink: JsonSink, verb: str, *args: str) -> bool:
+    from . import jobs as J                 # Textual comes with it: only these need it
+    job = JsonJob(sink)
+    if verb == "gc":
+        ok = await J.collect_garbage(job, _host(args[0]) if args else None)
+    else:
+        ok = await {"sync": J.sync_repo, "update": J.update_inputs, "check": J.check_hosts,
+                    "books": J.sync_books, "reset": J.reset_repo}[verb](job)
+    emit("end", ok=bool(ok), title=job.title, next=job.next)
+    return bool(ok)
+
+
+VERBS = {"build": v_build, "review": v_review, "activate": v_activate, "discard": v_discard,
+         "generations": v_generations, "bootgen": v_bootgen, "reboot": v_reboot, "stream": v_stream}
+MAINT = {"gc", "sync", "update", "check", "books", "reset"}
+
+
+async def run_job(verb: str, args: list[str], jid: str) -> int:
+    sink = JsonSink(Asker(jid))
+    task = asyncio.current_task()
+    loop = asyncio.get_running_loop()
+
+    def on_term() -> None:
+        if sink.cancellable:
+            task.cancel()
+        else:
+            emit("note", kind="warn", text="An activation can't be stopped halfway — it's nearly done.")
+
+    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        loop.add_signal_handler(sig, on_term)
+    try:
+        ok = await (v_maint(sink, verb, *args) if verb in MAINT else VERBS[verb](sink, *args))
+    except asyncio.CancelledError:
+        emit("end", ok=False, stopped=True, title="Stopped", next="nothing changed")
+        return 1
+    except SystemExit as e:
+        emit("end", ok=False, title=str(e))
+        return 2
+    except Exception as e:                  # the panel must always get an end
+        emit("end", ok=False, title=f"{type(e).__name__}: {e}")
+        return 1
+    return 0 if ok else 1
+
+
+# ── detaching ─────────────────────────────────────────────────────────────────
+def _prune(d: Path) -> None:
+    now = time.time()
+    for p in d.iterdir():
+        try:
+            age = now - p.stat().st_mtime
+            if (p.name.startswith("job-") and age > 2 * 86400) or (p.name.startswith("answer-") and age > 3600):
+                p.unlink()
+        except OSError:
+            pass
+
+
+def detach(argv: list[str]) -> int:
+    d = rundir()
+    with open(d / "lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)      # two clicks at once still start one job
+        cur = current_job()
+        if cur:
+            emit("busy", **cur)
+            return 1
+        _prune(d)
+        jid = time.strftime("%Y%m%d-%H%M%S") + f"-{os.getpid()}"
+        log, err = d / f"job-{jid}.jsonl", d / f"job-{jid}.err"
+        with open(log, "w") as out, open(err, "w") as e:
+            p = subprocess.Popen([sys.executable, "-m", "rebuild", "--json", "--job-id", jid, *argv],
+                                 stdin=subprocess.DEVNULL, stdout=out, stderr=e, start_new_session=True)
+        meta = {"id": jid, "pid": p.pid, "log": str(log), "verb": argv[0], "args": argv[1:], "t": time.time()}
+        tmp = d / "current.json.tmp"
+        tmp.write_text(json.dumps(meta))
+        tmp.replace(d / "current.json")
+    emit("detached", **meta)
+    return 0
+
+
+def stop() -> int:
+    cur = current_job()
+    if not cur:
+        emit("end", ok=False, title="Nothing is running")
+        return 1
+    os.kill(int(cur["pid"]), signal.SIGTERM)
+    emit("end", ok=True, title="Asked it to stop", job=cur)
+    return 0
+
+
+def main(argv: list[str]) -> int:
+    global REPO
+    args = list(argv)
+    detached = "--detach" in args
+    local_only = "--local" in args
+    jid = ""
+    if "--job-id" in args:
+        i = args.index("--job-id")
+        jid = args[i + 1]
+        del args[i:i + 2]
+    args = [a for a in args if a not in ("--detach", "--local")]
+    if not args:
+        print(__doc__, file=sys.stderr)
+        return 2
+    verb, rest = args[0], args[1:]
+    if verb not in VERBS and verb not in MAINT and verb not in ("status", "stop"):
+        print(f"unknown: {verb}", file=sys.stderr)
+        return 2
+    if detached:
+        return detach(args)
+    REPO = H.find_repo()
+    if REPO.path:
+        os.chdir(REPO.path)                 # nix build "." and git run from the checkout
+    if verb == "status":
+        asyncio.run(status(local_only))
+        return 0
+    if verb == "stop":
+        return stop()
+    try:
+        return asyncio.run(run_job(verb, rest, jid or f"fg-{os.getpid()}"))
+    finally:
+        if jid:                             # a detached job: it isn't running any more
+            cur = rundir() / "current.json"
+            try:
+                if json.loads(cur.read_text()).get("id") == jid:
+                    cur.unlink()
+            except (OSError, ValueError):
+                pass

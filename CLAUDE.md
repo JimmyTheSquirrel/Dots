@@ -9,11 +9,11 @@ Detailed topic docs live in `Claude/` — read the relevant file before working 
 |-------|------|--------|
 | **Architecture** | `Claude/architecture.md` | Folder layout, the module pattern, **the `/_` rule**, `mkHost`, per-host hardware/disko files, GRUB profiles, Plymouth |
 | **Next up / backlog** | `Claude/next-up.md` | Open work. **Read before a fresh install or wipe** |
-| **Deploying / installer USB** | `Claude/deploy.md` | `system-rebuild` — a **full-screen app** (Resources/Rebuild, Textual) with no args, the bash CLI with args — its menus (Rebuild · Remote · Utilities · Apollo · Help — every menu ends with a Help row; `?` opens the same page) and how to extend them. The Apollo stick: `apollo-iso` / `apollo-key` / `apollo-connect` / `apollo-deploy`. **nixos-anywhere skips kexec on our ISO, so an SSH-over-tailnet install survives.** Ventoy + Secure Boot caveats |
+| **Deploying / installer USB** | `Claude/deploy.md` | `system-rebuild` — a **full-screen app** (Resources/Rebuild, Textual) with no args: **one list (the machines, then Control · Maintain · History · Help) and one box** (redesigned 2026-12-03). A deploy there is **build → review → switch**: the build is **kept** (a GC root under `~/.local/state/system-rebuild/kept/`), and nothing asks for a password until *Switch now* / *Next boot* at the review. On Sisyphus the same jobs are also a **noctalia panel** (`Resources/Noctalia-Plugins/rebuild`, the hammer in the bar) driving the app's `--json` mode. ⚠ noctalia **keeps a prop you stop passing**, hence `U.settle`. Control is rain, wallpaper and Wolf⇄Sunshine — **no lights, no Eclipse**, on purpose. The bash CLI with args (and `--classic`'s menus: Rebuild · Remote · Utilities · Apollo · Help, each ending in a Help row) has no review stop. The Apollo stick: `apollo-iso` / `apollo-key` / `apollo-connect` / `apollo-deploy`. **nixos-anywhere skips kexec on our ISO, so an SSH-over-tailnet install survives.** Ventoy + Secure Boot caveats |
 | **Elektra** (her machine — she is Kit-Kat) | `Claude/elektra.md` | Separate NVIDIA hardware running Hyprland. **Her own sops file**, disko + facter, what was left out |
 | **Luciole** (file manager) | `Claude/luciole.md` | **Sisyphus only** — noctalia-dev's Wayland file manager, **replaced Thunar 2026-11-20**; Elektra kept Thunar. **v0.1.0**, a from-source build with no cache. Nix owns `config.toml`, the **GUI keeps its own `settings.toml` and wins** — the opposite seam to noctalia, so a GUI tweak is not reverted by a rebuild. niri's Mod+E spawns a bare **`file-manager`** because the binds are baked into one package shared with the Apollo ISO — every niri host must define it. **Colours come from the existing pipeline for free**: its `colors.toml` IS a noctalia template, wired via `my.noctalia.lockedSettingsExtra` (NOT noctalia.nix's shared lock — `input_path` is a store path). Folder SHAPE is `my.luciole.iconTheme`, an enum ranked by measured corner radius — ⛔ `numix-icon-theme-square` squares only APP icons and its folders are softer than Adwaita. We ship **our own** colour template (upstream's tints the whole window), and `my.luciole.chromeOpacity` is the alpha on `surface_container_high` — the search field and breadcrumb pill, ⚠️ and also CONTEXT MENUS |
 | Niri compositor | `Claude/niri.md` | Layout, keybinds, window rules, startup, Spotify/Steam launchers |
-| Noctalia shell | `Claude/noctalia.md` | Bar, IPC, font packaging, **idle/monitor power-save**. **Nix owns `settings.toml`** — the bar/lockscreen/widget layout lives in `lockedSettings` and a rebuild forces it back over any GUI change, so edit Nix, not the GUI. Templates fan the skwd palette out to other apps; `builtin_ids`/`community_ids` are deliberately empty, and a per-host one (Luciole's) goes in `my.noctalia.lockedSettingsExtra`, never the shared lock |
+| Noctalia shell | `Claude/noctalia.md` | Bar, IPC, font packaging, **idle/monitor power-save**. **Nix owns `settings.toml`** — the bar/lockscreen/widget layout lives in `lockedSettings` and a rebuild forces it back over any GUI change, so edit Nix, not the GUI. Templates fan the skwd palette out to other apps; `builtin_ids`/`community_ids` are deliberately empty, and a per-host one (Luciole's) goes in `my.noctalia.lockedSettingsExtra`, never the shared lock. Plugins of our own are a **`path` source in the store**: `my.noctalia.plugins.enabled`/`.sources` append to the shared lists, and `my.noctalia.barEndFirst` puts a widget first in the bar's end |
 | SKWD wallpaper | `Claude/skwd-wall.md` | skwd v2 (Rust) on Sisyphus + Elektra: matugen flow, integrations, troubleshooting |
 | **Rainglass** (rain on the glass) | `Claude/rainglass.md` | **Sisyphus only**, `Mod+Shift+R` → `rainglass toggle`. A Quickshell program (`Resources/Rainglass/shell.qml`) running `rain.frag` on one **bottom-layer** surface per monitor, behind the windows. ⛔ Not a niri shader: niri's `custom-shader` exists only for window open/close/resize animations. It **draws the wallpaper itself** (a client can't read skwd's surface), so while it rains it IS the wallpaper, and video/WE wallpapers show a still frame. Follows skwd via `skwd-helm watch` (`skwd.wall.applied`), no skwd integration. ⚠️ **Bottom, not Background**: skwd starts a new surface per wallpaper change and the newest surface in a layer draws on top, so on Background each change covered the rain and the remap back flicked new → old → fade. noctalia's desktop widgets share Bottom; there are none (`widget_order = [ ]`), and any added later will sit under the rain. Not autostarted; `off` dries the glass and the program exits. Look tuned on `preview.html` with rock over nine drafts: defaults in `my.rainglass`, presets never touch `dropSize`/`lightning` |
 | Spicetify | `Claude/spicetify.md` | Text theme, CDP color injection, CSS fixes |
@@ -59,11 +59,14 @@ nix flake update                        # Update flake inputs
 `Modules/Shell/deploy-tools.nix`, script bodies in `Resources/Scripts/*.sh`, the
 shared look + menu engine in `Resources/Scripts/lib/ui.sh`. **`system-rebuild` with
 no arguments opens a full-screen app** — `Resources/Rebuild/` (Python + Textual):
-animated, the build drawn live, sudo/ssh prompts as pop-ups; `--classic` gives the
-old inline menus. Machine cards, a preview panel beside every menu, ctrl+p to jump
-to any action, a run history (`~/.local/state/system-rebuild/`). It keeps its own
-host table + rebuild pipeline (`hosts.py`, `jobs.py`) — change both. See
-`Claude/deploy.md` → The app. Sisyphus gets all of them;
+one list and one box, the build drawn live, sudo/ssh prompts as pop-ups; `--classic`
+gives the old inline menus. A deploy stops at a **review** of every package that
+changes, with the build kept, and only *Switch now* / *Next boot* asks for the
+password; ctrl+p jumps to any action; a run history (`~/.local/state/system-rebuild/`).
+It keeps its own host table + rebuild pipeline (`hosts.py`, `deploy.py`, `jobs.py`) —
+change both. On Sisyphus the noctalia panel (`Modules/Desktop/rebuild-panel.nix`)
+drives the same jobs through `system-rebuild-tui --json`. See `Claude/deploy.md` →
+The app / The panel. Sisyphus gets all of them;
 Elektra gets `system-rebuild`/`git-sync`/`nix-gc` (`my.deploy-tools.admin = false`).
 `system-rebuild` is **host-aware**: the machine it runs on rebuilds in place, any other
 is pushed over the tailnet. Sisyphus builds into the named profile `-p sisyphus` (see
@@ -95,7 +98,8 @@ Modules/
                           #   sddm (qylock theme picked by my.sddm.theme)
   Desktop/                # desktop (GUI packages + bits both compositors share), niri,
                           #   hyprland, noctalia, skwd (v2), luciole (Sisyphus),
-                          #   rainglass (Sisyphus), thunar (Elektra), screenshot
+                          #   rainglass (Sisyphus), rebuild-panel (Sisyphus),
+                          #   thunar (Elektra), screenshot
   Shell/                  # zsh, starship, kitty, fastfetch, btop, git, navi,
                           #   deploy-tools (rock's admin scripts), sleepy-cat
   Apps/                   # helium, brave, vscodium, discord (Vesktop), spicetify
@@ -119,7 +123,10 @@ Resources/                # static files the modules reference:
                           #   Wolf-Bridge/ (Sisyphus), Rainglass/ (rain shader + its Quickshell
                           #     program + the WebGL preview page it was tuned on),
                           #   Scripts/ (deploy-tools + lib/ui.sh),
-                          #   Rebuild/ (system-rebuild's full-screen app, Python + Textual),
+                          #   Rebuild/ (system-rebuild's full-screen app, Python + Textual,
+                          #     and its --json mode for the panel),
+                          #   Noctalia-Plugins/rebuild/ (the system-rebuild panel, Luau —
+                          #     Sisyphus; packaged by Modules/Desktop/rebuild-panel.nix),
                           #   Eclipse-Skin/ (Bingie layout overlay + eclipse-skin-push.sh —
                           #     re-run after any skin update or her layout reverts),
                           #   Eclipse-Box/ (the Pi's hand-made state: units, addon patches,
@@ -133,7 +140,7 @@ Claude/                   # topic docs
 
 | System | Desktop | Entry Point | Where | Key Modules |
 |--------|---------|-------------|-------|-------------|
-| **Sisyphus** | Niri | `Hosts/Sisyphus/system.nix` | rock's desktop, AMD | niri, noctalia, skwd, luciole, rainglass, spicetify, wolf, sunshine, rpcs3, battlenet, deploy-tools, grub, sddm (nier-automata) |
+| **Sisyphus** | Niri | `Hosts/Sisyphus/system.nix` | rock's desktop, AMD | niri, noctalia, skwd, luciole, rainglass, rebuild-panel, spicetify, wolf, sunshine, rpcs3, battlenet, deploy-tools, grub, sddm (nier-automata) |
 | **Elektra** | Hyprland | `Hosts/Elektra/system.nix` | her machine, **NVIDIA** | hyprland, noctalia, skwd, nvidia, grub-celeste, sddm (women-umbrella), sops-kitkat, brave, sleepy-cat, deploy-tools (no admin); disko + facter |
 | **Asgard** | headless | `Hosts/Asgard/system.nix` | media server | server (incl. the shared shopping list), home-assistant, marsbar; disko; systemd-boot |
 | **Apollo** | Niri (live, not autostarted) | `Hosts/Apollo/system.nix` | USB stick | the deployer/rescue ISO — `Claude/deploy.md` |

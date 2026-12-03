@@ -64,6 +64,7 @@ class PtyRun:
         self.decoder = codecs.getincrementaldecoder("utf-8")("replace")
         self.prompt_timer: asyncio.TimerHandle | None = None
         self.asking = False
+        self.cancelled = False                           # a prompt was answered with None
         self.closed = asyncio.Event()
 
     async def run(self) -> int:
@@ -181,6 +182,7 @@ class PtyRun:
         finally:
             self.asking = False
         if answer is None:
+            self.cancelled = True
             self.on_line(plain(self.partial) + "  (cancelled)")
             self.partial = ""
             self.stop()
