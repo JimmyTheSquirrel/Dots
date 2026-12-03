@@ -114,6 +114,21 @@ EOF
                 $out/manifest.json > "$TMPDIR/manifest.json"
               mv "$TMPDIR/manifest.json" $out/manifest.json
             '';
+            # One browser process per profile. Chromium hands a second launch
+            # to the browser already running so it opens another WINDOW, then
+            # exits — but when the handoff metadata in the profile goes stale
+            # it starts a second BROWSER on the same profile instead, and two
+            # of them writing one cookie DB and one cache shreds it. The guard
+            # repairs the handoff before each launch, and refuses to launch at
+            # all when it cannot. Full story in the script.
+            singleton-guard = pkgs.writeShellApplication {
+              name = "helium-singleton-guard";
+              runtimeInputs = with pkgs; [coreutils gnugrep gawk iproute2 libnotify];
+              # No errexit/nounset: this gates the user's browser, so an
+              # unexpected non-zero from some probe must not cost them it.
+              bashOptions = ["pipefail"];
+              text = builtins.readFile ../../Resources/Helium/singleton-guard.sh;
+            };
           in
             pkgs.symlinkJoin {
               name = "helium";
@@ -121,6 +136,7 @@ EOF
               nativeBuildInputs = [pkgs.makeWrapper];
               postBuild = ''
                 wrapProgram $out/bin/helium \
+                  --run 'if ! ${singleton-guard}/bin/helium-singleton-guard "$@"; then exit 0; fi' \
                   --add-flags "--load-extension=${bitwarden-extension},${helium-dark-theme}" \
                   --add-flags "--disk-cache-size=104857600" \
                   --add-flags "--enable-gpu-rasterization" \
