@@ -119,6 +119,8 @@ A plugin that lives in this repo uses `{ kind = "path"; name = "dots"; location 
 - A row measures a child that doesn't grow at its natural width and **never shrinks it**. So a row of buttons wider than its card runs straight out of the card. Only a `flexGrow` child is handed an exact share of the space, so only a growing label can wrap or elide.
 - A row **ignores a label's own `width`** and measures the label at its text. For a fixed column (the keys of a key/value list, the columns of a table), put the label in `ui.row({ width = … })` and let it grow inside. The rebuild panel's `U.text(…, { width = … })` does exactly this.
 - Rows have **no `wrap`**. Chips that may not fit on one line have to be packed into rows by hand (`U.flow` in the rebuild panel).
+- A row with `align = "center"` centres each child on its own height. When one child's caption wraps to two lines, its title rises above its neighbours'. Top-align (`align = "start"`) a row whose children can wrap, and line the small parts up with a spacer (`U.steps` in the rebuild panel).
+- A long name that shares a wrapping line with other words breaks at a hyphen and pushes the rest off the end. Give it a line of its own with `maxLines = 1`, so it is cut short with …, and put the rest under it (the rebuild panel's sidebar card does this with the branch).
 - A label given a width wraps at it, up to `maxLines`, then elides.
 - Check it in the font the desktop really uses. noctalia's UI asks for `sans-serif`, which on NixOS is DejaVu Sans; the lock's `font_family` only sets the network widget's. A headless test that falls back to a narrower font hides every one of these overflows. See `Claude/deploy.md` → The panel → Testing it.
 
