@@ -184,20 +184,43 @@ local function spinner(color)
   return ui.row({ gap = 4, align = "center" }, out)
 end
 
-local function netPill(h)
+-- Online is green and offline red, wherever a machine shows: its dot in the
+-- sidebar, its pill on its page and on the overview. On the tailnet but not
+-- answering ssh is amber; not looked at yet stays grey. The stick is green
+-- when it's there to use either way: plugged in here, or booted somewhere and
+-- on the tailnet (the terminal's dot says the same: home.py's machine_glyph).
+local function netColor(h)
   if h.mode == "stick" then
-    return h.mount and h.mount ~= "" and U.pill("Plugged in", U.good()) or U.pill("Not plugged in", U.MUTED)
+    return ((h.mount and h.mount ~= "") or h.online) and U.good() or U.BAD
+  end
+  if h.state == "here" or h.state == "online" then
+    return U.good()
+  elseif h.state == "unreachable" then
+    return U.warn()
+  elseif h.state == "offline" then
+    return U.BAD
+  end
+  return U.MUTED
+end
+
+local function netPill(h)
+  local c = netColor(h)
+  if h.mode == "stick" then
+    if h.mount and h.mount ~= "" then
+      return U.pill("Plugged in", c)
+    end
+    return U.pill(h.online and "Booted · on the tailnet" or "Not plugged in", c)
   end
   if h.state == "here" then
-    return U.pill("This machine", U.ACCENT)
+    return U.pill("This machine · online", c)
   elseif h.state == "online" then
-    return U.pill("Online", U.good())
+    return U.pill("Online", c)
   elseif h.state == "unreachable" then
-    return U.pill("No ssh", U.warn())
+    return U.pill("Online · no ssh", c)
   elseif h.state == "offline" then
-    return U.pill(h.seen and `Offline · seen {F.ago(h.seen)}` or "Offline", U.MUTED)
+    return U.pill(h.seen and `Offline · seen {F.ago(h.seen)}` or "Offline", c)
   end
-  return U.pill("Unknown", U.MUTED)
+  return U.pill("Unknown", c)
 end
 
 -- What a machine is up to, in a few words: text, colour, glyph
@@ -270,10 +293,7 @@ local function sideBadge(h)
   if M.waiting(h) > 0 then
     return U.badge(tostring(M.waiting(h)), U.warn())
   end
-  if h.mode == "stick" then
-    return U.dot(h.mount and h.mount ~= "" and U.good() or U.a(U.MUTED, 0.5), 7)
-  end
-  return U.dot(h.state == "here" and U.ACCENT or h.state == "online" and U.good() or U.a(U.MUTED, 0.5), 7)
+  return U.dot(netColor(h), 8)
 end
 
 -- ── the frame: header, sidebar, the page ────────────────────────────────────
@@ -341,7 +361,10 @@ local function sideFoot()
         U.text(text, { size = 12, weight = "bold", grow = 1, lines = 2 })
       )),
       kind == "build" and U.bar(frac, U.ACCENT, 4),
-      U.small(kind == "build" and `{F.pct(frac)} · no password yet` or kind == "ask" and "needs your answer" or "working…", nil, { size = 11 })
+      U.small(kind == "build" and `{F.pct(frac)} · no password yet` or kind == "ask" and "needs your answer"
+        or (job.progress and job.progress.now and job.progress.now ~= "" and job.progress.now)
+        or (job.progress and job.progress.elapsed and `working · {F.dur(job.progress.elapsed)}`) or "working…",
+        nil, { size = 11, lines = 2 })
     ), {
       padding = 12,
       gap = 8,
@@ -356,7 +379,7 @@ local function sideFoot()
   return U.card({
     ui.row({ gap = 8, align = "center" }, {
       U.dot(clean and U.good() or U.warn(), 7),
-      U.text(`{repo.branch or "main"} · {clean and "clean" or F.plural(repo.dirty, "change")}`, { size = 12, weight = "bold", grow = 1, lines = 1 }),
+      U.text(`{repo.branch or "main"} · {clean and "clean" or F.plural(repo.dirty, "change")}`, { size = 12, weight = "bold", grow = 1, lines = 2 }),
     }),
     U.small(`{F.short(repo.head)}{(repo.ahead or 0) > 0 and ` · ↑{repo.ahead} to push` or ""}{(repo.behind or 0) > 0 and ` · ↓{repo.behind}` or ""}`, nil, { size = 11 }),
   }, { padding = 12, gap = 6, fill = "surface_container_high" })
@@ -379,7 +402,7 @@ local function sidebar()
   table.insert(items, navItem("history", "history", "History"))
   table.insert(items, ui.spacer({ flexGrow = 1 }))
   table.insert(items, sideFoot())
-  return ui.column({ width = 222, gap = 4, padding = 12 }, items)
+  return ui.column({ width = 240, gap = 4, padding = 12 }, items)
 end
 
 -- ── the question sheet: a password, a yes/no, a choice, a line of text ──────
@@ -517,6 +540,50 @@ local function confirmSheet()
 end
 
 -- ── any job, as a card: steps, what it said, its result ─────────────────────
+-- One input of a running flake update (flakemon.py's as_dict rows).
+local function flakeRow(r)
+  local moved, fetching, failed = r.state == "moved", r.state == "fetching", r.state == "failed"
+  local c = moved and U.good() or failed and U.BAD or U.MUTED
+  -- a moved input's new date only comes with the lock file, at the very end
+  local what = moved and `{r.old ~= "" and r.old or "?"} → {r.new ~= "" and r.new or `new commit {r.rev}`}`
+    or fetching and `new commit {r.rev} · {F.bytes(r.bytes)}{(r.rate or 0) > 1024 and ` · {F.bytes(r.rate)}/s` or ""}`
+    or failed and "didn't update"
+    or "asking GitHub…"
+  return ui.row({ gap = 10, align = "center" }, {
+    (fetching or r.state == "asking") and spinner()
+      or ui.glyph({ name = moved and "arrow-up" or "x", size = 15, color = c }),
+    U.text(r.name, { size = 13, weight = "bold", width = 160, lines = 1 }),
+    U.text(what, { size = 12, color = c, grow = 1, lines = 1 }),
+  })
+end
+
+-- What a running maintenance job is doing this second (jsonmode's
+-- maint_progress). Without it a quiet step — a flake update, optimising the
+-- store — looks exactly like a hung one.
+local function maintNow(p)
+  local now = (p.now and p.now ~= "") and p.now or nil
+  local last = (p.last and p.last ~= "") and p.last or nil
+  local rows = {
+    ui.row({ gap = 10, align = "center" }, kids(
+      spinner(),
+      U.text(now or last or "Working…", { size = 13, weight = "bold", grow = 1, lines = 2, mono = not now and last ~= nil }),
+      U.small(F.dur(p.elapsed or 0), nil, { size = 12 })
+    )),
+  }
+  local fl = p.flake
+  if fl then
+    table.insert(rows, U.bar(p.frac or 0, U.ACCENT, 6))
+    table.insert(rows, U.small(`{fl.done} of {fl.total} inputs checked`
+      .. ((fl.moved or 0) > 0 and ` · {F.plural(fl.moved, "new commit")} so far` or "")))
+    for _, r in ipairs(fl.rows or {}) do
+      table.insert(rows, flakeRow(r))
+    end
+  elseif not now and (p.quiet or 0) >= 10 then
+    table.insert(rows, U.note("clock", `Nothing new for {F.dur(p.quiet)}. It's still going: some steps, like optimising the store, print nothing until they finish.`))
+  end
+  return ui.column({ gap = 8, key = "now" }, rows)
+end
+
 local function jobCard(j)
   local out = {}
   local running = j.running
@@ -539,15 +606,29 @@ local function jobCard(j)
   if #stepRows > 0 then
     table.insert(out, ui.row({ gap = 18 }, stepRows))
   end
-  -- what it said, as notes (sections, spins, ok/warn lines)
+  if running and j.progress and j.progress.kind == "maint" then
+    table.insert(out, maintNow(j.progress))
+  end
+  -- what it said, as notes (sections, spins, ok/warn lines). A section with
+  -- nothing under it yet is only a heading for what the live block shows.
   local notes = {}
-  for _, n in ipairs(j.notes or {}) do
-    if n.kind == "section" then
+  local list = j.notes or {}
+  for i, n in ipairs(list) do
+    local after = list[i + 1]
+    if n.kind == "section" and (after == nil or after.kind == "section") then
+      continue
+    elseif n.kind == "section" then
       table.insert(notes, U.text(n.text, { size = 12, weight = "bold", color = U.MUTED }))
     else
-      local g = n.kind == "ok" and "check" or n.kind == "bad" and "x" or n.kind == "warn" and "alert-triangle"
-        or n.kind == "spin" and "loader-2" or "point"
-      local c = n.kind == "ok" and U.good() or n.kind == "bad" and U.BAD or n.kind == "warn" and U.warn() or U.MUTED
+      -- "↑ nixpkgs  7dcdd87 → 4ca9964 …" (a flake update's "What moved") reads green
+      local up, down = string.sub(n.text, 1, 4) == "↑ ", string.sub(n.text, 1, 4) == "↓ "
+      local g = up and "arrow-up" or down and "arrow-down" or n.kind == "ok" and "check" or n.kind == "bad" and "x"
+        or n.kind == "warn" and "alert-triangle" or n.kind == "spin" and "loader-2" or "point"
+      local c = (up or n.kind == "ok") and U.good() or (down or n.kind == "bad") and U.BAD
+        or n.kind == "warn" and U.warn() or U.MUTED
+      if up or down then                    -- its columns are spaced for a terminal: dots here
+        n = { kind = n.kind, text = (string.gsub(string.sub(n.text, 5), "%s%s+", " · ")) }
+      end
       table.insert(notes, ui.row({ gap = 8, align = "center" }, {
         ui.glyph({ name = g, size = 13, color = c }),
         U.text(n.text, { size = 12, grow = 1, lines = 3 }),
@@ -743,15 +824,35 @@ local function reviewView(h, rv, fresh)
     table.insert(out, U.callout("info-circle", U.MUTED, "No package list this time",
       rv.note ~= "" and rv.note or "dix couldn't compare the two systems, so all there is to read is the commits."))
   else
+    -- the filter chips, each in its kind's colour: what goes up or arrives in
+    -- green, down or away in red
     local seg = {}
-    for _, f in ipairs({ { "all", "All", n }, { "U", "↑ Upgraded" }, { "D", "↓ Downgraded" }, { "A", "+ Added" },
-      { "R", "− Removed" }, { "C", "~ Changed" } }) do
-      local count = f[3] or (rv.counts and rv.counts[f[1]]) or 0
+    for _, f in ipairs({ { "all", nil, "All", n }, { "U", "↑", "Upgraded" }, { "D", "↓", "Downgraded" }, { "A", "+", "Added" },
+      { "R", "−", "Removed" }, { "C", "~", "Changed" } }) do
+      local count = f[4] or (rv.counts and rv.counts[f[1]]) or 0
       if f[1] == "all" or count > 0 then
-        table.insert(seg, U.btn(`{f[2]}  {count}`, nil, function()
-          filter = f[1]
-          render()
-        end, { size = "sm", variant = filter == f[1] and "primary" or "outline" }))
+        local key = "chip-" .. f[1]
+        table.insert(seg, U.chip({
+          key = key,
+          mark = f[2],
+          word = f[3],
+          count = count,
+          color = f[1] == "all" and U.ACCENT or U.kindColor(f[1]),
+          selected = filter == f[1],
+          hover = hovered == key,
+          onClick = function()
+            filter = f[1]
+            render()
+          end,
+          onHover = function(state)
+            if state == "true" then
+              hovered = key
+            elseif hovered == key then
+              hovered = nil
+            end
+            render()
+          end,
+        }))
       end
     end
     table.insert(out, U.card({
@@ -861,19 +962,21 @@ local function unitsRow(label, list, color)
   if not list or #list == 0 then
     return nil
   end
-  local chips = {}
+  local chips, widths = {}, {}
   for i, u in ipairs(list) do
-    if i > 10 then
-      table.insert(chips, U.small(`+{#list - 10} more`))
+    if i > 16 then
+      table.insert(chips, U.small(`+{#list - 16} more`))
+      table.insert(widths, 70)
       break
     end
     table.insert(chips, ui.row({ fill = U.a(color, 0.12), radius = 6, paddingH = 7, paddingV = 2 }, {
       U.text(u, { size = 11, mono = true, color = color }),
     }))
+    table.insert(widths, #u * 7 + 14)   -- 11px mono is under 7px a character
   end
   return ui.column({ gap = 6 }, {
     U.small(label, nil, { size = 11, weight = "bold" }),
-    ui.row({ gap = 6 }, chips),
+    U.flow(chips, widths, 820),          -- the page is ~900px wide inside a card
   })
 end
 
@@ -1030,32 +1133,38 @@ local function machineIdle(h)
       end, { enabled = not (job and job.running), tooltip = "A new build replaces the kept one" }),
     }, U.note("lock", `Switching asks for {whose} password.`))
   ), { key = "deploy" }))
-  -- Generations + housekeeping
-  local care = {}
-  if h.state ~= "here" and h.target and h.target ~= "" then
-    table.insert(care, U.btn("Open a shell", "terminal-2", function()
-      noctalia.runInTerminal(`ssh {F.sh(h.target)}`)
-    end, { size = "sm" }))
+  -- Generations + housekeeping. Each chore is a line of its own, its button on
+  -- the right: three buttons side by side ran out of the card (a row in
+  -- noctalia never shrinks what's in it).
+  local care = { U.cardHead("tool", U.ACCENT, "Housekeeping", h.name) }
+  local function chore(glyph, title, text, btn)
+    return ui.row({ gap = 10, align = "center" }, {
+      ui.glyph({ name = glyph, size = 16, color = U.MUTED }),
+      ui.column({ gap = 1, flexGrow = 1 }, { U.text(title, { size = 13, weight = "bold" }), U.small(text, nil, { size = 11 }) }),
+      btn,
+    })
   end
-  table.insert(care, U.btn("Clean up…", "trash", function()
+  if h.state ~= "here" and h.target and h.target ~= "" then
+    table.insert(care, chore("terminal-2", "A shell on it", `ssh {h.target}, in a terminal`, U.btn("Open", "terminal-2", function()
+      noctalia.runInTerminal(`ssh {F.sh(h.target)}`)
+    end, { size = "sm" })))
+  end
+  table.insert(care, chore("trash", "Clean up", "old generations, then the store", U.btn("Clean up…", "trash", function()
     go("maint")
     run("gc", h.name)
-  end, { size = "sm", enabled = not (job and job.running) }))
+  end, { size = "sm", enabled = not (job and job.running) })))
   if h.looked then
-    table.insert(care, U.btn("Reboot…", "power", function()
+    table.insert(care, chore("power", "Reboot", "everything on it stops and comes back up", U.btn("Reboot…", "power", function()
       confirm = { title = `Reboot {h.name} now?`, text = "Everything on it stops and comes back up.", yes = "Reboot",
         glyph = "power", run = function()
           run("reboot", h.name)
         end }
       render()
-    end, { size = "sm", enabled = not (job and job.running) }))
+    end, { size = "sm", enabled = not (job and job.running) })))
   end
   table.insert(out, ui.row({ gap = 14 }, {
     U.card({ U.cardHead("stack-2", U.ACCENT, "Generations", "newest first"), genList(h) }, { grow = 1 }),
-    U.card({
-      U.cardHead("tool", U.ACCENT, "Housekeeping", h.name),
-      ui.row({ gap = 8 }, care),
-    }, { width = 300 }),
+    U.card(care, { grow = 1 }),
   }))
   return out
 end
@@ -1201,7 +1310,7 @@ local function machineCard(h)
   local key = "mc-" .. h.name
   local rows
   if h.mode == "stick" then
-    rows = { { "Stick", h.mount and h.mount ~= "" and "plugged in" or "not plugged in" } }
+    rows = { { "Stick", h.mount and h.mount ~= "" and "plugged in" or h.online and "booted · on the tailnet" or "not plugged in" } }
   else
     rows = {
       { "Generation", h.generation and tostring(h.generation) or "–" },
@@ -1212,7 +1321,7 @@ local function machineCard(h)
   local kv = {}
   for _, r in ipairs(rows) do
     table.insert(kv, ui.row({ gap = 6 }, {
-      U.small(r[1], nil, { size = 11, width = 70 }),
+      U.small(r[1], nil, { size = 11, width = 74 }),
       U.text(r[2], { size = 12, grow = 1, lines = 1 }),
     }))
   end
@@ -1299,7 +1408,7 @@ local function pageOverview()
       { "Last commit", `{F.short(repo.head)} {F.cut(repo.subject, 46)}` },
       { "GitHub", ((repo.ahead or 0) + (repo.behind or 0)) == 0 and "up to date" or `↑{repo.ahead or 0} ↓{repo.behind or 0}` },
       { "Inputs", inputsAge ~= "" and `flake.lock from {inputsAge}` or "" },
-    }, 84),
+    }, 96),
     ui.row({ gap = 8 }, {
       U.btn("Git sync", "git-merge", function()
         go("maint")
@@ -1310,7 +1419,7 @@ local function pageOverview()
         run("update")
       end, { size = "sm", enabled = not (job and job.running) }),
     }),
-  }, { grow = 1 })
+  }, { grow = 1.5 })
   local store = status and status.store or {}
   local here = M.here(status)
   local storeCard = U.card({
@@ -1514,6 +1623,10 @@ local HELP = [[
 3. **Switch now** or **At next boot** asks for the password: yours here, or the machine's own user's over ssh. It goes straight from the field into sudo and is never kept.
 
 **Not now** keeps the build; the machine shows *Built · not switched yet* until you come back to it, from here or from the terminal.
+
+In the changes, **green** is a newer version or a new package and **red** an older one or one taken out. A machine's dot is green while it's online and red when it isn't.
+
+**Mod+R** opens and closes this panel.
 
 Everything runs as a job of its own, so closing this panel (or noctalia) stops nothing: the bar shows how far it's got, and a notification says when it needs you. The terminal app (`system-rebuild`) is the same thing with keys, and shares the history.
 ]]

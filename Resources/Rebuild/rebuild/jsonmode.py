@@ -122,6 +122,7 @@ class JsonSink:
         self.cancellable = True
         self.asker = asker
         self.last = ""
+        self.last_t = 0.0                   # when it last printed a line (monotonic)
         self.who: dict = {}
 
     def step(self, name: str, state: str, what: str = "") -> None:
@@ -130,7 +131,7 @@ class JsonSink:
     def line(self, text: str) -> None:
         t = plain(text).rstrip()
         if t.strip():
-            self.last = t
+            self.last, self.last_t = t, time.monotonic()
             emit("line", text=t)
 
     def partial(self, text: str) -> None:
@@ -164,6 +165,33 @@ async def _poll_progress(sink: JsonSink) -> None:
         await asyncio.sleep(0.5)
 
 
+def maint_progress(sink: JsonSink, job: "JsonJob") -> dict:
+    """A maintenance job, right now: how long it has run, how long since it
+    last printed anything, and — while a flake update runs — its inputs."""
+    now = time.monotonic()
+    d = dict(kind="maint", elapsed=round(now - job.t0, 1),
+             quiet=round(now - (sink.last_t or job.t0), 1), last=sink.last[-200:])
+    log = sink.nixlog
+    if log is not None and hasattr(log, "as_dict"):
+        d.update(now=log.now(), frac=round(log.fraction(), 4), flake=log.as_dict())
+    elif log is not None:
+        d.update(now=log.detail(stale_after=4.0))
+    return d
+
+
+async def _poll_maint(sink: JsonSink, job: "JsonJob") -> None:
+    """Every half second while something moves, every two while it's quiet —
+    so a long silent step still shows its clock ticking."""
+    last, sent = None, 0.0
+    while True:
+        d = maint_progress(sink, job)
+        key = (d.get("now"), json.dumps(d.get("flake"), sort_keys=True), d["last"])
+        if key != last or time.monotonic() - sent >= 2:
+            emit("progress", **d)
+            last, sent = key, time.monotonic()
+        await asyncio.sleep(0.5)
+
+
 # ── status ────────────────────────────────────────────────────────────────────
 async def host_status(h: H.Host, net: P.Tailnet, local_only: bool) -> dict:
     d = {"name": h.name, "user": h.user, "role": h.role, "mode": h.mode, "here": D.is_here(h),
@@ -171,6 +199,8 @@ async def host_status(h: H.Host, net: P.Tailnet, local_only: bool) -> dict:
     if h.mode == "stick":
         d["state"] = "stick"
         d["mount"] = await P.apollo_mount()
+        # booted somewhere and on the tailnet, where apollo-connect can reach it
+        d["online"] = net.peer(h.name).state == "online"
         return d
     if D.is_here(h):
         state = "here"
@@ -362,6 +392,7 @@ class JsonJob:
     def __init__(self, sink: JsonSink):
         self.sink, self.app, self.stats = sink, _App(), {}
         self.title, self.good, self.next = "", None, ""
+        self.t0 = time.monotonic()
 
     @property
     def cancellable(self) -> bool:
@@ -391,6 +422,18 @@ class JsonJob:
     async def run(self, sec, argv: list[str], where: str = "") -> int:
         return await PtyRun(argv, on_line=self.sink.line, ask=self.sink.ask).run()
 
+    async def watch(self, sec, argv: list[str], log) -> int:
+        """A nix command read live (app.JobScreen.watch's twin): the log goes on
+        the sink, so _poll_maint sends what it's doing as progress."""
+        from .nixmon import nix_build
+        self.sink.nixlog = log
+        rc, _ = await nix_build(argv, log)
+        if rc != 0:
+            for e in (log.error_summaries or log.errors)[-2:]:
+                for line in e.strip().splitlines()[-12:]:
+                    self.sink.line(line)
+        return rc
+
     async def choose(self, question: str, choices, detail: str = "", danger: bool = False):
         return await self.sink.asker("choice", question, choices=[list(c) for c in choices],
                                      detail=detail, danger=danger)
@@ -410,11 +453,16 @@ class JsonJob:
 async def v_maint(sink: JsonSink, verb: str, *args: str) -> bool:
     from . import jobs as J                 # Textual comes with it: only these need it
     job = JsonJob(sink)
-    if verb == "gc":
-        ok = await J.collect_garbage(job, _host(args[0]) if args else None)
-    else:
-        ok = await {"sync": J.sync_repo, "update": J.update_inputs, "check": J.check_hosts,
-                    "books": J.sync_books, "reset": J.reset_repo}[verb](job)
+    poll = asyncio.ensure_future(_poll_maint(sink, job))
+    try:
+        if verb == "gc":
+            ok = await J.collect_garbage(job, _host(args[0]) if args else None)
+        else:
+            ok = await {"sync": J.sync_repo, "update": J.update_inputs, "check": J.check_hosts,
+                        "books": J.sync_books, "reset": J.reset_repo}[verb](job)
+    finally:
+        poll.cancel()
+        emit("progress", **maint_progress(sink, job))
     emit("end", ok=bool(ok), title=job.title, next=job.next)
     return bool(ok)
 

@@ -140,7 +140,7 @@ rather than your session — a config typo can't lock you out.
 | Key | Action |
 |-----|--------|
 | `Mod+Return` | Kitty terminal |
-| `Mod+E` | Thunar |
+| `Mod+E` | `file-manager`: Luciole on Sisyphus, Thunar on Apollo |
 | `Mod+F` | Helium browser |
 | `Mod+D` | Noctalia app launcher |
 | `Mod+W` | SKWD wallpaper selector |
@@ -151,8 +151,9 @@ rather than your session — a config typo can't lock you out.
 | `Mod+Shift+F` | Fullscreen |
 | `Mod+Shift+Delete` | Noctalia power menu |
 | `Mod+M` | Noctalia desktop widget edit mode |
+| `Mod+R` | The system-rebuild panel (`noctalia msg panel-toggle rock/rebuild:panel`, Sisyphus only; on Apollo noctalia just says there's no such panel — `Claude/deploy.md` → The panel) |
 | `Mod+Shift+R` | Rain on the glass (`rainglass toggle`, Sisyphus only; dead on Apollo — `Claude/rainglass.md`) |
-| `Mod+J` / `Mod+R` | Cycle column width / reset window height |
+| `Mod+J` / `Mod+Ctrl+R` | Cycle column width / reset window height (Reset Height was `Mod+R` until 2026-12-03) |
 | `Mod+Left/Right` | Focus column |
 | `Mod+Up/Down` | Focus workspace |
 | `Mod+1`–`Mod+5` | Focus workspace 1–5 |
@@ -162,7 +163,7 @@ rather than your session — a config typo can't lock you out.
 | `Mod+Shift+S` | Screenshot region to clipboard |
 | `Mod+Shift+Slash` | Niri's native hotkey overlay |
 
-Removed deliberately: `Mod+F11` (duplicate of `Mod+Shift+F`), `Mod+S` (full-screen capture — region only) and `Mod+Shift+R` (the rain overlay, retired with `rain-effect.nix`).
+Removed deliberately: `Mod+F11` (duplicate of `Mod+Shift+F`), `Mod+S` (full-screen capture — region only) and the old `Mod+Shift+R` (the rain overlay, retired with `rain-effect.nix`; the key came back in December 2026 for Rainglass, above).
 
 ### Media keys must name the player — `skwd-music` swallows them otherwise
 

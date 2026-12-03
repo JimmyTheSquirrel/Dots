@@ -39,6 +39,8 @@ local DEFAULTS = {
   scroll = { fill = U.CLEAR, radius = 0, gap = 0, align = "stretch", justify = "start" },
   box = { fill = U.CLEAR, radius = 0 },
   button = { variant = "default", enabled = true, selected = false },
+  -- lib/render/scene/text_node.h: no line limit, no width limit, start-aligned
+  label = { maxLines = 0, maxWidth = 0, textAlign = "start" },
 }
 DEFAULTS.column = DEFAULTS.row
 local HAS_FRAME = { row = true, column = true, scroll = true, box = true }
@@ -93,7 +95,7 @@ end
 -- ── text ────────────────────────────────────────────────────────────────────
 function U.text(text, o)
   o = o or {}
-  return ui.label({
+  local label = ui.label({
     text = tostring(text or ""),
     fontSize = o.size or 13,
     color = o.color or U.TEXT,
@@ -101,10 +103,17 @@ function U.text(text, o)
     maxLines = o.lines,
     maxWidth = o.maxWidth,
     fontFamily = o.mono and U.MONO or nil,
-    flexGrow = o.grow,
-    width = o.width,
+    flexGrow = o.width and 1 or o.grow,
     textAlign = o.align,
   })
+  if o.width then
+    -- A label's own `width` doesn't hold: noctalia measures a label at its
+    -- text's width whatever it says, so "columns" of them came out ragged (the
+    -- versions in the review, the keys on every card). A row's width does hold,
+    -- and the label grows into it, wrapping or eliding there.
+    return ui.row({ width = o.width, align = "center" }, { label })
+  end
+  return label
 end
 
 function U.small(text, color, o)
@@ -226,18 +235,49 @@ function U.primary(text, glyph, onClick, o)
 end
 
 -- A row of buttons on the right, with something (a note) on the left.
+-- noctalia's rows never shrink a child: one that doesn't grow is measured at
+-- its natural width, however long, and runs off the card. Only a growing child
+-- is handed a width to wrap in (lib/ui/controls/flex.cpp). So the note grows
+-- into what the buttons leave, and wraps there.
 function U.buttons(list, left)
-  local row = kids(left, ui.spacer({ flexGrow = 1 }))
+  local row = {}
+  if left then
+    left.props.flexGrow = 1
+    table.insert(row, left)
+  else
+    table.insert(row, ui.spacer({ flexGrow = 1 }))
+  end
   F.extend(row, list)
   return ui.row({ gap = 10, align = "center" }, row)
 end
 
 -- A line with a lock (or other) glyph in front: the "nothing changes until…" notes.
+-- The text grows, so it wraps wherever the line is given a width.
 function U.note(glyph, text, color)
   return ui.row({ gap = 7, align = "center" }, {
     ui.glyph({ name = glyph, size = 14, color = color or U.MUTED }),
-    U.small(text, color, { lines = 2 }),
+    U.small(text, color, { lines = 3, grow = 1 }),
   })
+end
+
+-- Lay chips out in rows, since a plugin's rows can't wrap: each item comes with
+-- a guess at its width, and a row is closed before it would pass `budget`.
+function U.flow(items, widths, budget, gap)
+  gap = gap or 6
+  local rows, row, used = {}, {}, 0
+  for i, item in ipairs(items) do
+    local w = widths[i] or 0
+    if #row > 0 and used + gap + w > budget then
+      table.insert(rows, ui.row({ gap = gap }, row))
+      row, used = {}, 0
+    end
+    used += (#row > 0 and gap or 0) + w
+    table.insert(row, item)
+  end
+  if #row > 0 then
+    table.insert(rows, ui.row({ gap = gap }, row))
+  end
+  return ui.column({ gap = gap }, rows)
 end
 
 -- ── numbers ─────────────────────────────────────────────────────────────────
@@ -253,7 +293,7 @@ function U.stat(label, value, sub, subColor, extra)
   }, kids(
     U.small(label, nil, { size = 11 }),
     U.text(value, { size = 17, weight = "bold", lines = 1 }),
-    sub and sub ~= "" and U.small(sub, subColor, { lines = 1 }),
+    sub and sub ~= "" and U.small(sub, subColor, { lines = 2 }),
     extra
   ))
 end
@@ -345,7 +385,7 @@ function U.steps(cur: number, caps: { string }, verb: string?)
           U.text(names[i], { size = 13, weight = (done or on) and "bold" or "normal", color = (done or on) and U.TEXT or U.MUTED }),
           i == 3 and not done and ui.glyph({ name = "lock", size = 12, color = U.MUTED })
         )),
-        caps[i] and caps[i] ~= "" and U.small(caps[i], nil, { size = 11, lines = 1 })
+        caps[i] and caps[i] ~= "" and U.small(caps[i], nil, { size = 11, lines = 2 })
       ))
     )))
     if i < 3 then
@@ -364,17 +404,40 @@ U.KIND = {
   C = { mark = "~", word = "changed" },
 }
 
+-- Green for what goes up or arrives, red for what goes down or away; a rebuild
+-- of the same version is neither.
 function U.kindColor(k)
-  if k == "U" then
-    return U.ACCENT
-  elseif k == "D" then
-    return U.warn()
-  elseif k == "A" then
+  if k == "U" or k == "A" then
     return U.good()
-  elseif k == "R" then
+  elseif k == "D" or k == "R" then
     return U.BAD
   end
   return U.MUTED
+end
+
+-- A filter chip: a coloured mark, a word, a count. The chosen one is filled in
+-- its colour. A clickable row rather than a button, because a button can't
+-- take a colour of its own.
+function U.chip(o)
+  local c = o.color or U.ACCENT
+  local sel = o.selected
+  return ui.row({
+    key = o.key,
+    gap = 6,
+    align = "center",
+    paddingH = 12,
+    paddingV = 5,
+    radius = 99,
+    fill = sel and U.a(c, 0.18) or (o.hover and "surface_container_high" or "surface_container_low"),
+    border = sel and U.a(c, 0.75) or U.a(U.LINE, 0.9),
+    borderWidth = 1,
+    onClick = o.onClick,
+    onHover = o.onHover,
+  }, kids(
+    o.mark and U.text(o.mark, { size = 13, weight = "bold", color = c }),
+    U.text(o.word, { size = 12, weight = sel and "bold" or "medium", color = sel and U.TEXT or U.MUTED }),
+    U.text(tostring(o.count or 0), { size = 12, weight = "bold", color = c })
+  ))
 end
 
 -- "↑9  +1  −1  ~1"
@@ -396,10 +459,10 @@ function U.diff(rows, filter)
     ui.row({ gap = 10, paddingH = 10, paddingV = 4 }, {
       ui.box({ width = 16, height = 1 }),
       U.small("Package", nil, { size = 11, grow = 1 }),
-      U.small("Running now", nil, { size = 11, width = 120 }),
+      U.small("Running now", nil, { size = 11, width = 150, align = "end" }),
       ui.box({ width = 14, height = 1 }),
-      U.small("In the build", nil, { size = 11, width = 120 }),
-      U.small("", nil, { size = 11, width = 110 }),
+      U.small("In the build", nil, { size = 11, width = 150 }),
+      U.small("", nil, { size = 11, width = 120 }),
     }),
   }
   local shown, total = 0, 0
@@ -409,8 +472,10 @@ function U.diff(rows, filter)
       if shown < MAXROWS then
         shown += 1
         local c = U.kindColor(r.kind)
-        local old = r.old ~= "" and r.old or (r.kind == "A" and "new" or "")
-        local new = r.new ~= "" and r.new ~= "<none>" and r.new or (r.kind == "C" and "rebuilt" or r.kind == "R" and "gone" or "")
+        -- the build's side wears the colour: green where it moves up or arrives, red down or gone
+        local old = r.old ~= "" and r.old or (r.kind == "A" and "—" or "")
+        local new = r.new ~= "" and r.new ~= "<none>" and r.new
+          or (r.kind == "C" and "rebuilt" or r.kind == "R" and "removed" or r.kind == "A" and "added" or "")
         table.insert(out, ui.row({
           key = `d{i}`,
           gap = 10,
@@ -422,10 +487,11 @@ function U.diff(rows, filter)
         }, {
           U.text(U.KIND[r.kind] and U.KIND[r.kind].mark or "·", { size = 13, weight = "bold", color = c, width = 16 }),
           U.text(r.name, { size = 13, grow = 1, lines = 1 }),
-          U.text(old, { size = 12, mono = true, color = U.MUTED, width = 120, lines = 1 }),
-          U.text((r.kind == "U" or r.kind == "D") and "→" or "", { size = 12, color = U.MUTED, width = 14 }),
-          U.text(new, { size = 12, mono = true, color = r.kind == "R" and U.BAD or U.TEXT, width = 120, lines = 1 }),
-          U.small(r.note or "", r.note and r.note ~= "" and U.warn() or nil, { size = 11, width = 110, lines = 1 }),
+          U.text(old, { size = 12, mono = true, color = U.MUTED, width = 150, lines = 1, align = "end" }),
+          U.text((r.kind == "U" or r.kind == "D") and "→" or "", { size = 12, color = c, width = 14 }),
+          U.text(new, { size = 12, mono = true, weight = r.kind ~= "C" and "bold" or nil, color = r.kind == "C" and U.TEXT or c,
+            width = 150, lines = 1 }),
+          U.small(r.note or "", r.note and r.note ~= "" and U.warn() or nil, { size = 11, width = 120, lines = 1 }),
         }))
       end
     end

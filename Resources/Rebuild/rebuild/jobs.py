@@ -251,7 +251,10 @@ async def update_inputs(job) -> bool:
     before = P.lock_table(lock)
     job.stage("Fetch", "running")
     sec = await job.section("nix flake update", YELLOW, "")
-    rc = await job.run(sec, ["nix", "flake", "update", "--log-format", "raw"])   # raw: no progress bar in the log
+    # Read live from nix's JSON log (flakemon.py): plain `nix flake update` says
+    # nothing at all until it's done, however long a download takes.
+    from .flakemon import FlakeLog
+    rc = await job.watch(sec, ["nix", "flake", "update"], FlakeLog(lock))
     if rc != 0:
         job.stage("Fetch", "failed")
         job.card(False, "nix flake update failed", [("", "The output is above; flake.lock is as it was.")])

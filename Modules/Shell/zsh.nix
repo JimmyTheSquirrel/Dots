@@ -44,13 +44,23 @@
         ];
 
         initContent = ''
-          if [[ $- == *i* ]] && [[ -n "$KITTY_WINDOW_ID" ]]; then
+          # In kitty: a shell kitty started has KITTY_WINDOW_ID. One reached over
+          # ssh from kitty (`ssh asgard`, the rebuild panel's "A shell on it")
+          # doesn't, since ssh carries no environment across, but its TERM is
+          # still xterm-kitty, so it gets the panel too. The logo is drawn by the
+          # kitty on THIS end, from the store path the far side names: the same
+          # picture is the same path on every host that has it.
+          _in_kitty() {
+            [[ -n "$KITTY_WINDOW_ID" ]] || [[ -n "$SSH_TTY" && "$TERM" == xterm-kitty ]]
+          }
+
+          if [[ $- == *i* ]] && _in_kitty; then
             command -v fastfetch >/dev/null && fastfetch
           fi
 
           clear() {
             command clear "$@"
-            if [[ $- == *i* ]] && [[ -n "$KITTY_WINDOW_ID" ]]; then
+            if [[ $- == *i* ]] && _in_kitty; then
               command -v fastfetch >/dev/null && fastfetch && echo ""
             fi
           }
