@@ -158,6 +158,15 @@ needed and there is no way to be left with black screens.
 - `org.freedesktop.ScreenSaver` D-Bus inhibits (Steam, most games)
 - Caffeine — the bar toggle, or `noctalia msg caffeine-toggle` / `caffeine-enable`
 
+**On Sisyphus it also locks**, 30 s earlier (270 s): `[idle.behavior.rainlock]`,
+an `action = "command"` behaviour that runs `rainlock`, added by
+`Modules/Desktop/rainglass.nix` through `my.noctalia.lockedSettingsExtra`
+(behaviours are a namedMap, so it merges beside `screen-off`). The session
+menu's Lock runs it too, through `my.noctalia.lockCommand`, which gives that
+action a `command` (noctalia launches it detached instead of its own lock
+screen). noctalia's lock screen stays enabled: it is Rainlock's fallback and
+still locks before suspend. See `Claude/rainglass.md` → Rainlock.
+
 **⚠️ Sunshine does not inhibit idle.** Moonlight's injected keyboard and mouse
 events are real uinput devices and do reset the timer, but a **controller-only**
 session sends nothing libinput sees — five minutes in, the screens DPMS off and the

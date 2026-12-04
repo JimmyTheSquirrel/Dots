@@ -5,6 +5,7 @@
 **Used on:** Sisyphus only
 **Toggle:** `Mod+Shift+R` → `rainglass toggle`
 **At login:** on (`my.rainglass.atLogin`, since 2026-12-04)
+**Lock screen:** Rainlock, the same rain behind the password (`my.rainglass.lock`, 2026-12-04) — [below](#rainlock-the-lock-screen)
 
 Rain running down the monitor as if it were a window, behind the windows,
 over whatever wallpaper skwd has on each monitor. Built 2026-12-02. The look
@@ -24,6 +25,7 @@ seam it will use.
 | `rainglass-sources.sh` | Asks skwd which picture is on each monitor; prints `{output: {image, fill}}` |
 | `rainglass.sh` | The `rainglass` CLI |
 | `preview.html` | The look-dev page: WebGL copy of the shader with sliders |
+| `lock.qml` | Rainlock, the lock screen: its own Quickshell program, same shader |
 
 The Nix module builds a store directory holding `shell.qml`, `rain.frag.qsb`
 and a generated `defaults.js` (from `my.rainglass`), and runs it as
@@ -173,6 +175,8 @@ also the **rain** preset.
 | `outside` | 0.45 | rain streaks behind the glass |
 | `gloom` | 0.30 | overcast dimming |
 | `lightning` | true | double flash every 6–18 s, rarer in light rain |
+| `lock.enable` | true | Rainlock for the idle lock and the session menu's Lock |
+| `lock.idleSeconds` | 270 | lock after this long idle (screens go off at 300) |
 
 **Presets never change `dropSize` or `lightning`**: those are taste, not
 weather. The other presets (drizzle, downpour, storm) are fixed numbers in
@@ -221,6 +225,133 @@ rainglass on; sleep 8; rainglass status     # monitors: one picture per output
 niri msg layers                             # rainglass under Bottom on each output
 journalctl --user -u rainglass -f           # sources warnings, IPC errors
 ```
+
+## Rainlock: the lock screen
+
+The lock screen is the rain too: the wallpaper with the glass over it, the day
+in Anurati, the time and date in Orbitron Light, a line of dots for the
+password, and what's playing at the bottom with a visualizer. rock's spec:
+"the rain effect thing with the current wallpaper … nice clean login thing,
+minimal time in the middle using my nice clock text". Built 2026-12-04.
+
+**Ways in:**
+- **Idle**: 270 s (`my.rainglass.lock.idleSeconds`), just before the screens
+  go off at 300 s. A noctalia idle behaviour, `[idle.behavior.rainlock]` with
+  `action = "command"`, put there through `my.noctalia.lockedSettingsExtra`, so
+  it honours every idle inhibitor the screen-off one does (video, Steam,
+  Caffeine) and gets the same 2 s dim warning first.
+- **Session menu → Lock** (key 1): `my.noctalia.lockCommand` gives that action a
+  `command`, which noctalia runs (detached) instead of its own lock screen.
+- **`rainlock`** in a terminal. It only starts `rainlock.service`; starting an
+  active unit does nothing, so two triggers never stack two locks.
+
+**Not** before suspend: noctalia's own lock still does `lock_before_suspend`,
+the one place its lock screen still shows (`lock_and_suspend` is off in the
+session menu anyway).
+
+### Why it is its own program
+
+A session lock (`ext-session-lock-v1`) is the only kind a compositor trusts,
+and while one is up niri shows **nothing but the lock's surfaces**. So the
+desktop rainglass can't show through. Rainlock draws the wallpaper and the
+rain itself, exactly as `shell.qml` does: same `rain.frag.qsb`, same
+`defaults.js`, same `rainglass-sources`. noctalia's lock screen is native
+C++: it can be blurred, tinted and given noctalia's widgets, but it can't run a
+shader over the wallpaper.
+
+| In `rainlock-shell` (store dir) | From |
+|---|---|
+| `shell.qml` | `Resources/Rainglass/lock.qml` |
+| `rain.frag.qsb`, `defaults.js` | the rainglass build: the lock always looks like the desktop rain |
+| `lock.js` | generated: PAM service name, cava command, bar count, text font |
+| `fonts/Anurati.otf`, `fonts/Orbitron-Light.otf` | `Resources/Fonts/`, `pkgs.orbitron`. Loaded by path (`FontLoader`), so the lock needs nothing from fontconfig |
+
+**Anurati has no digits** (A–Z and a handful of symbols only), so it can carry
+the day name but not the time. Orbitron Light was picked for the numbers
+against Montserrat, Jost, Lexend and Quicksand as the nearest in spirit: the
+same squared, geometric shapes.
+
+### What it does
+
+- **Rain**: `my.rainglass`'s values, always raining, already on the glass when
+  it fades in (the desktop behind was most likely raining too). Presets and
+  `rainglass set` don't reach it: it is a different program. Lightning follows
+  `my.rainglass.lightning`.
+- **Wallpaper**: read once when it locks. If skwd says nothing within 1.5 s it
+  comes in over a dark gradient, still raining.
+- **Keys**: type; Enter checks; Esc clears; Backspace (Ctrl+Backspace clears).
+  Nothing typed is ever drawn, only a dot per character.
+- **Wrong password**: the dots turn red, shake, and fade; the line flashes red.
+  pam_unix holds a wrong answer ~2 s first, and the dots breathe meanwhile. A
+  PAM message (faillock's "account locked", say) shows under the line.
+- **Now playing**: the MPRIS player that is playing, else one paused on a
+  track. `skwd-music` is skipped (inert, claims every capability; noctalia
+  blacklists it too). Prev / play-pause / next are clickable.
+- **Visualizer**: cava (`pipewire`, the default sink's monitor), 48 mirrored
+  bars, **only while something plays**. Not running otherwise. If cava exits,
+  it is retried every 3 s, and the row stays hidden until it sends something.
+- **Unlock** is instant: PAM says yes, the lock is handed back, the program
+  exits.
+
+### PAM
+
+`security.pam.services.rainlock = { }`, NixOS's plain password stack
+(pam_unix, with `pam_deny` after it). `lock.qml` asks for it by name
+(`PamContext.config`). Its own service rather than `login`, so whatever the
+login stack grows (lastlog, systemd sessions) never reaches the lock, which
+only ever authenticates.
+
+### Failing safe
+
+| What happens | Exit | Then |
+|---|---|---|
+| Right password | 0 | `lock.locked = false`, **then** quit. Done |
+| The compositor refuses the lock (another locker holds it) | 3 | `SuccessExitStatus=3`: the screen is locked anyway. Done |
+| It crashes while locked | anything else | niri keeps the session **locked and blank**, and takes a new lock client over a dead one ("replacing existing dead lock"). `Restart=on-failure`, 250 ms: the rain lock is back |
+| It keeps crashing (4 starts in 30 s) | | The unit fails; `OnFailure=rainlock-fallback.service` runs `noctalia msg session lock`, noctalia's own lock screen |
+
+⛔ **Never `Qt.quit()` without `lock.locked = false` first.** A lock client
+that exits while locked is a crash as far as the compositor is concerned:
+blank, locked screens until something takes over.
+
+**Stuck on a blank locked screen anyway?** Ctrl+Alt+F2, log in, then
+`systemctl --user start rainlock` (or `rainlock-fallback`). The user manager
+has the session's `WAYLAND_DISPLAY`, so either takes the dead lock over and
+can be unlocked as normal.
+
+### Checking it
+
+**Not yet run on Sisyphus.** Everything below was checked headless only (sway
+1.12, 2560x1080 + 1920x1080, software GL), with the pinned quickshell 0.3.0:
+it locks; dots, the wrong-password state and a PAM error message draw; the
+right password unlocks with exit 0 and the session really is unlocked after;
+a second lock exits 3; `kill -9` while locked leaves the session locked, and
+a fresh start takes over; now playing and the bars draw for a stand-in MPRIS
+player. Not checked: real pam_unix, real cava, the media buttons' clicks (no
+pointer in the test), niri's own behaviour. **Have a TTY in mind the first
+time** (above).
+
+```bash
+rainlock                                             # lock now
+systemctl --user status rainlock rainlock-fallback
+journalctl --user -u rainlock -u rainlock-fallback -b
+```
+
+Headless recipe, for a change to `lock.qml`: sway with
+`WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_HEADLESS_OUTPUTS=2` and mesa's
+`LIBGL_ALWAYS_SOFTWARE=1`; a copy of the store dir with `lock.js` pointing
+`pamDir` at a test stack (`pam_exec.so expose_authtok` + a script, then
+`pam_deny`) and `cavaCmd` at a script printing `;`-separated lines. Type with
+`wtype -s 1500 …`: without the delay the virtual keyboard is gone before the
+client has bound it, and nothing arrives. Software rendering does a frame or
+two a second at these sizes, so check animations by state, not by timing.
+
+### Not done (lock)
+
+- A key that wakes the screens from DPMS lands in the password. Wake with the
+  mouse, or press Esc first.
+- Before-suspend locking is still noctalia's lock screen.
+- No fingerprint, no "Caps Lock is on" hint.
 
 ## Not done yet
 
