@@ -31,7 +31,7 @@
 .mc-sub b { font-weight: 700; letter-spacing: 0.04em; color: var(--ag-text); }
 .mc-sub b.ok { color: var(--ag-good); } .mc-sub b.go { color: var(--acc); }
 .mc-sub b.warn { color: var(--ag-warn); } .mc-sub b.bad { color: var(--ag-bad); }
-.mc-motd { margin-top: 2px; font-size: 1.1rem; color: var(--ag-text-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mc-motd { margin-top: 2px; font-size: 1.1rem; color: var(--ag-text-faint); overflow-wrap: anywhere; }
 .mc-count { text-align: right; }
 .mc-count b { display: block; font-size: 3rem; font-weight: 600; line-height: 1; color: var(--ag-text); font-variant-numeric: tabular-nums; }
 .mc-count span { font-size: 1.05rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ag-text-faint); }
@@ -73,7 +73,7 @@
   background: linear-gradient(170deg, var(--ag-tile-hi), var(--ag-tile-lo)); box-shadow: inset 0 0 0 1px var(--ag-line-soft); }
 .mc-stat b { font-size: 1.9rem; font-weight: 600; color: var(--ag-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mc-stat b u { text-decoration: none; font-size: 0.62em; font-weight: 500; color: var(--ag-text-faint); margin-left: 2px; }
-.mc-ss { font-size: 1.05rem; color: var(--ag-text-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mc-ss { font-size: 1.05rem; color: var(--ag-text-faint); }
 .mc-bar { height: 4px; background: color-mix(in srgb, var(--s1) 12%, transparent); overflow: hidden; }
 .mc-bar i { display: block; height: 100%; background: linear-gradient(90deg, color-mix(in srgb, var(--s1) 60%, transparent), var(--s1));
   transition: width 0.9s var(--ag-ease); }
@@ -121,7 +121,7 @@
   background: none; border: 0; -webkit-tap-highlight-color: transparent; }
 .mc-fold-h:focus-visible { outline: 2px solid var(--hud); outline-offset: -2px; }
 .mc-fold-h span { margin-left: auto; font-weight: 500; letter-spacing: 0.03em; text-transform: none; color: var(--ag-text-faint);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  text-align: right; min-width: 0; }
 .mc-chev { flex: none; width: 7px; height: 7px; border-right: 2px solid var(--ag-text-faint); border-bottom: 2px solid var(--ag-text-faint);
   transform: rotate(-45deg); transition: transform 0.25s var(--ag-ease); }
 .mc-fold.open .mc-chev { transform: rotate(45deg); border-color: var(--acc); }
