@@ -940,7 +940,7 @@ class JumpModal(_Modal):
 
     def compose(self):
         with Vertical():
-            yield Input(placeholder=f"{I_SEARCH}  jump to…  (switch asgard · update · gc · help remote)")
+            yield Input(placeholder=f"{I_SEARCH}  jump to: switch asgard · update · gc · help remote")
             yield Menu(id="hits", rows=14)
             yield Static(Text("\n↑↓ move   ⏎ go   esc close", DIM), classes="hint")
 

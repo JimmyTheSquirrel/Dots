@@ -110,14 +110,21 @@ function M.short(rev: string?): string
   return string.sub(rev or "", 1, 7)
 end
 
--- Up to n characters, with an ellipsis if it was longer.
-function M.cut(s: string?, n: number): string
-  s = s or ""
-  if utf8.len(s) and utf8.len(s) <= n then
-    return s
+-- The last n lines that say something. A program that dies (a Python
+-- traceback, nix's own errors) says what went wrong at the END, so this keeps
+-- that, where cutting at a length kept the "Traceback (most recent call last)"
+-- and lost the error.
+function M.last(s: string?, n: number): string
+  local out = {}
+  for line in string.gmatch(s or "", "[^\n]+") do
+    if string.find(line, "%S") then
+      table.insert(out, line)
+      if #out > n then
+        table.remove(out, 1)
+      end
+    end
   end
-  local stop = utf8.offset(s, n) or (n + 1)
-  return string.sub(s, 1, stop - 1) .. "…"
+  return table.concat(out, "\n")
 end
 
 function M.title(s: string?): string

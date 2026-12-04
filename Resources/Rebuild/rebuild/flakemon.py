@@ -27,6 +27,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from rich.cells import cell_len
 from rich.text import Text
 from textual.widget import Widget
 
@@ -309,10 +310,22 @@ class FlakeMonitor(Widget):
                                          (f"new commit {i.new_rev[:7]} · {fmt_bytes(i.bytes) if i.bytes else 'starting'}", FG),
                                          (f" · {fmt_bytes(r)}/s" if r > 1024 else "", DIM)))
             elif i.state == "asking":
-                out.append(Text.assemble((f"{spin} ", YELLOW), (f"{i.name:<18}", FG), ("asking GitHub…", DIM)))
+                out.append(Text.assemble((f"{spin} ", YELLOW), (f"{i.name:<18}", FG), ("asking GitHub", DIM)))
             elif i.state == "failed":
                 out.append(Text.assemble(("✘ ", f"bold {RED}"), (f"{i.name:<18}", f"bold {FG}"), ("didn't update", RED)))
         quiet = [i.name for i in log.inputs if i.state in ("same", "pinned")]
         if quiet:
-            out.append(Text(f"✔ unchanged: {', '.join(quiet)}", style=DIM))
+            # wrapped at the width, never cut: an ellipsis at the edge reads
+            # as a list that didn't fit (rock's word for it)
+            lead = "✔ unchanged: "
+            line, has = lead, False
+            for k, name in enumerate(quiet):
+                word = name + ("," if k < len(quiet) - 1 else "")
+                if has and cell_len(line + word) > width:
+                    out.append(Text(line.rstrip(), style=DIM))
+                    line, has = " " * cell_len(lead), False
+                line += word + " "
+                has = True
+            out.append(Text(line.rstrip(), style=DIM))
+        # only a terminal narrower than a row is cut now (the rows are columns)
         return [t if t.cell_len <= width else t[:max(1, width - 1)] + Text("…", DIM) for t in out]

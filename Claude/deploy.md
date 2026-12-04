@@ -735,7 +735,8 @@ The same jobs in a window: `Resources/Noctalia-Plugins/rebuild/` (Luau, plugin
   kept build. Esc, ✕ or a click outside shuts it, and nothing that runs stops
   with it. While a job runs, the card at the bottom of the sidebar and the
   Overview's banner both say what it's doing this second (`jobNow`): a flake
-  update's input or download, else the last line it printed, else its clock.
+  update's input or download, else the step it is on and its clock, else the
+  last line it printed.
 - **service** (`service.luau`) — follows the running job's log (`tail -F --pid`)
   even with the window shut, keeps the status fresh, sends a notification when a
   job wants you, and picks a running job up again after a shell reload
@@ -745,6 +746,14 @@ A machine's **Housekeeping** card is a list of chores, beside *Generations*. Eac
 row says what the chore does and has its own button: *A shell on it* (`ssh` in a
 terminal), *Clean up* (old generations, then the store) and *Reboot*. They used
 to be one row of buttons, and the last ones fell off the card's right edge.
+
+**Nothing in it ends in "…"** (2026-12-04): not a button (*Reboot*, *Sync*,
+*Clean up*), not a status word, not a line cut to a length. rock reads an
+ellipsis as text that didn't fit, so long text wraps instead: a commit subject,
+a key/value row, a job's log line, the branch in the sidebar. The terminal app
+dropped its "…" status words too, lists the review's commits one to a line,
+and its flake view wraps the *unchanged* list. What it still cuts is a fixed
+column (a package name longer than its slot) or a row wider than the window.
 
 It does nothing itself: every action is `system-rebuild-tui --json --detach VERB …`
 (JSON mode, above). Kept builds, the history and `deployed/<Host>.json` are
@@ -821,6 +830,8 @@ a glyph's `suppress()` uses it. There is no "none" colour token: `U.CLEAR` is
   - The headless seat has no pointer, so clicks can't be tested this way. Drive
     the jobs from the command line instead (`--json --detach build <Host>`, then
     open the page).
+  - Look over every page for a "…" (above). noctalia draws it only when a label
+    runs out of lines, so a test of the tree won't find it: the screenshot will.
 
 ## The blank screen on a booted stick — two separate causes
 

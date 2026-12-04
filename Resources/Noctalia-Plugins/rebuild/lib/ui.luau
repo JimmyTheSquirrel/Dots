@@ -256,7 +256,7 @@ end
 function U.note(glyph, text, color)
   return ui.row({ gap = 7, align = "center" }, {
     ui.glyph({ name = glyph, size = 14, color = color or U.MUTED }),
-    U.small(text, color, { lines = 3, grow = 1 }),
+    U.small(text, color, { lines = 5, grow = 1 }),
   })
 end
 
@@ -292,8 +292,8 @@ function U.stat(label, value, sub, subColor, extra)
     flexGrow = 1,
   }, kids(
     U.small(label, nil, { size = 11 }),
-    U.text(value, { size = 17, weight = "bold", lines = 1 }),
-    sub and sub ~= "" and U.small(sub, subColor, { lines = 2 }),
+    U.text(value, { size = 17, weight = "bold", lines = 2 }),
+    sub and sub ~= "" and U.small(sub, subColor, { lines = 3 }),
     extra
   ))
 end
@@ -309,7 +309,7 @@ function U.kv(rows, keyWidth)
     if r[2] and r[2] ~= "" then
       table.insert(out, ui.row({ gap = 12, align = "start" }, {
         U.small(r[1], nil, { width = keyWidth or 96 }),
-        U.text(r[2], { size = 13, grow = 1, lines = 2, mono = r[3] }),
+        U.text(r[2], { size = 13, grow = 1, lines = 4, mono = r[3] }),
       }))
     end
   end
@@ -348,10 +348,10 @@ function U.log(lines, n)
   local out = {}
   n = n or 8
   for i = math.max(1, #lines - n + 1), #lines do
-    table.insert(out, U.text(F.cut(lines[i], 150), { size = 11, mono = true, color = U.MUTED, lines = 1 }))
+    table.insert(out, U.text(lines[i], { size = 11, mono = true, color = U.MUTED, lines = 2 }))
   end
   if #out == 0 then
-    table.insert(out, U.small("…", nil, { mono = true }))
+    table.insert(out, U.small("nothing yet", nil, { mono = true }))
   end
   return ui.column({ fill = "surface_container_low", border = U.a(U.LINE, 0.4), borderWidth = 1, radius = 10, padding = 12, gap = 2 }, out)
 end
@@ -493,18 +493,18 @@ function U.diff(rows, filter)
           align = "center",
         }, {
           U.text(U.KIND[r.kind] and U.KIND[r.kind].mark or "·", { size = 13, weight = "bold", color = c, width = 16 }),
-          U.text(r.name, { size = 13, grow = 1, lines = 1 }),
-          U.text(old, { size = 12, mono = true, color = U.MUTED, width = 150, lines = 1, align = "end" }),
+          U.text(r.name, { size = 13, grow = 1, lines = 2 }),
+          U.text(old, { size = 12, mono = true, color = U.MUTED, width = 150, lines = 2, align = "end" }),
           U.text((r.kind == "U" or r.kind == "D") and "→" or "", { size = 12, color = c, width = 14 }),
           U.text(new, { size = 12, mono = true, weight = r.kind ~= "C" and "bold" or nil, color = r.kind == "C" and U.TEXT or c,
-            width = 150, lines = 1 }),
-          U.small(r.note or "", r.note and r.note ~= "" and U.warn() or nil, { size = 11, width = 120, lines = 1 }),
+            width = 150, lines = 2 }),
+          U.small(r.note or "", r.note and r.note ~= "" and U.warn() or nil, { size = 11, width = 120, lines = 2 }),
         }))
       end
     end
   end
   if total > shown then
-    table.insert(out, U.small(`… and {total - shown} more: the terminal app (or dix) shows them all`, nil, { size = 12 }))
+    table.insert(out, U.small(`Plus {total - shown} more. The terminal app (or dix) lists them all.`, nil, { size = 12 }))
   end
   if total == 0 then
     table.insert(out, U.small("Nothing of that kind.", nil, { size = 12 }))
@@ -518,14 +518,14 @@ function U.commits(list, max)
   max = max or 6
   for i, c in ipairs(list or {}) do
     if i > max then
-      table.insert(out, U.small(`… and {#list - max} more`))
+      table.insert(out, U.small(`Plus {#list - max} more`))
       break
     end
     table.insert(out, ui.row({ gap = 10, align = "center" }, {
       ui.row({ fill = "surface_container_high", radius = 6, paddingH = 7, paddingV = 2 }, {
         U.text(F.short(c[1]), { size = 11, mono = true, color = U.ACCENT }),
       }),
-      U.text(c[2] or "", { size = 13, grow = 1, lines = 1 }),
+      U.text(c[2] or "", { size = 13, grow = 1, lines = 2 }),
     }))
   end
   return ui.column({ gap = 6 }, out)

@@ -1418,7 +1418,7 @@ class BuildMonitor(Widget):
         left = Text(" ")
         left.append(_SPIN_BIG[int(now * self.FPS) % len(_SPIN_BIG)], _st(AQUA, bold=True))
         left.append(" ")
-        label = "Evaluating the flake…" if W >= 64 else "Evaluating…"
+        label = "Evaluating the flake" if W >= 64 else "Evaluating"
         left.append_text(self._shimmer(label, now))
         left.append("  ")
         bar_w = W - left.cell_len - el.cell_len - 2
@@ -1592,7 +1592,7 @@ class BuildMonitor(Widget):
             idle = Text("   ")
             idle.append(_SPIN[int(now * self.FPS) % len(_SPIN)], _st(DIM))
             det = self._held_detail(now, stale_after=1.5)
-            idle.append(" " + (det or "waiting for nix…"), _st(DIM))
+            idle.append(" " + (det or "waiting for nix"), _st(DIM))
             lines.append(idle)
         return lines
 

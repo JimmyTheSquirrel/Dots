@@ -728,7 +728,7 @@ class HomeScreen(Screen):
             for hsh, msg in wait[:5]:
                 out.append(cut(Text.assemble(("          ", ""), (f"{hsh}  ", f"bold {YELLOW}"), (msg, DIM)), w))
             if len(wait) > 5:
-                out.append(Text(f"          … and {len(wait) - 5} more", FAINT))
+                out.append(Text(f"          plus {len(wait) - 5} more", FAINT))
         elif wait is not None:
             out.append(lr(Text.assemble(("waiting   ", FAINT), ("✔ nothing", GREEN),
                                         (f" · it runs {dep.get('rev') or 'what you deployed'}"
@@ -758,7 +758,7 @@ class HomeScreen(Screen):
     def pane_gens(self, h: H.Host, w: int, out: list):
         gens = self.gens.get(h.name)
         if gens is None:
-            out.append(Text(f"{spinner()} reading {h.name}'s generations…", DIM))
+            out.append(Text(f"{spinner()} reading {h.name}'s generations", DIM))
             return out, [("g", "Back")], h.role
         if not gens:
             out.append(Text("couldn't read its generations", DIM))
@@ -997,7 +997,7 @@ class HomeScreen(Screen):
         h, rv, k = f.host, f.review, f.kept
         out = stepper(1, w=w) + [Text("")]
         if rv is None:
-            out.append(Text(f"{spinner()} comparing with what {h.name} runs…", DIM))
+            out.append(Text(f"{spinner()} comparing with what {h.name} runs", DIM))
             return out, [], ""
         note = f"built in {took(k.took)}" if k else ""
         if rv.same:
@@ -1030,11 +1030,13 @@ class HomeScreen(Screen):
                 t.append("same version, rebuilt", FAINT)
             out.append(lr(t, Text(r.note, ORANGE if r.kind == "U" else FAINT), w))
         if rv.commits:
-            c = Text("from  ", FAINT)
-            for hsh, msg in rv.commits[:3]:
-                c.append(hsh, YELLOW)
-                c.append(f" {msg[:28]}{'…' if len(msg) > 28 else ''}   ", DIM)
-            out += [Text(""), cut(c, w)]
+            # one a line, whole: three on one line cut each subject at 28
+            # characters with an ellipsis, which reads as text that didn't fit
+            out.append(Text(""))
+            for i, (hsh, msg) in enumerate(rv.commits[:3]):
+                out.append(cut(Text.assemble(("from  " if i == 0 else "      ", FAINT), (hsh, YELLOW), (f" {msg}", DIM)), w))
+            if len(rv.commits) > 3:
+                out.append(Text(f"      plus {len(rv.commits) - 3} more", FAINT))
         elif k and k.dirty:
             out += [Text(""), Text(f"from  {k.rev or 'the checkout'} + {k.dirty} uncommitted change"
                                    f"{'s' if k.dirty > 1 else ''}", FAINT)]
