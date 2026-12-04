@@ -30,6 +30,16 @@ let
       description = "Widgets put first in the bar's end section, before the shared ones.";
     };
 
+    # The session menu's Lock runs this instead of noctalia's own lock screen.
+    # A per-host option rather than lockedSettingsExtra because session.actions
+    # is a list: restating it there would stop following the shared one.
+    # Modules/Desktop/rainglass.nix sets it to `rainlock` on Sisyphus.
+    options.my.noctalia.lockCommand = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Command the session menu's Lock runs; null keeps noctalia's lock screen.";
+    };
+
     options.my.noctalia.lockedSettingsExtra = lib.mkOption {
       type = lib.types.attrsOf lib.types.anything;
       default = { };
@@ -154,8 +164,11 @@ in {
 
         # Order here is the on-screen order, and `shortcut` is the key that
         # triggers each one in the session panel.
+        # `command`, when set, replaces an action's built-in handler (noctalia
+        # launches it detached) — how Sisyphus's Lock becomes rainlock.
         session.actions = [
-          { action = "lock";              shortcut = "1"; enabled = true;  variant = "default";     countdown_seconds = 0.0; }
+          ({ action = "lock";             shortcut = "1"; enabled = true;  variant = "default";     countdown_seconds = 0.0; }
+            // lib.optionalAttrs (config.my.noctalia.lockCommand != null) { command = config.my.noctalia.lockCommand; })
           { action = "logout";            shortcut = "2"; enabled = true;  variant = "default";     countdown_seconds = 0.0; }
           { action = "lock_and_suspend";  shortcut = "3"; enabled = false; variant = "default";     countdown_seconds = 0.0; }
           { action = "reboot";            shortcut = "4"; enabled = true;  variant = "default";     countdown_seconds = 0.0; }
