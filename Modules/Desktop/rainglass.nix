@@ -30,8 +30,10 @@
 # (seconds). noctalia v5 is native C++, so Quickshell is new on this machine;
 # Qt 6 was already in the closure via SDDM.
 #
-# It is NOT autostarted. rainglass.service is started by `rainglass` and exits
-# by itself once the glass has dried, so nothing runs while it is off.
+# It starts with the session (my.rainglass.atLogin, on since 2026-12-04: rock
+# wants the desktop to come up raining). Mod+Shift+R lets the glass dry off and
+# the program exits, so nothing runs while it is off; pressing it again starts
+# the service again.
 #
 # Claude/rainglass.md has the rest: why it sits on the Bottom layer (skwd's
 # surfaces, noctalia's widgets), following wallpaper changes, and how to retune
@@ -98,6 +100,15 @@
     # Defaults: rock's tuning, settled on preview.html on 2026-12-02 (draft 9).
     # These are also the "rain" preset; the other presets are fixed in shell.qml.
     options.my.rainglass = {
+      atLogin = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = ''
+          Start raining with the session. Mod+Shift+R still dries the glass off
+          (and the program exits) and brings the rain back.
+        '';
+      };
+
       rain = fraction "How much water is on the glass." 0.40;
       fog = fraction "Condensation between the drops." 0.55;
       outside = fraction "Streaks of rain falling behind the glass." 0.45;
@@ -131,11 +142,18 @@
     config = {
       environment.systemPackages = [ rainglass ];
 
-      # Started by `rainglass`, never at login. Exits on its own once the glass
-      # has dried after `rainglass off`, so Restart stays off: an exit is the
-      # normal end, not a crash to recover from.
+      # Started with the session (atLogin), and by `rainglass` after an `off`.
+      # Exits on its own once the glass has dried after `rainglass off`, so
+      # Restart stays off: an exit is the normal end, not a crash to recover
+      # from. At login it can be up before skwd answers; it draws nothing and
+      # keeps the glass dry until skwd names a picture (shell.qml, `seen`).
+      #
+      # A switch doesn't restart user units, so after one that changes `shell`
+      # this keeps running the old store path until it next stops. The CLI
+      # reaches it by its pid (rainglass.sh), not its path, for that reason.
       systemd.user.services.rainglass = {
         description = "Rainglass: rain on the glass, over the wallpaper";
+        wantedBy = lib.optional cfg.atLogin "graphical-session.target";
         partOf = [ "graphical-session.target" ];
         after = [ "graphical-session.target" "skwd-walld.service" ];
         serviceConfig = {
