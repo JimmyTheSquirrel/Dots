@@ -4,6 +4,7 @@
 **Files:** `Resources/Rainglass/`
 **Used on:** Sisyphus only
 **Toggle:** `Mod+Shift+R` → `rainglass toggle`
+**At login:** on (`my.rainglass.atLogin`, since 2026-12-04)
 
 Rain running down the monitor as if it were a window, behind the windows,
 over whatever wallpaper skwd has on each monitor. Built 2026-12-02. The look
@@ -26,7 +27,8 @@ seam it will use.
 
 The Nix module builds a store directory holding `shell.qml`, `rain.frag.qsb`
 and a generated `defaults.js` (from `my.rainglass`), and runs it as
-`qs --no-duplicate --path <that dir>` in `rainglass.service`.
+`qs --no-duplicate --path <that dir>` in `rainglass.service`, which starts with
+the session.
 
 ## Why not niri
 
@@ -110,8 +112,16 @@ rock's report from niri; the Bottom fix was verified on sway when it was made.)
 
 ## Lifecycle
 
-- `rainglass.service` is **never started at login**. `rainglass toggle`/`on`
-  starts it; the glass starts dry and rain builds over a few seconds.
+- `rainglass.service` **starts with the session** (`wantedBy =
+  graphical-session.target`, like skwd's daemon), because rock wants the
+  desktop to come up raining (2026-12-04). `my.rainglass.atLogin = false` puts
+  it back to on-demand only. After an `off`, `rainglass toggle`/`on` starts it
+  again.
+- The glass starts dry and rain builds over a few seconds, **once skwd has said
+  what is on a monitor**. At login the program can be up before skwd answers;
+  until then it draws nothing (a monitor with no picture has no surface) and
+  keeps the glass dry (`seen` in `shell.qml`), so the rain never pops in
+  already heavy. `skwd-helm watch` is retried every 5 s until skwd is up.
 - `rainglass off` (or toggle while raining) lets the drops run off and the
   condensation clear (~25 s at the defaults), then the program **exits by
   itself**. `Restart=no`, because that exit is the normal end. Nothing runs
@@ -132,9 +142,13 @@ rainglass reload          re-read the wallpaper on each monitor
 rainglass status          JSON: preset, settings, which picture per monitor
 ```
 
-It talks to the running program with `qs --path <store dir> ipc call rainglass …`.
-**The CLI and the service must name the same store path**: that is how `qs ipc`
-finds the instance, and both come from the same `shell` derivation.
+It talks to the running program with `qs ipc --pid <the service's MainPID> call
+rainglass …`. **By pid, not by path**: a switch doesn't restart user units, so
+after one that changes the `shell` store path the service is still running the
+old copy until it next stops. Asked by the new path, `qs` finds no instance and
+exits 255, which would leave Mod+Shift+R waiting 5 s and then doing nothing
+until the next login. With the rain on from login, every such switch would hit it. (The path
+is only used when the service isn't running, and then nothing is asked.)
 
 `set` changes the running program only; a rebuild changes the defaults.
 
@@ -150,6 +164,7 @@ also the **rain** preset.
 
 | Option | Default | |
 |---|---|---|
+| `atLogin` | true | start raining with the session |
 | `rain` | 0.40 | water on the glass |
 | `fog` | 0.55 | condensation |
 | `dropSize` | 0.75 | scale of every drop |
@@ -212,4 +227,5 @@ journalctl --user -u rainglass -f           # sources warnings, IPC errors
 - **The weather link.** Planned: a timer that maps the forecast to a preset or
   `off`, maybe humidity/temperature → fog.
 - Pausing while a fullscreen game covers the monitor. It costs little, but zero
-  would be better while gaming or streaming through Wolf.
+  would be better while gaming or streaming through Wolf, and since it now
+  starts with the session it is running whenever rock hasn't turned it off.

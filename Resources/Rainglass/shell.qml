@@ -22,9 +22,11 @@
 // shares Bottom is noctalia's desktop widgets, and there are none
 // (desktop_widgets.widget_order = [ ] in Modules/Desktop/noctalia.nix).
 //
-// Lifecycle: starts with the glass dry and eases into rain; `stop` lets the drops
-// run off and the condensation clear, then the program exits, so nothing runs
-// at all while rainglass is off. `toggle` while drying brings the rain back.
+// Lifecycle: starts with the session (and after an `off`, from the CLI), with
+// the glass dry, and eases into rain once skwd has said what is on a monitor;
+// `stop` lets the drops run off and the condensation clear, then the program
+// exits, so nothing runs at all while rainglass is off. `toggle` while drying
+// brings the rain back.
 //
 // See Claude/rainglass.md.
 // ============================================================================
@@ -89,7 +91,10 @@ ShellRoot {
     }
 
     function step(dt) {
-        const on = active ? 1 : 0;
+        // Dry until there is a picture to draw (`seen`): at login this can be
+        // up before skwd answers, and rain that built up unseen would pop in
+        // already heavy when the picture arrives.
+        const on = active && seen ? 1 : 0;
         rain = chase(rain, tRain * on, dt, active ? 2.0 : 3.2);
         fog = chase(fog, tFog * on, dt, active ? 3.5 : 5.0);
         outside = chase(outside, tOutside * on, dt, 1.5);
@@ -140,6 +145,7 @@ ShellRoot {
     // which asks skwd and turns videos into a still frame. A monitor missing
     // from it gets no rain rather than rain over the wrong picture.
     property var sources: ({})
+    readonly property bool seen: Object.keys(sources).length > 0
 
     function refresh() {
         sourcesProc.running = false;

@@ -152,7 +152,7 @@ rather than your session — a config typo can't lock you out.
 | `Mod+Shift+Delete` | Noctalia power menu |
 | `Mod+M` | Noctalia desktop widget edit mode |
 | `Mod+R` | The system-rebuild panel (`noctalia msg panel-toggle rock/rebuild:panel`, Sisyphus only; on Apollo noctalia just says there's no such panel — `Claude/deploy.md` → The panel) |
-| `Mod+Shift+R` | Rain on the glass (`rainglass toggle`, Sisyphus only; dead on Apollo — `Claude/rainglass.md`) |
+| `Mod+Shift+R` | Rain on the glass, on from login (`rainglass toggle`, Sisyphus only; dead on Apollo — `Claude/rainglass.md`) |
 | `Mod+J` / `Mod+Ctrl+R` | Cycle column width / reset window height (Reset Height was `Mod+R` until 2026-12-03) |
 | `Mod+Left/Right` | Focus column |
 | `Mod+Up/Down` | Focus workspace |

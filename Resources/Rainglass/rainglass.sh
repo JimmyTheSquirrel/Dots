@@ -1,10 +1,11 @@
 # rainglass: rain on the glass, over the wallpaper. See Claude/rainglass.md.
 #
 # The program itself is Quickshell running Resources/Rainglass/shell.qml, as
-# rainglass.service (started on demand, never at login). This script starts the
-# service or talks to it over Quickshell IPC. @shell@ is the store directory with
-# shell.qml in it, filled in by Modules/Desktop/rainglass.nix, which also wraps
-# this with writeShellApplication (`set -euo pipefail`, qs/systemctl on PATH).
+# rainglass.service (started with the session, and by this script after an
+# `off`). This script starts the service or talks to it over Quickshell IPC.
+# @shell@ is the store directory with shell.qml in it, filled in by
+# Modules/Desktop/rainglass.nix, which also wraps this with
+# writeShellApplication (`set -euo pipefail`, qs/systemctl on PATH).
 
 shell=@shell@
 unit=rainglass.service
@@ -23,7 +24,20 @@ USAGE
 }
 
 running() { systemctl --user is-active --quiet "$unit"; }
-ipc() { qs --path "$shell" ipc call rainglass "$@"; }
+
+# The running copy, asked by its process id. A switch doesn't restart user
+# units, so after one that changes the store path the service is still the old
+# copy; asked by this script's (new) path, qs finds no instance and exits 255,
+# and Mod+Shift+R would do nothing until the next login.
+ipc() {
+  local pid
+  pid=$(systemctl --user show --property MainPID --value "$unit")
+  if [[ -n $pid && $pid != 0 ]]; then
+    qs ipc --pid "$pid" call rainglass "$@"
+  else
+    qs --path "$shell" ipc call rainglass "$@"
+  fi
+}
 start() { systemctl --user start "$unit"; }
 
 # Just after a start, the IPC socket takes a moment to appear.
