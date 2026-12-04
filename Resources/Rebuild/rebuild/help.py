@@ -39,7 +39,7 @@ BASICS = [
     ("key", "pgup pgdn", "scroll the box"),
     ("key", "?", "this page"),
     ("key", "q", "quit"),
-    ("note", "A maintenance job (Git sync, Clean up…) takes the screen while it runs: a clock and how long it "
+    ("note", "A maintenance job (Git sync, Update inputs, Clean up) takes the screen while it runs: a clock and how long it "
              "usually takes, a progress rail, each stage's time, then a card with the numbers. ⏎ or esc goes "
              "back. The terminal's title follows along, and if you're in another window when a job finishes — "
              "or when it wants a password — it rings the bell and sends a desktop notification."),
@@ -257,5 +257,5 @@ BLURB = {
     "panel": "the bar's hammer, on Sisyphus",
     "machines": "who's who, and how each is deployed",
     "cli": "the same jobs without the app",
-    "words": "generation, kept build, closure, inputs…",
+    "words": "generation · kept build · closure · inputs",
 }

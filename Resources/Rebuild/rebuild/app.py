@@ -358,7 +358,7 @@ class MenuScreen(Screen):
             self.app.exit()
         elif k == "r":
             self.app.refresh_state()
-            self.notify("refreshing…", timeout=1.5)
+            self.notify("refreshing", timeout=1.5)
         else:
             return
         event.stop()
@@ -862,8 +862,8 @@ class JobScreen(Screen):
             # nix takes a moment to wind down (SIGTERM, then it cleans up):
             # say so now rather than look like nothing happened.
             self.cancellable = False
-            self.hints(("…", "stopping"),)
-            self.notify("Stopping — letting nix wind down…", timeout=3)
+            self.hints(("stopping", "nix is winding down"),)
+            self.notify("Stopping — letting nix wind down", timeout=3)
             self.worker.cancel()
             if quit_after:
                 self.app.exit()

@@ -42,7 +42,7 @@ async def check_hosts(job) -> bool:
     t_all = time.monotonic()
     job.stage("Evaluate", "running")
     sec = await job.section(f"{len(H.HOSTS)} hosts, in parallel", YELLOW, "")
-    rows = {h.name: await job.spin_line(sec, f"evaluating {h.key}…") for h in H.HOSTS}
+    rows = {h.name: await job.spin_line(sec, f"evaluating {h.key}") for h in H.HOSTS}
 
     async def one(h: H.Host) -> bool:
         t0 = time.monotonic()
@@ -52,7 +52,7 @@ async def check_hosts(job) -> bool:
         line = rows[h.name]
         if rc == 0:
             drv = out.strip().removeprefix("/nix/store/")
-            line.finish(True, f"{h.key:<16}", f"{P.duration(time.monotonic() - t0)} · {drv[:12]}…")
+            line.finish(True, f"{h.key:<16}", f"{P.duration(time.monotonic() - t0)} · {drv[:12]}")
             return True
         tail = [l for l in plain(err).splitlines() if l.strip()][-6:]
         line.finish(False, h.key, "\n".join(tail))
@@ -189,7 +189,7 @@ async def sync_books(job) -> bool:
             for p in items[:12]:
                 await sec.mount(Line(Text.assemble(("      ", DIM), (f"{mark} ", colour), (p, FG))))
             if len(items) > 12:
-                await sec.mount(Line(Text(f"      … and {len(items) - 12} more", DIM)))
+                await sec.mount(Line(Text(f"      plus {len(items) - 12} more", DIM)))
         if nested:
             await sec.mount(Line(Text.assemble(("− flatten  ", RED),
                                                (f"{len(nested)} file(s) in old per-book folders, "
@@ -298,7 +298,7 @@ async def sync_repo(job) -> bool:
     msg = ""
     if st and st.dirty:
         sec = await job.section(f"{st.dirty} file{'s' if st.dirty > 1 else ''} changed", YELLOW, "")
-        await sec.mount(info("\n".join(st.files[:15]) + (f"\n… and {st.dirty - 15} more" if st.dirty > 15 else "")))
+        await sec.mount(info("\n".join(st.files[:15]) + (f"\nplus {st.dirty - 15} more" if st.dirty > 15 else "")))
         msg = await job.ask_text("Commit message", "chore: sync")
         if msg is None:
             job.card(False, "Nothing done", [("", "No commit, nothing pushed.")])
@@ -365,12 +365,12 @@ async def reset_repo(job) -> bool:
     if files:
         sec = await job.section(f"{len(files)} file{'s' if len(files) > 1 else ''} changed or not in git — these go",
                                 RED, "")
-        await sec.mount(info("\n".join(files[:15]) + (f"\n… and {len(files) - 15} more" if len(files) > 15 else "")))
+        await sec.mount(info("\n".join(files[:15]) + (f"\nplus {len(files) - 15} more" if len(files) > 15 else "")))
     if commits:
         one = len(commits) == 1
         sec = await job.section(f"{len(commits)} commit{'' if one else 's'} that {'isn' if one else 'aren'}'t on GitHub — "
                                 f"{'it goes' if one else 'these go'}", RED, "")
-        await sec.mount(info("\n".join(commits[:10]) + (f"\n… and {len(commits) - 10} more" if len(commits) > 10 else "")))
+        await sec.mount(info("\n".join(commits[:10]) + (f"\nplus {len(commits) - 10} more" if len(commits) > 10 else "")))
     job.stage("Check", "done")
 
     def cancelled() -> bool:

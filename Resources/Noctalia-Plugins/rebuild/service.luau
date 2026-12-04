@@ -177,7 +177,7 @@ local function refresh()
       end
     else
       local why = r.timedOut and "system-rebuild-tui took more than a minute to answer"
-        or F.cut(r.stderr ~= "" and r.stderr or `exit {r.exitCode}`, 400)
+        or F.last(r.stderr ~= "" and r.stderr or `exit {r.exitCode}`, 4)
       noctalia.state.set("status_error", why)
     end
     noctalia.state.set("refreshing", false)

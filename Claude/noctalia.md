@@ -120,8 +120,9 @@ A plugin that lives in this repo uses `{ kind = "path"; name = "dots"; location 
 - A row **ignores a label's own `width`** and measures the label at its text. For a fixed column (the keys of a key/value list, the columns of a table), put the label in `ui.row({ width = … })` and let it grow inside. The rebuild panel's `U.text(…, { width = … })` does exactly this.
 - Rows have **no `wrap`**. Chips that may not fit on one line have to be packed into rows by hand (`U.flow` in the rebuild panel).
 - A row with `align = "center"` centres each child on its own height. When one child's caption wraps to two lines, its title rises above its neighbours'. Top-align (`align = "start"`) a row whose children can wrap, and line the small parts up with a spacer (`U.steps` in the rebuild panel).
-- A long name that shares a wrapping line with other words breaks at a hyphen and pushes the rest off the end. Give it a line of its own with `maxLines = 1`, so it is cut short with …, and put the rest under it (the rebuild panel's sidebar card does this with the branch).
-- A label given a width wraps at it, up to `maxLines`, then elides.
+- A long name that shares a wrapping line with other words can break at a hyphen. Leave it enough `maxLines` to take the extra line (the rebuild panel's sidebar card gives its branch line three).
+- A label given a width wraps at it, up to `maxLines`, then elides with "…".
+- **No "…" anywhere rock reads** (2026-12-04). rock reads an ellipsis as text that didn't fit, and it usually was. So no button label or status word ends in one ("Reboot", not "Reboot…"; "Checking", not "Checking…"), nothing is trimmed to a length, and a label that can run long gets enough `maxLines` to wrap rather than elide. The lines the jobs print (`Resources/Rebuild/rebuild/jobs.py`) show in the panel too, so the same goes for them.
 - Check it in the font the desktop really uses. noctalia's UI asks for `sans-serif`, which on NixOS is DejaVu Sans; the lock's `font_family` only sets the network widget's. A headless test that falls back to a narrower font hides every one of these overflows. See `Claude/deploy.md` → The panel → Testing it.
 
 ## Idle / monitor power-save (`[idle]`)
