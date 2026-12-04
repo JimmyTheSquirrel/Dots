@@ -31,6 +31,7 @@ from collections import deque
 from dataclasses import dataclass, field
 
 from rich.console import Group
+from rich.padding import Padding
 from rich.text import Text
 from textual import events, work
 from textual.app import ComposeResult
@@ -495,7 +496,10 @@ class HomeScreen(Screen):
                 if f.review and f.review.same:
                     return (Text.assemble(("✔ ", GREEN), (f"{n} is built, and it's identical to what it runs.",
                                                           f"bold {FG}")), Text("Nothing to switch.", DIM))
+                # short, so it fits beside the logo (the box says why, and whose password)
                 return (Text.assemble(("◉ ", YELLOW), (f"{n} is built. Here's what would change.", f"bold {FG}")),
+                        Text.assemble(("▲ ", ORANGE), ("Next boot is safer this time.", DIM))
+                        if f.review and f.review.risks else
                         Text(f"Switching asks for {you(h)} password{'' if D.is_here(h) else f' on {n}'}.", DIM))
             if f.mode == "switch":
                 return (Text.assemble((f"{spinner()} ", AQUA),
@@ -1013,6 +1017,13 @@ class HomeScreen(Screen):
         size = Text(f"closure {rv.size_diff}" if rv.size_diff else "", DIM)
         if rv.size_old and rv.size_new:
             size = Text(f"{rv.size_old} → {rv.size_new}", DIM)
+        if rv.risks:
+            # before the list, where it can't be missed: each reason's headline
+            # over its sentence (deploy.py's live_risks), and ⏎ becomes Next boot
+            out.append(Text.assemble(("▲ ", ORANGE), ("Next boot is safer this time", f"bold {ORANGE}")))
+            for r in rv.risks:
+                out += [Padding(Text(r.what, f"bold {FG}"), (0, 0, 0, 2)), Padding(Text(r.why, DIM), (0, 0, 0, 2))]
+            out.append(Text(""))
         out += [lr(counts, size, w), Text("")]
         if not rv.readable:
             out.append(Text(f"No package list: {rv.note}.", DIM))
@@ -1040,8 +1051,9 @@ class HomeScreen(Screen):
         elif k and k.dirty:
             out += [Text(""), Text(f"from  {k.rev or 'the checkout'} + {k.dirty} uncommitted change"
                                    f"{'s' if k.dirty > 1 else ''}", FAINT)]
-        buttons = [("enter", "Switch now", True, "⏎"), ("b", "Next boot"), ("escape", "Not now", False, "esc"),
-                   ("aside", f"asks {you(h)} password")]
+        first, second = (("enter", "Next boot", True, "⏎"), ("s", "Switch now")) if rv.risks else \
+                        (("enter", "Switch now", True, "⏎"), ("b", "Next boot"))
+        buttons = [first, second, ("escape", "Not now", False, "esc"), ("aside", f"asks {you(h)} password")]
         return out, buttons, note
 
     def pane_switch(self, f: Flow, w: int):
@@ -1453,10 +1465,10 @@ class HomeScreen(Screen):
         elif f.mode == "review" and f.review:
             if f.review.same and key in ("enter", "escape"):
                 self.finish()
-            elif not f.review.same and key == "enter":
-                self.start_activate(f, "switch")
-            elif not f.review.same and key == "b":
-                self.start_activate(f, "boot")
+            elif not f.review.same and key == "enter":    # the highlighted one: Next boot when it's safer
+                self.start_activate(f, "boot" if f.review.risks else "switch")
+            elif not f.review.same and key in ("b", "s"):
+                self.start_activate(f, "boot" if key == "b" else "switch")
             elif key == "escape":
                 self.kept[f.host.name] = f.kept
                 self.toast(f"{f.host.name}'s build is kept")

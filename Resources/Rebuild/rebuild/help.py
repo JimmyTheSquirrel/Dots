@@ -66,11 +66,15 @@ DEPLOY = [
              "building, every download, how far along it is. No password, and nothing changes anywhere. esc "
              "stops it."),
     ("item", "2  Review", "every package that would change against what the machine runs now (dix): ↑ upgraded, "
-             "↓ downgraded, + added, − removed, ~ rebuilt — up or in is green, down or out is red. A new kernel "
-             "is called out. Below it, the commits it was built from. ↑↓ scrolls."),
+             "↓ downgraded, + added, − removed, ~ rebuilt — up or in is green, down or out is red. Below it, "
+             "the commits it was built from. ↑↓ scrolls."),
     ("item", "3  Switch", "⏎ switches now: services restart as needed, no reboot. b sets it for the next boot "
              "instead — nothing changes until then. Either way it asks for the password: yours here, or the "
              "machine's own sudo password when it's another machine."),
+    ("item", "safer at boot", "Next boot is safer, said at the top of the review with why, when the build "
+             "changes what a live switch can leave half old and half new: a new kernel, the graphics driver "
+             "(mesa, NVIDIA), glibc or the login modules, systemd, or the desktop itself (niri, Hyprland, "
+             "noctalia). Then ⏎ sets the next boot, and s switches anyway."),
     ("note", "esc at the review is Not now: the build is KEPT (a GC root under ~/.local/state/system-rebuild), "
              "so ⏎ on that machine later goes straight back to the changes without building again — here or in "
              "the panel. Closing the password box does the same."),
@@ -174,8 +178,8 @@ PANEL = [
              "along it is, a lock when it wants a password, an eye when a build waits for review, a warning "
              "when something failed, a tick for a few minutes after it worked."),
     ("item", "the window", "the same machines and tools down the side, the same three steps, the same review — "
-             "with Switch now, At next boot and Not now under the changes. The password goes in a field there, "
-             "straight to sudo."),
+             "with Switch now, At next boot and Not now under the changes (At next boot is the filled one when "
+             "it's the safer choice). The password goes in a field there, straight to sudo."),
     ("note", "Both drive the same pipeline: a build kept in one is reviewed in the other, and the history is "
              "shared. Closing the window doesn't stop anything — the job runs on, the button follows it, and "
              "a notification says when it's done or when it wants you."),

@@ -847,9 +847,12 @@ local function reviewView(h, rv, fresh)
     table.insert(out, U.callout("pencil", U.warn(), `Built from ~/Dots with {F.plural(k.dirty, "uncommitted change")}`,
       `Commit {F.short(k.rev)} plus what wasn't committed yet: what you switch to isn't on GitHub.`))
   end
-  if rv.kernel then
-    table.insert(out, U.callout("alert-triangle", U.warn(), `New kernel: {rv.kernel[1]} → {rv.kernel[2]}`,
-      `Switching now keeps {h.name} on the kernel it's running until it restarts. At next boot does both together.`))
+  -- an update a live switch could leave half done (the kernel, a graphics
+  -- driver, glibc, the desktop itself): said before the list, and At next boot
+  -- becomes the main button
+  local risky = rv.risks and #rv.risks > 0
+  if risky then
+    table.insert(out, U.risks(rv.risks))
   end
   if not rv.readable then
     table.insert(out, U.callout("info-circle", U.MUTED, "No package list this time",
@@ -900,6 +903,12 @@ local function reviewView(h, rv, fresh)
     }))
   end
   local whose = h.name == hereName() and "your password" or `{h.user}'s password on {h.name}`
+  local switchNow = function()
+    action("switch")
+  end
+  local atBoot = function()
+    action("boot")
+  end
   table.insert(out, U.card({
     U.buttons({
       U.btn("Not now", nil, function()
@@ -909,12 +918,9 @@ local function reviewView(h, rv, fresh)
         end
         say(`The build is kept. Nothing on {h.name} changed.`)
       end, { tooltip = "Keep the build and switch some other time" }),
-      U.btn("At next boot", "power", function()
-        action("boot")
-      end),
-      U.primary("Switch now", "lock", function()
-        action("switch")
-      end),
+      -- the main one on the right: Switch now, or At next boot when it's safer
+      risky and U.btn("Switch now", "lock", switchNow) or U.btn("At next boot", "power", atBoot),
+      risky and U.primary("At next boot", "power", atBoot) or U.primary("Switch now", "lock", switchNow),
     }, U.note("lock", `Both ask for {whose}.`)),
   }, { padding = 12, fill = "surface_container_high" }))
   return out
@@ -1656,6 +1662,8 @@ local HELP = [[
 1. **Build & review** builds the machine *here*, as you. No password, and nothing on that machine changes.
 2. The build is kept, and you read every package that would change (dix), the kernel, and the commits in it.
 3. **Switch now** or **At next boot** asks for the password: yours here, or the machine's own user's over ssh. It goes straight from the field into sudo and is never kept.
+
+When the build changes something a live switch can leave half old and half new (a new kernel, the graphics driver, glibc or the login modules, systemd, or niri, Hyprland or noctalia themselves), the review says **Next boot is safer this time** and why, and **At next boot** becomes the main button. **Switch now** still works.
 
 **Not now** keeps the build; the machine shows *Built · not switched yet* until you come back to it, from here or from the terminal.
 
