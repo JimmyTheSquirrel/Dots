@@ -139,7 +139,7 @@ temperatures could not be read at all.
 | File Browser       | 8081 | Tailscale only | Quantum fork. Credentials synced from sops |
 | asgard-stats       | 9552 | Tailscale only | `GET /stream` (SSE: 3 min of CPU/memory history on connect, then a snapshot every 2 s), `GET /snapshot`. Read-only: no verbs. CPU per thread, temps, fans, memory, every disk + the pool (`ismount`-checked, fs type, inodes), per-drive read/write rate (`/proc/diskstats`), SMART + drive identity/wear/self-test from `asgard-smart`; Jellyfin now-playing and SABnzbd queue/history only while a dashboard is connected. CORS only for `_origins.nix` |
 | tailscale-status-proxy | 9553 | **loopback only** | `GET /status` — the tailnet device list behind Glance's Yggdrasil widget (read server-side by Glance; no CORS) |
-| **Glance**         | 8888 | Tailscale only | Main dashboard (native systemd service, not container). Pages Asgard / Shopping / Overview / Eclipse / Minecraft / Power / Terminal — see *Dashboard — Glance* |
+| **Glance**         | 8888 | Tailscale only | Main dashboard (native systemd service, not container). Pages Asgard / Shopping / Eclipse / Minecraft / Power / Terminal — see *Dashboard — Glance* |
 | network-panel      | 9555 | Tailscale only | `GET /events` (SSE: LAN + tailnet throughput every second, latency, speed tests + history summary), `GET /api` (snapshot), `GET /history[?day=]`, `GET /history.csv`, `POST /run` and `POST /history/clear` (need `X-Dash: 1`). Backs the Network card on both dashboards; CORS only for `_origins.nix` |
 | eclipse-control    | 9554 | Tailscale only | Eclipse TV box API — `GET /events` (SSE: status, TV now-playing, Wolf streams, shared activity, busy), `GET /status`, `/act/<name>` verbs (incl. `reboot`) and `/wolf/stop/<id>` (POSTs need `X-Dash: 1`). Both dashboards draw the same panel from it. **Deliberately off the LAN**; that is why the LAN speed test needed 9557 |
 | eclipse speedtest sink | 9557 | **LAN + Tailscale** | Zero-filled payload only, no control surface. Opened via `networking.firewall.interfaces."enp3s0"` so the Pi can measure LAN throughput. Safe to expose *because* it has no verbs |
@@ -549,7 +549,7 @@ load-bearing: bound to loopback it would still answer Suwayomi on `localhost:819
 
 ⚠️ `books-setup`'s `after`/`wants` moved with it, in the same deploy: they name
 **`flaresolverr.service`**, not `podman-flaresolverr.service`. (It also needed an entry in the
-Living tree's unit map; the tree and its map were removed 2026-12-04.)
+Overview's Living tree, since retired.)
 
 ⚠️ `LOG_LEVEL` and `TZ` are gone with the container — the log level was already the default, and
 timestamps follow the host clock, which is the same timezone. The unit accepts no `environment`
@@ -1315,10 +1315,10 @@ API, power from Home Assistant, light state from ha-bridge. For logs, use `journ
 
 ### Glance Dashboard (port 8888)
 
-**Pages:** Asgard · Shopping · Overview · Eclipse · Minecraft · Power · Terminal (rebuilt 2026-10-04 —
+**Pages:** Asgard · Shopping · Eclipse · Minecraft · Power · Terminal (rebuilt 2026-10-04 —
 the Downloads page was folded into a live card, Monitoring became Power and took the lights;
-Overview added 2026-10-09; **Minecraft** 2026-12-04, present only while a server is enabled —
-`Claude/minecraft.md`).
+**Minecraft** 2026-12-04, present only while a server is enabled — `Claude/minecraft.md`). The
+Overview page (2026-10-09) was retired 2026-12-04 — see *Retired: the Overview page* below.
 
 **Files:** `Modules/Server/glance.nix` (config + unit) · `Resources/Glance/`:
 `asgard.css` (this dashboard's theme + home/Power cards), `hud.py` (the HUD's artwork and
@@ -1328,8 +1328,7 @@ icons — generated at build time, see The look), `theme.js` (the **UI colour pi
 live card uses: stream lifecycle, DOM morphing, sparklines, hover read-outs), `lights.js`
 (**shared with MarsBar**), `asgard.js` (Power page), `stats.js` (home live cards), `net.js`
 and `eclipse.js` (**shared with MarsBar**), `tailscale-status.py`, `yggdrasil-banner.png`,
-`overview.js` + `overview.css` (the Overview page), `minecraft.js` + `minecraft.css` (the
-Minecraft page, Asgard only),
+`minecraft.js` + `minecraft.css` (the Minecraft page, Asgard only),
 `garden-hud.css` (the Tech + Garden skin; with MarsBar's `garden.css` / `garden.js`),
 `cats.css` + `cats.js`, `fx.css` + `fx.js` and `ravens.css` + `ravens.js` (the fun themes).
 `Modules/Server/_livecard.nix` builds the card frame both dashboards use. Plugs come from
@@ -1702,54 +1701,7 @@ Under it, **History** (a toggle; remembered per browser):
 - **Export CSV**, and **Clear** (two taps within 4 s; admin only — MarsBar shows the history
   read-only).
 
-#### Page 2 — Overview (added 2026-10-09, redrawn the same day)
-
-**"So how does your setup work?"** — one card, `#ov-map`, built by `Resources/Glance/overview.js`
-(+ `overview.css`, both Asgard-only assets). It reads **top-down like a family tree**:
-
-```
-CONTROL CENTRE   Sisyphus — the repo; builds & deploys every machine over the tailnet
-      ┌─────────────┼─────────────┐
-   Elektra        ASGARD         Apollo
-                    │
- ┌─ INSIDE ASGARD — sorted by who can reach it ─────────────────────────────┐
- │ OPEN TO THE INTERNET  anyone → Cloudflare Tunnel → Jellyfin · Jellyseerr · Immich
- │ TAILNET ONLY          you, her → Tailscale ↓ Watch & read · Getting new things
- │                       (arrs → Prowlarr → indexers) · Dashboards & control
- │ INSIDE THE VPN TUNNEL SABnzbd ⇒ Mullvad → Usenet providers (kill switch)
- │ AROUND THE HOUSE      the TV, the plugs → home network
- │ THE DISKS             NVMe · media pool · photos & state
- └──────────────────────────────────────────────────────────────────────────┘
-```
-
-Every row reads left to right — who or what comes in, the **door** it comes through (a pill),
-what it reaches — so the only arrows are between neighbours in a row and **nothing crosses
-anything**. Outside-Asgard boxes are dashed; an amber dot = needs attention (no photo backup).
-It is plain HTML (flex rows + border-drawn tree lines), not a drawing: a phone stacks every row
-and points the arrows down.
-
-> **Why not a network graph:** the first version (same day) was an SVG of boxes with a line for
-> every connection. Forty lines between thirty boxes crossed each other and ran behind boxes, and
-> it read as a tangle — rock: "I can't really understand how it flows down". The connections now
-> live in the panel (and the stories), not as lines.
-
-- **Tap a box** → it lights up, its connections (`EDGES`, not drawn) light softer, the rest
-  steps back; the panel under the tree says what it is, its port(s), why it's there, and lists
-  its connections as buttons that jump to them.
-- **Story chips** (A film, start to finish · Watching from anywhere · This dashboard · A book ·
-  Changing anything · Minecraft with friends · Game night) walk one path a step at a time: each step's boxes light up and
-  get the step's **number**, earlier steps stay softly lit, so the path reads 1 → 2 → 3 down the
-  tree; a pinned caption says what's happening. Plays itself (5.2 s a step), ‹ › step, ❚❚ pauses;
-  on a phone it scrolls each step's box into view.
-- **MarsBar is deliberately not on it** (rock, 2026-10-09: "it's just a dashboard, not a real
-  part of the system infrastructure") — neither is her marsbar node. Her *access* stays (the
-  "Her" box: on the tailnet, limited by the ACL), because that is infrastructure.
-- **The map is not live** — nothing polls; it is a picture of the config. (The *Living tree*,
-  a live view beside it, was removed 2026-12-04 — rock's call.) **Keep it in step**: a new service,
-  port or connection is a line in `NODES`, its place in `ZONES`, a line in `EDGES` (maybe a
-  `STORIES` step) at the top of overview.js. Colours are HUD tokens only, so the picker recolours it.
-
-#### Page 3 — Eclipse
+#### Page 2 — Eclipse
 
 Drawn natively by `eclipse.js` from eclipse-control's `/events` (it was an iframe). **The same
 file runs on MarsBar** — she has every control here. Eclipse card (status, SoC temperature,
@@ -1758,6 +1710,13 @@ Sync library · Test link · Reboot, and a LAN / Tailscale path switch) · Strea
 Sisyphus, End a stuck one) | On the TV (Jellyfin, filtered to the Kodi addon) · Activity (the
 last actions from EITHER dashboard, from eclipse-control's memory). Reboot, the path switch and
 End need a second tap within 3 s. See `Claude/eclipse.md`.
+
+#### Page 3 — Minecraft (2026-12-04, only while a server is enabled)
+
+One block per server, live from minecraft-panel (:9559): phase from the game's status ping,
+players, load, the public address with a Test through it, Start / Stop / Restart / Back up now,
+a console line, the log, the mods (and a zip of them), the backups. Asgard only — not MarsBar.
+See `Claude/minecraft.md` → The dashboard.
 
 #### Page 4 — Power (was Monitoring)
 
@@ -1809,6 +1768,35 @@ curl -s -o /dev/null -w '%{http_code}\n' https://cdn.jsdelivr.net/gh/selfhst/ico
 FileBrowser's hard-coded `dashboard-icons/svg/filebrowser.svg` was re-checked 2026-11-14 and is
 still a live 200. It could be written `di:filebrowser` now that Glance has that prefix, but there
 is no reason to touch it.
+
+#### Retired: the Overview page (2026-10-09 – 2026-12-04)
+
+A good project, retired because it was taking up space (rock, 2026-12-04: "was a cool project
+but we can move onto other things"). Kept here as a record of what it was.
+
+- **The map** — "So how does your setup work?" — one card that read top-down like a family
+  tree: Sisyphus (the control centre) → its machines → Asgard's services, sorted by who could
+  reach them (open to the internet, tailnet only, inside the VPN tunnel, around the house, the
+  disks). Each row read left to right: who comes in, the **door** they come through, what they
+  reach, so no line ever crossed another. It replaced a first, same-day SVG network graph whose
+  forty crossing lines read as a tangle. Tap a box: it lit up with its connections, and a panel
+  said what it was, its ports and why it was there. **Story chips** (A film, start to finish ·
+  Watching from anywhere · This dashboard · A book · Changing anything · Minecraft with friends ·
+  Game night) walked one path a numbered step at a time, playing themselves.
+- **The Living tree** (added 2026-10-09) — a live view beside the map: every service
+  a leaf on a Yggdrasil, fed by asgard-stats' per-unit sampling (`ASGARD_UNITS`), withering
+  when its unit was down.
+- **What went with it**: `Resources/Glance/overview.js` + `overview.css` + `ygg-live.js`, the
+  page in `glance.nix`, asgard-stats' unit sampler and `stats.nix`'s `ASGARD_UNITS`, and
+  dash.js's stream `close()`. The `eihwaz` rune and the tree icon stayed: the Tailnet widget
+  uses them.
+- **To look at it again**: it is in git history. The commit that deleted a file still has it
+  in its parent, so per file:
+  ```
+  f=Resources/Glance/overview.js      # or overview.css, ygg-live.js
+  c=$(git log --diff-filter=D --format=%h -1 -- "$f")
+  git show "$c^:$f"
+  ```
 
 ### Network panel + speed test (port 9555)
 

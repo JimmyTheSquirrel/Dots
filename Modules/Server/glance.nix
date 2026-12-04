@@ -55,9 +55,6 @@
       "eclipse.js" = ../../Resources/Glance/eclipse.js;
       # the shared shopping list + recipes (SHARED with MarsBar)
       "shopping.js" = ../../Resources/Glance/shopping.js;
-      # the Overview page's map of the whole system (Asgard only)
-      "overview.js" = ../../Resources/Glance/overview.js;
-      "overview.css" = ../../Resources/Glance/overview.css;
       # the Minecraft page (Asgard only)
       "minecraft.js" = ../../Resources/Glance/minecraft.js;
       "minecraft.css" = ../../Resources/Glance/minecraft.css;
@@ -807,7 +804,6 @@
       document.head = ''
         <link rel="stylesheet" href="${asset "cards.css"}">
         <link rel="stylesheet" href="/assets/hud/hud.css?v=${hudVersion}">
-        <link rel="stylesheet" href="${asset "overview.css"}">
         <script src="${asset "theme.js"}" data-default="#3be8a8" data-hud="${hudVersion}" data-tpl="/assets/hud/tpl.js?v=${hudVersion}" data-cats="${asset "cats.css"}" data-cats-js="${asset "cats.js"}" data-fx="${asset "fx.css"}" data-fx-js="${asset "fx.js"}" data-ravens="${asset "ravens.css"}" data-ravens-js="${asset "ravens.js"}" data-garden="${asset "garden.css"},${asset "garden-hud.css"}" data-garden-js="${asset "garden.js"}" data-vine="${asset "vine.svg"}"></script>
         <script src="${asset "dash.js"}" defer></script>
         <script src="${asset "lights.js"}" data-api-port="${toString bridgePort}" defer></script>
@@ -816,7 +812,6 @@
         <script src="${asset "net.js"}" data-api-port="${toString netPort}" defer></script>
         <script src="${asset "eclipse.js"}" data-api-port="${toString eclipsePort}" defer></script>
         <script src="${asset "shopping.js"}" data-api-port="${toString shopPort}" data-who="Rock" defer></script>
-        <script src="${asset "overview.js"}" defer></script>
       '' + lib.optionalString minecraft ''
         <link rel="stylesheet" href="${asset "minecraft.css"}">
         <script src="${asset "minecraft.js"}" data-api-port="${toString mcPort}" defer></script>
@@ -900,25 +895,6 @@
             {
               size = "full";
               widgets = [ (liveCard { id = "sh-list"; title = "Shopping list"; acc = "mint"; rune = "wunjo"; badge = "sh-live"; }) ];
-            }
-          ];
-        }
-
-        # ══════════════════════════════════════════════════════════════════
-        # Overview — how it all works: a map of every service and connection
-        # ══════════════════════════════════════════════════════════════════
-        # For "so how does your setup work?": who uses it, how they get in,
-        # Asgard's services in four groups, the disks, what's on the internet
-        # — and the lines between them. Tap a box for what it is; a story
-        # chip walks a path ("A film, start to finish"). Drawn by overview.js
-        # from its own tables (not live — nothing polls); keep those in step
-        # with the services here.
-        {
-          name = "Overview";
-          columns = [
-            {
-              size = "full";
-              widgets = [ (liveCard { id = "ov-map"; title = "How Asgard works"; acc = "mint"; rune = "eihwaz"; }) ];
             }
           ];
         }
