@@ -343,6 +343,31 @@ function U.callout(glyph, color, title, text, right)
   ))
 end
 
+-- Why Next boot is safer this time (deploy.py's live_risks): a warning box,
+-- each reason's headline over its sentence. Everything wraps, nothing elides.
+function U.risks(list)
+  local items = { U.text("Next boot is safer this time", { size = 13, weight = "bold" }) }
+  for i, r in ipairs(list or {}) do
+    table.insert(items, ui.column({ key = `risk{i}`, gap = 1 }, {
+      U.text(r.what, { size = 12, weight = "bold", color = U.warn(), lines = 3 }),
+      U.small(r.why, nil, { lines = 5 }),
+    }))
+  end
+  return ui.row({
+    key = "risks",
+    fill = U.a(U.warn(), 0.08),
+    border = U.a(U.warn(), 0.38),
+    borderWidth = 1,
+    radius = 12,
+    padding = 12,
+    gap = 12,
+    align = "start",
+  }, {
+    ui.glyph({ name = "alert-triangle", size = 18, color = U.warn() }),
+    ui.column({ gap = 8, flexGrow = 1 }, items),
+  })
+end
+
 -- A few lines of a log, in mono.
 function U.log(lines, n)
   local out = {}

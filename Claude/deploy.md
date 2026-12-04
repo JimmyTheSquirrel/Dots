@@ -601,16 +601,52 @@ both front ends drive:
 1. **Build** — `nix build …toplevel --out-link ~/.local/state/system-rebuild/kept/<Host>`,
    here, as you. No password, and nothing changes anywhere. Drawn live by
    `nixmon.py` (every running derivation, every download). esc stops it.
-2. **Review** — `dix <what it runs> <the build>`: every package that changes, the
-   kernel called out, the closure's size and how much it moved, and the commits
-   it was built from (or "+ N uncommitted changes"). ↑↓ / pgup pgdn scroll it.
+2. **Review** — `dix <what it runs> <the build>`: every package that changes,
+   whether **Next boot is safer this time** (below), the closure's size and how
+   much it moved, and the commits it was built from (or "+ N uncommitted
+   changes"). ↑↓ / pgup pgdn scroll it.
    **Up or in is green** (↑ a newer version, + added), **down or out is red** (↓
    an older version, − removed), and a rebuild of the same version is grey (~).
    That's `KIND` in `home.py` and `U.kindColor` in the panel; keep them the same.
-3. **Switch now** (⏎) or **Next boot** (b) — only now does sudo ask, in a
+3. **Switch now** (⏎ or s) or **Next boot** (b) — only now does sudo ask, in a
    password box of its own: yours here, the machine's own user's over ssh
    (`--ask-sudo-password`). The password goes from the box into that one
-   command and is never kept. An activation can't be stopped halfway.
+   command and is never kept. An activation can't be stopped halfway. When
+   Next boot is safer, ⏎ is Next boot and s switches anyway.
+
+⭐ **Next boot is safer this time** (2026-12-04, after a live switch that brought
+a new kernel left Sisyphus half crashed). A switch changes the system under
+programs that are already running: they keep what they started with, whatever
+starts afterwards gets the new versions, and the kernel doesn't change at all
+until a restart. When the build changes something that leaves a running desktop
+half old and half new, the review says so at the top (one headline and one
+sentence per reason), its rows read *safer at boot*, and **Next boot becomes
+the default**: ⏎ in the terminal, the filled button in the panel. *Switch now*
+stays one key away. It's `live_risks` and the `_LIVE` table in `deploy.py`,
+sent to the panel as the review's `risks`. What counts:
+- **a new kernel**, by store path: the build's against the one it **booted**
+  and the one its system has (`look()` reads both). A same-version rebuild
+  counts. A kernel an earlier switch already left waiting doesn't, since this
+  deploy changes nothing there and the home screen already says a reboot is
+  due. Nor does going back to the running kernel.
+- **mesa / the NVIDIA driver**: `/run/opengl-driver` moves under open windows,
+  and NVIDIA's userspace outruns its kernel module, so programs started after
+  the switch lose the GPU. Only a different *driver* version counts: the
+  nvidia-x11/nvidia-open version carries the kernel's, so a kernel bump alone
+  moves it.
+- **glibc / linux-pam**: the running lock screen loads the new PAM modules
+  (`/etc/pam.d`) into an old process.
+- **systemd**: re-executed under the session, while logind never restarts.
+- **niri / Hyprland / noctalia**: the running one stays old until you log out,
+  while `niri msg`, `hyprctl` and the `noctalia msg` keybinds are the new one.
+
+Not on it, on purpose: dbus (a switch only reloads it), firmware (read at boot),
+and ordinary libraries (a Nix program carries its own; only what's reached
+through a shared path can mix). ⚠ Missing modules are **not** the kernel's
+risk: nixpkgs' kmod searches `/run/booted-system/kernel-modules` first, so the
+running kernel's modules still load after a switch. Matching is on dix's names
+(everything before the first `-<digit>`): a package renamed upstream silently
+drops off the list.
 
 ⭐ **The build is kept.** The out-link is a GC root, so *Not now* (esc at the
 review) — or cancelling the password box — loses nothing: the machine shows
@@ -731,8 +767,9 @@ The same jobs in a window: `Resources/Noctalia-Plugins/rebuild/` (Luau, plugin
   font, wider than the one it was drawn with, pushed buttons out of their cards.
   The sidebar is Overview · the machines · Control · Maintenance · History, and
   Help is the ? at the top. A machine's page is the terminal's three steps, with
-  *Switch now* / *At next boot* / *Not now* at the review, and *Forget it* for a
-  kept build. Esc, ✕ or a click outside shuts it, and nothing that runs stops
+  *Switch now* / *At next boot* / *Not now* at the review (*At next boot* is the
+  filled one, under a warning box, when it's the safer choice: `U.risks`), and
+  *Forget it* for a kept build. Esc, ✕ or a click outside shuts it, and nothing that runs stops
   with it. While a job runs, the card at the bottom of the sidebar and the
   Overview's banner both say what it's doing this second (`jobNow`): a flake
   update's input or download, else the step it is on and its clock, else the

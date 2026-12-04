@@ -167,6 +167,8 @@ class State:
     failed: int = 0            # units in the failed state
     os: str = ""
     gens: int = 0              # generations kept (what a clean-up would delete, but one)
+    booted_kernel: str = ""    # the kernel it booted, as a store path (…-linux-6.18.44/bzImage)
+    current_kernel: str = ""   # the current system's kernel, likewise
 
 
 _LOOK = ("p={profile}; echo \"gen=$(readlink $p)\"; echo \"gent=$(stat -c %Y \"$(dirname $p)/$(readlink $p)\" 2>/dev/null)\";"
@@ -204,7 +206,7 @@ async def look(h: H.Host) -> State:
 
     return State(True, int(gen) if gen.isdigit() else None, num("gent") or None, kv["cur"], num("up"),
                  kv.get("kv", ""), bool(kv.get("bk")) and kv.get("bk") != kv.get("ck"), int(num("failed")),
-                 kv.get("os", ""), int(num("gens")))
+                 kv.get("os", ""), int(num("gens")), kv.get("bk", ""), kv.get("ck", ""))
 
 
 @dataclass
@@ -306,6 +308,13 @@ class Row:
 
 
 @dataclass
+class Risk:
+    """One reason Next boot is safer than switching live."""
+    what: str                 # "Kernel 6.18.44 → 6.18.45"
+    why: str                  # what a switch now would leave half done
+
+
+@dataclass
 class Review:
     host: str
     kept: Kept
@@ -321,6 +330,7 @@ class Review:
     generation: int | None = None             # the generation it runs
     commits: list[tuple[str, str]] | None = None   # what's in the build that the machine doesn't run
     note: str = ""            # why there's no diff, when there isn't one
+    risks: list[Risk] = field(default_factory=list)   # non-empty: Next boot is safer this time
 
     def as_dict(self) -> dict:
         d = asdict(self)
@@ -370,6 +380,97 @@ def parse_dix(text: str) -> tuple[list[Row], dict[str, str]]:
     return rows, size
 
 
+# ── when Next boot is safer ──────────────────────────────────────────────────
+# A switch changes the system under programs that are already running. They
+# keep what they started with, whatever starts afterwards gets the new
+# versions, and the kernel doesn't change at all until a restart. Most updates
+# don't mind that. These leave a running desktop half old and half new in a way
+# that can misbehave until it restarts, so the review says Next boot is safer
+# this time and makes it the default; Switch now stays one key away.
+#
+# Matched on dix's names (everything before the first "-<digit>"), for an
+# upgrade, a downgrade or both. Not on the list, on purpose: dbus (a switch
+# only reloads it), firmware (it's read at boot), and ordinary libraries — a
+# Nix program carries its own, so only what's reached through a shared path
+# (/run/opengl-driver, /etc/pam.d, the PATH) can mix.
+_LIVE: dict[str, tuple[str, str]] = {
+    "mesa": ("Graphics driver (mesa)",
+             "Windows that are already open keep the old driver while new ones load the new, until you log out."),
+    "nvidia-x11": ("NVIDIA driver",
+                   "Its kernel half only changes at a restart, and until then programs that start can't use the GPU."),
+    "glibc": ("C library (glibc)",
+              "Programs that are already running keep the old one while whatever they start or load gets the new, "
+              "the lock screen's password check included."),
+    "linux-pam": ("Login modules (linux-pam)",
+                  "The running lock screen loads the new modules into an old program and may not take your password."),
+    "systemd": ("systemd",
+                "It restarts underneath the session, while logins and your session keep the old one until a restart."),
+    "niri": ("niri",
+             "The niri you're in keeps running the old version until you log out, while niri msg and everything "
+             "else that talks to it is the new one."),
+    "hyprland": ("Hyprland",
+                 "The Hyprland you're in keeps running the old version until you log out, while hyprctl and its "
+                 "settings move on."),
+    "noctalia": ("noctalia",
+                 "The bar you're using keeps running the old version until you log out, while its keybinds call "
+                 "the new one."),
+}
+_LIVE["nvidia-open"] = _LIVE["nvidia-x11"]       # the open kernel modules: same driver, same rule
+_NVIDIA = re.compile(r"(?<![\d.])\d{3}\.\d+(?:\.\d+)?")    # 580.95.05, not the 6.18.44 it was built for
+_KVER = re.compile(r"-linux(?:-[a-z]+)?-(\d[^/]*)/")
+
+
+def kernel_of(system: str) -> str:
+    """SYSTEM's kernel as a store path, or "" when it has none here."""
+    k = os.path.join(system, "kernel")
+    return os.path.realpath(k) if system and os.path.exists(k) else ""
+
+
+def kver(path: str) -> str:
+    """6.18.44, from /nix/store/…-linux-6.18.44/bzImage."""
+    m = _KVER.search(path)
+    return m.group(1) if m else ""
+
+
+def _versions(s: str) -> str:
+    """dix's version list, less its "<others>" (the versions both sides share)."""
+    return ", ".join(v for v in (x.strip() for x in s.split(",")) if v and v != "<others>")
+
+
+def live_risks(rv: Review, name: str) -> list[Risk]:
+    """Why Next boot is safer for this review — [] when a switch is fine."""
+    out: list[Risk] = []
+    if rv.kernel:
+        old, new = rv.kernel
+        if old and new and old != new:
+            out.append(Risk(f"Kernel {old} → {new}",
+                            f"A switch can't change the kernel that's running: {name} stays on {old} until it "
+                            f"restarts, under a system built for {new}."))
+        else:                       # the same version built again, or one we couldn't read
+            out.append(Risk(f"Kernel {old}, rebuilt" if old and old == new else "A new kernel",
+                            f"A switch can't change the kernel that's running: {name} keeps the one it booted "
+                            "until it restarts."))
+    seen: set[str] = set()
+    for r in rv.rows:
+        if r.name not in _LIVE or r.kind not in "UDC":
+            continue
+        what, why = _LIVE[r.name]
+        old, new = _versions(r.old), _versions(r.new)
+        if r.name.startswith("nvidia"):
+            # its version carries the kernel's, so a kernel bump alone moves it:
+            # only a different driver counts
+            o, n = sorted(set(_NVIDIA.findall(r.old))), sorted(set(_NVIDIA.findall(r.new)))
+            if o == n:
+                continue
+            old, new = ", ".join(o), ", ".join(n)
+        if what in seen:
+            continue
+        seen.add(what)
+        r.note = "safer at boot"
+        out.append(Risk(f"{what} {old} → {new}" if old and new else what, why))
+    return out
+
+
 async def review(repo: H.Repo, h: H.Host, k: Kept) -> Review:
     """What would change if K were activated on H."""
     rv = Review(h.name, k)
@@ -391,9 +492,24 @@ async def review(repo: H.Repo, h: H.Host, k: Kept) -> Review:
             rv.size_old, rv.size_new, rv.size_diff = size.get("old", ""), size.get("new", ""), size.get("diff", "")
     for r in rv.rows:
         rv.counts[r.kind] = rv.counts.get(r.kind, 0) + 1
-        if r.name == "linux" and r.kind in "UD":
-            rv.kernel = (r.old, r.new)
+        if r.name == "linux" and r.kind in "UDC":
+            rv.kernel = (_versions(r.old), _versions(r.new))
+    # Better than dix's row, when they're known: the build's kernel by store
+    # path, against the one it booted and the one its system has. Only a kernel
+    # that's neither is new. So a same-version rebuild counts; a kernel an
+    # earlier switch already left waiting doesn't (this deploy changes nothing
+    # there, and the home screen already says a reboot is due); nor does going
+    # back to the kernel that's running, which is as safe as a switch gets.
+    built = kernel_of(k.path)
+    if built and st.booted_kernel:
+        if built in (st.booted_kernel, st.current_kernel):
+            rv.kernel = None
+        else:
+            rv.kernel = (kver(st.booted_kernel) or st.kernel, kver(built) or (rv.kernel[1] if rv.kernel else ""))
+    for r in rv.rows:
+        if r.name == "linux" and rv.kernel:
             r.note = "after a reboot"
+    rv.risks = live_risks(rv, h.name)
     dep = load_deployed(h.name)
     if dep.get("path") == st.current and dep.get("rev") and k.rev:
         rv.commits = await commits_since(repo, dep["rev"])
