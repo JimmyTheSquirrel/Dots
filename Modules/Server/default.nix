@@ -18,6 +18,8 @@
   #                  Cloudflare tunnel
   #   eclipse.nix    Eclipse TV-box control endpoint
   #   shopping.nix   the shared shopping list + recipes (both dashboards)
+  #   minecraft.nix  Minecraft servers (itzg containers), backups, `minecraft`
+  #   minecraft-servers.nix  …and the list of them — the file to edit
   #   glance.nix     the Glance dashboard and its whole config
   #   ttyd.nix       web terminal
   #   _lib.nix       shell helpers (waitForHttp), imported by path

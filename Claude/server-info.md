@@ -148,6 +148,7 @@ temperatures could not be read at all.
 | **ttyd**           | 7681 | Tailscale only | Web terminal (Glance "Terminal" page). Login prompt (root `login` entrypoint) — log in as `rock`, passwordless sudo for reboot/shutdown |
 | FlareSolverr       | 8191 | Tailscale only | **Native** (`services.flaresolverr`, 2026-11-24) — Cloudflare challenge solver for Suwayomi + Shelfarr |
 | Home Assistant     | 8123 | Tailscale only | Smart plugs — see `Claude/home-assistant.md` |
+| **Minecraft `dragons`** | 25565 | **Internet** (router port forward) + LAN + Tailscale | itzg/minecraft-server container, NeoForge 1.21.1. Other servers get their own ports — `Modules/Server/minecraft-servers.nix`, see `Claude/minecraft.md` |
 
 Nothing listens on 3001 / 3100 / 9090 / 9100 / 9101 / 9387 / 9708–9711 (the removed metrics
 stack), 5000 (Kavita), 25600 (Komga) or 2049/111 (NFS) any more.
