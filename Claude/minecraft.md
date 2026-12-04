@@ -5,7 +5,9 @@ Added 2026-12-04. Any number of Minecraft servers, each its own container on Asg
 | File | What |
 |------|------|
 | `Modules/Server/minecraft-servers.nix` | **the server list — the file you edit** |
-| `Modules/Server/minecraft.nix` | the machinery: `my.minecraft.instances` options, containers, backups, the `minecraft` command |
+| `Modules/Server/minecraft.nix` | the machinery: `my.minecraft.instances` options, containers, backups, the `minecraft` command, the `minecraft-panel` service |
+| `Resources/Minecraft-Panel/minecraft-panel.py` | the dashboard's backend (:9559) — live state + the buttons |
+| `Resources/Glance/minecraft.js` + `minecraft.css` | the **Minecraft** page on Asgard's Glance |
 
 Both are part of `nixosModules.server`, so nothing in `Hosts/Asgard/` changes. Deploy with
 `system-rebuild rock Asgard`.
@@ -115,6 +117,53 @@ minecraft restore NAME [latest|FILE]
 
 From Sisyphus: `ssh -t asgard minecraft …`. It re-runs itself under sudo (containers are root's).
 
+## The dashboard — the Minecraft page (Asgard's Glance only)
+
+Added 2026-12-04. A **Minecraft** page on the admin Glance (`asgard:8888`, between Eclipse and
+Power), **not** on MarsBar (rock's call). The page exists only while some server has
+`enable = true` (`glance.nix`: `minecraft = lib.any …`), and so does its script.
+
+One block per server, live over SSE:
+
+- **What it is** — the phase (*Running · Starting · Running, not answering · Crashed —
+  restarting · Stopped — backing up · Stopping · Off · Failed*), uptime, MOTD, the server icon
+  if the world has one, players on and their names. ⚠ "Running" is the **ping**, not the unit:
+  podman's unit is *active* the moment the container starts, long before the world loads. Only
+  the Server List Ping (the one the game's multiplayer list sends) says players can join — so a
+  server whose unit is up but that doesn't answer reads *Starting*, and *Running, not answering*
+  once its log has said `Done`. *Stopped — backing up* is the stop backup (`ExecStopPost`).
+- **The addresses** — *Friends type* (the home's public IP, from the last speed test: Ookla
+  records the address the internet sees — `/var/lib/speedtest/latest.json`) with **Copy** and
+  **Test**, and the tailnet address. **Test** pings the server *through the public IP*: it only
+  answers if the router forwards the port, and from inside the house only if the router does
+  NAT loopback, so a fail from home is not proof the forward is broken.
+- **Players · Memory · CPU · Ping** tiles — memory is the container cgroup's working set against
+  its cap (heap +25% +1 GB), CPU is a share of the whole machine.
+- **Start · Stop · Restart · Back up now**. With anyone online, Stop and Restart want a **second
+  tap** within 4 s. *Back up now* runs `minecraft-backup@NAME.service` — the same script as the
+  nightly one, behind a `flock` so it can't collide with it.
+- **Console** — one command, sent through `rcon-cli` (`op Steve`, `say hi`, `time set day`; a
+  leading `/` is dropped). The answer shows under it.
+- Folds: **Log** (the last 40 lines of the container's journal; it opens by itself while the
+  server starts, crash-loops or fails, unless you closed it this visit), **Mods** (the
+  Modrinth/CurseForge lists and the installed jars, plus **a zip of every jar** to hand to
+  players — `/mods/NAME.zip`), **Backups** (the newest six, with the `minecraft restore`
+  line). **Restore is deliberately not a button** — it replaces a world.
+
+**The backend: `minecraft-panel`**, :9559, stdlib Python, root (it starts units, execs into
+containers, and reads the 0750 worlds — like network-panel). Its server list is the same
+catalogue JSON the `minecraft` command reads. `GET /events` (SSE: `init`, then `state` at most
+~once a second, `ping` every 15 s), `GET /api`, `GET /mods/NAME.zip`, and the POSTs
+`/start|stop|restart|backup|probe|cmd/NAME` (all need `X-Dash: 1`; CORS only for the
+**`:8888`** origins in `_origins.nix`). It polls unit state + load every 3 s and pings every
+6 s **only while a page is connected**; the log followers (`journalctl -f`, one per server) run
+always, so a page opened mid-start shows how far it got.
+
+⚠ It **refuses any client outside the tailnet (100.64.0.0/10) and loopback**, on top of 9559
+being in no `allowedTCPPorts`: `podman0` is a **trusted** firewall interface on Asgard
+(`Modules/Server/default.nix`), so without that check any container — the public, modded
+Minecraft server included — could drive it. See the gotcha below.
+
 ## Worlds and backups
 
 - **Live**: `/var/lib/minecraft/<name>` on the NVMe (fast; the data drives may sleep), owned by
@@ -161,10 +210,20 @@ server off until `minecraft start NAME`. Watch RAM: each running server holds it
 - `version = "LATEST"` (the default) upgrades the world on the next restart after every
   release, and worlds never go back — pin a version.
 - **First start is slow** (loader install + every mod download); `minecraft logs NAME` shows it.
+- ⚠ **A container can reach every service on Asgard.** `podman0` is in
+  `networking.firewall.trustedInterfaces`, so anything inside a container — and a public,
+  modded Minecraft server runs code from a dozen mod authors and faces the internet — can open
+  ha-bridge, eclipse-control, network-panel, shopping-list, … at the bridge's gateway address,
+  exactly as the tailnet can. minecraft-panel checks the client address itself; the others
+  don't. The real fix (not done): give the Minecraft containers **their own podman network**
+  that is not a trusted interface, with only its published port let in.
+- **Logs**: the container's output is in the journal under the container's own identifiers, not
+  only the unit, so both the panel and `minecraft logs` match `_SYSTEMD_UNIT`, `UNIT` **and**
+  `CONTAINER_NAME=minecraft-NAME`.
 
 ## Not done yet
 
-- No dashboard card (status / players / start-stop), no Living-tree leaf (`stats.nix`
-  `ASGARD_UNITS` + `ygg-live.js` `LEAVES`), no Overview node. An on-demand server would show as
-  *withered* whenever it is off, so the tree needs a "sleeping" state first.
-- No DDNS for the public address.
+- No DDNS for the public address (the dashboard shows the current IP, from the speed test).
+- The Minecraft containers still sit on the trusted `podman0` bridge (see Gotchas).
+- Untested on the real Asgard: everything above was built and evaluated, and the panel run
+  against a fake server, but not deployed.

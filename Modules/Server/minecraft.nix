@@ -3,8 +3,10 @@
   # Minecraft servers — any number of them, each its own container
   # ════════════════════════════════════════════════════════════════════════════
   # The SERVERS are listed in minecraft-servers.nix — that is the file to edit.
-  # This one is the machinery: the options, the containers, backups, and the
-  # `minecraft` command. Full write-up: Claude/minecraft.md.
+  # This one is the machinery: the options, the containers, backups, the
+  # `minecraft` command, and minecraft-panel (:9559, the live feed and buttons
+  # behind the Minecraft page on Asgard's Glance — Resources/Minecraft-Panel/).
+  # Full write-up: Claude/minecraft.md.
   #
   # Each server is the community image itzg/minecraft-server
   # (github.com/itzg/docker-minecraft-server), which does the hard parts
@@ -47,6 +49,9 @@
     };
 
     dataRoot = "/var/lib/minecraft";
+    # minecraft-panel, the Minecraft page's feed (the dashboard has the same
+    # number as mcPort in glance.nix).
+    panelPort = 9559;
     backupMount = "/data/.state";
     backupRoot = "${backupMount}/backups/minecraft";
     keep = 14; # dated backups kept per server; an unchanged, stopped world makes no new one
@@ -317,9 +322,16 @@
       }
       // i.extraEnv;
 
-    # What the `minecraft` command knows about each server.
+    # What the `minecraft` command and the dashboard (minecraft-panel) know
+    # about each server.
     catalogue = pkgs.writeText "minecraft-servers.json" (builtins.toJSON (lib.mapAttrs (name: i: {
-      inherit (i) port public autoStart version memory;
+      inherit (i) port public autoStart version memory java loader motd difficulty mode hardcore maxPlayers;
+      whitelist = i.whitelist != null;
+      modpack =
+        if i.modpack.modrinth != null then { site = "Modrinth"; slug = i.modpack.modrinth; }
+        else if i.modpack.curseforge != null then { site = "CurseForge"; slug = i.modpack.curseforge; }
+        else null;
+      sources = { inherit (i.mods) modrinth curseforge; };
       what =
         if i.modpack.modrinth != null then "Modrinth pack ${i.modpack.modrinth}"
         else if i.modpack.curseforge != null then "CurseForge pack ${i.modpack.curseforge}"
@@ -357,6 +369,10 @@
           exit 0
         fi
         install -d -m 0750 "$dest"
+        # One backup of a server at a time — the nightly run, its stop and the
+        # dashboard's button can otherwise land together.
+        exec 9>"$dest/.lock"
+        flock 9
         latest="$dest/latest.tar.zst"
 
         running=false
@@ -528,7 +544,10 @@
           logs)
             [ $# -eq 1 ] || { usage; exit 1; }
             known "$1"
-            journalctl -u "podman-minecraft-$1.service" -n 200 -f
+            # The unit's own lines, systemd's about it, and the game's (by
+            # container name, whichever cgroup podman leaves conmon in).
+            u="podman-minecraft-$1.service"
+            journalctl -n 200 -f _SYSTEMD_UNIT="$u" + UNIT="$u" + CONTAINER_NAME="minecraft-$1"
             ;;
           mods)
             [ $# -eq 1 ] || { usage; exit 1; }
@@ -687,6 +706,46 @@
         };
       }) enabled
       // {
+        # One server, now — the dashboard's "Back up now" (minecraft-panel).
+        "minecraft-backup@" = {
+          description = "Back up the Minecraft world %i";
+          unitConfig.WantsMountsFor = [ backupMount ];
+          serviceConfig = {
+            Type = "oneshot";
+            ExecStart = "${backup}/bin/minecraft-backup %i";
+          };
+        };
+
+        # The Minecraft page's feed and buttons (Asgard's Glance only — see
+        # Resources/Minecraft-Panel/minecraft-panel.py and Claude/minecraft.md).
+        # Root, like network-panel: it starts and stops units, execs into the
+        # containers for their consoles, and reads the worlds. Tailnet-only:
+        # the port is in no allowedTCPPorts, and it refuses any client outside
+        # the tailnet itself (podman0 is a trusted interface here).
+        minecraft-panel = {
+          description = "Minecraft servers: live status and controls for Glance";
+          after = [ "network-online.target" ];
+          wants = [ "network-online.target" ];
+          wantedBy = [ "multi-user.target" ];
+          path = [ pkgs.systemd config.virtualisation.podman.package ];
+          environment = {
+            MCPANEL_PORT = toString panelPort;
+            MCPANEL_SERVERS = "${catalogue}";
+            MCPANEL_TAILNET_IP = config.asgard.tailnetIp;
+            MC_DATA_ROOT = dataRoot;
+            MC_BACKUP_MOUNT = backupMount;
+            MC_BACKUP_ROOT = backupRoot;
+            # The admin Glance's names only: MarsBar has no Minecraft card.
+            DASH_ORIGINS = lib.concatStringsSep ","
+              (lib.filter (lib.hasSuffix ":8888") (import ./_origins.nix config.asgard));
+          };
+          serviceConfig = {
+            ExecStart = "${pkgs.python3}/bin/python3 ${../../Resources/Minecraft-Panel/minecraft-panel.py}";
+            Restart = "always";
+            RestartSec = 5;
+          };
+        };
+
         # …and every night, for the days nobody deploys.
         minecraft-backup = {
           description = "Back up the Minecraft worlds to the data drive";

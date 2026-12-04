@@ -205,6 +205,7 @@ body::after {
 .rune-uruz    { --icon: var(--ic-wifi);     --tag: "Wi-Fi"; }
 .rune-isa     { --icon: var(--ic-terminal); --tag: "ttyd"; }
 .rune-wunjo   { --icon: var(--ic-basket);   --tag: "Shared list"; }
+.rune-hagalaz { --icon: var(--ic-cube);     --tag: "Game servers"; }
 
 /* ── Panels ───────────────────────────────────────────────────────────────────
    Every card: dark glass (::before, chamfered by clip-path, faint scanlines,

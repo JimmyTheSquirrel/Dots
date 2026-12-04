@@ -29,6 +29,10 @@
     eclipsePort = 9554; # eclipse-control (eclipse.nix) — the Eclipse page
     jellyfinPort = 8096; # also where Now Playing's posters load from
     shopPort = 9558;   # shopping-list (shopping.nix) — the Shopping page
+    mcPort = 9559;     # minecraft-panel (minecraft.nix) — the Minecraft page
+    # The Minecraft page, its script and its stylesheet only exist while
+    # minecraft-servers.nix has a server in it (minecraft-panel likewise).
+    minecraft = lib.any (i: i.enable) (lib.attrValues config.my.minecraft.instances);
 
     # ── Assets (served at /assets/) ─────────────────────────────────────────
     # The CSS and JS live in real files, not in Nix strings inside the YAML.
@@ -54,8 +58,9 @@
       # the Overview page's map of the whole system (Asgard only)
       "overview.js" = ../../Resources/Glance/overview.js;
       "overview.css" = ../../Resources/Glance/overview.css;
-      # its Living tree view (loaded the first time someone shows it)
-      "ygg-live.js" = ../../Resources/Glance/ygg-live.js;
+      # the Minecraft page (Asgard only)
+      "minecraft.js" = ../../Resources/Glance/minecraft.js;
+      "minecraft.css" = ../../Resources/Glance/minecraft.css;
       "theme.js" = ../../Resources/Glance/theme.js;
       # the picker's Cats theme: how the cats look, and what they do (fetched only when picked)
       "cats.css" = ../../Resources/Glance/cats.css;
@@ -714,6 +719,7 @@
     #   nw                                        net.js     ← network-panel :9555
     #   ec-main ec-tv ec-wolf ec-ctl ec-net ec-log  eclipse.js ← eclipse-control :9554
     #   sh-list (the list + its recipe book)      shopping.js ← shopping-list :9558
+    #   mc (every Minecraft server)               minecraft.js ← minecraft-panel :9559 (Asgard only)
     # net.js, eclipse.js, shopping.js (and cards.css) are SHARED with MarsBar, which
     # draws the same cards through her serve proxy. See _livecard.nix.
     liveCard = import ./_livecard.nix lib;
@@ -810,7 +816,10 @@
         <script src="${asset "net.js"}" data-api-port="${toString netPort}" defer></script>
         <script src="${asset "eclipse.js"}" data-api-port="${toString eclipsePort}" defer></script>
         <script src="${asset "shopping.js"}" data-api-port="${toString shopPort}" data-who="Rock" defer></script>
-        <script src="${asset "overview.js"}" data-tree="${asset "ygg-live.js"}" data-stats-port="${toString statsPort}" data-eclipse-port="${toString eclipsePort}" data-net-port="${toString netPort}" data-bridge-port="${toString bridgePort}" defer></script>
+        <script src="${asset "overview.js"}" defer></script>
+      '' + lib.optionalString minecraft ''
+        <link rel="stylesheet" href="${asset "minecraft.css"}">
+        <script src="${asset "minecraft.js"}" data-api-port="${toString mcPort}" defer></script>
       '';
 
       # The HUD: a tech/cyberpunk heads-up display on tech grey — chamfered
@@ -945,7 +954,28 @@
             }
           ];
         }
-
+      ]
+      # ══════════════════════════════════════════════════════════════════
+      # Minecraft — every server: who's on, the address, start / stop, logs
+      # ══════════════════════════════════════════════════════════════════
+      # Drawn by minecraft.js from minecraft-panel's /events (:9559, see
+      # minecraft.nix): one block per server in minecraft-servers.nix — its
+      # state and players (the game's own status ping), what friends type,
+      # memory and CPU, Start / Stop / Restart / Back up now, a console line,
+      # and folds for the log, the mods (a zip to hand to players) and the
+      # backups. Restore stays on the command line (`minecraft restore`).
+      # Only while there is a server; `slim`, like the other control pages.
+      ++ lib.optional minecraft {
+        name = "Minecraft";
+        width = "slim";
+        columns = [
+          {
+            size = "full";
+            widgets = [ (liveCard { id = "mc"; title = "Minecraft"; acc = "mint"; rune = "hagalaz"; badge = "mc-live"; }) ];
+          }
+        ];
+      }
+      ++ [
         # ══════════════════════════════════════════════════════════════════
         # Power — the lights, and every plug: draw now and over 24 h, cost, health
         # ══════════════════════════════════════════════════════════════════

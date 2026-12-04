@@ -1163,7 +1163,8 @@ Worth deciding together with how often these get refreshed at all. Check any ins
 > ✅ `services.flaresolverr.enable = true` in `manga.nix`, replacing the container. It moved **no
 > version** (nixpkgs 3.5.2 = exactly what the container served), so this really was the free win.
 > Three things moved with it in the same deploy: `books-setup`'s `after`/`wants` now name
-> `flaresolverr.service`, and `stats.nix`'s `ASGARD_UNITS` has `flare = [ "flaresolverr" ]`.
+> `flaresolverr.service`, and `stats.nix`'s `ASGARD_UNITS` has `flare = [ "flaresolverr" ]`
+> (that map went with the Living tree, removed 2026-12-04).
 > ✅ Live since 2026-11-24 — 200 from localhost:8191, NRestarts=0. Full note, including why the module having no `host`
 > option is load-bearing: `Claude/server-info.md` → *FlareSolverr is native*.
 

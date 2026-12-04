@@ -6,6 +6,8 @@
 #   eclipse-control  :9554  (Modules/Server/eclipse.nix)         — TV-box actions
 #   network-panel    :9555  (Modules/Server/network.nix)         — speed-test trigger
 #   shopping-list    :9558  (Modules/Server/shopping.nix)        — the shared list
+#   minecraft-panel  :9559  (Modules/Server/minecraft.nix)       — Minecraft page;
+#                           gets only the :8888 (admin Glance) entries
 #
 # Plain data, imported by path (the "/_" keeps import-tree off it). A function
 # of Asgard's tailnet facts so the IP and MagicDNS name are read from the one
@@ -29,7 +31,8 @@
 # ever made to call a backend directly instead of through its /…-api mounts.
 #
 # ha-bridge reads this from its JSON config; eclipse-control.py,
-# network-panel.py and shopping-list.py get it as DASH_ORIGINS (comma-separated) from their units.
+# network-panel.py, shopping-list.py and minecraft-panel.py get it as
+# DASH_ORIGINS (comma-separated) from their units.
 # Their built-in default is a copy of this list for running them by hand —
 # the units always pass the real one in.
 { tailnetIp, tailnetFqdn, ... }:

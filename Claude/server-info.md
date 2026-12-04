@@ -137,9 +137,9 @@ temperatures could not be read at all.
 | **Suwayomi**       | 4567 | Tailscale only | Manga server (native NixOS service). **Package pinned to 2.3.x on purpose — nixpkgs' 2.1 finds ZERO sources.** See *Manga* below |
 | ~~Homepage~~       | ~~3000~~ | — | Removed — replaced by Glance |
 | File Browser       | 8081 | Tailscale only | Quantum fork. Credentials synced from sops |
-| asgard-stats       | 9552 | Tailscale only | `GET /stream` (SSE: 3 min of CPU/memory history on connect, then a snapshot every 2 s), `GET /snapshot`. Read-only: no verbs. CPU per thread, temps, fans, memory, every disk + the pool (`ismount`-checked, fs type, inodes), per-drive read/write rate (`/proc/diskstats`), SMART + drive identity/wear/self-test from `asgard-smart`; Jellyfin now-playing and SABnzbd queue/history only while a dashboard is connected. `units`: per service (the Living tree's leaves) how many of its systemd units are up and their CPU %, read from `/sys/fs/cgroup/system.slice/<unit>.service` (no D-Bus — the sandbox has no unix sockets); the map is `ASGARD_UNITS` in `stats.nix`. CORS only for `_origins.nix` |
+| asgard-stats       | 9552 | Tailscale only | `GET /stream` (SSE: 3 min of CPU/memory history on connect, then a snapshot every 2 s), `GET /snapshot`. Read-only: no verbs. CPU per thread, temps, fans, memory, every disk + the pool (`ismount`-checked, fs type, inodes), per-drive read/write rate (`/proc/diskstats`), SMART + drive identity/wear/self-test from `asgard-smart`; Jellyfin now-playing and SABnzbd queue/history only while a dashboard is connected. CORS only for `_origins.nix` |
 | tailscale-status-proxy | 9553 | **loopback only** | `GET /status` — the tailnet device list behind Glance's Yggdrasil widget (read server-side by Glance; no CORS) |
-| **Glance**         | 8888 | Tailscale only | Main dashboard (native systemd service, not container). Pages Asgard / Eclipse / Power / Terminal — see *Dashboard — Glance* |
+| **Glance**         | 8888 | Tailscale only | Main dashboard (native systemd service, not container). Pages Asgard / Shopping / Overview / Eclipse / Minecraft / Power / Terminal — see *Dashboard — Glance* |
 | network-panel      | 9555 | Tailscale only | `GET /events` (SSE: LAN + tailnet throughput every second, latency, speed tests + history summary), `GET /api` (snapshot), `GET /history[?day=]`, `GET /history.csv`, `POST /run` and `POST /history/clear` (need `X-Dash: 1`). Backs the Network card on both dashboards; CORS only for `_origins.nix` |
 | eclipse-control    | 9554 | Tailscale only | Eclipse TV box API — `GET /events` (SSE: status, TV now-playing, Wolf streams, shared activity, busy), `GET /status`, `/act/<name>` verbs (incl. `reboot`) and `/wolf/stop/<id>` (POSTs need `X-Dash: 1`). Both dashboards draw the same panel from it. **Deliberately off the LAN**; that is why the LAN speed test needed 9557 |
 | eclipse speedtest sink | 9557 | **LAN + Tailscale** | Zero-filled payload only, no control surface. Opened via `networking.firewall.interfaces."enp3s0"` so the Pi can measure LAN throughput. Safe to expose *because* it has no verbs |
@@ -148,6 +148,7 @@ temperatures could not be read at all.
 | **ttyd**           | 7681 | Tailscale only | Web terminal (Glance "Terminal" page). Login prompt (root `login` entrypoint) — log in as `rock`, passwordless sudo for reboot/shutdown |
 | FlareSolverr       | 8191 | Tailscale only | **Native** (`services.flaresolverr`, 2026-11-24) — Cloudflare challenge solver for Suwayomi + Shelfarr |
 | Home Assistant     | 8123 | Tailscale only | Smart plugs — see `Claude/home-assistant.md` |
+| minecraft-panel    | 9559 | Tailscale only | `GET /events` (SSE: every server's phase, status ping, players, load, log tail, mods, backups, public IP), `GET /api`, `GET /mods/NAME.zip`, `POST /start\|stop\|restart\|backup\|probe\|cmd/NAME` (need `X-Dash: 1`). Backs the Minecraft page; CORS only for the `:8888` origins, and it **refuses clients outside the tailnet/loopback** (podman0 is trusted). See `Claude/minecraft.md` |
 | **Minecraft `dragons`** | 25565 | **Internet** (router port forward) + LAN + Tailscale | itzg/minecraft-server container, NeoForge 1.21.1. Other servers get their own ports — `Modules/Server/minecraft-servers.nix`, see `Claude/minecraft.md` |
 
 Nothing listens on 3001 / 3100 / 9090 / 9100 / 9101 / 9387 / 9708–9711 (the removed metrics
@@ -546,10 +547,9 @@ load-bearing: bound to loopback it would still answer Suwayomi on `localhost:819
 **silently breaking Shelfarr**, which reaches it from inside a container via
 `host.containers.internal`. Same shape as the Immich `host = "0.0.0.0"` trap.
 
-⚠️ Three things moved with it, all in the same deploy: `books-setup`'s `after`/`wants` now name
-**`flaresolverr.service`**, not `podman-flaresolverr.service`; and `stats.nix`'s `ASGARD_UNITS`
-map has `flare = [ "flaresolverr" ]`, without which the service's leaf on the Living Yggdrasil
-withers even though it is healthy.
+⚠️ `books-setup`'s `after`/`wants` moved with it, in the same deploy: they name
+**`flaresolverr.service`**, not `podman-flaresolverr.service`. (It also needed an entry in the
+Living tree's unit map; the tree and its map were removed 2026-12-04.)
 
 ⚠️ `LOG_LEVEL` and `TZ` are gone with the container — the log level was already the default, and
 timestamps follow the host clock, which is the same timezone. The unit accepts no `environment`
@@ -1315,8 +1315,10 @@ API, power from Home Assistant, light state from ha-bridge. For logs, use `journ
 
 ### Glance Dashboard (port 8888)
 
-**Pages:** Asgard · Overview · Eclipse · Power · Terminal (rebuilt 2026-10-04 — the Downloads page
-was folded into a live card, Monitoring became Power and took the lights; Overview added 2026-10-09).
+**Pages:** Asgard · Shopping · Overview · Eclipse · Minecraft · Power · Terminal (rebuilt 2026-10-04 —
+the Downloads page was folded into a live card, Monitoring became Power and took the lights;
+Overview added 2026-10-09; **Minecraft** 2026-12-04, present only while a server is enabled —
+`Claude/minecraft.md`).
 
 **Files:** `Modules/Server/glance.nix` (config + unit) · `Resources/Glance/`:
 `asgard.css` (this dashboard's theme + home/Power cards), `hud.py` (the HUD's artwork and
@@ -1326,7 +1328,8 @@ icons — generated at build time, see The look), `theme.js` (the **UI colour pi
 live card uses: stream lifecycle, DOM morphing, sparklines, hover read-outs), `lights.js`
 (**shared with MarsBar**), `asgard.js` (Power page), `stats.js` (home live cards), `net.js`
 and `eclipse.js` (**shared with MarsBar**), `tailscale-status.py`, `yggdrasil-banner.png`,
-`overview.js` + `overview.css` (the Overview page) and `ygg-live.js` (its Living tree),
+`overview.js` + `overview.css` (the Overview page), `minecraft.js` + `minecraft.css` (the
+Minecraft page, Asgard only),
 `garden-hud.css` (the Tech + Garden skin; with MarsBar's `garden.css` / `garden.js`),
 `cats.css` + `cats.js`, `fx.css` + `fx.js` and `ravens.css` + `ravens.js` (the fun themes).
 `Modules/Server/_livecard.nix` builds the card frame both dashboards use. Plugs come from
@@ -1381,6 +1384,7 @@ something at least every 15 s, so 40 s of silence = a half-open link → reconne
 | Asgard: the **room** ring + humidity | `stats.js` | lights.js's `ha:state` events | ha-bridge :9556. Needs **both** the sensor in `_plugs.nix`'s `watched` **and** `haStream = true` on the card (`_livecard.nix` → `data-ha-watch`), because lights.js only opens its stream on a page that asks — and this page has no light tile |
 | Network | `net.js` | `/events` | network-panel :9555 |
 | Eclipse, On the TV, Streams, Activity | `eclipse.js` | `/events` | eclipse-control :9554 |
+| Minecraft (Asgard only) | `minecraft.js` | `/events` | minecraft-panel :9559 |
 
 Every card **morphs** its new HTML into the DOM (dash.js — attributes and text only) rather than
 swapping `innerHTML`: that is what lets rings and bars animate between ticks and keeps posters
@@ -1733,61 +1737,17 @@ and points the arrows down.
   steps back; the panel under the tree says what it is, its port(s), why it's there, and lists
   its connections as buttons that jump to them.
 - **Story chips** (A film, start to finish · Watching from anywhere · This dashboard · A book ·
-  Changing anything · Game night) walk one path a step at a time: each step's boxes light up and
+  Changing anything · Minecraft with friends · Game night) walk one path a step at a time: each step's boxes light up and
   get the step's **number**, earlier steps stay softly lit, so the path reads 1 → 2 → 3 down the
   tree; a pinned caption says what's happening. Plays itself (5.2 s a step), ‹ › step, ❚❚ pauses;
   on a phone it scrolls each step's box into view.
 - **MarsBar is deliberately not on it** (rock, 2026-10-09: "it's just a dashboard, not a real
   part of the system infrastructure") — neither is her marsbar node. Her *access* stays (the
   "Her" box: on the tailnet, limited by the ACL), because that is infrastructure.
-- **The map is not live** — nothing polls; it is a picture of the config (the Living tree,
-  below, is the live one). **Keep it in step**: a new service,
+- **The map is not live** — nothing polls; it is a picture of the config. (The *Living tree*,
+  a live view beside it, was removed 2026-12-04 — rock's call.) **Keep it in step**: a new service,
   port or connection is a line in `NODES`, its place in `ZONES`, a line in `EDGES` (maybe a
   `STORIES` step) at the top of overview.js. Colours are HUD tokens only, so the picker recolours it.
-
-**Map | Living tree** (2026-10-09) — a slider at the top of the card (`.ov-views`, the choice is
-`asgard-ov-view`) switches between the map above and **the Living Yggdrasil**: the same system
-grown as the world-ash, and **live**. `Resources/Glance/ygg-live.js` (+ the `.yg-*` rules in
-`overview.css`), fetched the first time the tree is shown (`data-tree` on overview.js's tag,
-with the four live-feed ports beside it).
-
-| Part of the tree | What it is | Live from |
-|---|---|---|
-| Three **wells**, one per root | NVMe · media pool · photos & state; a ring = how full | asgard-stats (disks, pool) |
-| A **root** glowing | that disk busy | asgard-stats (disk I/O) |
-| The **trunk** | Asgard: the heartwood glows through a crack, the hollow and the carved runes (ᚨᛋᚷᚨᚱᛞ) with the CPU, warming to amber with the heat | asgard-stats |
-| The **limbs** | the Map's zones, each lit along its edge in its zone colour — the two tailnet limbs part where the leader carries **Tailscale** | — |
-| **Burls** on the limbs | the doors: Cloudflare, Tailscale, Mullvad, the home LAN | — |
-| A **cluster of leaves** per service | in leaf and swaying when up, brighter when busy; **withered** (brown, drooping, leaves falling) when stopped, part-turned when part of it is | asgard-stats `units` (systemd units' cgroups) |
-| **Sap** rising from the pool up the trunk to Jellyfin | something is streaming | asgard-stats (Jellyfin sessions) |
-| A beam Jellyfin → Eclipse / Sisyphus → Eclipse | the TV is playing / a game is streaming (Wolf) | eclipse-control |
-| **Seeds** drifting from Usenet to SABnzbd; one falling into the pool | downloads arriving; one landing (a ripple in the well) | asgard-stats (SABnzbd) |
-| The plugs' leaves warm | a lamp is on | ha-bridge |
-| **Wind** | the LAN's traffic sways the leaves | network-panel |
-
-- **How it's drawn** (rock, after the first version: "way more tree like and detailed — the small
-  leaves on nothing isn't looking great"): every cluster hangs on wood. The trunk, its leader and
-  the crown's top are hand-placed; each zone's limb **grows** toward its services and forks as it
-  goes (`grow()` → `reach()`: the services ahead split at their widest gap; widths by the pipe
-  rule), so each service ends up with a branch of its own. The leaves are **ash leaves** (stalks
-  of paired leaflets) — a cluster at each service's tip in front of a mass of the canopy's own,
-  plus twigs all along the wood. Bark is one shared body path (seamless forks) with shadow and
-  sunlit bands and a rim of light; stones ring the wells, grass the hill. It's seeded, so it grows
-  the same shape on every visit.
-- **Two SVGs on one viewBox**: `.yg-back` — the still picture, ~8000 leaflets, drawn once on its
-  own compositing layer (`will-change`) so it never repaints — and `.yg-live` over it (the
-  clusters, burls, wells' rings, sap, beams, seeds, labels — whatever moves or answers a tap).
-  The clusters' glow is a static blurred disc, not a filter on what sways.
-- **Tap** a cluster, burl, well, star or the trunk for overview.js's words about it plus how it
-  is doing now; under the tree every service is a chip, by branch (a phone hides the names on the
-  tree and reads the chips).
-- **Streams only while you look**: `LivingTree.mount()` opens the four feeds, `unmount()` (Map,
-  or leaving) closes them — `Dash.stream()` returns `{reconnect, close}` for this.
-- **Keep it in step**: a new service is a line in `LEAVES` (its limb, where its cluster sits —
-  hand-placed so no name sits on another), an entry in `ASGARD_UNITS` (stats.nix) for its live
-  state, and its NODES line in overview.js for the words.
-- Colours are HUD tokens mixed with bark and leaf, so the picker recolours it (a pink two-tone
-  gives a blossom tree). Reduced motion: nothing sways, flows or falls; the states still show.
 
 #### Page 3 — Eclipse
 

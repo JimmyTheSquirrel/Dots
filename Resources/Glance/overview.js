@@ -9,7 +9,8 @@
 //   Elektra  ASGARD  Apollo        the machines it deploys
 //            │
 //   ┌─ ASGARD, opened up ──────────────────────────────────────────────┐
-//   │ OPEN TO THE INTERNET   anyone → Cloudflare Tunnel → 3 services    │
+//   │ OPEN TO THE INTERNET   anyone → Cloudflare Tunnel → 3 services,   │
+//   │                        friends → router forward → Minecraft       │
 //   │ TAILNET ONLY           you, her → Tailscale → everything else     │
 //   │ INSIDE THE VPN TUNNEL  SABnzbd → Mullvad → Usenet                 │
 //   │ AROUND THE HOUSE       the TV, the plugs, the home network        │
@@ -28,11 +29,6 @@
 //                 so the path reads 1 → 2 → 3 across the tree; a caption says
 //                 what's happening. Plays itself; ‹ › step, ❚❚ pauses
 //
-// Two views, a slider at the top (remembered per browser, asgard-ov-view):
-// this MAP, and the LIVING TREE — the same system grown as Yggdrasil and alive
-// with what Asgard is doing right now (ygg-live.js, loaded the first time it
-// is shown; it streams only while on screen).
-//
 // The map is a picture of the CONFIG, not a live view — nothing polls. A new service,
 // port or connection is a line in NODES (+ its place in TREE below) and
 // EDGES, maybe a STORIES step. Colours are HUD tokens only (var(--hud…),
@@ -43,7 +39,6 @@
   if (!window.Dash) return;
   var D = window.Dash;
   var still = window.matchMedia ? matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
-  var me = document.currentScript, cfg = (me && me.dataset) || {};
 
   // ── what's on it ───────────────────────────────────────────────────────────
   // k: box kind — host / svc (a service on Asgard) / door (a way in or out) /
@@ -59,15 +54,23 @@
       d: "A USB stick that boots any computer into a live system, joins the tailnet by itself, and lets Sisyphus install one of the machines onto it from scratch." },
 
     { id: "guests", k: "who", t: "Anyone with the link", s: "family & friends · no app",
-      d: "No app, no VPN, no account on the tailnet — just a web address. Only the three services in this row can be reached this way." },
+      d: "No app, no VPN, no account on the tailnet — just a web address. Only the three web services beside them can be reached this way." },
     { id: "cf", k: "door", t: "Cloudflare Tunnel", s: "*.bifrost-vault.com",
-      d: "The only way in from the internet. cloudflared on Asgard dials OUT to Cloudflare, so no port is open on the router. Three names: jellyfin., requests. and photos.bifrost-vault.com. Remote streams share the household's ~109 Mbit uplink." },
+      d: "The web services' way in from the internet. cloudflared on Asgard dials OUT to Cloudflare, so they need no port open on the router. Three names: jellyfin., requests. and photos.bifrost-vault.com. Remote streams share the household's ~109 Mbit uplink." },
     { id: "jellyfin", k: "svc", t: "Jellyfin", s: "films · TV · music", p: "8096",
       d: "The media server. Reads the pool and streams to the TV, phones and browsers — transcoding on the Intel GPU (QuickSync) when a device can't play the original." },
     { id: "seerr", k: "svc", t: "Jellyseerr", s: "ask for a film or show", p: "5055",
       d: "The request page. Pick something and it goes to Radarr or Sonarr with the right quality profile — no logging into the arrs." },
     { id: "immich", k: "svc", t: "Immich", s: "photos", p: "2283", w: "No backup yet — the one thing here that can't be downloaded again.",
       d: "The photo library, with its own database. It lives on plain ext4 on the 8 TB drive, not in the pool." },
+
+    { id: "players", k: "who", t: "Friends in Minecraft", s: "the game itself · no tailnet",
+      d: "Friends add the server in Minecraft's multiplayer list by the home's public address — no app, no VPN. They need the same mods as the server (the Minecraft page lists them, and hands out a zip)." },
+    { id: "forward", k: "door", t: "Router port forward", s: "TCP 25565 → Asgard",
+      d: "The one port the router opens to the internet, set in the router itself, not in the repo. Minecraft can't go through Cloudflare's tunnel (it isn't a web page), so it comes straight in. The address is the home's public IP, which can change when the router reconnects." },
+    { id: "minecraft", k: "svc", t: "Minecraft", s: "Java · modded · a container each", p: "25565",
+      w: "No whitelist — anyone who finds the address can join.",
+      d: "Minecraft servers, each a container of the community image itzg/minecraft-server, which installs the loader and downloads the mods by name. The list is Modules/Server/minecraft-servers.nix. Worlds live on the NVMe and are backed up to the 8 TB drive every night and every time a server stops. The Minecraft page shows who's on and starts, stops and backs them up." },
 
     { id: "you", k: "who", t: "You", s: "phone · laptop · anywhere",
       d: "Your own devices, all on the tailnet — so everything in this row answers wherever you are: home, work, 4G." },
@@ -93,8 +96,8 @@
       d: "A headless browser that solves Cloudflare challenges for Suwayomi and Shelfarr." },
     { id: "ha", k: "svc", t: "Home Assistant", s: "the smart plugs", p: "8123",
       d: "Talks to the smart plugs. Its token never reaches a browser: ha-bridge (one of the live feeds) holds it, and only lets the dashboards switch the plugs on its list." },
-    { id: "feeds", k: "svc", t: "Live feeds", s: "stats · network · Eclipse · lights · shopping", p: "9552 · 9555 · 9554 · 9556 · 9558",
-      d: "Small services that push live data to the dashboard: asgard-stats (the machine), network-panel (throughput, speed tests), eclipse-control (drives the TV box over SSH), ha-bridge (the only thing allowed to flip a plug) and shopping-list (the list and recipes shared with MarsBar)." },
+    { id: "feeds", k: "svc", t: "Live feeds", s: "stats · network · Eclipse · lights · shopping · Minecraft", p: "9552 · 9555 · 9554 · 9556 · 9558 · 9559",
+      d: "Small services that push live data to the dashboard: asgard-stats (the machine), network-panel (throughput, speed tests), eclipse-control (drives the TV box over SSH), ha-bridge (the only thing allowed to flip a plug), shopping-list (the list and recipes shared with MarsBar) and minecraft-panel (who's on, start and stop)." },
     { id: "glance", k: "svc", t: "Glance", s: "this dashboard", p: "8888",
       d: "What you're looking at. Every card is pushed live by the feeds — nothing on these pages polls." },
     { id: "tools", k: "svc", t: "Terminal & files", s: "ttyd · FileBrowser", p: "7681 · 8081",
@@ -112,7 +115,7 @@
     { id: "plugs", k: "out", t: "Smart plugs", s: "Athom · ESPHome · Wi-Fi",
       d: "The lights and the power figures on the Power page. Each plug reports its watts, volts and daily kWh to Home Assistant." },
     { id: "lan", k: "door", t: "Home network", s: "router · ethernet",
-      d: "The house LAN. The TV is wired to it, Wi-Fi standing by. Asgard opens exactly one port on it on purpose: 9557, a speed-test sink with no controls — everything else is tailnet-only." },
+      d: "The house LAN. The TV is wired to it, Wi-Fi standing by. Asgard opens two ports on it on purpose: 9557, a speed-test sink with no controls, and 25565, Minecraft, which the router forwards from the internet. Jellyfin answers on it too, so the TV plays direct. Everything else is tailnet-only." },
 
     { id: "nvme", k: "svc", t: "NVMe · 1 TB", s: "NixOS · /downloads",
       d: "The system, every service's settings, and the download scratch space — fast, so unpacking never fights playback." },
@@ -140,7 +143,9 @@
     ["sab", "mullvad", "the only way out"], ["mullvad", "usenet", "download"], ["sab", "nvme", "unpack"],
     ["jellyfin", "pool", "reads"], ["abs", "pool", "reads"], ["suwayomi", "pool", "saves"], ["immich", "photos", "stores"],
     ["plugs", "ha", "Wi-Fi"], ["ha", "feeds", "plug states"], ["feeds", "glance", "live"],
-    ["feeds", "tv", "drives over SSH"], ["tv", "lan", "wired"], ["lan", "jellyfin", "plays films"]
+    ["feeds", "tv", "drives over SSH"], ["tv", "lan", "wired"], ["lan", "jellyfin", "plays films"],
+    ["players", "forward", "the public address"], ["forward", "minecraft", "TCP 25565"], ["tailnet", "minecraft", "asgard:25565"],
+    ["minecraft", "nvme", "the worlds"], ["minecraft", "photos", "backups"], ["feeds", "minecraft", "status & buttons"]
   ];
 
   // Each step: the boxes it lights, and what to say.
@@ -158,7 +163,7 @@
     ] },
     { id: "away", t: "Watching from anywhere", steps: [
       [["guests"], "A friend opens jellyfin.bifrost-vault.com — no app, no VPN."],
-      [["cf"], "The Cloudflare Tunnel carries it in. No port is open on the router: Asgard dialled out to Cloudflare."],
+      [["cf"], "The Cloudflare Tunnel carries it in. No port is opened for it: Asgard dialled out to Cloudflare."],
       [["jellyfin", "pool"], "Jellyfin streams the file, transcoding on the Intel GPU if their device needs it."],
       [["you", "tailnet"], "You don't need the tunnel: on the tailnet, Jellyfin (and everything else) is direct."]
     ] },
@@ -181,6 +186,13 @@
       [["kitkat"], "Elektra, her desktop, is deployed the same way, from the same repo."],
       [["apollo"], "And a brand-new machine starts from the Apollo stick: boot it, and Sisyphus installs it over the tailnet."]
     ] },
+    { id: "mc", t: "Minecraft with friends", steps: [
+      [["players"], "A friend adds the server in Minecraft — by the home's public address, no app, no tailnet."],
+      [["forward"], "The router forwards port 25565, the one port it opens, straight to Asgard."],
+      [["minecraft"], "The server answers: a container running the loader and the mods. Players bring the same mods."],
+      [["nvme", "photos"], "The world lives on the fast NVMe, and is backed up to the 8 TB drive every night and every time it stops."],
+      [["feeds", "glance"], "The Minecraft page shows who's on, and starts, stops and backs it up."]
+    ] },
     { id: "game", t: "Game night", steps: [
       [["sisyphus"], "Wolf on Sisyphus streams a game, in true 4K…"],
       [["lan", "tv"], "…to Moonlight on Eclipse. The pads pair straight to the TV box over Bluetooth."],
@@ -192,14 +204,16 @@
   // Asgard's rows, top to bottom. A row: its colour, heading, one line on who
   // gets in, then `flow` — boxes (ids) and → between them; a nested array is
   // a set of boxes side by side at that point. `groups`: sub-rows under a
-  // heading. `note`: a sentence under the row.
+  // heading. `also`: a second flow under the first (another way in).
+  // `note`: a sentence under the row.
   var ZONES = [
-    { id: "public", c: "var(--s2)", icon: "globe", t: "Open to the internet", s: "anyone with the link — these three, and nothing else",
+    { id: "public", c: "var(--s2)", icon: "globe", t: "Open to the internet", s: "anyone with the link or the address — these, and nothing else",
       flow: ["guests", "→", "cf", "→", ["jellyfin", "seerr", "immich"]],
-      note: "Asgard dials out to Cloudflare, so no port is open on the router." },
+      also: ["players", "→", "forward", "→", "minecraft"],
+      note: "The web services come in through Cloudflare, which Asgard dials out to — no port is open for them. Minecraft can't: it has the router's one open port." },
     { id: "private", c: "var(--hud)", icon: "lock", t: "Tailnet only", s: "your devices, and hers — private and encrypted",
       flow: [["you", "her"], "→", "tailnet"],
-      reach: "reaches everything in this row — and the three above",
+      reach: "reaches everything in this row — and everything above",
       groups: [
         { t: "Watch & read", flow: [["abs", "suwayomi"]] },
         { t: "Getting new things", flow: ["arrs", "→", "prowlarr", "→", "indexers"], more: ["shelfarr", "house", "flare"] },
@@ -261,6 +275,7 @@
       h += '<section class="ov-zone z-' + z.id + '" style="--c:' + z.c + '">' +
         '<div class="ov-zh">' + icon(z.icon) + '<b>' + esc(z.t) + '</b><span>' + esc(z.s) + '</span></div>' +
         flow(z.flow, z) +
+        (z.also ? flow(z.also, z) : "") +
         (z.groups ? '<div class="ov-reach">' + esc(z.reach) + '</div>' + groups(z.groups) : "") +
         (z.note ? '<div class="ov-note">' + esc(z.note) + '</div>' : "") +
         '</section>';
@@ -272,47 +287,8 @@
   // ── the card ───────────────────────────────────────────────────────────────
   var el = null, sel = null, story = null, timer = null, playing = true;
 
-  // ── the two views ──────────────────────────────────────────────────────────
-  var VIEW_KEY = "asgard-ov-view", view = "map", treeLoading = false;
-  try { if (localStorage.getItem(VIEW_KEY) === "tree") view = "tree"; } catch (e) { /* private window */ }
-  function views() {
-    return '<div class="ov-views" role="tablist" aria-label="How to show it">' +
-      '<button type="button" role="tab" data-view="map" aria-selected="' + (view === "map") + '">' +
-        '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="5"/><rect x="14" y="3" width="7" height="5"/><rect x="8.5" y="16" width="7" height="5"/><path d="M6.5 8v4h11V8M12 12v4"/></svg>Map</button>' +
-      '<button type="button" role="tab" data-view="tree" aria-selected="' + (view === "tree") + '">' +
-        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-9M12 14l-4-3M12 12l4-3M12 17l3-2"/><path d="M12 3a6 6 0 0 0-6 6c0 1 .3 2 .8 2.8A4.5 4.5 0 0 0 9 19h6a4.5 4.5 0 0 0 2.2-7.2c.5-.8.8-1.8.8-2.8a6 6 0 0 0-6-6z"/></svg>Living tree</button>' +
-      '<i class="ov-thumb" aria-hidden="true"></i></div>';
-  }
-  function setView(v) {
-    if (v === view && el.querySelector(".ov-pane.tree").childElementCount === (v === "tree" ? 1 : 0)) return;
-    view = v;
-    try { localStorage.setItem(VIEW_KEY, v); } catch (e) { /* private window */ }
-    el.querySelector(".ov-views").setAttribute("data-on", v);
-    el.querySelectorAll(".ov-views [data-view]").forEach(function (b) { b.setAttribute("aria-selected", b.getAttribute("data-view") === v ? "true" : "false"); });
-    var map = el.querySelector(".ov-pane.map"), tree = el.querySelector(".ov-pane.tree");
-    map.hidden = v !== "map";
-    tree.hidden = v !== "tree";
-    if (v === "map") {
-      if (window.LivingTree) window.LivingTree.unmount();
-      return;
-    }
-    story = null; sel = null; clearTimeout(timer); paint();
-    withTree(function () { if (view === "tree" && !tree.childElementCount) window.LivingTree.mount(tree, { nodes: BY, edges: EDGES, ports: PORTS }); });
-  }
-  var PORTS = { stats: cfg.statsPort, eclipse: cfg.eclipsePort, net: cfg.netPort, bridge: cfg.bridgePort };
-  function withTree(fn) {
-    if (window.LivingTree) return fn();
-    if (treeLoading || !cfg.tree) return;
-    treeLoading = true;
-    var sc = document.createElement("script");
-    sc.src = cfg.tree;
-    sc.onload = function () { treeLoading = false; if (window.LivingTree) fn(); };
-    document.head.appendChild(sc);
-  }
-
   function render() {
-    el.innerHTML = views() + '<div class="ov-pane map"' + (view === "map" ? "" : " hidden") + '>' +
-      '<div class="ov">' +
+    el.innerHTML = '<div class="ov">' +
         '<div class="ov-stories" role="toolbar" aria-label="Walk through how things work">' +
           '<span class="ov-lead">Show me</span>' +
           STORIES.map(function (st) { return '<button type="button" class="ov-chip" data-story="' + st.id + '">' + esc(st.t) + '</button>'; }).join("") +
@@ -323,11 +299,8 @@
         '<div class="ov-legend"><span><i class="l-box"></i>runs on the machine</span><span><i class="l-door"></i>a way in or out</span>' +
           '<span><i class="l-out"></i>outside Asgard</span><span><i class="l-warn"></i>needs attention</span>' +
           '<span><i class="l-tun"></i>the encrypted tunnel</span></div>' +
-      '</div></div>' +
-      '<div class="ov-pane tree"' + (view === "tree" ? "" : " hidden") + '></div>';
-    el.querySelector(".ov-views").setAttribute("data-on", view);
+      '</div>';
     paint();
-    if (view === "tree") { view = "map"; setView("tree"); }
   }
 
   // Light what's picked (and its neighbours), or the story so far: this
@@ -442,9 +415,6 @@
 
   function onClick(e) {
     var t = e.target;
-    var vb = t.closest(".ov-views [data-view]");
-    if (vb) { setView(vb.getAttribute("data-view")); return; }
-    if (t.closest(".ov-pane.tree")) return;          // the tree handles its own taps
     var chip = t.closest(".ov-chip");
     if (chip) { startStory(chip.getAttribute("data-story")); return; }
     var stp = t.closest(".ov-step");
