@@ -149,7 +149,8 @@ rather than your session — a config typo can't lock you out.
 | `Mod+A` | Toggle overview |
 | `Mod+V` | Toggle floating |
 | `Mod+Shift+F` | Fullscreen |
-| `Mod+Shift+Delete` | Noctalia power menu |
+| `Mod+Shift+Delete` | Noctalia power menu (its Lock is Rainlock on Sisyphus) |
+| `Mod+L` | Lock screen: Rainlock (`rainlock`, Sisyphus only; dead on Apollo, whose live session has no password — `Claude/rainglass.md` → Rainlock) |
 | `Mod+M` | Noctalia desktop widget edit mode |
 | `Mod+R` | The system-rebuild panel (`noctalia msg panel-toggle rock/rebuild:panel`, Sisyphus only; on Apollo noctalia just says there's no such panel — `Claude/deploy.md` → The panel) |
 | `Mod+Shift+R` | Rain on the glass, on from login (`rainglass toggle`, Sisyphus only; dead on Apollo — `Claude/rainglass.md`) |
