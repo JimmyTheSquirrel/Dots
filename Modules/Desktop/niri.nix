@@ -114,6 +114,17 @@
       action.spawn-sh = "noctalia msg panel-toggle rock/rebuild:panel";
     }
     {
+      key = "Mod+L";
+      title = "Lock Screen";
+      category = "Applications";
+      # Rainlock, the rain lock screen (Modules/Desktop/rainglass.nix, Sisyphus
+      # only). A bare command like Mod+Shift+R's, so nothing lands in Apollo's
+      # closure, where this bind does nothing: the live ISO has no password to
+      # unlock with. The power menu's Lock (Mod+Shift+Delete, then 1) runs the
+      # same command, through my.noctalia.lockCommand.
+      action.spawn-sh = "rainlock";
+    }
+    {
       key = "Mod+Shift+R";
       title = "Rain on the Glass";
       category = "Applications";

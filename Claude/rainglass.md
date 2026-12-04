@@ -240,8 +240,11 @@ minimal time in the middle using my nice clock text". Built 2026-12-04.
   `action = "command"`, put there through `my.noctalia.lockedSettingsExtra`, so
   it honours every idle inhibitor the screen-off one does (video, Steam,
   Caffeine) and gets the same 2 s dim warning first.
-- **Session menu → Lock** (key 1): `my.noctalia.lockCommand` gives that action a
-  `command`, which noctalia runs (detached) instead of its own lock screen.
+- **`Mod+L`**: a bare `rainlock` in niri's binds (dead on Apollo, which shares
+  the bind but has no password to unlock with).
+- **Power menu → Lock** (`Mod+Shift+Delete`, then 1): `my.noctalia.lockCommand`
+  gives that action a `command`, which noctalia runs (detached) instead of its
+  own lock screen.
 - **`rainlock`** in a terminal. It only starts `rainlock.service`; starting an
   active unit does nothing, so two triggers never stack two locks.
 
