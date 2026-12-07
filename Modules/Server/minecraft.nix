@@ -255,6 +255,25 @@
 
     enabled = lib.filterAttrs (_: i: i.enable) cfg.instances;
 
+    # The IPv6 relay services, merged into systemd.services below (their sockets
+    # are declared there too). See the long comment at the firewall rules for
+    # why a public server needs these at all.
+    v6Relays = lib.mapAttrs' (name: i: lib.nameValuePair "minecraft-v6-${name}" {
+      description = "IPv6 → IPv4 relay for the ${name} Minecraft server";
+      requires = [ "minecraft-v6-${name}.socket" ];
+      after = [ "minecraft-v6-${name}.socket" "podman-minecraft-${name}.service" ];
+      serviceConfig = {
+        ExecStart = "${pkgs.systemd}/lib/systemd/systemd-socket-proxyd 127.0.0.1:${toString i.port}";
+        # It only shuffles bytes between two sockets, so it needs nothing.
+        DynamicUser = true;
+        PrivateDevices = true;
+        ProtectSystem = "strict";
+        ProtectHome = true;
+        NoNewPrivileges = true;
+        RestrictAddressFamilies = [ "AF_INET" "AF_INET6" ];
+      };
+    }) (lib.filterAttrs (_: i: i.public) enabled);
+
     boolStr = b: if b then "TRUE" else "FALSE";
     lines = lib.concatStringsSep "\n";
 
@@ -503,6 +522,18 @@
         }
         running() { [ "$(podman container inspect -f '{{.State.Running}}' "minecraft-$1" 2>/dev/null)" = true ]; }
 
+        # A server that cannot load its mods logs the failure and then exits ZERO, so
+        # systemd records a clean stop and a crash is indistinguishable from `minecraft
+        # stop`. The log is the only witness: take the LAST of these markers — a crash
+        # one means it went down badly, a `Done (` means the last thing it did was come
+        # up. ⚠ The same markers live in Resources/Minecraft-Panel/minecraft-panel.py
+        # (READY/CRASHED) — keep the two in step.
+        crashed() {
+          journalctl -u "podman-minecraft-$1.service" -n 400 --no-pager -o cat 2>/dev/null \
+            | grep -E 'Done \([0-9.,]+s\)!|Failed to start the minecraft server|ModLoadingException|Mod resolution failed|Incompatible mod set|Exception in server tick loop|This crash report has been saved to' \
+            | tail -n 1 | grep -qv 'Done ('
+        }
+
         cmd=''${1:-list}
         [ $# -gt 0 ] && shift
         case "$cmd" in
@@ -514,6 +545,9 @@
               if running "$n"; then
                 state="running"
                 players=$(podman exec "minecraft-$n" rcon-cli list 2>/dev/null || echo "starting up")
+              elif crashed "$n"; then
+                state="crashed"
+                players="it crashed and stayed down — why: minecraft logs $n"
               else
                 state="stopped"
                 players=""
@@ -755,7 +789,7 @@
             (name: "${backup}/bin/minecraft-backup ${lib.escapeShellArg name} || echo '${name}: backup failed' >&2")
             (lib.attrNames enabled);
         };
-      };
+      } // v6Relays;
 
       systemd.timers.minecraft-backup = {
         description = "Back up the Minecraft worlds nightly";
@@ -769,8 +803,48 @@
       # Public servers: open on the LAN NIC too, so the router's forward lands.
       # (Strictly the bind address above decides — see the ⚠ there — but this
       # keeps the firewall telling the truth about what is reachable.)
+      # ⚠ Unlike the podman DNAT, the IPv6 listener below is an ordinary socket
+      # on the host, so THIS rule really does gate it.
       networking.firewall.interfaces.${config.asgard.lanInterface}.allowedTCPPorts =
         lib.mapAttrsToList (_: i: i.port) (lib.filterAttrs (_: i: i.public) enabled);
+
+      # ── Reaching a public server over IPv6 ──────────────────────────────────
+      # ⛔ **podman publishes on IPv4 ONLY.** `-p 25565:25565` binds 0.0.0.0, and
+      # a container on a v4-only podman network cannot be reached from IPv6 at
+      # all — there is no v6→v4 NAT in the kernel to DNAT through. Measured on
+      # 2026-12-05 from the LAN, with the router's firewall out of the picture:
+      #   IPv4 192.168.0.226      → OPEN
+      #   IPv6 2401:d002:…:7ced   → ConnectionRefusedError
+      # A v6 firewall rule on the router would have pointed at a port with
+      # nothing behind it.
+      #
+      # ⭐ This matters here more than it would elsewhere: the house is behind
+      # **CGNAT on IPv4** (Claude/minecraft.md → the router port forward), so no
+      # v4 forward can ever work, and IPv6 is the only way in from the internet
+      # that does not need the ISP's cooperation.
+      #
+      # So each public server gets a v6-only listener that hands the connection
+      # to the container's published v4 port. socket-activated, so it costs
+      # nothing until someone connects, and it cannot take the server down with
+      # it — IPv4 players are unaffected if this fails.
+      #
+      # ⚠ The server sees every IPv6 player as **127.0.0.1**. Online mode is on,
+      # so identity and name-bans come from Mojang and are unaffected, but
+      # `/ban-ip` cannot tell two IPv6 players apart. The fix that keeps real
+      # source addresses is giving the podman network its own IPv6 subnet, which
+      # is a much larger change; this is the small one that works.
+      systemd.sockets = lib.mapAttrs' (name: i: lib.nameValuePair "minecraft-v6-${name}" {
+        description = "IPv6 entry point for the ${name} Minecraft server";
+        wantedBy = [ "sockets.target" ];
+        socketConfig = {
+          ListenStream = "[::]:${toString i.port}";
+          # v6 only: the container already owns the v4 side of this port.
+          BindIPv6Only = "ipv6-only";
+        };
+      }) (lib.filterAttrs (_: i: i.public) enabled);
+
+      # (the relay services themselves are merged into the systemd.services
+      # attrset above — `v6Relays`, defined beside it.)
 
       # The command, beside the servers it drives (like shopping-list-restore).
       environment.systemPackages = [ cli ];

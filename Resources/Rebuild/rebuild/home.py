@@ -1040,6 +1040,21 @@ class HomeScreen(Screen):
             else:
                 t.append("same version, rebuilt", FAINT)
             out.append(lr(t, Text(r.note, ORANGE if r.kind == "U" else FAINT), w))
+        if rv.config:
+            # dix only knows names and versions, so a config change — a unit, a
+            # start script, /etc, a generated JSON — shows up as nothing at all.
+            # Most changes in this repo are that kind, and a review that says
+            # "0 packages" for them reads as "your edit didn't land".
+            out.append(Text(""))
+            if rv.rows:
+                out.append(Text(f"Rebuilt with no version change ({len(rv.config)}):", DIM))
+            else:
+                out += [Text("No package changed version — this is a config change.", f"bold {FG}"),
+                        Text(f"{len(rv.config)} things were rebuilt. What they are:", DIM)]
+            for n in rv.config[:10]:
+                out.append(Padding(Text(n, FG if n not in D.PLUMBING else FAINT), (0, 0, 0, 2)))
+            if len(rv.config) > 10:
+                out.append(Padding(Text(f"and {len(rv.config) - 10} more", FAINT), (0, 0, 0, 2)))
         if rv.commits:
             # one a line, whole: three on one line cut each subject at 28
             # characters with an ellipsis, which reads as text that didn't fit
@@ -1111,8 +1126,13 @@ class HomeScreen(Screen):
         out.append(Text(""))
         tiles = [("built", f"{k.built} built" if k and k.built else "nothing built",
                   f"{k.fetched if k else 0} fetched"),
-                 ("changes", D.counts_text(rv.counts) if rv and rv.counts else "–",
-                  f"{sum(rv.counts.values())} packages" if rv and rv.counts else ""),
+                 # With no package change there can still be a config one, and
+                 # "0 packages" alone reads as "nothing happened" — say which.
+                 ("changes",
+                  D.counts_text(rv.counts) if rv and rv.counts
+                  else (str(len(rv.config)) if rv and rv.config else "–"),
+                  f"{sum(rv.counts.values())} packages" if rv and rv.counts
+                  else ("rebuilt, no version moved" if rv and rv.config else "")),
                  ("closure", rv.size_new if rv and rv.size_new else "–", rv.size_diff if rv else ""),
                  ("generation", str(act.gen_after or "–"), f"was {act.gen_before}" if act.gen_before else "")]
         tw = max(14, (w - 3) // 4)
@@ -1369,7 +1389,11 @@ class HomeScreen(Screen):
         if kind == "stream":
             return ("Switch streaming", Text.assemble((f"{f.title}", f"bold {FG}"), (" · the other one stops", DIM)),
                     ("⏎", "switch"), "cancel")
+        # A config-only change counts too, or this confirmation says "0 changes"
+        # about a switch that does plenty (deploy.py's rebuilt()).
         n = sum(rv.counts.values()) if rv else 0
+        if rv and not n:
+            n = len(rv.config)
         g = rv.generation if rv else None
         s = Text.assemble((f"{n} change{'s' if n != 1 else ''}", f"bold {FG}"),
                           (f" · generation {g} → {g + 1}" if g else "", DIM),

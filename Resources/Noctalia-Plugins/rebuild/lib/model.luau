@@ -116,6 +116,13 @@ function M.changes(review): number
   for _, v in pairs((review and review.counts) or {}) do
     n += v
   end
+  -- A config-only change moves no package version, so `counts` is empty while
+  -- the switch still does plenty — and the step then read "0 changes to read"
+  -- about a deploy that changed a server's memory, world and mod list
+  -- (2026-12-05). deploy.py's rebuilt() is that other half.
+  if n == 0 and review and review.config then
+    n = #review.config
+  end
   return n
 end
 

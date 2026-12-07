@@ -608,6 +608,21 @@ both front ends drive:
    **Up or in is green** (↑ a newer version, + added), **down or out is red** (↓
    an older version, − removed), and a rebuild of the same version is grey (~).
    That's `KIND` in `home.py` and `U.kindColor` in the panel; keep them the same.
+   ⛔ **dix is only half the story, and on this repo the smaller half.** It
+   compares package **names and versions**, so a change that only rewrites a
+   *config* derivation — a systemd unit, a unit's start script, `/etc`, a
+   generated JSON — is invisible to it: the name is unchanged and there is no
+   version. The review then read **"0 packages · nothing of that kind"** for a
+   deploy that moved a Minecraft server's memory, its world and its whole mod
+   list; the only hint was the closure's "72 bytes different" (2026-12-05).
+   So the review also runs **`rebuilt()`** (`deploy.py`): the store paths the
+   build has that the running system doesn't, by name, the toplevel dropped and
+   the always-changes plumbing (`etc`, `system-path`, `system-units`,
+   `user-units`, `dbus-1`, `sw` — `PLUMBING`) sorted last. They show as
+   **Rebuilt, no version moved**, and when no package moved at all they are
+   what the *Changes* tile counts and what "N changes to read" means. ⚠ In
+   **three** places — `deploy.py`/`home.py` (the app), `panel.luau` and
+   `model.luau`'s `M.changes` (the panel); keep them in step.
 3. **Switch now** (⏎ or s) or **Next boot** (b) — only now does sudo ask, in a
    password box of its own: yours here, the machine's own user's over ssh
    (`--ask-sudo-password`). The password goes from the box into that one

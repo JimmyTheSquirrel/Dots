@@ -331,6 +331,7 @@ class Review:
     commits: list[tuple[str, str]] | None = None   # what's in the build that the machine doesn't run
     note: str = ""            # why there's no diff, when there isn't one
     risks: list[Risk] = field(default_factory=list)   # non-empty: Next boot is safer this time
+    config: list[str] = field(default_factory=list)   # rebuilt, but no version moved — see rebuilt()
 
     def as_dict(self) -> dict:
         d = asdict(self)
@@ -490,6 +491,9 @@ async def review(repo: H.Repo, h: H.Host, k: Kept) -> Review:
         else:
             rv.rows, size = parse_dix(out)
             rv.size_old, rv.size_new, rv.size_diff = size.get("old", ""), size.get("new", ""), size.get("diff", "")
+        # Whether or not dix found anything: a config-only change is invisible
+        # to it, and on this repo that is the usual kind.
+        rv.config = await rebuilt(st.current, k.path)
     for r in rv.rows:
         rv.counts[r.kind] = rv.counts.get(r.kind, 0) + 1
         if r.name == "linux" and r.kind in "UDC":
@@ -514,6 +518,43 @@ async def review(repo: H.Repo, h: H.Host, k: Kept) -> Review:
     if dep.get("path") == st.current and dep.get("rev") and k.rev:
         rv.commits = await commits_since(repo, dep["rev"])
     return rv
+
+
+# The store paths that are structure rather than news: they change whenever
+# anything else does, so they go at the END of the list, never at the top.
+PLUMBING = ("etc", "system-path", "system-units", "user-units", "dbus-1", "sw")
+
+
+async def _closure(p: str) -> set[str]:
+    rc, out, _ = await P.run(["nix-store", "-qR", p], timeout=90)
+    return set(out.split()) if rc == 0 else set()
+
+
+async def rebuilt(current: str, built: str) -> list[str]:
+    """What the build has that the running system doesn't, by name.
+
+    ⛔ This is the half `dix` cannot show. dix compares package NAMES and
+    VERSIONS, so a change that only rewrites a config derivation — a systemd
+    unit, a unit's start script, /etc, a generated JSON — is invisible to it:
+    the name is unchanged and there is no version. On THIS repo that is most
+    changes, and a review reading "0 packages · nothing of that kind" for them
+    reads as "your edit didn't land". (2026-12-05: a Minecraft server's memory,
+    world and mod list moved and the review showed nothing but "72 bytes".)
+
+    Both closures have to be in this machine's store. They are: the caller only
+    gets here once it has checked that the running system's path exists here,
+    and the build is one we just made.
+    """
+    cur, new = await _closure(current), await _closure(built)
+    if not cur or not new:
+        return []
+    names = set()
+    for p in new - cur:
+        n = os.path.basename(p).split("-", 1)[-1]
+        # The toplevel always differs when anything does, and says nothing.
+        if not n.startswith("nixos-system-"):
+            names.add(n)
+    return sorted(names, key=lambda n: (n in PLUMBING, n))
 
 
 async def waiting(repo: H.Repo, h: H.Host, current: str) -> list[tuple[str, str]] | None:

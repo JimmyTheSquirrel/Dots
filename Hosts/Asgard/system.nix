@@ -29,27 +29,31 @@
       # MarsBar — partner-facing dashboard on its own tailnet node (marsbar:1111)
       self.nixosModules.marsbar
 
-      ({ config, activeUser, ... }: {
-        # LAN advertises IPv6 (router RA) but has no working v6 upstream.
-        # .NET apps (Jellyfin/arrs) try AAAA first and hang 100s per request —
-        # broke TMDb metadata/poster fetching. Everything here is IPv4/Tailscale.
-        networking.enableIPv6 = false;
-        # enp3s0 gets SLAAC addresses from the router before the 'all' sysctl fires,
-        # so the interface-specific sysctl stays 0 and the dead IPv6 address persists.
-        # Set it explicitly here too. (asgard.lanInterface is declared by the
-        # server module — Modules/Server/default.nix.)
-        boot.kernel.sysctl."net.ipv6.conf.${config.asgard.lanInterface}.disable_ipv6" = true;
-        # Belt-and-suspenders: tell glibc to prefer IPv4 over IPv6.
-        # Default table has ::ffff:0:0/96 (IPv4-mapped) at precedence 10, below ::/0 at 40.
-        # Raising it to 100 makes getaddrinfo() return IPv4 first — .NET uses this and
-        # would otherwise AAAA-first → hang 100s waiting for the dead-routed v6 address.
-        networking.getaddrinfo.precedence = {
-          "::1/128" = 50;   # loopback — unchanged
-          "::/0" = 40;      # native IPv6 — unchanged
-          "2002::/16" = 30; # 6to4 — unchanged
-          "::/96" = 20;     # IPv4-compat — unchanged
-          "::ffff:0:0/96" = 100; # IPv4-mapped — raised above IPv6 to prefer IPv4
-        };
+      ({ activeUser, ... }: {
+        # ── IPv6 ──────────────────────────────────────────────────────────────
+        # ✅ 2026-12-05: IPv6 WORKS here, and everything that used to be in this
+        # block was treating a symptom of something else entirely.
+        #
+        # For two months the LAN got router advertisements but no v6 ever left
+        # the house, so .NET apps (Jellyfin, the arrs) tried AAAA first and hung
+        # the full 100 s HttpClient timeout — which is what broke TMDb metadata.
+        # The cure was `networking.enableIPv6 = false` here, plus a per-interface
+        # disable_ipv6 sysctl and a getaddrinfo precedence table ranking IPv4
+        # above IPv6. All three are now DELETED, because the actual cause was:
+        #
+        #   ⭐ the router's IPv6 WAN was still set to PPPoE with the PREVIOUS
+        #     ISP's credentials (…@leaptel.com.au), left behind by the Leaptel →
+        #     Superloop change. It was a failed login, never a dead path — which
+        #     is exactly why it "survived" the ISP change.
+        #
+        # Set to Dynamic IP (SLAAC/DHCPv6) on the router and v6 came straight up
+        # (10 ms to Cloudflare). Asgard therefore wants a normal dual stack now.
+        #
+        # ⭐ This also matters beyond metadata: the house is behind CGNAT on IPv4
+        # (Claude/minecraft.md → the router port forward), so **IPv6 is the only
+        # way in from the internet that does not need the ISP's cooperation**.
+        # If v6 ever genuinely breaks again, the honest fix is at the router —
+        # do NOT reinstate the lines above without re-reading that history.
 
         # Boot — systemd-boot (no GRUB on server, single system)
         boot.loader.systemd-boot.enable = true;

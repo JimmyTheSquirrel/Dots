@@ -835,9 +835,24 @@ local function reviewView(h, rv, fresh)
   end
   table.insert(out, U.card({ U.steps(1, stepCaps(h, 1, rv)) }, { padding = 14 }))
   local n = M.changes(rv)
+  -- dix compares package NAMES and VERSIONS. A change that only rewrites a
+  -- config derivation — a systemd unit, a unit's start script, /etc, a
+  -- generated JSON — keeps its name and has no version, so dix reports
+  -- nothing. Most changes in this repo are exactly that, and "0 packages"
+  -- alone reads as "your edit didn't land". deploy.py's rebuilt() counts them.
+  local pkgN = 0
+  for _, v in pairs(rv.counts or {}) do
+    pkgN += v
+  end
+  local cfgN = (rv.config and #rv.config) or 0
+  local changesValue = F.plural(pkgN, "package")
+  if pkgN == 0 and cfgN > 0 then
+    changesValue = `{cfgN} rebuilt`
+  end
   local fetched = (k.fetched or 0) > 0 and ` · {k.fetched} fetched` or ""
   table.insert(out, U.stats(kids(
-    U.stat("Changes", F.plural(n, "package"), nil, nil, U.counts(rv.counts)),
+    U.stat("Changes", changesValue, (pkgN == 0 and cfgN > 0) and "config, not packages" or nil,
+      nil, U.counts(rv.counts)),
     rv.size_new ~= "" and U.stat("Closure", rv.size_new, rv.size_diff ~= "" and `{rv.size_diff} different` or nil),
     U.stat("Build", F.dur(k.took), `{k.built or 0} built{fetched}`),
     U.stat("Generation", rv.generation and tostring(rv.generation) or "?",
@@ -895,6 +910,27 @@ local function reviewView(h, rv, fresh)
       ui.row({ gap = 6 }, seg),
       U.diff(rv.rows, filter),
     }, { key = "pkgs" }))
+  end
+  -- What dix cannot show (see the comment above the Changes stat): the store
+  -- paths the build has and the running system doesn't, which for a config
+  -- change is the ONLY evidence your edit is in there.
+  if cfgN > 0 then
+    local lines = {}
+    for i, name in ipairs(rv.config) do
+      if i > 12 then
+        break
+      end
+      table.insert(lines, U.small(name))
+    end
+    if cfgN > 12 then
+      table.insert(lines, U.small(`and {cfgN - 12} more`))
+    end
+    table.insert(out, U.card({
+      U.cardHead("hammer", U.ACCENT, "Rebuilt, no version moved",
+        pkgN > 0 and `{cfgN} more that dix has nothing to say about: config, not packages`
+          or `{cfgN} things changed. No package moved, so the package list above is empty`),
+      ui.column({ gap = 2 }, lines),
+    }, { key = "cfg" }))
   end
   if rv.commits and #rv.commits > 0 then
     table.insert(out, U.card({

@@ -102,7 +102,7 @@ _watchers = {"n": 0}
 _wake = threading.Event()
 _live = {n: {"unit": None, "phase": "off", "since": None, "ping": None, "mem": None,
              "cpu": None, "mods": None, "backups": None, "backing": False,
-             "probe": None, "ready_at": 0.0} for n in NAMES}
+             "probe": None, "ready_at": 0.0, "crash_at": 0.0} for n in NAMES}
 _logs = {n: deque(maxlen=LOG_LINES) for n in NAMES}
 _extra = {"publicIp": None, "publicAt": None, "mounted": None, "nightly": False}
 _polled = {"at": 0.0}  # monotonic time the poller last finished a round
@@ -112,6 +112,16 @@ _cpu_prev = {}  # name → (usage_usec, monotonic)
 
 ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 READY = re.compile(r"\bDone \([0-9.,]+s\)!")
+# A server that cannot load its mods logs this and then exits ZERO — mc-server-runner
+# reports "Done" and systemd calls it a clean stop. So the unit alone cannot tell a
+# crash from `minecraft stop`, and the log is the only witness. (2026-12-04: Book of
+# Dragons' missing library read as "Off" on the dashboard.)
+CRASHED = re.compile(r"Failed to start the minecraft server"
+                     r"|ModLoadingException"
+                     r"|Mod resolution failed"
+                     r"|Incompatible mod set"
+                     r"|Exception in server tick loop"
+                     r"|This crash report has been saved to")
 SECTION = re.compile(r"§.")
 
 
@@ -161,7 +171,7 @@ def show_units(units):
     return res
 
 
-def phase_of(a, s, ping_ok, ready):
+def phase_of(a, s, ping_ok, ready, crashed=False):
     if a == "active":
         if ping_ok:
             return "up"
@@ -172,7 +182,7 @@ def phase_of(a, s, ping_ok, ready):
         return "saving" if s in ("stop-post", "final-sigterm", "final-sigkill") else "stopping"
     if a == "failed":
         return "failed"
-    return "off"
+    return "crashed" if crashed else "off"
 
 
 # ── the status ping (Server List Ping, Minecraft 1.7+) ────────────────────────
@@ -407,6 +417,10 @@ def poller():
                     f["since"] = mono_to_epoch(int(u.get("InactiveExitTimestampMonotonic") or 0))
                 else:
                     f["since"] = None
+                # Kept by systemd after the unit stops, unlike `since`: when this run —
+                # or, once it is dead, the last one — began. It gates the log's Done and
+                # crash lines, so an earlier run's cannot colour this one.
+                f["started"] = mono_to_epoch(int(u.get("ActiveEnterTimestampMonotonic") or 0)) or 0
                 f["mem"], f["cpu"] = load(n, running)
                 if not running:
                     f["ping"] = None
@@ -427,8 +441,11 @@ def poller():
                         if cur.get(k) != v:
                             cur[k] = v
                             changed = True
-                    ready = bool(cur["ready_at"]) and (cur["since"] or 0) - 2 <= cur["ready_at"]
-                    ph = phase_of(f["unit"]["active"], f["unit"]["sub"], bool(cur["ping"]), ready)
+                    started = cur.get("started") or 0
+                    ready = bool(cur["ready_at"]) and started - 2 <= cur["ready_at"]
+                    crashed = bool(cur["crash_at"]) and started - 2 <= cur["crash_at"]
+                    ph = phase_of(f["unit"]["active"], f["unit"]["sub"], bool(cur["ping"]),
+                                  ready, crashed)
                     if cur["phase"] != ph:
                         cur["phase"] = ph
                         changed = True
@@ -486,6 +503,8 @@ def follow(n):
                     _logs[n].append([round(t, 1), msg[:400], pr])
                     if READY.search(msg):
                         _live[n]["ready_at"] = t
+                    elif CRASHED.search(msg):
+                        _live[n]["crash_at"] = t
                     bump()
             p.wait()
         except OSError:

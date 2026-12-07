@@ -84,6 +84,19 @@
     apollo-key = script "apollo-key" [ pkgs.coreutils pkgs.util-linux pkgs.sops ];
     apollo-connect = script "apollo-connect" [ pkgs.coreutils pkgs.openssh apollo-resolve ];
 
+    # Keeps a Prism instance's mods in step with an Asgard Minecraft server —
+    # the server's versions float, and a client one version behind is refused
+    # at the door. Admin-only: it is rock's desktop that plays. See
+    # Claude/minecraft.md → What each player needs.
+    minecraft-mods = script "minecraft-mods" [
+      pkgs.coreutils
+      pkgs.curl
+      pkgs.findutils
+      pkgs.gnugrep
+      pkgs.procps      # pgrep: is Prism open
+      pkgs.unzip
+    ];
+
     apollo = [ apollo-iso apollo-key apollo-connect apollo-deploy ];
 
     # The full-screen app. Only dix, git, ssh, findmnt and notify-send (a job
@@ -135,7 +148,8 @@
       rebuild-tui
     ] ++ lib.optionals admin apollo);
 
-    commands = [ system-rebuild git-sync nix-gc ] ++ lib.optionals admin apollo;
+    commands = [ system-rebuild git-sync nix-gc ]
+      ++ lib.optionals admin (apollo ++ [ minecraft-mods ]);
   in {
     # The app's package, for the noctalia panel to call by store path: it is not
     # on PATH itself (only system-rebuild's wrapper puts it on its own PATH).
@@ -183,6 +197,18 @@
         % Dots
         # Open encrypted secrets (decrypts in editor, re-encrypts on save)
         sops ~/Dots/Secrets/secrets.yaml
+
+        % Minecraft
+        # Put the Prism instance's mods back in step with the Asgard server
+        minecraft-mods
+
+        % Minecraft
+        # Which Prism instances this machine has
+        minecraft-mods --list
+
+        % Minecraft
+        # The server: running?, who's on, the address
+        ssh -t asgard minecraft
 
         % SSH
         # Asgard — media server

@@ -40,8 +40,14 @@
       vulkan-tools
       gparted
       wowup-cf
-      # Minecraft 26.2 needs Java 25 (class file 69); jdk21 kept for older instances
-      (prismlauncher.override {jdks = [pkgs.jdk25 pkgs.jdk21];})
+      # One JDK per era, because Prism picks per instance and a mismatch just
+      # fails to launch: Minecraft 26.2 needs Java 25 (class file 69), 1.20.5 ‑
+      # 1.21.x (the Asgard `dragons` server, NeoForge 1.21.1) needs 21, 1.17 ‑
+      # 1.20.4 needs 17, and anything OLDER THAN 1.17 needs 8 — the `Create+`
+      # instance is 1.16.5 + Forge, which cannot run on 21 or 25 at all.
+      # ⚠ Prism's own "download Java" cannot help here: an unpatched JRE will
+      # not run on NixOS, so every JDK an instance might want has to be listed.
+      (prismlauncher.override {jdks = [pkgs.jdk25 pkgs.jdk21 pkgs.jdk17 pkgs.jdk8];})
       moonlight-qt
       # Drives `apollo-deploy` (Modules/Shell/navi.nix) from this side.
       nixos-anywhere

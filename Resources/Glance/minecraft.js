@@ -46,6 +46,9 @@
     stopping:   { w: "Stopping",                c: "go" },
     saving:     { w: "Stopped — backing up",    c: "go" },
     failed:     { w: "Failed",                  c: "bad" },
+    // It exited cleanly as far as systemd saw, but its log says it crashed — a
+    // mod that could not load is the usual reason. Without this it read "Off".
+    crashed:    { w: "Crashed",                 c: "bad" },
     off:        { w: "Off",                     c: "off" }
   };
   var LOADER = { neoforge: "NeoForge", forge: "Forge", fabric: "Fabric", quilt: "Quilt", paper: "Paper", purpur: "Purpur", vanilla: "Vanilla" };
@@ -70,7 +73,7 @@
   }
   function players(s) { return s.ping ? s.ping.online : 0; }
   function running(s) { return s.phase === "up" || s.phase === "deaf" || s.phase === "starting" || s.phase === "restarting"; }
-  function trouble(s) { return s.phase === "starting" || s.phase === "restarting" || s.phase === "failed" || s.phase === "deaf"; }
+  function trouble(s) { return s.phase === "starting" || s.phase === "restarting" || s.phase === "failed" || s.phase === "deaf" || s.phase === "crashed"; }
   function addr(host, port) { return host + (+port === 25565 ? "" : ":" + port); }
   function what(s) {
     if (s.modpack) return s.modpack.site + " pack " + s.modpack.slug;
@@ -95,7 +98,7 @@
       '<div class="mc-id"><div class="mc-name">' + esc(s.name) + '<em>' + esc(what(s)) + '</em></div>' +
         '<div class="mc-sub"><b class="' + p.c + '">' + esc(sub[0]) + '</b>' + sub.slice(1).map(function (x) { return " · " + esc(x); }).join("") + '</div>' +
         '<div class="mc-motd">' + esc((on && on.motd) || s.motd) + '</div></div>' +
-      '<div class="mc-count">' + (on ? '<b>' + on.online + '</b><span>of ' + on.max + ' on</span>' : '<b>–</b><span>' + (s.phase === "off" ? "off" : "players") + '</span>') + '</div>' +
+      '<div class="mc-count">' + (on ? '<b>' + on.online + '</b><span>of ' + on.max + ' on</span>' : '<b>–</b><span>' + (s.phase === "crashed" ? "down" : s.phase === "off" ? "off" : "players") + '</span>') + '</div>' +
     '</div>';
   }
 
@@ -104,6 +107,8 @@
     if (s.phase === "failed") t = "<b>It stopped with an error</b>" + (u.result && u.result !== "success" ? " (" + esc(u.result) + ")" : "") +
       ". The log below says why — on a modded server, most often a mod that needs another one.";
     else if (s.phase === "restarting") t = "<b>It keeps crashing</b> and systemd keeps restarting it" + (u.restarts ? " (" + u.restarts + " so far)" : "") + ". The log below says why.";
+    else if (s.phase === "crashed") t = "<b>It crashed as it started</b> and stayed down. The log below says why — on a modded server, " +
+      "most often a mod that needs another one. CurseForge mods do not bring their dependencies, so the missing one has to be added to the list by hand.";
     else if (s.phase === "deaf") t = "<b>It says it's running but doesn't answer</b> a ping on port " + s.port + " — frozen, or still loading a big world.";
     else if (s.phase === "starting" && s.since && now() - s.since > 120) t = "A first start installs the loader and downloads every mod — several minutes is normal. The log shows how far it is.";
     return '<div class="mc-alert' + (t ? (s.phase === "starting" ? " info" : s.phase === "deaf" ? " warn" : " bad") : " none") + '">' + t + '</div>';
@@ -171,7 +176,7 @@
   function actions(s) {
     var n = s.name, ph = s.phase, backing = s.backing;
     return '<div class="mc-actions">' +
-      btn(n, "start", ph === "starting" || ph === "restarting" ? "Starting…" : "Start", ph === "off" || ph === "failed", " primary") +
+      btn(n, "start", ph === "starting" || ph === "restarting" ? "Starting…" : "Start", ph === "off" || ph === "failed" || ph === "crashed", " primary") +
       btn(n, "stop", ph === "stopping" || ph === "saving" ? "Stopping…" : "Stop", ph === "up" || ph === "deaf" || ph === "starting" || ph === "restarting", " danger") +
       btn(n, "restart", "Restart", ph === "up" || ph === "deaf" || ph === "starting") +
       btn(n, "backup", backing ? "Backing up…" : "Back up now", st.mounted !== false && !backing && ph !== "saving" && ph !== "stopping") +
