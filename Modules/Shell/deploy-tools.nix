@@ -97,6 +97,12 @@
       pkgs.unzip
     ];
 
+    # Kit-Kat's requests list, from a terminal: the same text the Requests
+    # page's Copy gives, and `requests done N` to take them off. Admin-only:
+    # it's how rock — or Claude Code on this machine — reads the list and
+    # clears it. Tailnet-only, like the backend. See Claude/requests.md.
+    requests = script "requests" [ pkgs.coreutils pkgs.curl pkgs.jq ];
+
     apollo = [ apollo-iso apollo-key apollo-connect apollo-deploy ];
 
     # The full-screen app. Only dix, git, ssh, findmnt and notify-send (a job
@@ -149,7 +155,7 @@
     ] ++ lib.optionals admin apollo);
 
     commands = [ system-rebuild git-sync nix-gc ]
-      ++ lib.optionals admin (apollo ++ [ minecraft-mods ]);
+      ++ lib.optionals admin (apollo ++ [ minecraft-mods requests ]);
   in {
     # The app's package, for the noctalia panel to call by store path: it is not
     # on PATH itself (only system-rebuild's wrapper puts it on its own PATH).
@@ -197,6 +203,18 @@
         % Dots
         # Open encrypted secrets (decrypts in editor, re-encrypts on save)
         sops ~/Dots/Secrets/secrets.yaml
+
+        % Requests
+        # Kit-Kat's requests list (the dashboards' Requests card), numbered
+        requests
+
+        % Requests
+        # Take entries off her list by their number in the last listing
+        requests done <numbers>
+
+        % Requests
+        # Put back what the last `requests done` took off
+        requests undo
 
         % Minecraft
         # Put the Prism instance's mods back in step with the Asgard server

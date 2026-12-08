@@ -77,6 +77,29 @@ room to spare at every width. An **eighth page will overflow again** — measure
 
 ---
 
+## From a terminal — and for Claude Code
+
+`requests` (Sisyphus, admin only — `Modules/Shell/deploy-tools.nix`, body in
+`Resources/Scripts/requests.sh`) reads the same list straight from Asgard, so "list the
+requests" in a Claude Code session on Sisyphus needs no copy and paste:
+
+```
+requests              the list: the same numbered text Copy gives
+requests done 1 3     take numbers 1 and 3 off (her card too)
+requests done all     everything in the last listing
+requests undo         put back what the last `done` took off
+requests --json       the raw list
+```
+
+- The numbers are the **last listing's** (kept in `~/.cache/requests-last`), not the list as
+  it is now — if she adds one between `requests` and `requests done 2`, nothing shifts, and
+  `done` never touches an entry nobody has seen.
+- It tries `asgard`, `asgard-1`, then the tailnet IP (`REQUESTS_HOSTS` overrides), like
+  `minecraft-mods` — the 2026-11-23 `asgard-1` rename is why.
+- ⛔ **Tailnet only.** A cloud Claude Code session (claude.ai/code) isn't on the tailnet and
+  can't reach :9561, so there the way in is still Copy on the Requests page and a paste — or
+  connect Sisyphus to the session with Remote Control, and the command runs there.
+
 ## The backend
 
 `GET /events` (SSE: the whole list on connect and after every change, `ping` every 15 s) ·
@@ -148,3 +171,4 @@ Glance needs the backend on the same host and its origin in `DASH_ORIGINS`.
 | `Modules/Server/requests.nix` | the unit, backups, nightly timer, `requests-list-restore` |
 | `Modules/Server/glance.nix` | the Requests page + script tag (`data-admin`) |
 | `Modules/Server/marsbar.nix` | her card, script tag, the `/req-api` serve mount |
+| `Resources/Scripts/requests.sh` | the `requests` command (Sisyphus), packaged in `Modules/Shell/deploy-tools.nix` |
