@@ -685,7 +685,8 @@ review stop**: they diff and activate in one go, as before.
 - **Control** (`control.py`) — this desktop's own switches. Each part shows only
   where its command or unit exists, which today means Sisyphus. **Rain**: r on/off,
   1–4 the presets (drizzle · rain · downpour · storm — on Control the digits pick
-  presets, not machines), l lightning, f flash (`rainglass …`). **Wallpaper**: w
+  presets, not machines), l lightning, d drift (the slow wander behind the glass),
+  f flash (`rainglass …`). **Wallpaper**: w
   opens skwd's picker. **Streaming**: t swaps Wolf ⇄ Sunshine — it asks the
   password (Wolf is a system unit) and lasts until the next boot, when Wolf is
   back. **No lights and no Eclipse/Kodi**, on purpose (2026-12-03): those belong

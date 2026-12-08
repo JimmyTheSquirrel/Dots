@@ -309,14 +309,26 @@ ShellRoot {
         busy = full;
     }
 
-    // Exits when niri goes away (or isn't there); tried again every 5 s.
+    // Exits when niri goes away (or can't be reached); tried again every 5 s,
+    // saying so once rather than every 5 s until it is back.
+    property bool niriQuiet: false
     Process {
         id: niriWatch
         command: Defaults.niriEvents
         running: true
-        stdout: SplitParser { onRead: line => root.niriEvent(line) }
-        stderr: SplitParser { onRead: line => console.warn("rainglass: niri:", line) }
-        onExited: { root.busy = ({}); niriRetry.start(); }
+        stdout: SplitParser {
+            onRead: line => { root.niriQuiet = false; root.niriEvent(line); }
+        }
+        stderr: SplitParser {
+            onRead: line => { if (!root.niriQuiet) console.warn("rainglass: niri:", line); }
+        }
+        onExited: {
+            if (!root.niriQuiet)
+                console.warn("rainglass: no niri event stream; drifting on every monitor until it is back");
+            root.niriQuiet = true;
+            root.busy = ({});
+            niriRetry.start();
+        }
     }
     Timer { id: niriRetry; interval: 5000; onTriggered: niriWatch.running = true }
 

@@ -1588,6 +1588,14 @@ local function pageControl()
         end, { size = "sm", enabled = r.raining == true and not controlBusy }),
         ui.spacer({ flexGrow = 1 }),
       }),
+      -- The view through the glass wandering slowly (my.rainglass.drift).
+      ui.row({ gap = 10, align = "center" }, {
+        U.small("Drift", nil, { width = 70 }),
+        ui.toggle({ checked = r.drift == true, enabled = r.raining == true and not controlBusy, onChange = function(v)
+          rain({ "set", "drift", v == "true" and "on" or "off" })
+        end }),
+        ui.spacer({ flexGrow = 1 }),
+      }),
     }))
   end
   if ctl.wallpaper then

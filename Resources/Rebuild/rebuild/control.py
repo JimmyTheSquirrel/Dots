@@ -2,7 +2,7 @@
 game-streaming server runs — Wolf or Sunshine. Each part shows only where its
 command or unit exists, which today means Sisyphus.
 
-  rain       `rainglass status|toggle|preset NAME|set lightning on|flash`
+  rain       `rainglass status|toggle|preset NAME|set lightning on|set drift on|flash`
              (Modules/Desktop/rainglass.nix, Claude/rainglass.md)
   wallpaper  `skwd-wall-v2` opens skwd's picker (Claude/skwd-wall.md)
   streaming  Wolf is the SYSTEM unit docker-wolf.service, Sunshine the USER

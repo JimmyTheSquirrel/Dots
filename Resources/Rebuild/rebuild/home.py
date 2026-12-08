@@ -826,11 +826,13 @@ class HomeScreen(Screen):
         if rain is not None:
             if rain.get("raining"):
                 v = Text.assemble(("raining", BLUE), (f" · {rain.get('preset') or 'custom'} · lightning "
-                                                      f"{'on' if rain.get('lightning') else 'off'}", DIM))
+                                                      f"{'on' if rain.get('lightning') else 'off'} · drift "
+                                                      f"{'on' if rain.get('drift') else 'off'}", DIM))
             else:
                 v = Text.assemble(("dry", DIM), (" · the glass is clear", FAINT))
             out += [Text.assemble(("≋  ", f"bold {DIM}"), (f"{'Rain':<13}", f"bold {FG}"), v),
-                    keys(("r", "on/off"), ("1-4", "preset"), ("l", "lightning"), ("f", "flash")), Text("")]
+                    keys(("r", "on/off"), ("1-4", "preset"), ("l", "lightning"), ("d", "drift"), ("f", "flash")),
+                    Text("")]
         if self.ctl.get("wallpaper"):
             out += [Text.assemble(("▣  ", f"bold {DIM}"), (f"{'Wallpaper':<13}", f"bold {FG}"), ("skwd", FG),
                                   (" · both screens", DIM)),
@@ -847,7 +849,7 @@ class HomeScreen(Screen):
         if not out:
             out.append(Text("Nothing to control on this machine.", DIM))
         else:
-            out.append(Text("The rain's presets never touch its drop size or lightning.", FAINT))
+            out.append(Text("The rain's presets never touch its drop size, lightning or drift.", FAINT))
         return out, [], TOOL_NOTE["Control"]
 
     def pane_maint(self, w: int):
@@ -1293,13 +1295,15 @@ class HomeScreen(Screen):
 
     def control_key(self, key: str) -> None:
         rain = self.ctl.get("rain")
-        if rain is not None and key in ("r", "1", "2", "3", "4", "l", "f"):
+        if rain is not None and key in ("r", "1", "2", "3", "4", "l", "d", "f"):
             if key == "r":
                 argv = ["rainglass", "toggle"]
             elif key in "1234":
                 argv = ["rainglass", "preset", C.PRESETS[int(key) - 1]]
             elif key == "l":
                 argv = ["rainglass", "set", "lightning", "off" if rain.get("lightning") else "on"]
+            elif key == "d":
+                argv = ["rainglass", "set", "drift", "off" if rain.get("drift") else "on"]
             else:
                 argv = ["rainglass", "flash"]
             self.run_quiet(argv)

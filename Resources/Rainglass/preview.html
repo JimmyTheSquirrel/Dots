@@ -420,24 +420,19 @@ input[type="range"] { width: 100%; accent-color: var(--sodium); margin: 2px 0; }
             <small>Overcast dimming of the whole scene</small>
           </div>
           <div class="slider">
-            <div class="row"><label for="s-parallax">Parallax</label><output id="o-parallax" for="s-parallax"></output></div>
-            <input type="range" id="s-parallax" min="-0.06" max="0.06" step="0.001" value="0.011">
-            <small>Move the mouse over the monitor. Travel at its edge, as a fraction of its height; negative follows the mouse instead of swinging against it</small>
+            <div class="row"><label for="s-driftTravel">Drift</label><output id="o-driftTravel" for="s-driftTravel"></output></div>
+            <input type="range" id="s-driftTravel" min="0" max="0.03" step="0.001" value="0.009">
+            <small>The view behind the glass wanders slowly on its own. How far, as a fraction of the height; 0 is off</small>
           </div>
           <div class="slider">
-            <div class="row"><label for="s-parallaxDepth">Depth</label><output id="o-parallaxDepth" for="s-parallaxDepth"></output></div>
-            <input type="range" id="s-parallaxDepth" min="0" max="1" step="0.01" value="0.35">
-            <small>How much of the parallax the rain outside takes — less than the wallpaper, because it is nearer</small>
+            <div class="row"><label for="s-driftPeriod">Swing</label><output id="o-driftPeriod" for="s-driftPeriod"></output></div>
+            <input type="range" id="s-driftPeriod" min="5" max="60" step="1" value="15">
+            <small>Seconds for one sideways swing; up and down runs at two thirds of it</small>
           </div>
           <div class="slider">
-            <div class="row"><label for="s-parallaxEase">Catch-up</label><output id="o-parallaxEase" for="s-parallaxEase"></output></div>
-            <input type="range" id="s-parallaxEase" min="0.02" max="1" step="0.01" value="0.12">
-            <small>Seconds for the view to catch up with the pointer</small>
-          </div>
-          <div class="slider">
-            <div class="row"><label for="s-parallaxRecenter">Settle back</label><output id="o-parallaxRecenter" for="s-parallaxRecenter"></output></div>
-            <input type="range" id="s-parallaxRecenter" min="0" max="20" step="0.5" value="0">
-            <small>Seconds to drift back to the middle. 0 never: the view stays where you left it. Anything else is a sway, not parallax</small>
+            <div class="row"><label for="s-driftDepth">Depth</label><output id="o-driftDepth" for="s-driftDepth"></output></div>
+            <input type="range" id="s-driftDepth" min="0" max="1" step="0.01" value="0.35">
+            <small>How much of the drift the rain outside takes — less than the wallpaper, because it is nearer</small>
           </div>
           <div class="slider">
             <div class="row"><span class="pane-title">Preview</span></div>
@@ -1181,15 +1176,15 @@ void main() {
     storm:    { rain: 0.95, fog: 0.6, speed: 1.6, wind: 0.45, outside: 1.0, gloom: 0.6 },
   };
   const KEYS = ["rain", "fog", "size", "speed", "wind", "outside", "gloom"];
-  // Parallax is not weather either, and unlike drop size it does not even make
+  // The drift is not weather either, and unlike drop size it does not even make
   // the look "custom": presets leave it exactly where it is, so these have
   // their own list and their own listener.
-  const PKEYS = ["parallax", "parallaxDepth", "parallaxEase", "parallaxRecenter"];
+  const PKEYS = ["driftTravel", "driftPeriod", "driftDepth"];
   // Drop size and lightning are a matter of taste, not weather: presets never touch them.
   // Starting point: rock's tuning from draft 4.
   const target = Object.assign({
-    size: 0.75, lightning: true,
-    parallax: 0.011, parallaxDepth: 0.35, parallaxEase: 0.12, parallaxRecenter: 0,
+    size: 0.75, lightning: false,
+    driftTravel: 0.009, driftPeriod: 15, driftDepth: 0.35,
   }, PRESETS.rain);
   let preset = "rain";
   let active = true;
@@ -1203,7 +1198,8 @@ void main() {
   function syncControls() {
     KEYS.concat(PKEYS).forEach((k) => {
       $("#s-" + k).value = target[k];
-      $("#o-" + k).textContent = k === "parallax" ? fmt3(target[k]) : fmt(target[k]);
+      $("#o-" + k).textContent = k === "driftTravel" ? (target[k] ? fmt3(target[k]) : "off")
+        : k === "driftPeriod" ? Math.round(target[k]) + " s" : fmt(target[k]);
     });
     $("#c-lightning").checked = target.lightning;
     document.querySelectorAll("#presets button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.preset === preset)));
@@ -1222,10 +1218,10 @@ void main() {
       line("outside", fmt(target.outside), "rain behind the glass"),
       line("gloom", fmt(target.gloom), "overcast dimming"),
       line("lightning", String(target.lightning), "its own switch"),
-      line("parallax", fmt3(target.parallax), "travel at the edge, as a fraction of the height"),
-      line("parallaxDepth", fmt(target.parallaxDepth), "how much of it the rain outside takes"),
-      line("parallaxEase", fmt(target.parallaxEase), "seconds to catch up with the pointer"),
-      line("parallaxRecenter", fmt(target.parallaxRecenter), "seconds to drift back (0 never)"),
+      line("drift.enable", String(target.driftTravel > 0), "the slow wander"),
+      line("drift.travel", fmt3(target.driftTravel), "how far, as a fraction of the height"),
+      line("drift.period", String(Math.round(target.driftPeriod)), "seconds for one sideways swing"),
+      line("drift.depth", fmt(target.driftDepth), "how much of it the rain outside takes"),
       "};",
     ].join("\n");
   }
@@ -1241,7 +1237,7 @@ void main() {
   PKEYS.forEach((k) => {
     $("#s-" + k).addEventListener("input", (e) => {
       target[k] = parseFloat(e.target.value);
-      // No `preset = null` here: parallax is not part of the weather.
+      // No `preset = null` here: the drift is not part of the weather.
       syncControls();
       dirty = true;
     });
@@ -1387,22 +1383,14 @@ void main() {
     new IntersectionObserver((entries) => { onScreen = entries[0].isIntersecting; }).observe(monitor);
   }
 
-  // ── the mouse, for the parallax ───────────────────────
-  // One monitor here, so this is just where the pointer is in the pane: -1 to 1
-  // from the middle, each axis against its own half. shell.qml does the same
-  // arithmetic against each monitor's own rectangle — out of a position that
-  // rainglass-pointer has to reckon from /dev/input/mice, because nothing on a
-  // Wayland desktop will tell a client where the cursor is.
-  const ptr = { x: 0, y: 0, ex: 0, ey: 0, rx: 0, ry: 0, seen: false };
-  function trackPointer(e) {
-    const r = canvas.getBoundingClientRect();
-    if (!r.width || !r.height) return;
-    ptr.x = ((e.clientX - r.left) / r.width) * 2 - 1;
-    ptr.y = ((e.clientY - r.top) / r.height) * 2 - 1;
-    if (!ptr.seen) { ptr.ex = ptr.x; ptr.ey = ptr.y; ptr.rx = ptr.x; ptr.ry = ptr.y; ptr.seen = true; }
-    dirty = true;
-  }
-  monitor.addEventListener("pointermove", trackPointer);
+  // ── the drift ─────────────────────────────────────────
+  // The same wander as shell.qml: real seconds (a storm doesn't swing it
+  // faster), sideways over driftPeriod, up and down at two thirds of it.
+  let driftT = 0;
+  const wave = () => {
+    const w = 2 * Math.PI / Math.max(1, target.driftPeriod);
+    return [0.85 * Math.sin(w * driftT), 0.6 * Math.sin(w * driftT / 0.67)];
+  };
 
   // ── frame loop ────────────────────────────────────────
   const chase = (cur, to, dt, tau) => cur + (to - cur) * (1 - Math.exp(-dt / tau));
@@ -1415,8 +1403,7 @@ void main() {
   let lastState = "";
   function step(dt) {
     const on = active ? 1 : 0;
-    const before = live.rain + live.fog + live.outside + live.gloom + live.wind + mix + flash
-      + ptr.ex + ptr.ey + ptr.rx + ptr.ry;
+    const before = live.rain + live.fog + live.outside + live.gloom + live.wind + mix + flash + driftT;
     live.rain = chase(live.rain, target.rain * on, dt, active ? 2.0 : 3.2);
     live.fog = chase(live.fog, target.fog * on, dt, active ? 3.5 : 5.0);
     live.outside = chase(live.outside, target.outside * on, dt, 1.5);
@@ -1435,20 +1422,8 @@ void main() {
       }
       if (flashT >= 0) { flashT += dt; flash = flashEnvelope(flashT); if (flashT > 1.6) { flashT = -1; flash = 0; } }
     }
-    // Eased on this clock, like the rain, so a flick of the mouse cannot snap
-    // the view. With parallaxRecenter 0 the reference stays dead centre and the
-    // view rests wherever the pointer left it; give it seconds and it creeps
-    // after the pointer, so movement pushes the view and it settles back.
-    if (target.parallax !== 0 && ptr.seen) {
-      ptr.ex = chase(ptr.ex, ptr.x, dt, target.parallaxEase);
-      ptr.ey = chase(ptr.ey, ptr.y, dt, target.parallaxEase);
-      if (target.parallaxRecenter > 0) {
-        ptr.rx = chase(ptr.rx, ptr.ex, dt, target.parallaxRecenter);
-        ptr.ry = chase(ptr.ry, ptr.ey, dt, target.parallaxRecenter);
-      } else { ptr.rx = 0; ptr.ry = 0; }
-    }
-    const after = live.rain + live.fog + live.outside + live.gloom + live.wind + mix + flash
-      + ptr.ex + ptr.ey + ptr.rx + ptr.ry;
+    if (running && target.driftTravel !== 0) driftT += dt;
+    const after = live.rain + live.fog + live.outside + live.gloom + live.wind + mix + flash + driftT;
     if (Math.abs(after - before) > 1e-5) dirty = true;
 
     let s;
@@ -1473,15 +1448,13 @@ void main() {
     gl.uniform1f(U.uGloom, live.gloom);
     gl.uniform1f(U.uFlash, flash);
     gl.uniform1f(U.uMix, mix);
-    // Same as shell.qml: the same pixel travel on both axes (parallax is a
+    // Same as shell.qml: the same pixel travel on both axes (the drift is a
     // fraction of the height, so x divides by the width), and y flipped,
-    // because the shader counts y up and a pointer counts it down.
-    const lim = (v) => Math.max(-1.35, Math.min(1.35, v));
-    const ox = ptr.seen ? lim(ptr.ex - ptr.rx) : 0;
-    const oy = ptr.seen ? lim(ptr.ey - ptr.ry) : 0;
-    gl.uniform2f(U.uShift, target.parallax * ox * canvas.height / canvas.width,
-                           -target.parallax * oy);
-    gl.uniform1f(U.uDepth, target.parallaxDepth);
+    // because the shader counts y up.
+    const [wx, wy] = wave();
+    gl.uniform2f(U.uShift, target.driftTravel * wx * canvas.height / canvas.width,
+                           -target.driftTravel * wy);
+    gl.uniform1f(U.uDepth, target.driftDepth);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     dirty = false;
   }

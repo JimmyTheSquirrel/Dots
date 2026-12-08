@@ -5,7 +5,7 @@
 **Used on:** Sisyphus only
 **Toggle:** `Mod+Shift+R` → `rainglass toggle`
 **At login:** on (`my.rainglass.atLogin`, since 2026-12-04)
-**Parallax:** the view through the glass follows the mouse (`my.rainglass.parallax`, 2026-12-08) — [below](#parallax-the-view-follows-the-mouse)
+**Drift:** the view through the glass wanders slowly on its own (`my.rainglass.drift`, 2026-12-08) — [below](#drift-the-view-wanders)
 **Lock screen:** Rainlock, the same rain behind the password (`my.rainglass.lock`, 2026-12-04) — [below](#rainlock-the-lock-screen)
 
 Rain running down the monitor as if it were a window, behind the windows,
@@ -24,7 +24,6 @@ seam it will use.
 | `rain.frag` | The shader (GLSL 440). Compiled to `rain.frag.qsb` by `qsb` at build time |
 | `shell.qml` | A Quickshell program: one surface per monitor, wallpaper crossfade, fade in/out, lightning, IPC |
 | `rainglass-sources.sh` | Asks skwd which picture is on each monitor; prints `{output: {image, fill}}` |
-| `rainglass-pointer.py` | Where the mouse is, for the parallax. Reads `/dev/input/mice`; prints `x y` |
 | `rainglass.sh` | The `rainglass` CLI |
 | `preview.html` | The look-dev page: WebGL copy of the shader with sliders |
 | `lock.qml` | Rainlock, the lock screen: its own Quickshell program, same shader |
@@ -81,119 +80,161 @@ rather than dropping the rain.
 
 This needs **no skwd integration and no change to `Modules/Desktop/skwd.nix`.**
 
-## Parallax: the view follows the mouse
+## Drift: the view wanders
 
-Built 2026-12-08. The glass **never moves**. The wallpaper slides against the
-pointer, the rain outside slides less, and the drops, their trails and the
-condensation stay nailed to the monitor — four planes at different depths, which
-is what makes it read as a window rather than a sliding picture:
+Built 2026-12-08. The view through the glass wanders very slowly on its own:
+about 10 px at the end of a swing, one sideways swing every 15 s and the
+up-and-down at two thirds of that, so the path is a slow figure that only
+repeats every two swings. No mouse is involved. rock's words: "really like that
+just as a slow passive effect".
+
+The glass **never moves**, and that is the whole effect. The wallpaper slides,
+the rain outside slides less, and the drops, their trails and the condensation
+stay nailed to the monitor: four planes at different depths, which is what
+makes it read as a window rather than a sliding picture.
 
 | Plane | Moves |
 |---|---|
 | drops, trails, condensation | **not at all** (they are computed from the pixel, not from the picture) |
-| the inside of each drop | 1.5 × the wallpaper — a lens held off-axis moves its image more |
-| rain falling outside | `parallaxDepth` × the wallpaper (0.35), because it is nearer |
-| the wallpaper | the full `parallax` |
+| the inside of each drop | 1.5 × the wallpaper (a lens held off-axis moves its image more) |
+| rain falling outside | `drift.depth` × the wallpaper (0.35), because it is nearer |
+| the wallpaper | the full `drift.travel` |
 
-In the shader this is **one `vec2 uShift` added at the top of `scene()`** — the
-single place the picture behind the glass is read — plus the streaks' own term
-and the drops' half-again. At rest `uShift` is exactly 0, so the output is still
-the picture unchanged and rainglass still fades in over `skwd-paper` with no
-seam. At the extremes it samples a few pixels off the edge of the texture, which
-`ShaderEffectSource` clamps: a smear at one edge, under the fog and the rain.
-⛔ **Don't "fix" that by zooming the picture to leave headroom** — the seamless
-fade is worth more than a smear nobody can see.
+In the shader this is **one `vec2 uShift` added at the top of `scene()`**, the
+single place the picture behind the glass is read, plus the streaks' own term
+and the drops' half-again. The shader didn't change for the drift: it is the
+uniform the mouse parallax used, fed from a different source.
 
-### ⭐ Getting the cursor is the hard half
+**Every monitor follows the same path**, as one pane of glass would. Travel is
+a fraction of each monitor's height, so both are 1080 lines and move the same
+number of pixels, and a 21:9 feels like a 16:9.
 
-**Nothing will tell a Wayland client where the mouse is.** Checked, 2026-12-08:
+### Holding still behind windows
 
-- **niri 26.04** has no cursor command and **no pointer event** — its whole IPC
-  event enum is workspaces, windows, keyboard layouts, overview, config.
-  (`pick-window` / `pick-color` prove niri knows; it just won't say.)
-- **Quickshell 0.3.0** has no cursor API anywhere.
-- **rainglass itself can't watch the pointer.** It has `mask: Region {}` — an
-  empty input region, deliberately, so it never takes a click. Giving it one
-  wouldn't help: a **Bottom**-layer surface only gets motion where no window
-  covers it, which on a tiling compositor is almost nowhere, and it would start
-  swallowing desktop clicks.
-- Wayland has **no "motion but not clicks"**: the input region is all or
-  nothing, so a transparent click-through tracker is impossible.
+`drift.desktopOnly` (on): a monitor whose current workspace has a window on it
+eases home and holds still. Most windows here are see-through (kitty 70%, the
+rest 75–90% from niri's window rules), and a wallpaper wandering behind text is
+a distraction, not depth. Floating windows count too.
 
-So the kernel is the only global source. `rainglass-pointer.py` reads
-**`/dev/input/mice`** — mousedev's aggregate of every pointer on the machine,
-three bytes a packet, buttons and relative dx/dy.
+shell.qml runs **`niri msg --json event-stream`** (niri's own binary, from
+`programs.niri.package`, so the IPC always matches the running compositor). On
+connect niri sends the whole state (`WorkspacesChanged`, `WindowsChanged`), then
+each change (`WorkspaceActivated`, `WindowOpenedOrChanged`, `WindowClosed`).
+From those it keeps which workspace is active on each output and which
+workspace each window is on; `covered` in `rainglass status` is the result. If
+niri can't be reached, the program says so once in the journal, drifts on
+every monitor, and tries again every 5 s.
 
-⭐ **`mice`, not `/dev/input/event*`, and not for convenience: it cannot carry a
-keystroke.** There is no field for one. An `event*` node can — a combo receiver
-puts a keyboard and a mouse behind one device — so reading the aggregate is the
-only version of this that is a mouse by construction. It also gets hotplug for
-free (a mouse plugged in later just appears in the same stream). rock is already
-in the `input` group, which owns it; it is opened read-only and never grabbed,
-so the compositor is unaffected.
+### Easing
 
-### ⭐⭐ Why dead reckoning is exact here
+Each monitor's surface follows the wander on a **critically damped spring**
+(`drift.settle`, 2 s). It eases out of rest as well as into it, so a window
+opening or closing never starts or stops the view with a kick. When the target
+is home and the spring has stopped, the offset is set to exactly 0.
 
-A mouse reports movement, not position, so the helper integrates — which is
-normally hopeless against libinput's acceleration curve. It is exact here
-because of two things that are **load-bearing and easy to break**:
+**The seam over skwd-paper stays exact.** With no rain and no fog the shader's
+output is the picture unchanged, which is what lets rainglass fade in over
+`skwd-paper` and away again with no visible step. A drifted picture would break
+that, so the drift only starts once the fade-in has finished (`waveOn` in
+shell.qml), and `off` sends it home over 2 s, long before the ~25 s dry-off
+ends in the fade-out.
 
-1. **`Modules/Desktop/niri.nix:748` sets `input.mouse.accel-profile "flat"`**
-   with no `accel-speed`. Flat at speed 0 passes device counts straight through
-   as logical pixels, so one count really is one pixel.
-2. **Clamping to the outputs is a resync.** Shove the pointer into an edge and
-   the overshoot is thrown away — exactly as the compositor throws it away for
-   the real cursor. Any error is wiped every time you hit an edge, which is
-   constantly.
+At the end of a swing the shader samples up to ~9 px off the edge of the
+texture, which `ShaderEffectSource` clamps: a smear along one edge, under the
+fog and the rain (the top edge is under the bar anyway). ⛔ **Don't "fix" that
+by zooming the picture** to leave headroom: a zoomed picture breaks the seam.
 
-⚠ Switch to `adaptive` accel and the parallax goes soft (still smooth, no longer
-pixel-locked to the arrow). `my.rainglass.pointerScale` — or
-`rainglass set pointerScale N`, live — is the one knob. The clamp is against the
-**union of the outputs, which is not a rectangle** here (DP-2 at 0,1080 and
-HDMI-A-1 at 320,0), so it is "inside any output, else the nearest point of the
-nearest output", and shell.qml restarts the helper whenever the monitors move.
+**Frame pacing doesn't matter for this one.** At its fastest the drift moves
+about 4 px a second, so the 60 Hz clock's uneven holds on DP-2's 144 Hz, which
+made the mouse parallax stutter, can't show.
 
-### Position, or sway
+### Turning it off
 
-One formula, one knob. Each surface measures the eased pointer against a
-reference point:
+| How | Lasts |
+|---|---|
+| `my.rainglass.drift.enable = false` | for good |
+| `rainglass set drift off` | until the rain next stops |
+| `d` on system-rebuild's Control tab | until the rain next stops |
+| the **Drift** switch on the noctalia panel's Control page | until the rain next stops |
 
-- **`parallaxRecenter = 0`** (the default): the reference is the middle of that
-  monitor, so the view rests wherever the pointer left it. **Parallax.**
-- **`parallaxRecenter = N` seconds**: the reference creeps after the pointer, so
-  movement pushes the view and it settles back to centre. A **sway** — pretty,
-  drift-proof, but no longer tied to where the pointer is.
+Like lightning: the switches change the running program, a rebuild changes
+the default.
 
-The offset is −1 to 1 at each monitor's **own** edges (so a 21:9 and a 16:9 feel
-the same), and a third again beyond them: with the pointer on the other monitor,
-this one reads as being looked at from the side rather than freezing at its
-edge. Easing runs in `step()` on the existing 60 Hz clock, so the uniforms still
-only change 60 times a second whatever the monitor runs at, and a flick of the
-mouse can never snap the view.
+### The mouse parallax it replaced (2026-12-08, same day)
 
-If the helper can't read the device it says so and exits, parallax stays off and
-the rain carries on — a missing mouse is not a fault. Nothing is started at all
-when `parallax = 0`, so "nothing runs while rainglass is off" still holds.
+The first version followed the mouse: the view slid against the pointer like
+looking through a real window. Built and measured headless the morning of
+2026-12-08, it **felt sloppy** on Sisyphus ("it's working but it's not the
+subtle effect I was looking for"). Reading the code, five things stacked up:
+
+1. **Stutter.** The view stepped on a 16 ms QML timer, on a 144 Hz monitor.
+   144 isn't a multiple of 60, so each step was held for 2, then 3, then 2
+   refreshes. Rain hides that; a whole picture sliding is the most
+   stutter-visible motion there is. (The preview page stepped every frame, so
+   it looked smoother there.)
+2. **Bolted to the hand.** A 0.12 s catch-up tracks the mouse almost one to
+   one, and an exponential chase starts at full speed the moment the mouse
+   moves. Behind see-through windows the wallpaper slid every time the mouse
+   was touched.
+3. **Both monitors moved.** The other monitor leaned, by design.
+4. **It could rest crooked.** The position was dead-reckoned (below), starting
+   from the middle of the first monitor, and only corrected at a left/right
+   and a top/bottom edge. A game that captures the mouse ran it to an edge,
+   and so would Wolf's virtual mouse, which lands in `/dev/input/mice` whatever
+   seat it is on.
+5. **Sub-pixel softening, maybe.** 12 px of travel moved mostly in fractions of
+   a pixel.
+
+A workshop page (a WebGL copy of the shader on a mock of both monitors, five
+styles side by side) went through **Today, Glide** (a heavy spring), **Lean**
+(still in the middle, leans at the edges), **Sway** (movement nudges it, it
+settles home) and **Drift** (no mouse at all). rock picked Drift, on both
+monitors, holding still behind windows, no overview backdrop. The page wasn't
+kept in the repo.
+
+**Keep these findings if the mouse ever comes back:**
+
+- **Nothing tells a Wayland client where the cursor is** (checked 2026-12-08).
+  niri 26.04's IPC has no cursor command and no pointer event (its event enum
+  is workspaces, windows, keyboard layouts, overview, config). Quickshell 0.3.0
+  has no cursor API. A Bottom-layer surface only gets motion where no window
+  covers it, and Wayland's input region is all or nothing, so there is no
+  "motion but not clicks" tracker.
+- The kernel was the only global source: `rainglass-pointer.py` (deleted; it
+  is in git history) read **`/dev/input/mice`**, mousedev's aggregate. Three
+  bytes a packet, so it **cannot carry a keystroke**, unlike an `event*` node a
+  combo receiver shares with a keyboard. rock is in the `input` group.
+- Dead reckoning from it was exact only because **niri sets
+  `accel-profile "flat"`** (counts pass through 1:1) and **clamping to the
+  outputs resyncs at every edge**. The outputs' union is not a rectangle here.
+- Rainlock was the one place it was exact: a session lock holds the pointer,
+  so a `MouseArea` gets the true position.
+- Ideas that came up but weren't built: gate on niri's focused output (exact,
+  and every monitor crossing is a free resync of the reckoning), frame-locked
+  stepping at half refresh, and a velocity-only sway, which needs no position
+  at all.
 
 ### What it measured
 
-Verified headless (sway 1.12, software GL) with the rain turned off, so the
-output *is* the shifted wallpaper and a screenshot difference is the parallax and
-nothing else. At `parallax = 0.05` on a 1920×1080 output — predicted
-0.05 × 1080 = 54 px:
+Headless (sway 1.12, two outputs 960×540 and 1280×540, software GL, the pinned
+quickshell 0.3.0), with the rain turned off so a screenshot *is* the shifted
+wallpaper, and stand-ins for skwd and niri. At `drift.travel = 0.05`,
+`period = 8`, `settle = 1` (exaggerated, to measure), phase-correlated against
+the unshifted picture:
 
-| Pointer | Measured shift |
-|---|---|
-| left edge | **−54 px** (scene moves right) |
-| right edge | **+54 px** (scene moves left) |
-| top edge | **−54 px** (scene moves down) |
-| bottom edge | **+54 px** (scene moves up) |
+| | Predicted | Measured |
+|---|---|---|
+| sideways at the end of a swing | 0.05 × 540 × 0.85 ≈ 23 px (22.4 after the spring) | ±22 px, every 8 s |
+| up and down | 0.05 × 540 × 0.6 ≈ 16 px | ±15 px, every 5.4 s |
+| the two monitors | the same path | within a pixel or two of each other |
+| a window opens on HEADLESS-2's workspace | that monitor home, the other carries on | HEADLESS-2 at 0,0 within a second; HEADLESS-1 still swinging |
+| the window closes / the workspace switches | out again / followed | yes / `covered` tracked both ways |
+| `set drift off` | both home, exactly | 0,0 on both |
+| `stop` | home before the fade-out | 0,0, then the program exited |
+| niri unreachable | one warning, retries quietly | one warning in 13 s, `covered` empty |
 
-Both axes the same travel on a 16:9 output, and the scene swings **against** the
-pointer, which is what a real window does (a negative `parallax` makes it follow
-instead). Rainlock was checked the same way: unpointed → no shift, pointer at
-the left edge → exactly −54 px, and the residual error at that shift is the
-glass layer, which correctly did **not** move.
+Rainlock was checked the same way: it locked, drew the clock, and drifted
+±23 px / ±16 px on both surfaces in step (no spring there; see below).
 
 ## Layering: the Bottom layer, and why
 
@@ -255,7 +296,8 @@ rainglass [toggle]        start, or let the glass dry off (Mod+Shift+R)
 rainglass on | off
 rainglass preset NAME     drizzle, rain, downpour, storm (starts it if needed)
 rainglass set KEY VALUE   rain fog dropSize speed wind outside gloom | lightning on/off
-                          parallax parallaxDepth parallaxEase parallaxRecenter pointerScale
+                          drift on/off | driftDesktopOnly on/off
+                          driftTravel driftPeriod driftSettle driftDepth
 rainglass flash           a lightning flash now
 rainglass reload          re-read the wallpaper on each monitor
 rainglass status          JSON: preset, settings, which picture per monitor
@@ -272,7 +314,8 @@ is only used when the service isn't running, and then nothing is asked.)
 `set` changes the running program only; a rebuild changes the defaults.
 
 The same commands are buttons in `system-rebuild`'s **Control** tab (r on/off, 1–4
-presets, l lightning, f flash) and in the noctalia panel's Control page. Both read
+presets, l lightning, d drift, f flash) and in the noctalia panel's Control page
+(the Rain card's Lightning and Drift switches). Both read
 `rainglass status` and only show the rain where `rainglass` exists. See
 `Resources/Rebuild/rebuild/control.py` and `Claude/deploy.md`.
 
@@ -291,19 +334,20 @@ also the **rain** preset.
 | `wind` | 0.10 | slant, -1 to 1 |
 | `outside` | 0.45 | rain streaks behind the glass |
 | `gloom` | 0.30 | overcast dimming |
-| `lightning` | true | double flash every 6–18 s, rarer in light rain |
-| `parallax` | 0.011 | travel at a monitor's edge as a fraction of its height (~12 px on 1080 lines). 0 off; negative follows the mouse instead of swinging against it |
-| `parallaxDepth` | 0.35 | how much of it the rain outside takes (it is nearer than the wallpaper) |
-| `parallaxEase` | 0.12 | seconds for the view to catch up with the pointer |
-| `parallaxRecenter` | 0.0 | seconds to drift back to the middle. 0 never: parallax. Anything else is a sway |
-| `pointerScale` | 1.0 | device counts to logical pixels, if the reckoning ever needs calibrating |
+| `lightning` | **false** | double flash every 6–18 s, rarer in light rain. Off by default since 2026-12-08 (rock's call) |
+| `drift.enable` | true | the slow wander |
+| `drift.travel` | 0.009 | how far at the end of a swing, as a fraction of a monitor's height (~10 px on 1080 lines) |
+| `drift.period` | 15 | seconds for one sideways swing; up and down runs at two thirds of it |
+| `drift.settle` | 2.0 | seconds to ease home when windows cover a monitor (or it is turned off), and back out |
+| `drift.depth` | 0.35 | how much of it the rain outside takes (it is nearer than the wallpaper) |
+| `drift.desktopOnly` | true | hold still on a monitor whose workspace has windows on it |
 | `lock.enable` | true | Rainlock for the idle lock and the session menu's Lock |
 | `lock.idleSeconds` | 270 | lock after this long idle (screens go off at 300) |
 
 **Presets never change `dropSize` or `lightning`**: those are taste, not
 weather. The other presets (drizzle, downpour, storm) are fixed numbers in
-`shell.qml`. The parallax settings are not weather either, and unlike drop size
-they don't even make the look "custom" — `rainglass set parallax` leaves the
+`shell.qml`. The drift settings are not weather either, and unlike drop size
+they don't even make the look "custom" — `rainglass set driftTravel` leaves the
 preset name alone.
 
 ## The look, and what was tried
@@ -332,10 +376,9 @@ Settled over nine drafts with rock. What each fixed, so it is not undone:
 ## Retuning
 
 1. Open `Resources/Rainglass/preview.html` in a browser (press F for real drop
-   size on a 1080-line monitor; drop a wallpaper on it). **Move the mouse over
-   the monitor pane** for the parallax — it has its own four sliders (travel,
-   depth, catch-up, settle back), and being one monitor it needs none of the
-   reckoning the desktop does.
+   size on a 1080-line monitor; drop a wallpaper on it). The drift has its own
+   three sliders (how far, the swing, depth); its snippet lines are
+   `drift.*`.
 2. Shader changes: everything from `// Hashes` down in `rain.frag` is the same
    code as the page's `<script id="fs">`. Change both.
 3. Slider values go in `my.rainglass` (the page's "Settings to send me" box is
@@ -353,11 +396,12 @@ niri msg layers                             # rainglass under Bottom on each out
 journalctl --user -u rainglass -f           # sources warnings, IPC errors
 ```
 
-`rainglass status` also answers the one part of the parallax that can quietly
-not be working: **`"pointer"`** is `tracking` once rainglass-pointer has said
-something, `waiting` if it hasn't, and `off` when `parallax` is 0. Turn it up to
-something unmissable while testing (`rainglass set parallax 0.06`) — at the
-default it is deliberately subtle.
+`rainglass status` also answers the one part of the drift that depends on
+something else: **`"covered"`** lists the monitors whose workspace has windows,
+from niri's event stream. Open a window and it should name that monitor. To see
+the drift at all, turn it up to something unmissable (`rainglass set
+driftTravel 0.04`, `rainglass set driftPeriod 6`); at the default it is
+deliberately subtle.
 
 ## Rainlock: the lock screen
 
@@ -409,13 +453,12 @@ same squared, geometric shapes.
 
 ### What it does
 
-- **Parallax**: the same look as the desktop, and the only place it is *exact*
-  — a session lock holds the pointer exclusively while it is up, so a plain
-  `MouseArea` is handed the true cursor position and rainglass-pointer is not
-  involved at all. Each surface reports its own local position in global
-  coordinates, so the monitor the mouse is not on is looked at from the side.
-  ⚠ It starts centred: nothing has moved the mouse yet when the lock comes up,
-  so the first movement eases the view out from the middle.
+- **Drift**: the same slow wander as the desktop, on every monitor, from
+  `my.rainglass.drift` (off if `drift.enable` is). No spring and no window
+  check: a lock has no windows, and the wander starts at the middle of its
+  swing (sin 0) as the lock fades in from dark, so it eases out from centre by
+  itself. Until 2026-12-08 this followed the mouse (exactly, since a session
+  lock holds the pointer); it changed with the desktop's.
 - **Rain**: `my.rainglass`'s values, always raining, already on the glass when
   it fades in (the desktop behind was most likely raining too). Presets and
   `rainglass set` don't reach it: it is a different program. Lightning follows
@@ -493,9 +536,6 @@ two a second at these sizes, so check animations by state, not by timing.
 
 - A key that wakes the screens from DPMS lands in the password. Wake with the
   mouse, or press Esc first.
-- The parallax holds while the pointer is on one of the three media buttons:
-  they are the only other thing here that wants hover, and they sit above the
-  tracker. A 40 px strip you are clicking, not looking at.
 - Before-suspend locking is still noctalia's lock screen.
 - No fingerprint, no "Caps Lock is on" hint.
 
@@ -503,12 +543,22 @@ two a second at these sizes, so check animations by state, not by timing.
 
 - **The weather link.** Planned: a timer that maps the forecast to a preset or
   `off`, maybe humidity/temperature → fog.
-- **The parallax has not run on Sisyphus yet** (built and measured headless,
-  2026-12-08). The thing to watch for is `rainglass status` saying
-  `"pointer": "waiting"` — that would mean `/dev/input/mice` isn't readable, and
-  the journal will say why.
-- The parallax doesn't tilt with the *window* layout, only the pointer. Drops
-  near a window edge don't know the window is there (nothing is ever rained on).
+- **The drift has not run on Sisyphus yet** (built and measured headless,
+  2026-12-08). The thing to check is `rainglass status`'s `"covered"` naming a
+  monitor while a window is open on it; if it never does, niri's event stream
+  isn't reaching the program (`NIRI_SOCKET` missing from the user manager's
+  environment would do it) and the journal says so once.
 - Pausing while a fullscreen game covers the monitor. It costs little, but zero
-  would be better while gaming or streaming through Wolf, and since it now
-  starts with the session it is running whenever rock hasn't turned it off.
+  would be better while gaming or streaming through Wolf, and since it starts
+  with the session it is running whenever rock hasn't turned it off. **Now
+  close at hand:** the niri watcher the drift added already knows which
+  workspace each window is on; what is missing is whether one is fullscreen
+  and opaque.
+- **Rain in the overview's backdrop** was workshopped and left out (rock's
+  pick, 2026-12-08). If it comes back: niri only puts **Background**-layer
+  surfaces in the backdrop (`place-within-backdrop`), so it would be a second
+  surface per monitor beside rainglass's Bottom one, like
+  `skwd-paper-backdrop`, animated only while niri says the overview is open.
+  Check first whether skwd makes a new backdrop surface per wallpaper change,
+  which would cover it (newest on top). A "misted glass" look (fog ~0.95,
+  darker) read best on the workshop page.

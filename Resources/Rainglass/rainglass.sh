@@ -15,17 +15,16 @@ usage() {
 rainglass [toggle]        start the rain, or let the glass dry off (Mod+Shift+R)
 rainglass on | off
 rainglass preset NAME     drizzle, rain, downpour or storm (starts it if needed)
-rainglass set KEY VALUE   rain, fog, dropSize, speed, wind, outside, gloom (numbers)
-                          or lightning (on/off), until it next stops
-                          parallax      travel at a monitor's edge, as a fraction
-                                        of its height (0 off, 0.011 is ~12 px;
-                                        negative follows the mouse instead)
-                          parallaxDepth how much of it the rain outside takes
-                          parallaxEase  seconds to catch up with the pointer
-                          parallaxRecenter  seconds to drift back to the middle
-                                        (0 never: the view stays where you left it)
-                          pointerScale  device counts to pixels, if the reckoning
-                                        ever needs calibrating
+rainglass set KEY VALUE   until it next stops:
+                          rain, fog, dropSize, speed, wind, outside, gloom (numbers)
+                          lightning on/off
+                          drift on/off   the view through the glass wandering slowly
+                          driftDesktopOnly on/off   hold still where windows are open
+                          driftTravel    how far, as a fraction of a monitor's
+                                         height (0.009 is ~10 px)
+                          driftPeriod    seconds for one sideways swing
+                          driftSettle    seconds to ease home and back out
+                          driftDepth     how much of it the rain outside takes
 rainglass flash           a lightning flash now
 rainglass reload          re-read the wallpaper on each monitor
 rainglass status

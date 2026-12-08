@@ -110,8 +110,9 @@ CONTROL = [
     ("text", "This desktop's switches, without opening anything. Each part shows only where its command or "
              "service exists, which today means Sisyphus."),
     ("item", "Rain", "rain on the glass behind the windows (rainglass). r turns it on or off, 1–4 pick a "
-             "preset (drizzle, rain, downpour, storm — never touching the drop size or lightning), l lightning, "
-             "f one flash."),
+             "preset (drizzle, rain, downpour, storm — never touching the drop size, lightning or drift), "
+             "l lightning, d the drift (the view through the glass wandering slowly), f one flash. Lightning "
+             "and drift last until the rain next stops; my.rainglass is the lasting setting."),
     ("item", "Wallpaper", "w opens skwd's picker."),
     ("item", "Streaming", "t switches the Moonlight server between Wolf (true 4K, the usual one) and Sunshine. "
              "They use the same ports, so one stops as the other starts. It asks for your password, and lasts "
