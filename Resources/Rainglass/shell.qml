@@ -139,7 +139,7 @@ ShellRoot {
         wind = chase(wind, tWind, dt, 0.6);
         sim += dt * tSpeed;
 
-        // The wander. At its fastest it moves ~4 px a second, so the 60 Hz
+        // The wander. At its fastest it moves ~3 px a second, so the 60 Hz
         // clock can't show as a stutter even on DP-2's 144 Hz.
         driftT += dt;
         const w = 2 * Math.PI / Math.max(1, driftPeriod);

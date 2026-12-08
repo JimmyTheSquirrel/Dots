@@ -83,7 +83,7 @@ This needs **no skwd integration and no change to `Modules/Desktop/skwd.nix`.**
 ## Drift: the view wanders
 
 Built 2026-12-08. The view through the glass wanders very slowly on its own:
-about 10 px at the end of a swing, one sideways swing every 15 s and the
+about 10 px at the end of a swing, one sideways swing every 20 s and the
 up-and-down at two thirds of that, so the path is a slow figure that only
 repeats every two swings. No mouse is involved. rock's words: "really like that
 just as a slow passive effect".
@@ -145,7 +145,7 @@ fog and the rain (the top edge is under the bar anyway). ⛔ **Don't "fix" that
 by zooming the picture** to leave headroom: a zoomed picture breaks the seam.
 
 **Frame pacing doesn't matter for this one.** At its fastest the drift moves
-about 4 px a second, so the 60 Hz clock's uneven holds on DP-2's 144 Hz, which
+about 3 px a second, so the 60 Hz clock's uneven holds on DP-2's 144 Hz, which
 made the mouse parallax stutter, can't show.
 
 ### Turning it off
@@ -337,7 +337,7 @@ also the **rain** preset.
 | `lightning` | **false** | double flash every 6–18 s, rarer in light rain. Off by default since 2026-12-08 (rock's call) |
 | `drift.enable` | true | the slow wander |
 | `drift.travel` | 0.009 | how far at the end of a swing, as a fraction of a monitor's height (~10 px on 1080 lines) |
-| `drift.period` | 15 | seconds for one sideways swing; up and down runs at two thirds of it |
+| `drift.period` | 20 | seconds for one sideways swing; up and down runs at two thirds of it. Picked as 15 on the workshop page, slowed to 20 the same day ("a tad slower") |
 | `drift.settle` | 2.0 | seconds to ease home when windows cover a monitor (or it is turned off), and back out |
 | `drift.depth` | 0.35 | how much of it the rain outside takes (it is nearer than the wallpaper) |
 | `drift.desktopOnly` | true | hold still on a monitor whose workspace has windows on it |

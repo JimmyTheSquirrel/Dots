@@ -259,7 +259,7 @@
         };
         period = lib.mkOption {
           type = lib.types.numbers.between 5.0 300.0;
-          default = 15.0;
+          default = 20.0;
           description = ''
             Seconds for one sideways swing. Up-and-down runs at two thirds of
             it, so the path is a slow figure that repeats every two swings.

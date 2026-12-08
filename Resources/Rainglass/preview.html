@@ -426,7 +426,7 @@ input[type="range"] { width: 100%; accent-color: var(--sodium); margin: 2px 0; }
           </div>
           <div class="slider">
             <div class="row"><label for="s-driftPeriod">Swing</label><output id="o-driftPeriod" for="s-driftPeriod"></output></div>
-            <input type="range" id="s-driftPeriod" min="5" max="60" step="1" value="15">
+            <input type="range" id="s-driftPeriod" min="5" max="60" step="1" value="20">
             <small>Seconds for one sideways swing; up and down runs at two thirds of it</small>
           </div>
           <div class="slider">
@@ -1184,7 +1184,7 @@ void main() {
   // Starting point: rock's tuning from draft 4.
   const target = Object.assign({
     size: 0.75, lightning: false,
-    driftTravel: 0.009, driftPeriod: 15, driftDepth: 0.35,
+    driftTravel: 0.009, driftPeriod: 20, driftDepth: 0.35,
   }, PRESETS.rain);
   let preset = "rain";
   let active = true;
