@@ -420,6 +420,26 @@ input[type="range"] { width: 100%; accent-color: var(--sodium); margin: 2px 0; }
             <small>Overcast dimming of the whole scene</small>
           </div>
           <div class="slider">
+            <div class="row"><label for="s-parallax">Parallax</label><output id="o-parallax" for="s-parallax"></output></div>
+            <input type="range" id="s-parallax" min="-0.06" max="0.06" step="0.001" value="0.011">
+            <small>Move the mouse over the monitor. Travel at its edge, as a fraction of its height; negative follows the mouse instead of swinging against it</small>
+          </div>
+          <div class="slider">
+            <div class="row"><label for="s-parallaxDepth">Depth</label><output id="o-parallaxDepth" for="s-parallaxDepth"></output></div>
+            <input type="range" id="s-parallaxDepth" min="0" max="1" step="0.01" value="0.35">
+            <small>How much of the parallax the rain outside takes — less than the wallpaper, because it is nearer</small>
+          </div>
+          <div class="slider">
+            <div class="row"><label for="s-parallaxEase">Catch-up</label><output id="o-parallaxEase" for="s-parallaxEase"></output></div>
+            <input type="range" id="s-parallaxEase" min="0.02" max="1" step="0.01" value="0.12">
+            <small>Seconds for the view to catch up with the pointer</small>
+          </div>
+          <div class="slider">
+            <div class="row"><label for="s-parallaxRecenter">Settle back</label><output id="o-parallaxRecenter" for="s-parallaxRecenter"></output></div>
+            <input type="range" id="s-parallaxRecenter" min="0" max="20" step="0.5" value="0">
+            <small>Seconds to drift back to the middle. 0 never: the view stays where you left it. Anything else is a sway, not parallax</small>
+          </div>
+          <div class="slider">
             <div class="row"><span class="pane-title">Preview</span></div>
             <div class="checks">
               <label class="check"><input type="checkbox" id="c-desk"> Windows on top</label>
@@ -584,6 +604,8 @@ uniform float uWind;       // -1..1
 uniform float uOutside;    // 0..1 streaks behind the glass
 uniform float uGloom;      // 0..1 overcast dimming
 uniform float uFlash;      // 0..1 lightning
+uniform vec2 uShift;       // parallax: how far the scene behind the glass is shifted
+uniform float uDepth;      // 0..1 how much of it the rain outside takes
 out vec4 fragColor;
 
 // Hashes: Dave Hoskins, "Hash without Sine" (MIT).
@@ -609,7 +631,13 @@ vec2 cover(vec2 uv, vec2 tex) {
   vec2 s = sa > ta ? vec2(1., ta / sa) : vec2(sa / ta, 1.);
   return (uv - .5) * s + .5;
 }
+// The one place the picture behind the glass is read, which is why the parallax
+// lives here: it moves the wallpaper, the condensation's taps and the inside of
+// every drop together, while the glass stays nailed to the monitor. Shifting uv
+// before cover() keeps the travel in screen units, the same as rain.frag, where
+// the picture arrives already fitted.
 vec3 scene(vec2 uv, float lod) {
+  uv += uShift;
   vec3 c = textureLod(uTexA, cover(uv, uSizeA), uLodA + lod).rgb;
   if (uMix > .001) c = mix(c, textureLod(uTexB, cover(uv, uSizeB), uLodB + lod).rgb, uMix);
   return c;
@@ -869,7 +897,10 @@ void main() {
 
   vec3 bg = frosted(uv, fog);
   float lum = dot(bg, vec3(.299, .587, .114));
-  float st = streaks(vec2(p.x + p.y * uWind * .7, p.y), uTime) * uOutside * (1. - fog * .75);
+  // The rain outside hangs between the glass and the wallpaper, so it slides by
+  // less: glass (fixed) → streaks → wallpaper is what gives the view depth.
+  vec2 shiftP = uShift * vec2(uRes.x / uRes.y, 1.) * uDepth;
+  float st = streaks(vec2(p.x + p.y * uWind * .7, p.y) + shiftP, uTime) * uOutside * (1. - fog * .75);
   bg += st * .12 * (.45 + lum);
   bg = mix(bg, vec3(lum) * .8 + .1, fog * .38);
 
@@ -883,7 +914,9 @@ void main() {
   float fov = mix(.2, .11, flatness);
   vec2 off = -nrm * fov * (.45 + .55 * l * l);
   float shrink = log2(max(1., fov / max(R, 1e-4))) - .8;      // mip level for the squeeze
-  vec3 dc = scene(uv + off * vec2(uRes.y / uRes.x, 1.), clamp(shrink, 0., 7.));
+  // A lens held off-axis moves its image more than the scene behind it: half of
+  // uShift again puts the drop's content a touch ahead of the wallpaper.
+  vec3 dc = scene(uv + off * vec2(uRes.y / uRes.x, 1.) + uShift * .5, clamp(shrink, 0., 7.));
   dc = mix(vec3(dot(dc, vec3(.299, .587, .114))), dc, 1.12);     // water looks a touch more vivid
   // No drawn outline: the rim just loses light, most along the top,
   // and light focused through the drop pools in a faint crescent inside the bottom.
@@ -938,7 +971,7 @@ void main() {
   const vao = gl.createVertexArray();
   gl.bindVertexArray(vao);
   const U = {};
-  ["uTexA", "uTexB", "uSizeA", "uSizeB", "uLodA", "uLodB", "uMix", "uRes", "uTime", "uRain", "uFog", "uSize", "uWind", "uOutside", "uGloom", "uFlash"]
+  ["uTexA", "uTexB", "uSizeA", "uSizeB", "uLodA", "uLodB", "uMix", "uRes", "uTime", "uRain", "uFog", "uSize", "uWind", "uOutside", "uGloom", "uFlash", "uShift", "uDepth"]
     .forEach((n) => { U[n] = gl.getUniformLocation(prog, n); });
   gl.uniform1i(U.uTexA, 0);
   gl.uniform1i(U.uTexB, 1);
@@ -1148,9 +1181,16 @@ void main() {
     storm:    { rain: 0.95, fog: 0.6, speed: 1.6, wind: 0.45, outside: 1.0, gloom: 0.6 },
   };
   const KEYS = ["rain", "fog", "size", "speed", "wind", "outside", "gloom"];
+  // Parallax is not weather either, and unlike drop size it does not even make
+  // the look "custom": presets leave it exactly where it is, so these have
+  // their own list and their own listener.
+  const PKEYS = ["parallax", "parallaxDepth", "parallaxEase", "parallaxRecenter"];
   // Drop size and lightning are a matter of taste, not weather: presets never touch them.
   // Starting point: rock's tuning from draft 4.
-  const target = Object.assign({ size: 0.75, lightning: true }, PRESETS.rain);
+  const target = Object.assign({
+    size: 0.75, lightning: true,
+    parallax: 0.011, parallaxDepth: 0.35, parallaxEase: 0.12, parallaxRecenter: 0,
+  }, PRESETS.rain);
   let preset = "rain";
   let active = true;
   // Start fully raining so the first frame already shows the effect.
@@ -1159,10 +1199,11 @@ void main() {
   let running = !reduceMotion, onScreen = true, dirty = true;
 
   const fmt = (v) => (Math.round(v * 100) / 100).toFixed(2);
+  const fmt3 = (v) => (Math.round(v * 1000) / 1000).toFixed(3);
   function syncControls() {
-    KEYS.forEach((k) => {
+    KEYS.concat(PKEYS).forEach((k) => {
       $("#s-" + k).value = target[k];
-      $("#o-" + k).textContent = fmt(target[k]);
+      $("#o-" + k).textContent = k === "parallax" ? fmt3(target[k]) : fmt(target[k]);
     });
     $("#c-lightning").checked = target.lightning;
     document.querySelectorAll("#presets button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.preset === preset)));
@@ -1181,6 +1222,10 @@ void main() {
       line("outside", fmt(target.outside), "rain behind the glass"),
       line("gloom", fmt(target.gloom), "overcast dimming"),
       line("lightning", String(target.lightning), "its own switch"),
+      line("parallax", fmt3(target.parallax), "travel at the edge, as a fraction of the height"),
+      line("parallaxDepth", fmt(target.parallaxDepth), "how much of it the rain outside takes"),
+      line("parallaxEase", fmt(target.parallaxEase), "seconds to catch up with the pointer"),
+      line("parallaxRecenter", fmt(target.parallaxRecenter), "seconds to drift back (0 never)"),
       "};",
     ].join("\n");
   }
@@ -1189,6 +1234,14 @@ void main() {
       target[k] = parseFloat(e.target.value);
       if (k === "size" || k === "speed") live[k] = target[k];
       preset = null;
+      syncControls();
+      dirty = true;
+    });
+  });
+  PKEYS.forEach((k) => {
+    $("#s-" + k).addEventListener("input", (e) => {
+      target[k] = parseFloat(e.target.value);
+      // No `preset = null` here: parallax is not part of the weather.
       syncControls();
       dirty = true;
     });
@@ -1334,6 +1387,23 @@ void main() {
     new IntersectionObserver((entries) => { onScreen = entries[0].isIntersecting; }).observe(monitor);
   }
 
+  // ── the mouse, for the parallax ───────────────────────
+  // One monitor here, so this is just where the pointer is in the pane: -1 to 1
+  // from the middle, each axis against its own half. shell.qml does the same
+  // arithmetic against each monitor's own rectangle — out of a position that
+  // rainglass-pointer has to reckon from /dev/input/mice, because nothing on a
+  // Wayland desktop will tell a client where the cursor is.
+  const ptr = { x: 0, y: 0, ex: 0, ey: 0, rx: 0, ry: 0, seen: false };
+  function trackPointer(e) {
+    const r = canvas.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    ptr.x = ((e.clientX - r.left) / r.width) * 2 - 1;
+    ptr.y = ((e.clientY - r.top) / r.height) * 2 - 1;
+    if (!ptr.seen) { ptr.ex = ptr.x; ptr.ey = ptr.y; ptr.rx = ptr.x; ptr.ry = ptr.y; ptr.seen = true; }
+    dirty = true;
+  }
+  monitor.addEventListener("pointermove", trackPointer);
+
   // ── frame loop ────────────────────────────────────────
   const chase = (cur, to, dt, tau) => cur + (to - cur) * (1 - Math.exp(-dt / tau));
   function flashEnvelope(t) {
@@ -1345,7 +1415,8 @@ void main() {
   let lastState = "";
   function step(dt) {
     const on = active ? 1 : 0;
-    const before = live.rain + live.fog + live.outside + live.gloom + live.wind + mix + flash;
+    const before = live.rain + live.fog + live.outside + live.gloom + live.wind + mix + flash
+      + ptr.ex + ptr.ey + ptr.rx + ptr.ry;
     live.rain = chase(live.rain, target.rain * on, dt, active ? 2.0 : 3.2);
     live.fog = chase(live.fog, target.fog * on, dt, active ? 3.5 : 5.0);
     live.outside = chase(live.outside, target.outside * on, dt, 1.5);
@@ -1364,7 +1435,20 @@ void main() {
       }
       if (flashT >= 0) { flashT += dt; flash = flashEnvelope(flashT); if (flashT > 1.6) { flashT = -1; flash = 0; } }
     }
-    const after = live.rain + live.fog + live.outside + live.gloom + live.wind + mix + flash;
+    // Eased on this clock, like the rain, so a flick of the mouse cannot snap
+    // the view. With parallaxRecenter 0 the reference stays dead centre and the
+    // view rests wherever the pointer left it; give it seconds and it creeps
+    // after the pointer, so movement pushes the view and it settles back.
+    if (target.parallax !== 0 && ptr.seen) {
+      ptr.ex = chase(ptr.ex, ptr.x, dt, target.parallaxEase);
+      ptr.ey = chase(ptr.ey, ptr.y, dt, target.parallaxEase);
+      if (target.parallaxRecenter > 0) {
+        ptr.rx = chase(ptr.rx, ptr.ex, dt, target.parallaxRecenter);
+        ptr.ry = chase(ptr.ry, ptr.ey, dt, target.parallaxRecenter);
+      } else { ptr.rx = 0; ptr.ry = 0; }
+    }
+    const after = live.rain + live.fog + live.outside + live.gloom + live.wind + mix + flash
+      + ptr.ex + ptr.ey + ptr.rx + ptr.ry;
     if (Math.abs(after - before) > 1e-5) dirty = true;
 
     let s;
@@ -1389,6 +1473,15 @@ void main() {
     gl.uniform1f(U.uGloom, live.gloom);
     gl.uniform1f(U.uFlash, flash);
     gl.uniform1f(U.uMix, mix);
+    // Same as shell.qml: the same pixel travel on both axes (parallax is a
+    // fraction of the height, so x divides by the width), and y flipped,
+    // because the shader counts y up and a pointer counts it down.
+    const lim = (v) => Math.max(-1.35, Math.min(1.35, v));
+    const ox = ptr.seen ? lim(ptr.ex - ptr.rx) : 0;
+    const oy = ptr.seen ? lim(ptr.ey - ptr.ry) : 0;
+    gl.uniform2f(U.uShift, target.parallax * ox * canvas.height / canvas.width,
+                           -target.parallax * oy);
+    gl.uniform1f(U.uDepth, target.parallaxDepth);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     dirty = false;
   }

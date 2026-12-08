@@ -11,6 +11,7 @@
 #                         monitor drawing the wallpaper with the glass over it
 #   rainglass-sources.sh  asks skwd which picture is on each monitor (a still
 #                         frame for video / Wallpaper Engine wallpapers)
+#   rainglass-pointer.py  where the mouse is, for the parallax (see below)
 #   rainglass.sh          the `rainglass` CLI
 #   preview.html          the WebGL look-dev page the look was settled on
 #   lock.qml              Rainlock, the lock screen: the same rain over the
@@ -26,6 +27,24 @@
 # same picture skwd is showing and fits it the same way; with no rain and no
 # fog the shader's output is that picture unchanged, which is what lets it fade
 # in over skwd-paper and away again with no visible seam.
+#
+# Parallax (my.rainglass.parallax): the view through the glass follows the
+# mouse, and because the glass itself does not move — the wallpaper slides, the
+# rain outside slides less, the drops and the condensation stay nailed to the
+# monitor — the window gets depth rather than a sliding picture.
+#
+# Getting the cursor is the hard half. No Wayland client is told where it is;
+# niri 26.04's IPC has no pointer event and no cursor command, Quickshell 0.3.0
+# has no cursor API, and rainglass itself has an empty input region (it never
+# takes a click) so it would see nothing even in the gaps between windows. So
+# rainglass-pointer reads /dev/input/mice — mousedev's aggregate of every
+# pointer, which cannot carry a keystroke the way an event* node can — and
+# reckons the position from the movement. That is exact here because niri sets
+# a flat acceleration profile, and clamping to the monitors re-syncs it against
+# the real cursor at every edge. The script's header has the full argument.
+#
+# Rainlock needs none of that: a session lock holds the pointer exclusively, so
+# lock.qml is handed the true position by a plain MouseArea.
 #
 # Why Quickshell: the whole program is one QML file plus the shader, both from
 # nixpkgs and cached; nothing here is built from source except the shader
@@ -76,9 +95,22 @@
       var outside = ${num cfg.outside};
       var gloom = ${num cfg.gloom};
       var lightning = ${lib.boolToString cfg.lightning};
+      var parallax = ${num cfg.parallax};
+      var parallaxDepth = ${num cfg.parallaxDepth};
+      var parallaxEase = ${num cfg.parallaxEase};
+      var parallaxRecenter = ${num cfg.parallaxRecenter};
+      var pointerScale = ${num cfg.pointerScale};
+      var pointerCmd = [ "${pkgs.python3}/bin/python3", "${pointerFile}" ];
       var helm = "${skwd.deck}/bin/skwd-helm";
       var sourcesCmd = "${lib.getExe sources}";
     '';
+
+    # Where the mouse is, for the parallax: the file alone, so defaults.js does
+    # not drag the whole of Resources/Rainglass along with it. Stdlib Python,
+    # reading /dev/input/mice — the script's own header is the long answer to
+    # "why on earth is it doing that".
+    pointerFile = pkgs.writeText "rainglass-pointer.py"
+      (builtins.readFile "${src}/rainglass-pointer.py");
 
     # The directory Quickshell runs: `qs --path <this>`. The CLI and the service
     # must name the SAME path, because that is how `qs ipc` finds the instance.
@@ -209,6 +241,61 @@
         description = ''
           A double flash every 6 to 18 seconds while it rains (rarer in light
           rain), in any preset. Presets never change it.
+        '';
+      };
+
+      # ── parallax ──────────────────────────────────────────────────────────
+      # The view through the glass follows the mouse. The glass does not move:
+      # the wallpaper slides, the rain outside slides less, the drops and the
+      # condensation stay put, and that difference is the whole effect.
+      parallax = lib.mkOption {
+        type = lib.types.numbers.between (-0.2) 0.2;
+        default = 0.011;
+        description = ''
+          How far the scene behind the glass travels when the pointer is at the
+          edge of a monitor, as a fraction of that monitor's height — so both
+          axes move the same number of pixels and a 21:9 feels like a 16:9.
+          0.011 is about 12 px on a 1080-line monitor.
+
+          0 turns it off, and then nothing is started to track the mouse.
+          Positive swings the scene against the pointer, which is what looking
+          through a real window does; negative makes it follow instead.
+        '';
+      };
+      parallaxDepth = fraction ''
+        How much of the parallax the rain falling outside takes. It hangs
+        between the glass and the wallpaper, so it should move less than the
+        wallpaper: that is what makes the view read as having depth rather than
+        as a sliding picture. 1 would put it on the wallpaper, 0 on the glass.
+      '' 0.35;
+      parallaxEase = lib.mkOption {
+        type = lib.types.numbers.between 0.01 2.0;
+        default = 0.12;
+        description = ''
+          Seconds for the view to catch up with the pointer, so a flick of the
+          mouse cannot snap it. Eased on the same 60 Hz clock as the rain.
+        '';
+      };
+      parallaxRecenter = lib.mkOption {
+        type = lib.types.numbers.between 0.0 60.0;
+        default = 0.0;
+        description = ''
+          Seconds for the view to drift back to the middle of the monitor after
+          the mouse stops. 0 (the default) never does, so the view stays
+          wherever the pointer left it: parallax. A few seconds turns it into a
+          sway — movement pushes the view and it settles back — which is
+          drift-proof but no longer tied to where the pointer actually is.
+        '';
+      };
+      pointerScale = lib.mkOption {
+        type = lib.types.numbers.between 0.05 10.0;
+        default = 1.0;
+        description = ''
+          Device counts to logical pixels, for the dead reckoning in
+          rainglass-pointer. 1.0 is right while niri runs a flat pointer
+          acceleration profile (Modules/Desktop/niri.nix sets one), which
+          passes counts straight through. The one knob if that ever changes;
+          `rainglass set pointerScale N` tunes it without a rebuild.
         '';
       };
 

@@ -22,6 +22,11 @@ layout(std140, binding = 0) uniform buf {
   mat4 qt_Matrix;
   float qt_Opacity;
   vec2 uRes;        // the monitor in pixels
+  // Parallax: how far the scene behind the glass is shifted, in screen UV
+  // (y-UP, like every coordinate below), set from where the mouse is. The glass
+  // itself never moves, so this is what gives the window depth. shell.qml and
+  // lock.qml flip y on the way in, because Qt's y points down.
+  vec2 uShift;
   float uTime;      // speed-scaled seconds
   float uRain;      // 0..1 water on the glass
   float uFog;       // 0..1 condensation
@@ -31,6 +36,7 @@ layout(std140, binding = 0) uniform buf {
   float uGloom;     // 0..1 overcast dimming
   float uFlash;     // 0..1 lightning
   float uMix;       // 0 = uTexA, 1 = uTexB (wallpaper crossfade)
+  float uDepth;     // 0..1 how much of uShift the rain outside takes (it is nearer)
 };
 // The wallpaper, already fitted to the monitor by an Image (fill/fit/stretch,
 // the same mode skwd uses) and mipmapped by a ShaderEffectSource.
@@ -57,7 +63,17 @@ float fbm(vec2 p) {
 }
 
 // The wallpaper at uv (y-up), blurred by `lod` mip levels.
+//
+// The one place the picture behind the glass is read, which is why the parallax
+// lives here: shifting uv here moves the wallpaper, the condensation's taps and
+// the inside of every drop together, while the glass stays nailed to the
+// monitor. At rest uShift is exactly 0, so the output is the picture unchanged
+// and rainglass still fades in over skwd-paper with no seam. At the extremes it
+// samples a few pixels off the edge of the texture, which is ClampToEdge on a
+// ShaderEffectSource: a smear at one edge, under the fog and the rain. The
+// alternative (zooming the picture to leave headroom) would cost that seam.
 vec3 scene(vec2 uv, float lod) {
+  uv += uShift;
   vec2 t = vec2(uv.x, 1. - uv.y);
   vec3 c = textureLod(uTexA, t, lod).rgb;
   if (uMix > .001) c = mix(c, textureLod(uTexB, t, lod).rgb, uMix);
@@ -319,7 +335,12 @@ void main() {
 
   vec3 bg = frosted(uv, fog);
   float lum = dot(bg, vec3(.299, .587, .114));
-  float st = streaks(vec2(p.x + p.y * uWind * .7, p.y), uTime) * uOutside * (1. - fog * .75);
+  // The rain outside hangs between the glass and the wallpaper, so it slides by
+  // less than the wallpaper does: glass (fixed) → streaks → wallpaper is what
+  // makes the view read as having depth rather than as a sliding picture.
+  // uShift is UV; p is height-normalised, so x picks up the aspect ratio.
+  vec2 shiftP = uShift * vec2(uRes.x / uRes.y, 1.) * uDepth;
+  float st = streaks(vec2(p.x + p.y * uWind * .7, p.y) + shiftP, uTime) * uOutside * (1. - fog * .75);
   bg += st * .12 * (.45 + lum);
   bg = mix(bg, vec3(lum) * .8 + .1, fog * .38);
 
@@ -332,7 +353,11 @@ void main() {
   float fov = mix(.2, .11, flatness);
   vec2 off = -nrm * fov * (.45 + .55 * l * l);
   float shrink = log2(max(1., fov / max(R, 1e-4))) - .8;      // mip level for the squeeze
-  vec3 dc = scene(uv + off * vec2(uRes.y / uRes.x, 1.), clamp(shrink, 0., 7.));
+  // A lens held off-axis moves its image more than the scene behind it: scene()
+  // already shifts by uShift, so half of it again puts the drop's content a
+  // touch ahead of the wallpaper. Minified ~10x inside a drop, this is about a
+  // pixel — the drops just stop feeling painted on.
+  vec3 dc = scene(uv + off * vec2(uRes.y / uRes.x, 1.) + uShift * .5, clamp(shrink, 0., 7.));
   dc = mix(vec3(dot(dc, vec3(.299, .587, .114))), dc, 1.12);     // water looks a touch more vivid
   // No drawn outline: the rim just loses light, most along the top,
   // and light focused through the drop pools in a faint crescent inside the bottom.

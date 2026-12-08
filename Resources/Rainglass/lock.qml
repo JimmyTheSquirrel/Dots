@@ -123,6 +123,25 @@ ShellRoot {
             // Sized for 1080 lines; DP-2 (2560x1080) and HDMI-A-1 (1920x1080) are both 1.
             readonly property real s: Math.max(0.6, Math.min(surf.height / 1080, surf.width / 1920))
 
+            // This monitor's share of the parallax, exactly as shell.qml's
+            // surfaces work it out: -1 to 1 at this monitor's own edges, a
+            // third again beyond them, y flipped for the shader, and x divided
+            // by the width so both axes travel the same number of pixels.
+            readonly property real originX: surf.screen ? surf.screen.x : 0
+            readonly property real originY: surf.screen ? surf.screen.y : 0
+            readonly property real pivotX: root.parallaxRecenter > 0 ? root.refX
+                                                                     : originX + surf.width / 2
+            readonly property real pivotY: root.parallaxRecenter > 0 ? root.refY
+                                                                     : originY + surf.height / 2
+            readonly property real offX: Math.max(-1.35, Math.min(1.35,
+                (root.easeX - pivotX) / Math.max(1, surf.width / 2)))
+            readonly property real offY: Math.max(-1.35, Math.min(1.35,
+                (root.easeY - pivotY) / Math.max(1, surf.height / 2)))
+            readonly property point shift: (root.parallax === 0 || !root.pointed)
+                ? Qt.point(0, 0)
+                : Qt.point(root.parallax * offX * surf.height / Math.max(1, surf.width),
+                           -root.parallax * offY)
+
             // ── wallpaper + rain ────────────────────────────────────────────
             Item {
                 id: stage
@@ -200,6 +219,8 @@ ShellRoot {
                     property real uGloom: Defaults.gloom
                     property real uFlash: root.flash
                     property real uMix: 0
+                    property point uShift: surf.shift
+                    property real uDepth: root.parallaxDepth
                 }
 
                 // A soft shade behind the clock so it reads on a bright picture.
@@ -244,9 +265,21 @@ ShellRoot {
                     }
                 }
             }
+            // Also where the parallax gets the pointer. It sits under
+            // everything, so the three media buttons (the only other thing
+            // here that wants hover) shadow it and the view holds while the
+            // mouse is on one of them — which is a 40 px strip you are
+            // clicking, not looking at.
             MouseArea {
                 anchors.fill: parent
+                hoverEnabled: root.parallax !== 0
                 onPressed: keys.forceActiveFocus()
+                onPositionChanged: mouse => root.track(surf.originX + mouse.x,
+                                                       surf.originY + mouse.y)
+                // The pointer can already be over this surface when the lock
+                // maps, which arrives as an enter rather than a move.
+                onContainsMouseChanged: if (containsMouse)
+                    root.track(surf.originX + mouseX, surf.originY + mouseY)
             }
 
             // ── the clock ───────────────────────────────────────────────────
@@ -594,6 +627,44 @@ ShellRoot {
         onTriggered: { root.now = new Date(); interval = 1000 - (Date.now() % 1000) + 5; }
     }
 
+    // ── parallax ─────────────────────────────────────────────────────────────
+    // my.rainglass's values, and the same arithmetic as shell.qml — but none of
+    // its machinery. A session lock holds the pointer exclusively while it is
+    // up, so a MouseArea here is handed the true cursor position; there is
+    // nothing to reckon and rainglass-pointer is not involved. Each surface
+    // hands its own local position back in global coordinates, so the monitor
+    // the mouse is *not* on is looked at from the side rather than frozen.
+    property real parallax: Defaults.parallax
+    property real parallaxDepth: Defaults.parallaxDepth
+    property real parallaxEase: Defaults.parallaxEase
+    property real parallaxRecenter: Defaults.parallaxRecenter
+
+    property real ptrX: 0
+    property real ptrY: 0
+    property real easeX: 0
+    property real easeY: 0
+    property real refX: 0
+    property real refY: 0
+    property bool pointed: false
+
+    function chase(cur, to, dt, tau) {
+        return cur + (to - cur) * (1 - Math.exp(-dt / tau));
+    }
+
+    // Nothing has moved the mouse yet when the lock comes up, so the view
+    // starts dead centre and the first movement eases it out from there.
+    function track(gx, gy) {
+        if (root.parallax === 0)
+            return;
+        root.ptrX = gx;
+        root.ptrY = gy;
+        if (!root.pointed) {
+            root.easeX = gx; root.easeY = gy;
+            root.refX = gx; root.refY = gy;
+            root.pointed = true;
+        }
+    }
+
     // ── rain: rock's my.rainglass look, always raining ──────────────────────
     // Already on the glass when the lock fades in: the desktop behind was most
     // likely raining too, and rain that builds up from dry reads as a delay.
@@ -619,6 +690,14 @@ ShellRoot {
             const dt = Math.min(0.1, (now - last) / 1000);
             last = now;
             root.sim += dt * Defaults.speed;
+            if (root.parallax !== 0 && root.pointed) {
+                root.easeX = root.chase(root.easeX, root.ptrX, dt, root.parallaxEase);
+                root.easeY = root.chase(root.easeY, root.ptrY, dt, root.parallaxEase);
+                if (root.parallaxRecenter > 0) {
+                    root.refX = root.chase(root.refX, root.easeX, dt, root.parallaxRecenter);
+                    root.refY = root.chase(root.refY, root.easeY, dt, root.parallaxRecenter);
+                }
+            }
             if (Defaults.lightning) {
                 root.nextFlash -= dt;
                 if (root.nextFlash <= 0) {

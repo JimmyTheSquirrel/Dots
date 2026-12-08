@@ -22,6 +22,13 @@
 // shares Bottom is noctalia's desktop widgets, and there are none
 // (desktop_widgets.widget_order = [ ] in Modules/Desktop/noctalia.nix).
 //
+// Parallax (my.rainglass.parallax): the view through the glass follows the
+// mouse. The glass itself never moves — the wallpaper slides, the rain outside
+// slides less, and the drops and the condensation stay nailed to the monitor,
+// which is what makes it read as depth. Nothing in Wayland, niri's IPC or
+// Quickshell will tell a client where the cursor is, so rainglass-pointer
+// reckons it from /dev/input/mice; its header says why that is exact here.
+//
 // Lifecycle: starts with the session (and after an `off`, from the CLI), with
 // the glass dry, and eases into rain once skwd has said what is on a monitor;
 // `stop` lets the drops run off and the condensation clear, then the program
@@ -67,6 +74,32 @@ ShellRoot {
     property real flashT: -1
     property real nextFlash: 4
 
+    // ── parallax ─────────────────────────────────────────────────────────────
+    // `parallax` is how far the scene behind the glass travels at the edge of a
+    // monitor, as a fraction of that monitor's height, so both axes move the
+    // same number of pixels. 0 turns it off and nothing is started; a negative
+    // value makes the scene follow the mouse instead of swinging against it
+    // (against is what a real window does).
+    property real parallax: Defaults.parallax
+    property real parallaxDepth: Defaults.parallaxDepth
+    property real parallaxEase: Defaults.parallaxEase
+    property real parallaxRecenter: Defaults.parallaxRecenter
+    property real pointerScale: Defaults.pointerScale
+
+    // Where the pointer is (ptr), where the view has eased to (ease), and the
+    // point the view is measured from (ref). With parallaxRecenter 0 each
+    // surface measures against the middle of its own monitor, so the view stays
+    // where the pointer leaves it: parallax. Give it a few seconds and ref
+    // creeps after the pointer, so movement pushes the view and it settles back
+    // to centre: a sway. Same formula, one knob.
+    property real ptrX: 0
+    property real ptrY: 0
+    property real easeX: 0
+    property real easeY: 0
+    property real refX: 0
+    property real refY: 0
+    property bool pointed: false        // rainglass-pointer has said something
+
     // Weather presets. "rain" is my.rainglass itself (rock's tuning); the others
     // were set relative to it on the preview page. None of them touch drop size
     // or lightning, which are taste, not weather.
@@ -101,6 +134,18 @@ ShellRoot {
         gloom = chase(gloom, tGloom * on, dt, 2.5);
         wind = chase(wind, tWind, dt, 0.6);
         sim += dt * tSpeed;
+
+        // Eased on this clock like everything else, so the uniforms still only
+        // change 60 times a second whatever the monitor runs at, and the view
+        // can never snap to a flick of the mouse.
+        if (parallax !== 0 && pointed) {
+            easeX = chase(easeX, ptrX, dt, parallaxEase);
+            easeY = chase(easeY, ptrY, dt, parallaxEase);
+            if (parallaxRecenter > 0) {
+                refX = chase(refX, easeX, dt, parallaxRecenter);
+                refY = chase(refY, easeY, dt, parallaxRecenter);
+            }
+        }
 
         // Every 6-18 s in heavy rain, up to twice as long in a drizzle.
         if (lightning && active && rain > 0.15) {
@@ -207,6 +252,55 @@ ShellRoot {
     }
     Timer { id: recheck; interval: 1500; onTriggered: root.refresh() }
 
+    // ── where the mouse is ───────────────────────────────────────────────────
+    // rainglass-pointer prints "<x> <y>" in the compositor's global logical
+    // pixels, at most once per frame. It is handed the monitor rectangles
+    // because clamping to them is what keeps its reckoning locked to the real
+    // cursor, so it is restarted whenever the monitors move (or the scale that
+    // calibrates it changes). Not restarted when it *exits*: it exits when it
+    // cannot read the device, which asking again will not fix. Parallax then
+    // stays off and the rain carries on, so a missing mouse is not a fault.
+    readonly property var screenRects:
+        Quickshell.screens.map(s => s.x + "," + s.y + "," + s.width + "," + s.height)
+
+    function syncPointer() {
+        if (pointer.running) pointer.running = false;
+        if (root.parallax !== 0 && root.screenRects.length > 0) pointer.running = true;
+    }
+    onScreenRectsChanged: syncPointer()
+    onParallaxChanged: syncPointer()
+    onPointerScaleChanged: syncPointer()
+    Component.onCompleted: syncPointer()
+
+    Process {
+        id: pointer
+        command: Defaults.pointerCmd
+            .concat(["--scale", String(root.pointerScale)])
+            .concat(root.screenRects)
+        stdout: SplitParser {
+            onRead: line => {
+                const at = line.split(" ");
+                if (at.length !== 2) return;
+                const x = parseFloat(at[0]), y = parseFloat(at[1]);
+                if (isNaN(x) || isNaN(y)) return;
+                root.ptrX = x;
+                root.ptrY = y;
+                // The first reading is where the view starts from: easing in
+                // from 0,0 would slide the whole scene across at login.
+                if (!root.pointed) {
+                    root.easeX = x; root.easeY = y;
+                    root.refX = x; root.refY = y;
+                    root.pointed = true;
+                }
+            }
+        }
+        stderr: SplitParser { onRead: line => console.warn(line) }
+        onExited: code => {
+            if (code !== 0)
+                console.warn("rainglass: no parallax, rainglass-pointer exited " + code);
+        }
+    }
+
     // ── one surface per monitor ──────────────────────────────────────────────
     Variants {
         model: Quickshell.screens
@@ -217,6 +311,27 @@ ShellRoot {
             screen: modelData
 
             readonly property var src: root.sources[modelData.name] || null
+
+            // ── this monitor's share of the parallax ─────────────────────────
+            // How far off centre the pointer is, -1 to 1 at this monitor's own
+            // edges (so the feel is the same on a 21:9 and a 16:9), and a third
+            // again beyond them: with the pointer on the other monitor this one
+            // reads as being looked at from the side rather than freezing at
+            // its edge. uShift is screen UV with y flipped, because the shader
+            // counts y up; x divides by the width so both axes travel the same
+            // number of pixels.
+            readonly property real pivotX: root.parallaxRecenter > 0 ? root.refX
+                                                                     : modelData.x + modelData.width / 2
+            readonly property real pivotY: root.parallaxRecenter > 0 ? root.refY
+                                                                     : modelData.y + modelData.height / 2
+            readonly property real offX: Math.max(-1.35, Math.min(1.35,
+                (root.easeX - pivotX) / Math.max(1, modelData.width / 2)))
+            readonly property real offY: Math.max(-1.35, Math.min(1.35,
+                (root.easeY - pivotY) / Math.max(1, modelData.height / 2)))
+            readonly property point shift: (root.parallax === 0 || !root.pointed)
+                ? Qt.point(0, 0)
+                : Qt.point(root.parallax * offX * modelData.height / Math.max(1, modelData.width),
+                           -root.parallax * offY)
 
             visible: src !== null
             // A re-shown surface may come back with empty layer textures.
@@ -367,6 +482,8 @@ ShellRoot {
                     property real uGloom: root.gloom
                     property real uFlash: root.flash
                     property real uMix: stage.mixAB
+                    property point uShift: win.shift
+                    property real uDepth: root.parallaxDepth
                 }
             }
         }
@@ -410,8 +527,16 @@ ShellRoot {
             case "outside": root.tOutside = v; break;
             case "gloom": root.tGloom = v; break;
             case "dropSize": root.dropSize = v; break;
+            // Parallax is not weather, so it does not make the look "custom"
+            // and no preset touches it.
+            case "parallax": root.parallax = v; return "ok";
+            case "parallaxDepth": root.parallaxDepth = v; return "ok";
+            case "parallaxEase": root.parallaxEase = Math.max(0.01, v); return "ok";
+            case "parallaxRecenter": root.parallaxRecenter = v; return "ok";
+            case "pointerScale": root.pointerScale = v; return "ok";
             default: return "unknown setting: " + key
-                + " (rain, fog, dropSize, speed, wind, outside, gloom, lightning)";
+                + " (rain, fog, dropSize, speed, wind, outside, gloom, lightning,"
+                + " parallax, parallaxDepth, parallaxEase, parallaxRecenter, pointerScale)";
             }
             root.preset = "custom";
             return "ok";
@@ -428,6 +553,12 @@ ShellRoot {
                 rain: r(root.tRain), fog: r(root.tFog), dropSize: r(root.dropSize),
                 speed: r(root.tSpeed), wind: r(root.tWind), outside: r(root.tOutside),
                 gloom: r(root.tGloom), lightning: root.lightning,
+                parallax: r(root.parallax), parallaxDepth: r(root.parallaxDepth),
+                parallaxEase: r(root.parallaxEase), parallaxRecenter: r(root.parallaxRecenter),
+                pointerScale: r(root.pointerScale),
+                // Whether the mouse is actually being tracked, which is the one
+                // part of the parallax that can quietly not be working.
+                pointer: root.parallax === 0 ? "off" : (root.pointed ? "tracking" : "waiting"),
                 monitors: root.sources
             });
         }

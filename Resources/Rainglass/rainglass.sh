@@ -17,6 +17,15 @@ rainglass on | off
 rainglass preset NAME     drizzle, rain, downpour or storm (starts it if needed)
 rainglass set KEY VALUE   rain, fog, dropSize, speed, wind, outside, gloom (numbers)
                           or lightning (on/off), until it next stops
+                          parallax      travel at a monitor's edge, as a fraction
+                                        of its height (0 off, 0.011 is ~12 px;
+                                        negative follows the mouse instead)
+                          parallaxDepth how much of it the rain outside takes
+                          parallaxEase  seconds to catch up with the pointer
+                          parallaxRecenter  seconds to drift back to the middle
+                                        (0 never: the view stays where you left it)
+                          pointerScale  device counts to pixels, if the reckoning
+                                        ever needs calibrating
 rainglass flash           a lightning flash now
 rainglass reload          re-read the wallpaper on each monitor
 rainglass status
