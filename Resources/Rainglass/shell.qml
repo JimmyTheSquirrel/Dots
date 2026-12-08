@@ -22,12 +22,14 @@
 // shares Bottom is noctalia's desktop widgets, and there are none
 // (desktop_widgets.widget_order = [ ] in Modules/Desktop/noctalia.nix).
 //
-// Parallax (my.rainglass.parallax): the view through the glass follows the
-// mouse. The glass itself never moves — the wallpaper slides, the rain outside
-// slides less, and the drops and the condensation stay nailed to the monitor,
-// which is what makes it read as depth. Nothing in Wayland, niri's IPC or
-// Quickshell will tell a client where the cursor is, so rainglass-pointer
-// reckons it from /dev/input/mice; its header says why that is exact here.
+// Drift (my.rainglass.drift): the view through the glass wanders very slowly,
+// on its own — no mouse. The glass itself never moves: the wallpaper slides, the
+// rain outside slides less, and the drops and the condensation stay nailed to
+// the monitor, which is what makes it read as depth. It holds still on a
+// monitor whose workspace has windows on it (niri's event stream says which),
+// and eases home there over a couple of seconds rather than stopping dead.
+// It replaced a mouse-following parallax on 2026-12-08; Claude/rainglass.md
+// has why.
 //
 // Lifecycle: starts with the session (and after an `off`, from the CLI), with
 // the glass dry, and eases into rain once skwd has said what is on a monitor;
@@ -74,31 +76,33 @@ ShellRoot {
     property real flashT: -1
     property real nextFlash: 4
 
-    // ── parallax ─────────────────────────────────────────────────────────────
-    // `parallax` is how far the scene behind the glass travels at the edge of a
-    // monitor, as a fraction of that monitor's height, so both axes move the
-    // same number of pixels. 0 turns it off and nothing is started; a negative
-    // value makes the scene follow the mouse instead of swinging against it
-    // (against is what a real window does).
-    property real parallax: Defaults.parallax
-    property real parallaxDepth: Defaults.parallaxDepth
-    property real parallaxEase: Defaults.parallaxEase
-    property real parallaxRecenter: Defaults.parallaxRecenter
-    property real pointerScale: Defaults.pointerScale
+    // ── drift ────────────────────────────────────────────────────────────────
+    // A slow wander of the view behind the glass. `driftTravel` is how far it
+    // goes at the end of a swing, as a fraction of a monitor's height (so both
+    // axes move the same number of pixels and a 21:9 feels like a 16:9);
+    // `driftPeriod` is one sideways swing, and the up-and-down runs at two
+    // thirds of it, so the path is a slow figure that only repeats every two
+    // swings. Every monitor follows the same path, as one pane would.
+    property bool drift: Defaults.drift
+    property real driftTravel: Defaults.driftTravel
+    property real driftPeriod: Defaults.driftPeriod
+    property real driftSettle: Defaults.driftSettle
+    property real driftDepth: Defaults.driftDepth
+    property bool driftDesktopOnly: Defaults.driftDesktopOnly
 
-    // Where the pointer is (ptr), where the view has eased to (ease), and the
-    // point the view is measured from (ref). With parallaxRecenter 0 each
-    // surface measures against the middle of its own monitor, so the view stays
-    // where the pointer leaves it: parallax. Give it a few seconds and ref
-    // creeps after the pointer, so movement pushes the view and it settles back
-    // to centre: a sway. Same formula, one knob.
-    property real ptrX: 0
-    property real ptrY: 0
-    property real easeX: 0
-    property real easeY: 0
-    property real refX: 0
-    property real refY: 0
-    property bool pointed: false        // rainglass-pointer has said something
+    // Where the wander is right now, -1 to 1 (before each monitor's spring).
+    // `driftT` is real seconds, not the rain's speed-scaled clock: a storm
+    // shouldn't swing the view faster.
+    property real driftT: 0
+    property real waveX: 0
+    property real waveY: 0
+    // 1 while the wander may show at all: off while drift is off, while the
+    // glass is drying, and until the fade-in has finished, so the picture
+    // rainglass fades in over skwd-paper is never a shifted one.
+    property real waveOn: 0
+
+    // Each monitor's surface eases toward the wander on this, with its own spring.
+    signal ticked(real dt)
 
     // Weather presets. "rain" is my.rainglass itself (rock's tuning); the others
     // were set relative to it on the preview page. None of them touch drop size
@@ -135,17 +139,13 @@ ShellRoot {
         wind = chase(wind, tWind, dt, 0.6);
         sim += dt * tSpeed;
 
-        // Eased on this clock like everything else, so the uniforms still only
-        // change 60 times a second whatever the monitor runs at, and the view
-        // can never snap to a flick of the mouse.
-        if (parallax !== 0 && pointed) {
-            easeX = chase(easeX, ptrX, dt, parallaxEase);
-            easeY = chase(easeY, ptrY, dt, parallaxEase);
-            if (parallaxRecenter > 0) {
-                refX = chase(refX, easeX, dt, parallaxRecenter);
-                refY = chase(refY, easeY, dt, parallaxRecenter);
-            }
-        }
+        // The wander. At its fastest it moves ~4 px a second, so the 60 Hz
+        // clock can't show as a stutter even on DP-2's 144 Hz.
+        driftT += dt;
+        const w = 2 * Math.PI / Math.max(1, driftPeriod);
+        waveX = 0.85 * Math.sin(w * driftT);
+        waveY = 0.6 * Math.sin(w * driftT / 0.67);
+        waveOn = drift && active && seen && shown >= 1 ? 1 : 0;
 
         // Every 6-18 s in heavy rain, up to twice as long in a drizzle.
         if (lightning && active && rain > 0.15) {
@@ -180,8 +180,10 @@ ShellRoot {
         running: true
         onTriggered: {
             const now = Date.now();
-            root.step(Math.min(0.1, (now - last) / 1000));
+            const dt = Math.min(0.1, (now - last) / 1000);
             last = now;
+            root.step(dt);
+            root.ticked(dt);
         }
     }
 
@@ -252,54 +254,71 @@ ShellRoot {
     }
     Timer { id: recheck; interval: 1500; onTriggered: root.refresh() }
 
-    // ── where the mouse is ───────────────────────────────────────────────────
-    // rainglass-pointer prints "<x> <y>" in the compositor's global logical
-    // pixels, at most once per frame. It is handed the monitor rectangles
-    // because clamping to them is what keeps its reckoning locked to the real
-    // cursor, so it is restarted whenever the monitors move (or the scale that
-    // calibrates it changes). Not restarted when it *exits*: it exits when it
-    // cannot read the device, which asking again will not fix. Parallax then
-    // stays off and the rain carries on, so a missing mouse is not a fault.
-    readonly property var screenRects:
-        Quickshell.screens.map(s => s.x + "," + s.y + "," + s.width + "," + s.height)
+    // ── which monitors are covered ───────────────────────────────────────────
+    // The drift holds still where windows cover the desktop (driftDesktopOnly):
+    // most windows here are see-through (kitty 70%, the rest 75-90%), and a
+    // wallpaper wandering behind text is a distraction, not depth. niri's event
+    // stream gives every workspace (its output, whether it is the active one
+    // there) and every window (its workspace), the whole state first and then
+    // each change; `busy` is the outputs whose active workspace holds a window.
+    // If niri can't be reached, `busy` stays empty and the drift runs everywhere.
+    property var busy: ({})
+    property var niriWs: ({})       // workspace id -> { output, active }
+    property var niriWin: ({})      // window id -> workspace id
 
-    function syncPointer() {
-        if (pointer.running) pointer.running = false;
-        if (root.parallax !== 0 && root.screenRects.length > 0) pointer.running = true;
+    function niriEvent(line) {
+        let ev;
+        try { ev = JSON.parse(line); } catch (e) { return; }
+        const kind = Object.keys(ev || {})[0];
+        const v = kind ? ev[kind] : null;
+        if (!v) return;
+        switch (kind) {
+        case "WorkspacesChanged": {
+            const ws = {};
+            for (const w of v.workspaces || []) ws[w.id] = { output: w.output, active: w.is_active };
+            niriWs = ws;
+            break;
+        }
+        case "WorkspaceActivated": {
+            const on = niriWs[v.id];
+            if (!on) return;
+            for (const id in niriWs)
+                if (niriWs[id].output === on.output) niriWs[id].active = String(id) === String(v.id);
+            break;
+        }
+        case "WindowsChanged": {
+            const win = {};
+            for (const w of v.windows || []) win[w.id] = w.workspace_id;
+            niriWin = win;
+            break;
+        }
+        case "WindowOpenedOrChanged":
+            if (v.window) niriWin[v.window.id] = v.window.workspace_id;
+            break;
+        case "WindowClosed":
+            delete niriWin[v.id];
+            break;
+        default:
+            return;
+        }
+        const full = {};
+        for (const id in niriWin) {
+            const w = niriWs[niriWin[id]];
+            if (w && w.active && w.output) full[w.output] = true;
+        }
+        busy = full;
     }
-    onScreenRectsChanged: syncPointer()
-    onParallaxChanged: syncPointer()
-    onPointerScaleChanged: syncPointer()
-    Component.onCompleted: syncPointer()
 
+    // Exits when niri goes away (or isn't there); tried again every 5 s.
     Process {
-        id: pointer
-        command: Defaults.pointerCmd
-            .concat(["--scale", String(root.pointerScale)])
-            .concat(root.screenRects)
-        stdout: SplitParser {
-            onRead: line => {
-                const at = line.split(" ");
-                if (at.length !== 2) return;
-                const x = parseFloat(at[0]), y = parseFloat(at[1]);
-                if (isNaN(x) || isNaN(y)) return;
-                root.ptrX = x;
-                root.ptrY = y;
-                // The first reading is where the view starts from: easing in
-                // from 0,0 would slide the whole scene across at login.
-                if (!root.pointed) {
-                    root.easeX = x; root.easeY = y;
-                    root.refX = x; root.refY = y;
-                    root.pointed = true;
-                }
-            }
-        }
-        stderr: SplitParser { onRead: line => console.warn(line) }
-        onExited: code => {
-            if (code !== 0)
-                console.warn("rainglass: no parallax, rainglass-pointer exited " + code);
-        }
+        id: niriWatch
+        command: Defaults.niriEvents
+        running: true
+        stdout: SplitParser { onRead: line => root.niriEvent(line) }
+        stderr: SplitParser { onRead: line => console.warn("rainglass: niri:", line) }
+        onExited: { root.busy = ({}); niriRetry.start(); }
     }
+    Timer { id: niriRetry; interval: 5000; onTriggered: niriWatch.running = true }
 
     // ── one surface per monitor ──────────────────────────────────────────────
     Variants {
@@ -312,26 +331,41 @@ ShellRoot {
 
             readonly property var src: root.sources[modelData.name] || null
 
-            // ── this monitor's share of the parallax ─────────────────────────
-            // How far off centre the pointer is, -1 to 1 at this monitor's own
-            // edges (so the feel is the same on a 21:9 and a 16:9), and a third
-            // again beyond them: with the pointer on the other monitor this one
-            // reads as being looked at from the side rather than freezing at
-            // its edge. uShift is screen UV with y flipped, because the shader
-            // counts y up; x divides by the width so both axes travel the same
-            // number of pixels.
-            readonly property real pivotX: root.parallaxRecenter > 0 ? root.refX
-                                                                     : modelData.x + modelData.width / 2
-            readonly property real pivotY: root.parallaxRecenter > 0 ? root.refY
-                                                                     : modelData.y + modelData.height / 2
-            readonly property real offX: Math.max(-1.35, Math.min(1.35,
-                (root.easeX - pivotX) / Math.max(1, modelData.width / 2)))
-            readonly property real offY: Math.max(-1.35, Math.min(1.35,
-                (root.easeY - pivotY) / Math.max(1, modelData.height / 2)))
-            readonly property point shift: (root.parallax === 0 || !root.pointed)
-                ? Qt.point(0, 0)
-                : Qt.point(root.parallax * offX * modelData.height / Math.max(1, modelData.width),
-                           -root.parallax * offY)
+            // ── this monitor's share of the drift ────────────────────────────
+            // A critically damped spring toward the wander, or toward the
+            // middle while this monitor's workspace has windows on it: it eases
+            // out of rest as well as into it, so the view never starts or stops
+            // with a kick. driftSettle is roughly how long it takes to arrive.
+            readonly property bool covered: root.driftDesktopOnly && root.busy[modelData.name] === true
+            property real ox: 0
+            property real oy: 0
+            property real vx: 0
+            property real vy: 0
+            Connections {
+                target: root
+                function onTicked(dt) {
+                    const on = win.covered ? 0 : root.waveOn;
+                    const tx = root.waveX * on, ty = root.waveY * on;
+                    if (tx === 0 && ty === 0 && Math.abs(win.ox) + Math.abs(win.oy) < 1e-4
+                            && Math.abs(win.vx) + Math.abs(win.vy) < 1e-4) {
+                        // Home: exactly 0, so the output is the picture unchanged.
+                        if (win.ox !== 0 || win.oy !== 0) { win.ox = 0; win.oy = 0; win.vx = 0; win.vy = 0; }
+                        return;
+                    }
+                    const k = 5 / Math.max(0.05, root.driftSettle);
+                    const n = Math.max(1, Math.ceil(dt * 480)), h = dt / n;
+                    let ox = win.ox, oy = win.oy, vx = win.vx, vy = win.vy;
+                    for (let i = 0; i < n; i++) {
+                        vx += (k * k * (tx - ox) - 2 * k * vx) * h; ox += vx * h;
+                        vy += (k * k * (ty - oy) - 2 * k * vy) * h; oy += vy * h;
+                    }
+                    win.ox = ox; win.oy = oy; win.vx = vx; win.vy = vy;
+                }
+            }
+            // Screen UV with y flipped, because the shader counts y up; x divides
+            // by the width so both axes travel the same number of pixels.
+            readonly property point shift: Qt.point(root.driftTravel * ox * modelData.height / Math.max(1, modelData.width),
+                                                    -root.driftTravel * oy)
 
             visible: src !== null
             // A re-shown surface may come back with empty layer textures.
@@ -483,7 +517,7 @@ ShellRoot {
                     property real uFlash: root.flash
                     property real uMix: stage.mixAB
                     property point uShift: win.shift
-                    property real uDepth: root.parallaxDepth
+                    property real uDepth: root.driftDepth
                 }
             }
         }
@@ -513,10 +547,10 @@ ShellRoot {
         }
 
         function set(key: string, value: string): string {
-            if (key === "lightning") {
-                root.lightning = ["1", "true", "on", "yes"].indexOf(value.toLowerCase()) >= 0;
-                return "ok";
-            }
+            const yes = ["1", "true", "on", "yes"].indexOf(value.toLowerCase()) >= 0;
+            if (key === "lightning") { root.lightning = yes; return "ok"; }
+            if (key === "drift") { root.drift = yes; return "ok"; }
+            if (key === "driftDesktopOnly") { root.driftDesktopOnly = yes; return "ok"; }
             const v = parseFloat(value);
             if (isNaN(v)) return "not a number: " + value;
             switch (key) {
@@ -527,16 +561,15 @@ ShellRoot {
             case "outside": root.tOutside = v; break;
             case "gloom": root.tGloom = v; break;
             case "dropSize": root.dropSize = v; break;
-            // Parallax is not weather, so it does not make the look "custom"
+            // The drift is not weather, so it does not make the look "custom"
             // and no preset touches it.
-            case "parallax": root.parallax = v; return "ok";
-            case "parallaxDepth": root.parallaxDepth = v; return "ok";
-            case "parallaxEase": root.parallaxEase = Math.max(0.01, v); return "ok";
-            case "parallaxRecenter": root.parallaxRecenter = v; return "ok";
-            case "pointerScale": root.pointerScale = v; return "ok";
+            case "driftTravel": root.driftTravel = v; return "ok";
+            case "driftPeriod": root.driftPeriod = Math.max(1, v); return "ok";
+            case "driftSettle": root.driftSettle = Math.max(0.05, v); return "ok";
+            case "driftDepth": root.driftDepth = v; return "ok";
             default: return "unknown setting: " + key
-                + " (rain, fog, dropSize, speed, wind, outside, gloom, lightning,"
-                + " parallax, parallaxDepth, parallaxEase, parallaxRecenter, pointerScale)";
+                + " (rain, fog, dropSize, speed, wind, outside, gloom, lightning, drift,"
+                + " driftDesktopOnly, driftTravel, driftPeriod, driftSettle, driftDepth)";
             }
             root.preset = "custom";
             return "ok";
@@ -553,12 +586,12 @@ ShellRoot {
                 rain: r(root.tRain), fog: r(root.tFog), dropSize: r(root.dropSize),
                 speed: r(root.tSpeed), wind: r(root.tWind), outside: r(root.tOutside),
                 gloom: r(root.tGloom), lightning: root.lightning,
-                parallax: r(root.parallax), parallaxDepth: r(root.parallaxDepth),
-                parallaxEase: r(root.parallaxEase), parallaxRecenter: r(root.parallaxRecenter),
-                pointerScale: r(root.pointerScale),
-                // Whether the mouse is actually being tracked, which is the one
-                // part of the parallax that can quietly not be working.
-                pointer: root.parallax === 0 ? "off" : (root.pointed ? "tracking" : "waiting"),
+                drift: root.drift, driftDesktopOnly: root.driftDesktopOnly,
+                driftTravel: Math.round(root.driftTravel * 1000) / 1000, driftPeriod: r(root.driftPeriod),
+                driftSettle: r(root.driftSettle), driftDepth: r(root.driftDepth),
+                // Outputs whose workspace has windows, so the drift holds still
+                // there: the one part of it that depends on niri answering.
+                covered: Object.keys(root.busy).sort(),
                 monitors: root.sources
             });
         }
