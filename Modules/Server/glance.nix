@@ -30,6 +30,7 @@
     jellyfinPort = 8096; # also where Now Playing's posters load from
     shopPort = 9558;   # shopping-list (shopping.nix) — the Shopping page
     mcPort = 9559;     # minecraft-panel (minecraft.nix) — the Minecraft page
+    reqPort = 9561;    # requests-list (requests.nix) — the Requests page
     # The Minecraft page, its script and its stylesheet only exist while
     # minecraft-servers.nix has a server in it (minecraft-panel likewise).
     minecraft = lib.any (i: i.enable) (lib.attrValues config.my.minecraft.instances);
@@ -55,6 +56,8 @@
       "eclipse.js" = ../../Resources/Glance/eclipse.js;
       # the shared shopping list + recipes (SHARED with MarsBar)
       "shopping.js" = ../../Resources/Glance/shopping.js;
+      # the shared requests list (SHARED with MarsBar)
+      "requests.js" = ../../Resources/Glance/requests.js;
       # the Minecraft page (Asgard only)
       "minecraft.js" = ../../Resources/Glance/minecraft.js;
       "minecraft.css" = ../../Resources/Glance/minecraft.css;
@@ -717,7 +720,8 @@
     #   ec-main ec-tv ec-wolf ec-ctl ec-net ec-log  eclipse.js ← eclipse-control :9554
     #   sh-list (the list + its recipe book)      shopping.js ← shopping-list :9558
     #   mc (every Minecraft server)               minecraft.js ← minecraft-panel :9559 (Asgard only)
-    # net.js, eclipse.js, shopping.js (and cards.css) are SHARED with MarsBar, which
+    #   rq-list rq-copy (the requests list)       requests.js ← requests-list :9561
+    # net.js, eclipse.js, shopping.js, requests.js (and cards.css) are SHARED with MarsBar, which
     # draws the same cards through her serve proxy. See _livecard.nix.
     liveCard = import ./_livecard.nix lib;
 
@@ -812,6 +816,7 @@
         <script src="${asset "net.js"}" data-api-port="${toString netPort}" defer></script>
         <script src="${asset "eclipse.js"}" data-api-port="${toString eclipsePort}" defer></script>
         <script src="${asset "shopping.js"}" data-api-port="${toString shopPort}" data-who="Rock" defer></script>
+        <script src="${asset "requests.js"}" data-api-port="${toString reqPort}" data-who="Rock" data-admin defer></script>
       '' + lib.optionalString minecraft ''
         <link rel="stylesheet" href="${asset "minecraft.css"}">
         <script src="${asset "minecraft.js"}" data-api-port="${toString mcPort}" defer></script>
@@ -895,6 +900,31 @@
             {
               size = "full";
               widgets = [ (liveCard { id = "sh-list"; title = "Shopping list"; acc = "mint"; rune = "wunjo"; badge = "sh-live"; }) ];
+            }
+          ];
+        }
+
+        # ══════════════════════════════════════════════════════════════════
+        # Requests — what Kit-Kat would like changed or fixed
+        # ══════════════════════════════════════════════════════════════════
+        # The same list as the card at the foot of her MarsBar Home column
+        # (requests.js, from requests-list's /events stream on :9561 — see
+        # requests.nix). Here it has a tick on each entry and a Copy: what
+        # it copies is in the second card, numbered with who asked and when,
+        # ready to paste into a Claude Code session; then Remove takes those
+        # off her list too. data-admin on the script tag above is what turns
+        # the ticks and Copy on.
+        {
+          name = "Requests";
+          width = "slim";
+          columns = [
+            {
+              size = "full";
+              widgets = [ (liveCard { id = "rq-list"; title = "Requests"; acc = "mint"; rune = "berkano"; badge = "rq-live"; }) ];
+            }
+            {
+              size = "small";
+              widgets = [ (liveCard { id = "rq-copy"; title = "What gets copied"; acc = "teal"; rune = "inguz"; }) ];
             }
           ];
         }

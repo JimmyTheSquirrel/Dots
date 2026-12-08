@@ -405,8 +405,8 @@
       };
     };
 
-    # The one systemPackages outside default.nix: the restore command is built
-    # here, from the same paths as the backup it reads.
+    # Here and not in default.nix: the restore command is built from the same
+    # paths as the backup it reads (requests.nix does the same).
     environment.systemPackages = [ restore ];
   };
 }

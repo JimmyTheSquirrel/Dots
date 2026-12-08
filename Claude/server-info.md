@@ -139,7 +139,7 @@ temperatures could not be read at all.
 | File Browser       | 8081 | Tailscale only | Quantum fork. Credentials synced from sops |
 | asgard-stats       | 9552 | Tailscale only | `GET /stream` (SSE: 3 min of CPU/memory history on connect, then a snapshot every 2 s), `GET /snapshot`. Read-only: no verbs. CPU per thread, temps, fans, memory, every disk + the pool (`ismount`-checked, fs type, inodes), per-drive read/write rate (`/proc/diskstats`), SMART + drive identity/wear/self-test from `asgard-smart`; Jellyfin now-playing and SABnzbd queue/history only while a dashboard is connected. CORS only for `_origins.nix` |
 | tailscale-status-proxy | 9553 | **loopback only** | `GET /status` — the tailnet device list behind Glance's Yggdrasil widget (read server-side by Glance; no CORS) |
-| **Glance**         | 8888 | Tailscale only | Main dashboard (native systemd service, not container). Pages Asgard / Shopping / Eclipse / Minecraft / Power / Terminal — see *Dashboard — Glance* |
+| **Glance**         | 8888 | Tailscale only | Main dashboard (native systemd service, not container). Pages Asgard / Shopping / Requests / Eclipse / Minecraft / Power / Terminal — see *Dashboard — Glance* |
 | network-panel      | 9555 | Tailscale only | `GET /events` (SSE: LAN + tailnet throughput every second, latency, speed tests + history summary), `GET /api` (snapshot), `GET /history[?day=]`, `GET /history.csv`, `POST /run` and `POST /history/clear` (need `X-Dash: 1`). Backs the Network card on both dashboards; CORS only for `_origins.nix` |
 | eclipse-control    | 9554 | Tailscale only | Eclipse TV box API — `GET /events` (SSE: status, TV now-playing, Wolf streams, shared activity, busy), `GET /status`, `/act/<name>` verbs (incl. `reboot`) and `/wolf/stop/<id>` (POSTs need `X-Dash: 1`). Both dashboards draw the same panel from it. **Deliberately off the LAN**; that is why the LAN speed test needed 9557 |
 | eclipse speedtest sink | 9557 | **LAN + Tailscale** | Zero-filled payload only, no control surface. Opened via `networking.firewall.interfaces."enp3s0"` so the Pi can measure LAN throughput. Safe to expose *because* it has no verbs |
@@ -149,6 +149,7 @@ temperatures could not be read at all.
 | FlareSolverr       | 8191 | Tailscale only | **Native** (`services.flaresolverr`, 2026-11-24) — Cloudflare challenge solver for Suwayomi + Shelfarr |
 | Home Assistant     | 8123 | Tailscale only | Smart plugs — see `Claude/home-assistant.md` |
 | minecraft-panel    | 9559 | Tailscale only | `GET /events` (SSE: every server's phase, status ping, players, load, log tail, mods, backups, public IP), `GET /api`, `GET /mods/NAME.zip`, `POST /start\|stop\|restart\|backup\|probe\|cmd/NAME` (need `X-Dash: 1`). Backs the Minecraft page; CORS only for the `:8888` origins, and it **refuses clients outside the tailnet/loopback** (podman0 is trusted). See `Claude/minecraft.md` |
+| requests-list      | 9561 | Tailscale only | `GET /events` (SSE: the whole list), `GET /state`, `POST /items/add\|edit\|remove\|restore` (need `X-Dash: 1`, all idempotent). Kit-Kat's requests list behind the Requests page and her MarsBar card; CORS only for `_origins.nix`. User data, backed up to `/data/.state/backups/requests-list/` — see `Claude/requests.md` |
 | **Minecraft `dragons`** | 25565 | **Internet** (router port forward) + LAN + Tailscale | itzg/minecraft-server container, NeoForge 1.21.1. Other servers get their own ports — `Modules/Server/minecraft-servers.nix`, see `Claude/minecraft.md` |
 
 Nothing listens on 3001 / 3100 / 9090 / 9100 / 9101 / 9387 / 9708–9711 (the removed metrics
@@ -1315,9 +1316,11 @@ API, power from Home Assistant, light state from ha-bridge. For logs, use `journ
 
 ### Glance Dashboard (port 8888)
 
-**Pages:** Asgard · Shopping · Eclipse · Minecraft · Power · Terminal (rebuilt 2026-10-04 —
+**Pages:** Asgard · Shopping · Requests · Eclipse · Minecraft · Power · Terminal (rebuilt 2026-10-04 —
 the Downloads page was folded into a live card, Monitoring became Power and took the lights;
-**Minecraft** 2026-12-04, present only while a server is enabled — `Claude/minecraft.md`). The
+**Minecraft** 2026-12-04, present only while a server is enabled — `Claude/minecraft.md`;
+**Requests** 2026-12-08, Kit-Kat's list of changes and fixes — `Claude/requests.md`). ⚠ Seven
+tabs only just fit a `slim` page's bar — see `Claude/requests.md` → Seven tabs. The
 Overview page (2026-10-09) was retired 2026-12-04 — see *Retired: the Overview page* below.
 
 **Files:** `Modules/Server/glance.nix` (config + unit) · `Resources/Glance/`:
@@ -1384,6 +1387,7 @@ something at least every 15 s, so 40 s of silence = a half-open link → reconne
 | Network | `net.js` | `/events` | network-panel :9555 |
 | Eclipse, On the TV, Streams, Activity | `eclipse.js` | `/events` | eclipse-control :9554 |
 | Minecraft (Asgard only) | `minecraft.js` | `/events` | minecraft-panel :9559 |
+| Requests, What gets copied | `requests.js` | `/events` | requests-list :9561 |
 
 Every card **morphs** its new HTML into the DOM (dash.js — attributes and text only) rather than
 swapping `innerHTML`: that is what lets rings and bars animate between ticks and keeps posters

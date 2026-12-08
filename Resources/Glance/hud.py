@@ -535,6 +535,9 @@ ICONS = {
     "basket": "<path d='M3 10h18l-1.6 9.2a1 1 0 0 1-1 .8H5.6a1 1 0 0 1-1-.8zM7.5 10L11 4M16.5 10L13 4M9 14v3M12 14v3M15 14v3'/>",
     # a block, seen from above a corner — the Minecraft page
     "cube": "<path d='M12 2.8l8.2 4.6v9.2L12 21.2l-8.2-4.6V7.4z'/><path d='M3.8 7.4L12 12l8.2-4.6M12 12v9.2'/>",
+    # a clipboard with lines — Requests; and the copy mark — what gets copied
+    "note": "<path d='M9 3.5h6v3H9z'/><path d='M9 5H6.5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1H15M9 11h6M9 15h4'/>",
+    "copy": "<rect x='8.5' y='8.5' width='12' height='12' rx='1'/><path d='M15.5 8.5V5a1 1 0 0 0-1-1h-10a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h4'/>",
     # the host's facts
     "uptime": "<circle cx='12' cy='13' r='8'/><path d='M12 9v4l3 2M10 2h4M12 2v3'/>",
     "load": "<path d='M3 12h4l3-8 4 16 3-8h4'/>",

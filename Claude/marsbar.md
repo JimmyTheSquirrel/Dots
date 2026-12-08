@@ -27,6 +27,14 @@ her `/shop-api` serve mount), so a tick on either is on the other at once. Full 
 ⚠ That used up Glance's third column, so the read-only **Network** card moved to the foot of
 her **Eclipse** column. Her dots are now **Home · Shopping · Eclipse**.
 
+## Her requests (added 2026-12-08)
+
+A **Requests** card at the foot of her **Home** column (first dot, under Media): she writes
+down what she'd like changed or fixed, one thing per entry, instead of by word of mouth. The
+same list as rock's **Requests** page (`requests.js` through her `/req-api` serve mount), where
+he copies them into a Claude Code session and takes them off. Tap an entry to change its words,
+× to take it off (Undo). Full write-up: `Claude/requests.md`.
+
 ## Shelfarr on her dashboard (added 2026-11-14)
 
 A **Shelfarr** tile (`asgard:5056`) sits beside Jellyfin and Jellyseerr in the Media monitor —
@@ -64,9 +72,9 @@ silently and look identical to every other "stuck on pending" fault.
 - **The name.** MagicDNS names come from **machines**, not services, so a URL like
   `marsbar:1111` needs a machine called `marsbar`.
 - **Everything she uses is proxied onto her origin** by that node's `tailscale serve`
-  (`/ha`, `/eclipse-api`, `/net-api`, `/shop-api` below), so her browser never talks to
-  an Asgard port at all — the Eclipse, network and shopping cards work for her without
-  any grant on :9554 / :9555 / :9558.
+  (`/ha`, `/eclipse-api`, `/net-api`, `/shop-api`, `/req-api` below), so her browser never
+  talks to an Asgard port at all — the Eclipse, network, shopping and requests cards work for
+  her without any grant on :9554 / :9555 / :9558 / :9561.
 
 (A port-only grant like `asgard:1111` would also isolate her, but needs the same
 per-API grants or proxying, shows her Asgard in her device list, and loses the name.)
@@ -77,10 +85,11 @@ her browser ──► marsbar:1111 ──► tailscaled (userspace netstack, own
                                    ├── /ha/*         → 127.0.0.1:9556  ha-bridge
                                    ├── /eclipse-api/* → 127.0.0.1:9554  eclipse-control
                                    ├── /net-api/*    → 127.0.0.1:9555  network-panel
-                                   └── /shop-api/*   → 127.0.0.1:9558  shopping-list
+                                   ├── /shop-api/*   → 127.0.0.1:9558  shopping-list
+                                   └── /req-api/*    → 127.0.0.1:9561  requests-list
 ```
 
-Only `glance-marsbar` binds **loopback only**. The four APIs are shared with the
+Only `glance-marsbar` binds **loopback only**. The five APIs are shared with the
 admin dashboard, which calls them directly over Asgard's tailnet address, so they
 listen on `0.0.0.0` and are kept off the LAN by the firewall (none is in
 `allowedTCPPorts`; only `tailscale0` is trusted). Nothing here opens a port — the

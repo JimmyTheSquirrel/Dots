@@ -206,6 +206,8 @@ body::after {
 .rune-isa     { --icon: var(--ic-terminal); --tag: "ttyd"; }
 .rune-wunjo   { --icon: var(--ic-basket);   --tag: "Shared list"; }
 .rune-hagalaz { --icon: var(--ic-cube);     --tag: "Game servers"; }
+.rune-berkano { --icon: var(--ic-note);     --tag: "Shared with MarsBar"; }
+.rune-inguz   { --icon: var(--ic-copy);     --tag: "For Claude Code"; }
 
 /* ── Panels ───────────────────────────────────────────────────────────────────
    Every card: dark glass (::before, chamfered by clip-path, faint scanlines,
@@ -389,10 +391,12 @@ body::after {
   font-family: var(--ag-title);
   font-weight: 500;
   font-size: 1.15rem;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--ag-text-dim);
-  padding: 0.55em 1.4em;
+  /* 1em a side, not more: seven tabs have to fit a `slim` page's bar
+     (869px) without the last one running under the colour picker. */
+  padding: 0.55em 1em;
   margin: 0 1px;
   border: none !important;
   clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
@@ -1459,6 +1463,10 @@ html[data-ha-link="offline"] :is(.ag-swatches, .ag-bright) { filter: saturate(0.
 .widget :is(.sh-row:not(.done):not(.flagged), .shx-row) { border-color: var(--ag-line); }
 .sh-toast { border-radius: 2px; font-family: inherit; }
 .sh-toast button { border-radius: 2px; font-family: var(--ag-title); letter-spacing: 0.1em; }
+/* The requests list (cards.css .rq-*, built from the shopping list's parts, so
+   those are squared above): its own boxes squared too, the pre in the mono. */
+.widget :is(.rq-row, .rq-copied, .rq-pre) { border-radius: 2px; }
+.widget .rq-row:not(.on):not(.lit):not(.editing) { border-color: var(--ag-line); }
 /* The sheet lives on <body>, outside every .widget: the same HUD squaring and
    type, and a neon edge in the viewer's colour. */
 .sh-scrim .sh-sheet { border-radius: 2px; border-color: color-mix(in srgb, var(--acc) 45%, transparent);

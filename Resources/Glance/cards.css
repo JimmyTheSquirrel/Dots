@@ -1279,6 +1279,89 @@ html.sh-locked, html.sh-locked body { overflow: hidden; }
   .sh-row.flash, .sh-stepper, .shx-pick, .shx-ed, .sh-picgrid, .sh-compose.nudge { animation: none; }
 }
 
+/* ════════════════════════════════════════════════════════════════════════════
+   Requests (requests.js, fed by requests-list's /events)
+   Both dashboards. It borrows the shopping list's parts — .sh-in, .sh-btn,
+   .sh-x, .sh-empty, .sh-foot, .sh-toast, and the .sh-hero heading with its
+   .sh-ill line art — so asgard.css's HUD squaring and her purple reach it with
+   no rules of their own. Tokens only, never a literal colour.
+   ════════════════════════════════════════════════════════════════════════════ */
+#rq-list .ags-skel { height: 300px; }
+#rq-copy .ags-skel { height: 220px; }
+.rq { display: flex; flex-direction: column; gap: 12px; container: rq / inline-size; }
+.rq-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.rq-sub { margin: 0; font-size: 1.3rem; color: var(--ag-text-dim); }
+.rq-sub b { color: var(--ag-text); font-weight: 600; }
+
+/* the add box: a roomy textarea and a full-width button on hers, one line on his */
+.rq-add { display: flex; flex-direction: column; gap: 8px; }
+.rq-add.row { flex-direction: row; }
+.rq-add.row .sh-btn { flex: none; min-height: 44px; }
+.rq-go { width: 100%; min-height: 46px; font-size: 1.4rem; }
+.rq-hint { margin: 0 2px; font-size: 1.2rem; line-height: 1.45; color: var(--ag-text-faint); }
+
+/* the entries — on hers the whole entry is the tap target that opens it */
+.rq-items { display: flex; flex-direction: column; gap: 8px; }
+.rq-row { display: flex; align-items: flex-start; gap: 4px; padding: 4px 4px 4px 14px;
+  border: 1px solid var(--ag-line); border-radius: 14px; background: var(--ag-tile);
+  transition: border-color 0.2s, background-color 0.2s; }
+.rq-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 9px 0; font: inherit; color: inherit;
+  text-align: left; background: none; border: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.rq-text { font-size: 1.4rem; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; color: var(--ag-text); }
+.rq-meta { font-size: 1.15rem; color: var(--ag-text-faint); }
+.rq-row > .sh-x { width: 44px; height: 44px; }
+@media (hover: hover) { button.rq-main:hover .rq-text { color: var(--acc); } }
+.rq-row.editing { padding: 10px; border-color: var(--acc); }
+.rq-ed { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.rq-ed-act { display: flex; gap: 8px; }
+.rq-ed-act .sh-btn { flex: 1; min-height: 44px; }
+
+/* his: a tick on each, Tick all + Copy above, and Keep / Remove after a copy */
+.rq.admin .rq-main { flex-direction: row; align-items: flex-start; gap: 12px; }
+.rq-tick { flex: none; width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--acc); cursor: pointer; }
+.rq-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.rq.admin .rq-text { font-size: 1.35rem; }
+.rq.admin .rq-row > .sh-x { width: 38px; height: 38px; }
+.rq-row.on { border-color: color-mix(in srgb, var(--acc) 40%, transparent); background: color-mix(in srgb, var(--acc) 6%, var(--ag-tile)); }
+.rq-row.lit { border-color: color-mix(in srgb, var(--acc) 70%, transparent); background: color-mix(in srgb, var(--acc) 13%, var(--ag-tile)); }
+.rq-bar:empty { display: none; }
+.rq-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rq-tools .sh-btn svg { width: 15px; height: 15px; stroke-width: 2; }
+.rq-copied { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; padding: 8px 8px 8px 14px; font-size: 1.3rem;
+  border: 1px solid var(--acc); border-radius: 12px; background: color-mix(in srgb, var(--acc) 10%, transparent); }
+.rq-copied span { flex: 1; min-width: 12em; }
+.rq-empty { padding: 22px 16px; }
+
+/* his second card: exactly what Copy puts on the clipboard */
+.rq-prev { display: flex; flex-direction: column; gap: 10px; }
+.rq-note { margin: 0; font-size: 1.3rem; line-height: 1.5; color: var(--ag-text-dim); }
+.rq-pre { margin: 0; max-height: 620px; overflow: auto; padding: 12px 14px; font-family: ui-monospace, "JetBrains Mono", monospace;
+  font-size: 1.2rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ag-text);
+  background: var(--ag-well); border: 1px solid var(--ag-line); border-radius: 12px; -webkit-user-select: text; user-select: text; }
+.rq-pre:focus-visible { outline: 1px solid var(--acc); outline-offset: 2px; }
+
+/* the heading's drawing: .sh-ill's classes, plus a pencil that writes and a
+   bug (for the bugs) that fidgets — still for reduced motion (.sh-ill *). */
+.rq-ill .bug ellipse { fill: color-mix(in srgb, var(--k2) 45%, transparent); stroke: var(--k2); stroke-width: 2.4; }
+.rq-ill .bug :is(.legs, .seam) { fill: none; stroke: var(--k2); stroke-width: 2; stroke-linecap: round; }
+.rq-ill .bug .spot { fill: var(--k2); }
+.rq-ill :is(.bug, .pencil) { transform-box: fill-box; transform-origin: center; }
+.rq-ill .bug { animation: rq-fidget 4.6s ease-in-out infinite; }
+.rq-ill .pencil { animation: rq-write 3.2s ease-in-out infinite; }
+@keyframes rq-fidget { 0%, 30%, 100% { transform: none; } 40%, 55% { transform: translate(-3px, 2px) rotate(-10deg); } 65% { transform: translate(-1px, 1px) rotate(4deg); } }
+@keyframes rq-write { 0%, 100% { transform: none; } 25% { transform: translate(-2px, 1.5px); } 50% { transform: translate(1px, -1px); } 75% { transform: translate(-1.5px, 2px); } }
+@container rq (max-width: 360px) {
+  .rq-hero .sh-hero-t { max-width: 60%; }
+  .rq-hero .sh-ill { width: 128px; right: 2px; }
+}
+@container rq (min-width: 700px) {
+  .rq-hero { min-height: 186px; padding: 26px 30px; }
+  .rq-hero .sh-ill { width: 206px; right: 30px; }
+  .rq-hero .sh-script { font-size: 7.4rem; }
+  .rq-hero .sh-swash { width: 230px; }
+}
+@media (prefers-reduced-motion: reduce) { .rq-row { transition: none; } }
+
 /* ── The colour picker (theme.js) — its base look, both dashboards ─────────────
    In place of Glance's own theme picker (hidden: its presets fight these
    stylesheets). Kept as weak as it can be so a dashboard restyles it freely

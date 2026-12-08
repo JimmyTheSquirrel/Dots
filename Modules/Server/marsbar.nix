@@ -16,9 +16,10 @@
   #                                      ├── /ha/*         → 127.0.0.1:9556  ha-bridge
   #                                      ├── /eclipse-api/* → 127.0.0.1:9554  eclipse-control
   #                                      ├── /net-api/*    → 127.0.0.1:9555  network-panel
-  #                                      └── /shop-api/*   → 127.0.0.1:9558  shopping-list
+  #                                      ├── /shop-api/*   → 127.0.0.1:9558  shopping-list
+  #                                      └── /req-api/*    → 127.0.0.1:9561  requests-list
   #
-  # Only Glance itself binds loopback-only. The other four are shared with the
+  # Only Glance itself binds loopback-only. The other five are shared with the
   # admin dashboard, which calls them directly over Asgard's own tailnet address,
   # so they listen on 0.0.0.0 — kept off the LAN by the firewall (none of their
   # ports is in allowedTCPPorts; only tailscale0 is trusted). Nothing here opens a
@@ -33,6 +34,7 @@
     eclipsePort = 9554; # eclipse-control from Modules/Server/eclipse.nix (drives the Pi over SSH)
     netPort = 9555;     # network-panel from Modules/Server/network.nix (Asgard's live throughput)
     shopPort = 9558;    # shopping-list from Modules/Server/shopping.nix (the list you share)
+    reqPort = 9561;     # requests-list from Modules/Server/requests.nix (her requests for rock)
 
     tsDir = "/run/tailscale-marsbar";
     tsSocket = "${tsDir}/tailscaled.sock";
@@ -64,6 +66,9 @@
       # the shopping list + recipes she shares with rock — the SAME card as
       # his Shopping page, one live list between the two dashboards
       "shopping.js" = ../../Resources/Glance/shopping.js;
+      # her requests list — what she'd like changed or fixed; the SAME list as
+      # his Requests page, where he copies them out and takes them off
+      "requests.js" = ../../Resources/Glance/requests.js;
       # her colour picker (the "marsbar" profile of Asgard's own picker) and the
       # cats it can put all over the page
       "theme.js" = ../../Resources/Glance/theme.js;
@@ -302,6 +307,7 @@
         <script src="${asset "eclipse.js"}" data-api="/eclipse-api" data-jellyfin="http://asgard:8096" defer></script>
         <script src="${asset "net.js"}" data-api="/net-api" data-readonly defer></script>
         <script src="${asset "shopping.js"}" data-api="/shop-api" data-who="Kit-Kat" defer></script>
+        <script src="${asset "requests.js"}" data-api="/req-api" data-who="Kit-Kat" defer></script>
         <script src="${asset "garden.js"}" defer></script>
       '';
 
@@ -370,6 +376,11 @@
                     { title = "Shelfarr"; url = "http://asgard:5056"; icon = "sh:shelfarr.png"; }
                   ];
                 }
+                # Her requests — anything she'd like changed or fixed, one per
+                # entry, instead of by word of mouth. requests.js through her
+                # /req-api mount; the same list as rock's Requests page, where
+                # he copies them into a Claude Code session and takes them off.
+                (liveCard { id = "rq-list"; title = "Requests"; badge = "rq-live"; })
               ];
             }
             # The shopping list, its recipe book folded in at the top — ONE
@@ -513,6 +524,9 @@
         # The shared shopping list + recipes (Modules/Server/shopping.nix): its
         # /events stream and its writes, on her origin like the others.
         ${ts} serve --bg --http=${toString servePort} --set-path=/shop-api http://127.0.0.1:${toString shopPort}
+
+        # Her requests list (Modules/Server/requests.nix), the same way.
+        ${ts} serve --bg --http=${toString servePort} --set-path=/req-api http://127.0.0.1:${toString reqPort}
 
         # HTTP ONLY — deliberately no HTTPS/443 here.
         #
