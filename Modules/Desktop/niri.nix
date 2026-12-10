@@ -353,6 +353,26 @@
       category = "Media";
       action.spawn-sh = "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle";
     }
+    # Numpad minus (the key directly above numpad +) as a mic mute toggle, on
+    # rock's ask. `KP_Subtract` is the keysym that key sends with Num Lock both
+    # on and off — unlike KP_1/KP_End, the numpad operators do not change
+    # keysym with the Num Lock state, so one bind covers both.
+    #
+    # Deliberately BARE, with no modifier: that means niri swallows numpad minus
+    # globally and no application ever sees it again. Nothing here uses it, but
+    # if something ever does (an emulator, Blender, a game), the fix is to make
+    # this `Mod+KP_Subtract` rather than to add an exception.
+    #
+    # Goes through noctalia rather than straight to `wpctl` so the mute shows on
+    # screen. A mute key you cannot see the state of is worse than none, and
+    # noctalia's own dispatcher is what raises the mic OSD — the same path the
+    # bar's mic button takes. It toggles the default source either way.
+    {
+      key = "KP_Subtract";
+      title = "Mute Mic";
+      category = "Media";
+      action.spawn-sh = "noctalia msg mic-mute";
+    }
     {
       key = "XF86AudioNext";
       title = "Next Track";
