@@ -13,11 +13,10 @@
 //   <script src="/assets/lights.js?v=…" data-api="/ha" defer></script>
 //   <script src="/assets/lights.js?v=…" data-api-port="9556" defer></script>
 // data-api is a base URL (MarsBar: /ha, proxied by tailscale serve on her own
-// origin); data-api-port builds http://<this hostname>:<port> instead, which is
-// what the main Glance needs so it keeps working when opened by IP. It must be a
-// file in the assets dir, not inline: Glance injects widget markup with
-// innerHTML, which never runs <script>, and inline JS in the YAML has already
-// broken the config once (see Modules/Server/marsbar.nix).
+// origin); data-api-port builds http://<this hostname>:<port> instead (the
+// admin Glance used it, to keep working when opened by IP). It is a file, not
+// inline script, because both dashboards were Glances until 2026-12-10, and
+// Glance injects widget markup with innerHTML, which never runs <script>.
 //
 // ── Markup contract ─────────────────────────────────────────────────────────
 //   data-ha-entity="switch.x"   painted: gets data-ha-state="on|off|unavailable|

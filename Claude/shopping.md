@@ -5,8 +5,8 @@
 **Client:** `Resources/Glance/shopping.js` (one script, BOTH dashboards) · styles in
 `Resources/Glance/cards.css` (tokens; rock's app maps them onto its theme in `app.css`)
 **Where:** rock's Asgard app (`asgard:8888`) → **Lists → Shopping** (`Claude/asgard-app.md`;
-until 2026-12-10 the admin Glance's **Shopping** page) · her MarsBar → the **second dot**,
-Home · **Shopping** · Eclipse
+until 2026-12-10 the admin Glance's **Shopping** page) · her MarsBar app → the **Shopping**
+tab
 **Built:** 2026-11-24
 
 One list for the two of you. A tick on her phone in the shop is on rock's screen before
@@ -263,7 +263,7 @@ in the .py — ⚠ their metric tables must agree)
 **The headings (Shopping, Pantry, Recipes)**
 - The title is **Dancing Script Bold** — from nixpkgs (`pkgs.dancing-script`), served by
   both dashboards next to cards.css at `fonts/dancing-script-bold.ttf` (the app's file tree
-  in `asgard-app.nix`, MarsBar's `/assets/fonts/` from marsbar.nix's asset farm) and loaded by `@font-face "Shop Script"` in cards.css, whose
+  in `asgard-app.nix`, MarsBar's in `marsbar.nix`) and loaded by `@font-face "Shop Script"` in cards.css, whose
   relative `url("fonts/…")` resolves next to cards.css. Nothing is fetched from the web.
   It's gradient-filled in the tab's colour with a swash underneath. Neon (Beon) and a
   cookbook serif (Fraunces) were mocked up too; handwritten was picked for both dashboards.
@@ -272,8 +272,8 @@ in the .py — ⚠ their metric tables must agree)
   both colour pickers. The pot's steam and bubbles, the trolley's goods bobbing and the
   sparkles are CSS animations, still under reduced motion. On the admin Glance's HUD (asgard.css, gone 2026-12-10) the heading got a grid instead of dots and the drawing
   glowed; everything was squared and the tab labels were Orbitron. rock's app draws it as cards.css does, in its theme's tokens.
-- `--ag-alt` (the second colour) is a token each theme defines — `marsbar.css`
-  (`hsl(var(--mb-h2) …)`) and rock's `app.css` (the picture's `--ter`) — so cards.css stays
+- `--ag-alt` (the second colour) is a token each app defines — MarsBar's `app.css` (her
+  garden's `--ter`) and rock's `app.css` (the picture's `--ter`) — so cards.css stays
   theme-neutral.
 
 **Sheets — one system for every editor**
@@ -382,10 +382,7 @@ arr databases. All in `Modules/Server/shopping.nix`:
 - ⚠ **`/shop-api` is a persisted serve mount** (see `Claude/marsbar.md` → serve mounts).
   Renaming it needs an explicit `tailscale serve --http=1111 --set-path=/shop-api off` on
   the marsbar node; deleting the Nix line does not remove it. And it must never collide
-  with a Glance page slug — hence the `-api` suffix.
-- ⚠ **MarsBar has used all three of Glance's columns.** Shopping took the third; the
-  read-only Network card moved to the foot of her Eclipse column. A fourth section there
-  means a second page (behind ☰) or sharing a column.
+  with one of the app's own files — hence the `-api` suffix.
 - **The aisle tables live in the client** (`AISLES`, `WORDS`, `PHRASES` in shopping.js).
   The server stores whatever `[a-z]{1,12}` it's given; an id the client doesn't know is
   drawn under Other. `key()` (what counts as "the same item") exists in BOTH files — keep
@@ -411,4 +408,4 @@ arr databases. All in `Modules/Server/shopping.nix`:
   used to float mid-screen. While a sheet is open it moves to the **top** (`.top`), and
   `openSheet`/`closeSheet` re-place one that's already showing (`placeToast()`).
 - ⚠ Glance overrides `HTMLElement.prototype.animate` — the row animations use
-  `Element.prototype.animate` (as garden.js does).
+  `Element.prototype.animate` (harmless outside Glance too).

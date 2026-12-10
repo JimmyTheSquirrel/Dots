@@ -6,7 +6,8 @@
 `rain.fs`, `minecraft.js` + `minecraft.css`, `walls/{cove,autumn,jungle}.jpg`, `yggdrasil.png`,
 `icon.svg`, `manifest.webmanifest`
 **Shared with MarsBar, loaded unchanged:** `Resources/Glance/{dash.js,lights.js,eclipse.js,
-shopping.js,requests.js,cards.css}`
+shopping.js,requests.js,cards.css}` — and **the server itself**: MarsBar runs this same
+`asgard-app.py` as its own unit (`Claude/marsbar.md`)
 **URL:** `http://asgard:8888/` · for rock only (Kit-Kat's dashboard is MarsBar)
 **Built:** 2026-12-10 — designed on a claude.ai design canvas over seven rounds (the last one
 *Asgard in the rain*), then built here. It **replaced the admin Glance** that was on this port;
@@ -37,7 +38,9 @@ open, it is the old Minecraft page — `Claude/minecraft.md` → The dashboard.
 ## How it is built
 
 **`asgard-app.py`** (stdlib Python, DynamicUser) does four things — its docstring has the
-detail:
+detail. ⚠ **It is MarsBar's server too** (unit `marsbar-app`, loopback :8890, its own
+`APP_DIR`/`APP_PROXY`), so a change here is a change to both dashboards: test both.
+
 
 1. **Serves the page** from `APP_DIR`, a `pkgs.linkFarm` of the files above, `config.json`,
    the two PNG icons (rendered from `icon.svg` by `rsvg-convert` at build time) and two fonts
@@ -67,7 +70,8 @@ detail:
    EventSource, and `mux.js` feeds them all from one real one. The server reads each backend
    stream on its own thread, retries one that drops, and tells the page (`_down`).
 4. **`/app-api/services`** — probes every entry of the `services` list in `asgard-app.nix`
-   (any answer below 500 is up) and lists `podman-*.service`, cached 30 s.
+   (any answer below 500 is up) and lists `podman-*.service`, cached 30 s. With
+   `APP_SERVICES` empty (MarsBar) the route answers 404.
 
 **`asgard-app.nix`** writes `config.json` from `_plugs.nix` (plugs, the group, bulbs, presets,
 the custom channels, the room sensor), the Jellyfin URL, SABnzbd's port, the tariff (`rate`,
@@ -80,7 +84,7 @@ names them.
 
 ### The shared scripts
 
-They are MarsBar's, unchanged. Each takes its API from `data-api` on its script tag (`ha`,
+They are shared with MarsBar, unchanged. Each takes its API from `data-api` on its script tag (`ha`,
 `eclipse-api`, `shop-api`, `req-api`, `mc-api` — relative, through the app's mounts). `app.js`
 adds them with `loadScript()`; `document.currentScript` works for an inserted script, which is
 what they read. `cards.css` is written against tokens (`--ag-*`, `--s1…`, `--acc`,
@@ -186,6 +190,7 @@ module on its own.
 
 ## Next
 
-- **MarsBar gets the same treatment** (rock, 2026-12-10) — a phone app of her own. Then
-  `Resources/Glance/` can shrink to what is still shared, and `theme.js`'s and `garden.js`'s
-  Asgard branches can go.
+- ✅ **MarsBar got the same treatment** (2026-12-10) — a phone app of her own on this server,
+  `Claude/marsbar.md`. `theme.js`, `garden.js` and the fun themes went with her Glance, so
+  `Resources/Glance/` holds only what the two apps share (plus `net.js`, hers, and
+  `tailscale-status.py`, this app's).

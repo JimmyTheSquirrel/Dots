@@ -1,0 +1,559 @@
+// ════════════════════════════════════════════════════════════════════════════
+// app.js — Kit-Kat's MarsBar app: five tabs (Home, Lights, Shopping, Eclipse,
+// Requests) and Settings, the "Night garden" design. Served on her own
+// tailnet node, marsbar:1111 (Modules/Server/marsbar.nix), by the same server
+// as rock's app (Resources/Asgard-App/asgard-app.py), and every stream goes
+// down one connection through its mux.js.
+//
+// What draws what:
+//   Home, Lights, Settings, the top bar         this file
+//   the lights' switches, swatches and sliders  lights.js (shared, unchanged):
+//                                               this file writes the markup
+//                                               with its data-ha-* contract and
+//                                               lights.js owns their state
+//   Shopping                                    shopping.js (shared)
+//   Eclipse                                     eclipse.js + net.js, read-only
+//                                               (shared)
+//   Requests                                    requests.js (shared)
+//
+// ⚠ The Lights tab is the SAME set of controls as rock's House tab
+// (Resources/Asgard-App/app.js → buildHouse), against the same contract.
+// Add a control to one and add it to the other, or the two drift.
+//
+// Home shows the lights she picks (Edit, or Settings → Lights on Home), kept
+// on this phone; config.json says which to start with. Every light is always
+// on the Lights tab.
+//
+// Settings live in localStorage ("marsbar-app"), per phone; index.html reads
+// the look from there before the first paint.
+// ════════════════════════════════════════════════════════════════════════════
+(function () {
+  "use strict";
+  var D = window.Dash;
+  if (!D) return;
+  var esc = D.esc, root = document.documentElement;
+  function $(id) { return document.getElementById(id); }
+  function q(sel) { return document.querySelector(sel); }
+  function each(sel, fn, el) { Array.prototype.forEach.call((el || document).querySelectorAll(sel), fn); }
+
+  // ── her settings, per phone ────────────────────────────────────────────────
+  var KEY = "marsbar-app";
+  var DEF = { theme: "lavender", font: "plain", clock: "12", bfly: true, ff: true, sway: true, home: null };
+  var P = (function () {
+    var s = {}, o = {};
+    try { s = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { s = {}; }
+    Object.keys(DEF).forEach(function (k) { o[k] = s[k] !== undefined ? s[k] : DEF[k]; });
+    return o;
+  })();
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch (e) { /* private window */ } }
+
+  var THEMES = [
+    { k: "lavender", name: "Lavender", sub: "your own, with the vine's green", a: "#ca99f5", b: "#8fd6b0", base: "#121014" },
+    { k: "cherry", name: "Cherry blossom", sub: "pink and new leaves", a: "#ffa6c9", b: "#b5e6a0", base: "#141012" },
+    { k: "lagoon", name: "Lagoon", sub: "aqua and lilac", a: "#7ee0e6", b: "#c8a8ff", base: "#101414" },
+    { k: "moon", name: "Moonlight", sub: "silver blue and lilac", a: "#b9d4ff", b: "#d8b8ff", base: "#101214" }
+  ];
+  var FONTS = [
+    { k: "plain", name: "Plain", sub: "the same font as the rest, in bold" },
+    { k: "round", name: "Rounded", sub: "soft and friendly" },
+    { k: "serif", name: "Serif", sub: "like a cookbook" },
+    { k: "script", name: "Handwritten", sub: "the cursive one" }
+  ];
+  function theme() { return THEMES.filter(function (t) { return t.k === P.theme; })[0] || THEMES[0]; }
+
+  // ── line icons (24 grid) ───────────────────────────────────────────────────
+  var LI = {
+    home: '<path d="M3.5 11L12 4l8.5 7"/><path d="M6 9.5V20h12V9.5"/>',
+    bulb: '<path d="M9.5 18h5M10.5 21h3"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/>',
+    spark: '<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9"/>',
+    tv: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/>',
+    play: '<path d="M8 5v14l11-7z"/>',
+    pause: '<path d="M8 5v14M16 5v14"/>',
+    film: '<rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M10 9.2v5.6l4.8-2.8z"/>',
+    ask: '<path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v8a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 3.5V17A2.5 2.5 0 0 1 4 14.5z"/><path d="M12 7.5v6M9 10.5h6"/>',
+    book: '<path d="M5 4.5h5.5A2.5 2.5 0 0 1 13 7v13a2 2 0 0 0-2-2H5z"/><path d="M19 4.5h-3.5A2.5 2.5 0 0 0 13 7v13a2 2 0 0 1 2-2h4z"/>',
+    power: '<path d="M12 3v8"/><path d="M6.4 7a8 8 0 1 0 11.2 0"/>',
+    pencil: '<path d="M15.5 5.5l3 3L8 19H5v-3z"/><path d="M13.5 7.5l3 3"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/>',
+    chev: '<path d="M9 6l6 6-6 6"/>',
+    back: '<path d="M15 6l-6 6 6 6"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    type: '<path d="M5 7V5h14v2M12 5v14M9 19h6"/>',
+    palette: '<path d="M12 3a9 9 0 0 0 0 18c1.2 0 1.8-.9 1.4-1.9-.5-1.2.3-2.4 1.6-2.4H17a4 4 0 0 0 4-4c0-5.2-4-9.7-9-9.7z"/><path d="M7.5 11.5h.01M10 7.5h.01M14.5 7.5h.01"/>',
+    flower: '<circle cx="12" cy="10" r="2.2"/><path d="M12 7.8c-1-3.3 2-3.3 1.2-.2M14.1 9.3c3.1-1.3 3.4 1.7.3 1.6M13.4 12c1.9 2.8-.9 3.8-1.4.8M10.6 12c-1.9 2.8.9 3.8 1.4.8M9.9 9.3c-3.1-1.3-3.4 1.7-.3 1.6"/><path d="M12 12.5V21M12 17c-2-2.2-4.5-2.2-5.5-1.5M12 18.5c2-2.2 4.5-2.2 5.5-1.5"/>',
+    fly: '<path d="M12 7v12"/><path d="M12 9C9 4.5 4 4 4.2 8.2c.2 3 3.6 3.8 7.8 3.3"/><path d="M12 9c3-4.5 8-5 7.8-.8-.2 3-3.6 3.8-7.8 3.3"/><path d="M12 12c-3 .5-6 2.4-5 5 .9 2 3.6.6 5-2.5"/><path d="M12 12c3 .5 6 2.4 5 5-.9 2-3.6.6-5-2.5"/>',
+    glow: '<circle cx="12" cy="12" r="2.5"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2 2M16.4 16.4l2 2M5.6 18.4l2-2M16.4 7.6l2-2"/>',
+    clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.5h.01"/>'
+  };
+  function ic(n) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + (LI[n] || "") + "</svg>"; }
+
+  // ── formatting ────────────────────────────────────────────────────────────
+  var DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  function num(v) { var n = parseFloat(v); return isFinite(n) ? n : null; }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function hm(d) {
+    var h = d.getHours(), m = d.getMinutes();
+    return P.clock === "24" ? pad(h) + ":" + pad(m) : (h % 12 || 12) + ":" + pad(m) + " " + (h < 12 ? "am" : "pm");
+  }
+
+  function card(inner, extra) { return '<article class="card"' + (extra || "") + ">" + inner + "</article>"; }
+  function head(icon, title, right) {
+    return '<div class="head"><span class="head-l">' + ic(icon) + "<b>" + title + "</b></span>" + (right ? '<span class="head-r">' + right + "</span>" : "") + "</div>";
+  }
+  function empty(text, icon) { return '<div class="empty">' + ic(icon || "info") + "<span>" + text + "</span></div>"; }
+  function sw(label, on, attrs) {
+    return '<button type="button" class="sw" role="switch" aria-checked="' + (on ? "true" : "false") + '" aria-label="' + esc(label) + '"' + (attrs || "") + "><span></span></button>";
+  }
+  function setText(el, t) { if (el && el.textContent !== t) el.textContent = t; }
+  function setFlag(el, name, on) { if (!el) return; if (on) { if (!el.hasAttribute(name)) el.setAttribute(name, ""); } else el.removeAttribute(name); }
+
+  // ── state ─────────────────────────────────────────────────────────────────
+  var CFG = null;
+  var st = { view: "home", settings: false, ha: {}, tv: null, bulb: 0, minute: "" };
+
+  // ── rendering, batched ────────────────────────────────────────────────────
+  var dirty = {}, raf = 0;
+  function soon(what) {
+    (what || "all").split(" ").forEach(function (k) { dirty[k] = 1; });
+    if (!raf) raf = requestAnimationFrame(flush);
+  }
+  function flush() {
+    raf = 0;
+    if (document.hidden) return;   // repainted in full when it is shown again
+    var d = dirty, all = d.all, v = st.settings ? "settings" : st.view;
+    dirty = {};
+    renderTop();
+    if (CFG && (all || d.ha)) updateLights();
+    if (v === "home") { renderHero(); if (all || d.tv) renderTv(); }
+    else if (v === "settings" && (all || d.settings)) renderSettings();
+  }
+
+  // ── the top bar ───────────────────────────────────────────────────────────
+  // What the TV is playing, from Jellyfin through eclipse-control; a tap opens
+  // Eclipse. A show is named by the show, not the episode.
+  function playing() {
+    var p = st.tv && st.tv.ok && (st.tv.playing || [])[0];
+    if (!p) return null;
+    var show = p.sub && / · S\d/.test(p.sub) ? p.sub.split(" · ")[0] : p.title;
+    return { name: show || p.title, paused: !!p.paused };
+  }
+  function renderTop() {
+    setText($("tb-clock"), hm(new Date()).toUpperCase());
+    var p = playing(), el = $("tb-now");
+    el.hidden = !p;
+    if (p) {
+      D.paint(el, ic(p.paused ? "pause" : "play") + "<span>" + esc(p.name) + '</span><span class="tb-viz"><i></i><i></i><i></i><i></i><i></i></span>');
+      el.classList.toggle("paused", p.paused);
+      el.setAttribute("aria-label", p.name + (p.paused ? ", paused" : "") + " on the TV. Open Eclipse");
+    }
+  }
+
+  // ══ HOME ══════════════════════════════════════════════════════════════════
+  function renderHero() {
+    var now = new Date(), key = now.toDateString() + hm(now);
+    if (key === st.minute) return;
+    st.minute = key;
+    D.paint($("hero"), '<div class="hero"><div class="hero-d">' + DAYS[now.getDay()] + '</div><div class="hero-t"><span>' + hm(now) +
+      "<i></i>" + now.getDate() + " " + MONTHS[now.getMonth()] + "</span></div></div>");
+  }
+
+  // Every light Home can show, in the Lights tab's order: the lounge room's
+  // switch, each lamp, then the bedside bulbs.
+  function homeChoices() {
+    var C = CFG, out = [{ e: C.group.entity, kind: "group", name: C.group.name, room: "all " + C.lights.length + " together" }];
+    C.lights.forEach(function (p) { out.push({ e: p.entity, kind: "light", name: p.name, room: p.room, p: p }); });
+    C.bulbs.forEach(function (b) { out.push({ e: b.entity, kind: "bulb", name: b.name, room: b.room, b: b }); });
+    return out;
+  }
+  function homePicks() {
+    var all = homeChoices().map(function (c) { return c.e; });
+    var picks = Array.isArray(P.home) ? P.home : CFG.home || [];
+    return picks.filter(function (e) { return all.indexOf(e) >= 0; });
+  }
+  function haState(e) { var s = st.ha[e]; return s === undefined ? "unknown" : s; }
+
+  // One light's row: the same on Home and on the Lights tab. lights.js paints
+  // the switch; updateLights() the line under the name and the glowing tile.
+  function lampRow(c, k) {
+    var icon = c.kind === "bulb" ? "bulb" : /christmas|fairy/i.test(c.e + c.name) ? "spark" : "bulb";
+    return '<div class="lrow" data-lrow="' + c.e + '"' + (c.kind === "light" ? ' style="--lc:' + LAMP_C[k % LAMP_C.length] + '"' : "") + '><span class="ti">' + ic(icon) +
+      '</span><span class="row-b"><span class="row-t">' + esc(c.name) + '</span><span class="row-s" data-lsub="' + c.e + '"></span></span>' +
+      '<button type="button" class="sw" role="switch" aria-checked="' + (st.ha[c.e] === "on") + '" aria-label="' + esc(c.name) + '" data-ha-entity="' + c.e +
+      '" data-ha-state="' + haState(c.e) + '" data-ha-toggle><span></span></button></div>';
+  }
+  function groupBox(withNote) {
+    var G = CFG.group;
+    return '<div class="grp-box"><div class="grp" data-grp><span class="ti big">' + ic("home") + '</span><div class="grp-b"><b>' + esc(G.name) +
+      '</b><small data-gline></small></div><button type="button" class="sw" role="switch" aria-checked="' + (st.ha[G.entity] === "on") + '" aria-label="All ' +
+      esc(G.name.toLowerCase()) + ' lights" data-ha-entity="' + G.entity + '" data-ha-state="' + haState(G.entity) + '" data-ha-toggle data-ha-members="' +
+      G.members.join(" ") + '"><span></span></button></div>' +
+      (withNote ? '<span class="note">The switch turns all ' + CFG.lights.length + " on or off together</span>" : "") + "</div>";
+  }
+
+  function buildHomeLights() {
+    var picks = homePicks(), rows = "";
+    homeChoices().forEach(function (c, k) {
+      if (picks.indexOf(c.e) < 0) return;
+      rows += c.kind === "group" ? groupBox(true) : lampRow(c, k - 1);
+    });
+    $("home-lights").innerHTML = card(
+      '<div class="head"><span class="head-l">' + ic("bulb") + "<b>Lights</b></span>" +
+      '<span class="btns"><button type="button" class="btn" data-act="edit">Edit</button><button type="button" class="btn" data-act="alloff">' + ic("power") + "All off</button></span></div>" +
+      '<div style="margin-top:1.2rem">' + (rows || '<span class="home-empty">No lights on Home yet. Tap Edit to pick some.</span>') + "</div>",
+      ' style="padding-bottom:.8rem"');
+    updateLights();
+  }
+
+  function jf() { return (CFG && CFG.links && CFG.links.jellyfin) || "http://asgard:8096"; }
+  function renderTv() {
+    var T = st.tv, body;
+    if (!T) body = empty("Connecting to the TV box", "tv");
+    else if (!T.ok) body = empty("Jellyfin isn't answering", "tv");
+    else if (!(T.playing || []).length) body = empty("Nothing playing on the TV", "tv");
+    else {
+      var p = T.playing[0], pct = p.progress == null ? 0 : 100 * p.progress;
+      var poster = p.poster ? ' style="background-image:url(\'' + esc(jf() + "/Items/" + encodeURIComponent(p.poster) + "/Images/Primary?fillHeight=280&quality=85") + '\')"' : "";
+      body = '<div class="tv' + (p.paused ? " paused" : "") + '"><span class="poster"' + poster + ">" + (p.poster ? "" : ic("film")) + "</span>" +
+        '<div class="tv-b"><b>' + esc(p.title) + "</b><small>" + esc(p.sub || "") + "</small>" +
+        '<div class="bar"><i style="width:' + clamp(pct, 0, 100).toFixed(1) + '%"></i></div>' +
+        '<div class="tv-p"><span>' + (p.paused ? "paused" : "playing") + "</span><span>" + (p.remaining_s != null ? D.dur(p.remaining_s) + " left" : "") + "</span></div></div></div>" +
+        (T.playing.length > 1 ? '<span class="note" style="margin-top:.8rem">and ' + (T.playing.length - 1) + " more on Eclipse</span>" : "");
+    }
+    D.paint($("home-tv"), card('<div class="head"><span class="head-l">' + ic("tv") + "<b>On the TV</b></span>" +
+      '<button type="button" class="more" data-go="eclipse">Eclipse' + ic("chev") + "</button></div>" + body));
+  }
+
+  function buildWatch() {
+    var L = CFG.links || {};
+    var app = function (url, icon, name, sub, colour) {
+      return '<a class="app" href="' + esc(url) + '" target="_blank" rel="noopener"><span style="color:' + colour + '">' + ic(icon) + "</span><b>" + name + "</b><small>" + sub + "</small></a>";
+    };
+    $("home-watch").innerHTML = card(head("play", "Watch") + '<div class="apps">' +
+      app(L.jellyfin || jf(), "film", "Jellyfin", "films and shows", "var(--pri)") +
+      (L.jellyseerr ? app(L.jellyseerr, "ask", "Jellyseerr", "ask for one", "var(--ter)") : "") +
+      (L.shelfarr ? app(L.shelfarr, "book", "Shelfarr", "books", "var(--sec)") : "") + "</div>");
+  }
+
+  // ══ LIGHTS ════════════════════════════════════════════════════════════════
+  // The same cards as rock's House tab: the lounge room (one switch for all,
+  // then each lamp), the bedroom, then colour and brightness for the bulbs.
+  var LAMP_C = ["#ffc480", "#ffd9a8", "#ffe28a", "#ffcf9a", "#ffe0b8"];
+  var CHAN_C = { red: "#ff5a4a", green: "#5ad86a", blue: "#5a8cff", cold: "#e8f0ff", warm: "#ffc47a" };
+
+  function buildLights() {
+    var C = CFG, ch = homeChoices();
+    var h = '<div class="ptitle"><div class="ptitle-row"><h2>Lights</h2><button type="button" class="btn" data-act="alloff">' + ic("power") +
+      'All off</button></div><p>Home Assistant · <span id="l-line">connecting</span></p></div>';
+
+    h += card(groupBox(true) + ch.filter(function (c) { return c.kind === "light"; }).map(function (c, k) { return lampRow(c, k); }).join(""), ' style="padding-bottom:.6rem"');
+
+    h += card('<div class="grp-box"><div class="grp" data-bed><span class="ti big">' + ic("bulb") + '</span><div class="grp-b"><b>Bedroom</b><small id="bed-line"></small></div></div></div>' +
+      ch.filter(function (c) { return c.kind === "bulb"; }).map(function (c) { return lampRow(c, 0); }).join(""), ' style="padding-bottom:.6rem"');
+
+    var swatches = C.presets.map(function (p) {
+      return '<button type="button" class="swatch" data-ha-preset="' + esc(p.name) + '" aria-label="' + esc(p.name) + '" aria-pressed="false"><i style="background:' + p.css +
+        '"></i><span>' + esc(p.name) + "</span></button>";
+    }).join("") + '<button type="button" class="swatch custom" data-ha-preset="' + esc(C.customName) + '" aria-label="' + esc(C.customName) +
+      '" aria-pressed="false"><i></i><span>' + esc(C.customName) + "</span></button>";
+    h += card(head("bulb", "Colour and brightness") +
+      (C.bulbs.length > 1 ? '<div class="seg bulb-pick">' + C.bulbs.map(function (b, i) {
+        return '<button type="button" data-bulb="' + i + '" aria-pressed="' + (i === st.bulb) + '">' + ic("check") + "<span>" + esc(b.short || b.name) + "</span></button>";
+      }).join("") + "</div>" : "") +
+      C.bulbs.map(function (b, i) {
+        return '<div data-bulb-ctl="' + i + '"' + (i === st.bulb ? "" : " hidden") + ' data-ha-light="' + b.entity + '" data-ha-preset-of="' + b.preset + '" data-ha-bright-of="' + b.bright + '">' +
+          '<div class="swatches">' + swatches + "</div>" +
+          '<label class="slide" data-fill="' + b.entity + '"><i></i><input type="range" min="1" max="100" step="1" value="' + C.defaultBrightness + '" data-ha-bright aria-label="' +
+          esc(b.name) + ' brightness"><span><span>' + ic("sun") + 'Brightness</span><b data-ha-bright-label>–</b></span></label>' +
+          '<span class="note" style="margin-top:.8rem" data-bfoot="' + b.entity + '"></span></div>';
+      }).join("") +
+      '<details class="drop mix" data-ha-mix><summary><span><b>+</b>Mix your own</span><span>' + C.customChannels.length + " channels" +
+      '<span class="chev">' + ic("chev") + '</span></span></summary><div class="mix-rows">' +
+      C.customChannels.map(function (c) {
+        return '<div data-ha-chan-of="' + c.entity + '"><label class="slide sm" style="--fill:' + (CHAN_C[c.key] || "var(--pri)") + '"><i></i><input type="range" min="0" max="255" step="1" value="' +
+          c.defaultValue + '" data-ha-chan aria-label="' + esc(c.label) + '"><span><span>' + esc(c.label) + "</span><b data-ha-chan-label>–</b></span></label></div>";
+      }).join("") + '<span class="note">One mix for both lamps. A lamp on ' + esc(C.customName) + " shows it as you move it.</span></div></details>");
+
+    $("lights").innerHTML = h;
+  }
+
+  function presetCss(name) {
+    var p = CFG.presets.filter(function (x) { return x.name === name; })[0];
+    if (p) return p.css;
+    if (name !== CFG.customName) return null;
+    var v = CFG.customChannels.map(function (c) { return num(st.ha[c.entity]) || 0; });
+    // rgb, lifted towards white by the two white dies
+    var wh = Math.min(255, (v[3] || 0) + (v[4] || 0)) / 255;
+    var mixc = function (c, w) { return Math.round(c + (w - c) * wh * 0.6); };
+    return "rgb(" + mixc(v[0], 255) + "," + mixc(v[1], 236) + "," + mixc(v[2], v[3] > v[4] ? 255 : 200) + ")";
+  }
+  function fillSlide(r) {
+    var lo = +r.min || 0, hi = +r.max || 100, v = clamp(((+r.value) - lo) / (hi - lo) * 100, 0, 100);
+    var box = r.closest(".slide");
+    if (box && box.style.getPropertyValue("--v") !== String(v)) box.style.setProperty("--v", v);
+  }
+
+  // The words and glows around the switches, on Home and Lights alike. The
+  // switches themselves are lights.js's; this only mirrors their state into
+  // aria-checked.
+  function updateLights() {
+    if (!CFG) return;
+    var C = CFG, H = st.ha, nOn = 0, w = 0, bOn = 0;
+    each(".sw[data-ha-entity]", function (b) {
+      var on = b.getAttribute("data-ha-state") === "on" ? "true" : "false";
+      if (b.getAttribute("aria-checked") !== on) b.setAttribute("aria-checked", on);
+    });
+    C.lights.forEach(function (p) {
+      var on = H[p.entity] === "on", off = H[p.online] === "off" || H[p.entity] === "unavailable", watts = num(H[p.power]);
+      if (on) { nOn++; w += watts || 0; }
+      each('[data-lrow="' + p.entity + '"]', function (el) { setFlag(el, "data-on", on); });
+      var t = (p.room ? p.room + " · " : "") + (off ? "offline" : on ? (watts != null ? Math.round(watts) + " W" : "on") : "off");
+      each('[data-lsub="' + p.entity + '"]', function (el) { setText(el, t); });
+    });
+    var gl = H[C.group.entity] === undefined ? "connecting" : nOn + " of " + C.lights.length + " on" + (nOn ? " · " + Math.round(w) + " W" : "");
+    each("[data-gline]", function (el) { setText(el, gl); });
+    each("[data-grp]", function (el) { setFlag(el, "data-on", nOn > 0); });
+
+    C.bulbs.forEach(function (b) {
+      var s = H[b.entity], on = s === "on", preset = H[b.preset], br = num(H[b.bright]), css = presetCss(preset);
+      if (on) bOn++;
+      each('[data-lrow="' + b.entity + '"]', function (row) {
+        setFlag(row, "data-on", on);
+        if (css && row.style.getPropertyValue("--lc") !== css) row.style.setProperty("--lc", css);
+      });
+      var t = (b.room ? b.room + " · " : "") + (s === "unavailable" ? "off at the lamp" : on ? [preset, br != null ? Math.round(br) + "%" : ""].filter(Boolean).join(" · ") : "off");
+      each('[data-lsub="' + b.entity + '"]', function (el) { setText(el, t); });
+      var fill = q('[data-fill="' + b.entity + '"]');
+      if (fill && css) fill.style.setProperty("--fill", css);
+      var po = H[b.powerOn], wifi = num(H[b.wifi]);
+      var foot = po === undefined ? "" : po === C.restoreState ? "Comes back as " + (preset || "it was") + (br != null ? " at " + Math.round(br) + "%" : "") + " after the lamp is switched off at the base"
+        : "Power-on is set to " + po + ", so it won't keep its colour after the lamp is switched off at the base";
+      if (wifi != null) foot += (foot ? " · " : "") + "Wi-Fi " + Math.round(wifi) + "%";
+      setText(q('[data-bfoot="' + b.entity + '"]'), foot);
+    });
+    setText($("bed-line"), H[C.bulbs[0] && C.bulbs[0].entity] === undefined ? "connecting" : bOn + " of " + C.bulbs.length + " on");
+    setFlag(q("[data-bed]"), "data-on", bOn > 0);
+    setText($("l-line"), Object.keys(H).length ? (nOn + bOn) + " of " + (C.lights.length + C.bulbs.length) + " lights on" : "connecting");
+    each("[data-bulb]", function (b) { b.setAttribute("aria-pressed", String(+b.getAttribute("data-bulb") === st.bulb)); });
+    each("[data-bulb-ctl]", function (el) { el.hidden = +el.getAttribute("data-bulb-ctl") !== st.bulb; });
+    each(".slide input", fillSlide);
+  }
+
+  // Every light that is on goes off: the lounge room's switch if it is on
+  // (that takes the lamps with it), each lamp on its own otherwise, and the
+  // bedside bulbs. Through the Lights tab's own switches, so lights.js does
+  // the work exactly as for a tap.
+  function allOff() {
+    var C = CFG, ents = [];
+    if (st.ha[C.group.entity] === "on") ents.push(C.group.entity);
+    else C.group.members.forEach(function (m) { if (st.ha[m] === "on") ents.push(m); });
+    C.bulbs.forEach(function (b) { if (st.ha[b.entity] === "on") ents.push(b.entity); });
+    ents.forEach(function (e) {
+      var b = q('#lights [data-ha-toggle][data-ha-entity="' + e + '"]');
+      if (b) b.click();
+    });
+  }
+
+  // ── Edit: which lights Home shows ─────────────────────────────────────────
+  var pickFrom = null;
+  function renderPick() {
+    var picks = homePicks();
+    D.paint($("pick"), '<div class="grab"></div><div class="sheet-h"><div><h3 id="pick-t">Lights on Home</h3>' +
+      "<p>Tick the ones you want on Home. Every light is always on the Lights tab.</p></div>" +
+      '<button type="button" class="btn filled" data-act="pickdone">Done</button></div><div style="margin-top:1rem">' +
+      homeChoices().map(function (c) {
+        var on = picks.indexOf(c.e) >= 0;
+        return '<button type="button" class="check" role="checkbox" aria-checked="' + on + '" data-pick="' + c.e + '"><i>' + ic("check") + "</i><span><b>" +
+          esc(c.name) + "</b><small>" + esc(c.room || "") + "</small></span></button>";
+      }).join("") + "</div>");
+  }
+  function openPick() {
+    pickFrom = document.activeElement;
+    renderPick();
+    $("scrim").hidden = false;
+    $("pick").hidden = false;
+    var first = q("#pick [data-pick]");
+    if (first) first.focus({ preventScroll: true });
+  }
+  function closePick() {
+    if ($("pick").hidden) return;
+    $("scrim").hidden = true;
+    $("pick").hidden = true;
+    if (pickFrom && pickFrom.focus && document.contains(pickFrom)) pickFrom.focus({ preventScroll: true });
+  }
+  function togglePick(e) {
+    var picks = homePicks(), i = picks.indexOf(e);
+    if (i >= 0) picks.splice(i, 1); else picks.push(e);
+    P.home = picks; save();
+    renderPick();
+    buildHomeLights();
+    soon("settings");
+  }
+
+  // ══ SETTINGS ══════════════════════════════════════════════════════════════
+  function homeLine() {
+    var picks = homePicks();
+    if (!picks.length) return "none yet";
+    var names = homeChoices().filter(function (c) { return picks.indexOf(c.e) >= 0; }).map(function (c) { return c.name; });
+    return names.length > 2 ? names.slice(0, 2).join(", ") + " and " + (names.length - 2) + " more" : names.join(" and ");
+  }
+  function renderSettings() {
+    var top = '<div class="ptitle"><div class="ptitle-row"><h2>Settings</h2><button type="button" class="btn" data-act="done">' + ic("back") +
+      "Done</button></div><p>For this phone</p></div>";
+    var fonts = card(head("type", "Headings") + '<span class="note" style="margin-top:.6rem">How the page titles and card names look. Tap one to try it on every page.</span>' +
+      FONTS.map(function (f) {
+        return '<button type="button" class="pickrow hf-' + f.k + '" data-font="' + f.k + '" aria-pressed="' + (f.k === P.font) + '"><span class="pick-b">' +
+          '<span class="sample" style="font-family:var(--hf);font-weight:var(--hw);font-size:calc(var(--hk) * 2.2rem);letter-spacing:var(--hls)">Shopping</span>' +
+          "<small>" + f.name + " · " + f.sub + '</small></span><span class="tick">' + ic("check") + "</span></button>";
+      }).join("") + '<span class="note" style="margin-top:1rem">The date on Home stays handwritten.</span>');
+    var colours = card(head("palette", "Your colours") + THEMES.map(function (t) {
+      return '<button type="button" class="pickrow" data-theme="' + t.k + '" aria-pressed="' + (t.k === P.theme) + '"><span class="duo" style="background:linear-gradient(135deg,' +
+        t.a + " 0 50%," + t.b + ' 50% 100%)"></span><span class="pick-b"><b>' + t.name + "</b><small>" + t.sub + '</small></span><span class="tick">' + ic("check") + "</span></button>";
+    }).join(""));
+    var home = card(head("home", "Home") + '<button type="button" class="linkrow" data-act="edit"><span class="ti">' + ic("bulb") +
+      '</span><span class="row-b"><span class="row-t">Lights on Home</span><span class="row-s">' + esc(homeLine()) + '</span></span><span class="chev">' + ic("chev") + "</span></button>",
+      ' style="padding-bottom:1.2rem"');
+    var grow = function (icon, name, sub, k) {
+      return '<div class="row"><span class="ti">' + ic(icon) + '</span><span class="row-b"><span class="row-t">' + name + '</span><span class="row-s">' + sub + "</span></span>" +
+        sw(name, P[k], ' data-pref="' + k + '"') + "</div>";
+    };
+    var garden = card(head("flower", "The garden") + '<div style="margin-top:.6rem">' + grow("fly", "Butterfly", "one visits now and then", "bfly") +
+      grow("glow", "Fireflies", "drifting about", "ff") + grow("flower", "Vines", "sway a little in the breeze", "sway") + "</div>", ' style="padding-bottom:.6rem"');
+    var clock = card(head("clock", "Clock") + '<div class="seg" style="margin-top:1.2rem">' + [["12", "12 hour"], ["24", "24 hour"]].map(function (o) {
+      return '<button type="button" data-clock="' + o[0] + '" aria-pressed="' + (P.clock === o[0]) + '"><span>' + o[1] + "</span></button>";
+    }).join("") + "</div>");
+    var about = card('<div class="head"><span class="head-l">' + ic("info") + "<b>MarsBar</b></span><span class=\"head-r\">" + esc(location.host) + "</span></div>" +
+      '<span class="note" style="margin-top:.6rem">Settings here are kept on this phone. What you add to the shopping list and requests is marked Kit-Kat.</span>');
+    D.paint($("settings"), top + fonts + colours + home + garden + clock + about);
+  }
+
+  function applyLook() {
+    THEMES.forEach(function (t) { root.classList.toggle("g-" + t.k, t.k === theme().k); });
+    FONTS.forEach(function (f) { root.classList.toggle("hf-" + f.k, f.k === P.font); });
+    if (!FONTS.some(function (f) { return f.k === P.font; })) root.classList.add("hf-plain");
+    root.classList.toggle("no-bfly", !P.bfly);
+    root.classList.toggle("no-ff", !P.ff);
+    root.classList.toggle("no-sway", !P.sway);
+    var m = q('meta[name="theme-color"]');
+    if (m) m.setAttribute("content", theme().base);
+  }
+
+  // ── navigation ────────────────────────────────────────────────────────────
+  var TABS = ["home", "lights", "shopping", "eclipse", "requests"], scrolls = {};
+  function where() { return st.settings ? "settings" : st.view; }
+  function apply(hash) {
+    var before = where(), h = (hash || "").replace(/^#/, "");
+    scrolls[before] = window.scrollY;
+    st.settings = h === "settings";
+    if (!st.settings && TABS.indexOf(h) >= 0) st.view = h;
+    var v = where();
+    each(".view", function (el) { el.hidden = el.getAttribute("data-view") !== v; });
+    each("#navbar [data-tab]", function (b) {
+      if (b.getAttribute("data-tab") === st.view) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+    });
+    root.classList.toggle("in-settings", st.settings);
+    $("tb-cog").setAttribute("aria-pressed", String(st.settings));
+    if (v !== before) {
+      closePick();
+      dirty.all = 1;
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      flush();
+      window.scrollTo(0, scrolls[v] || 0);
+    }
+  }
+  function nav(h, push) {
+    if (location.hash === "#" + h) { apply(h); return; }
+    if (push) history.pushState({ settings: 1 }, "", "#" + h);
+    else history.replaceState(history.state, "", "#" + h);
+    apply(h);
+  }
+  function closeSettings() {
+    if (history.state && history.state.settings) history.back();
+    else nav(st.view);
+  }
+  window.addEventListener("popstate", function () { apply(location.hash); });
+
+  // ── input ─────────────────────────────────────────────────────────────────
+  document.addEventListener("click", function (e) {
+    var t = e.target && e.target.closest ? e.target.closest("[data-tab],[data-go],#tb-cog,#scrim,[data-act],[data-pref],[data-theme],[data-font],[data-clock],[data-bulb],[data-pick]") : null;
+    if (!t) return;
+    if (t.hasAttribute("data-tab")) {
+      var tab = t.getAttribute("data-tab");
+      if (tab === st.view && !st.settings) { window.scrollTo({ top: 0, behavior: "smooth" }); return; }
+      return nav(tab);
+    }
+    if (t.hasAttribute("data-go")) return nav(t.getAttribute("data-go"));
+    if (t.id === "tb-cog") return st.settings ? closeSettings() : nav("settings", true);
+    if (t.id === "scrim") return closePick();
+    if (t.hasAttribute("data-act")) {
+      var a = t.getAttribute("data-act");
+      if (a === "done") closeSettings();
+      else if (a === "alloff") allOff();
+      else if (a === "edit") openPick();
+      else if (a === "pickdone") closePick();
+      return;
+    }
+    if (t.hasAttribute("data-pick")) return togglePick(t.getAttribute("data-pick"));
+    if (t.hasAttribute("data-pref")) {
+      var k = t.getAttribute("data-pref");
+      P[k] = !P[k]; save(); applyLook();
+      t.setAttribute("aria-checked", String(P[k]));
+      return;
+    }
+    if (t.hasAttribute("data-theme")) { P.theme = t.getAttribute("data-theme"); save(); applyLook(); soon("settings"); return; }
+    if (t.hasAttribute("data-font")) { P.font = t.getAttribute("data-font"); save(); applyLook(); soon("settings"); return; }
+    if (t.hasAttribute("data-clock")) { P.clock = t.getAttribute("data-clock"); save(); st.minute = ""; soon("settings"); return; }
+    if (t.hasAttribute("data-bulb")) { st.bulb = +t.getAttribute("data-bulb"); updateLights(); }
+  });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") closePick(); });
+  document.addEventListener("input", function (e) {
+    var r = e.target;
+    if (r && r.matches && r.matches(".slide input")) fillSlide(r);
+  });
+  document.addEventListener("ha:state", function (e) {
+    var d = e.detail || {};
+    st.ha[d.entity] = d.state;
+    soon("ha");
+  });
+
+  // ── the shared scripts ────────────────────────────────────────────────────
+  function loadScript(src, data) {
+    var s = document.createElement("script");
+    s.src = src;
+    Object.keys(data || {}).forEach(function (k) { if (data[k] !== false) s.setAttribute("data-" + k, data[k] === true ? "" : data[k]); });
+    document.body.appendChild(s);
+  }
+
+  // ── start ─────────────────────────────────────────────────────────────────
+  function start(cfg) {
+    CFG = cfg;
+    buildLights();
+    buildHomeLights();
+    buildWatch();
+    // lights.js opens the Home Assistant stream once it sees the switches.
+    loadScript("lights.js", { api: "ha" });
+    loadScript("eclipse.js", { api: "eclipse-api", jellyfin: jf() });
+    // read-only: a speed test pauses the downloads, so that is rock's call
+    loadScript("net.js", { api: "net-api", readonly: true });
+    // what she adds is stamped Kit-Kat, as it always was on MarsBar
+    loadScript("shopping.js", { api: "shop-api", who: "Kit-Kat" });
+    loadScript("requests.js", { api: "req-api", who: "Kit-Kat" });
+    soon();
+  }
+
+  applyLook();
+  apply(location.hash || "#home");
+  // Home's On the TV and the top bar's now-playing, from the same stream as
+  // the Eclipse tab (mux.js carries both down one connection).
+  D.stream("eclipse-api/events", { tv: function (d) { st.tv = d; soon("tv"); } });
+
+  fetch("config.json", { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then(start).catch(function () {
+    $("home-lights").innerHTML = card(empty("Couldn't load the lights (config.json). Pull down to try again.", "info"));
+    $("lights").innerHTML = $("home-lights").innerHTML;
+  });
+
+  setInterval(function () { soon("top"); }, 5000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) { st.minute = ""; dirty.all = 1; soon(); } });
+})();

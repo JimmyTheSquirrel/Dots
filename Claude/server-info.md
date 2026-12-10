@@ -143,7 +143,7 @@ temperatures could not be read at all.
 | network-panel      | 9555 | Tailscale only | `GET /events` (SSE: LAN + tailnet throughput every second, latency, speed tests + history summary), `GET /api` (snapshot), `GET /history[?day=]`, `GET /history.csv`, `POST /run` and `POST /history/clear` (need `X-Dash: 1`). Backs the Network card on both dashboards; CORS only for `_origins.nix` |
 | eclipse-control    | 9554 | Tailscale only | Eclipse TV box API — `GET /events` (SSE: status, TV now-playing, Wolf streams, shared activity, busy), `GET /status`, `/act/<name>` verbs (incl. `reboot`) and `/wolf/stop/<id>` (POSTs need `X-Dash: 1`). Both dashboards draw the same panel from it. **Deliberately off the LAN**; that is why the LAN speed test needed 9557 |
 | eclipse speedtest sink | 9557 | **LAN + Tailscale** | Zero-filled payload only, no control surface. Opened via `networking.firewall.interfaces."enp3s0"` so the Pi can measure LAN throughput. Safe to expose *because* it has no verbs |
-| **glance-marsbar** | 8890 | **loopback only** | Partner dashboard. Reachable solely via the `marsbar` tailnet node's serve proxy — see `Claude/marsbar.md` |
+| **marsbar-app**    | 8890 | **loopback only** | Kit-Kat's dashboard (the MarsBar app — the same `asgard-app.py` as rock's, its own unit; was `glance-marsbar` until 2026-12-10). Reachable solely via the `marsbar` tailnet node's serve proxy — see `Claude/marsbar.md` |
 | ha-bridge          | 9556 | Tailscale only | Holds the HA token server-side. `GET /events` (SSE push of every plug relay + its power, V, A, kWh today, signal, online), `GET /states` (snapshot, from memory), `GET /history` (24 h of power per plug, 10-min buckets), `POST /toggle/<entity>` (needs `X-Dash: 1`) against a hard allowlist — see `Claude/home-assistant.md` |
 | **ttyd**           | 7681 | Tailscale only | Web terminal (a link on the app's Services card; was Glance's "Terminal" page). Login prompt (root `login` entrypoint) — log in as `rock`, passwordless sudo for reboot/shutdown |
 | FlareSolverr       | 8191 | Tailscale only | **Native** (`services.flaresolverr`, 2026-11-24) — Cloudflare challenge solver for Suwayomi + Shelfarr |
@@ -470,7 +470,7 @@ that is a genuine TVDB/skyhook off-by-one plus a series split, written up in
 - Backend: `virtualisation.oci-containers.backend = "podman"`. No Docker-compat socket — its only
   consumer was cAdvisor, and it is root-equivalent for the `podman` group
 - **Decluttarr:** `decluttarr-config.service` generates `/var/lib/decluttarr/config/config.yaml` from individual arr + sabnzbd sops secrets before the container starts. No separate `decluttarr-env` secret — reuses existing API key secrets directly. `remove_orphans: false` — do NOT enable this, it kills newly queued downloads before SABnzbd picks them up (within 2 minutes).
-- **The dashboards are NOT containers** — rock's Asgard app (`asgard-app.py`, stdlib Python) and MarsBar's Glance (`pkgs.glance`, config a Nix attrset serialised by `pkgs.formats.yaml`) are native systemd services with `DynamicUser = true`.
+- **The dashboards are NOT containers** — rock's Asgard app and Kit-Kat's MarsBar app (both `asgard-app.py`, stdlib Python, each its own unit) are native systemd services with `DynamicUser = true`.
 
 **It is all one control plane.** There is no second system here: no compose file, no `podman run`
 anywhere in the repo, no imperative container state. Every container is declared in the same Nix
@@ -1324,8 +1324,9 @@ answers CORS for it. For logs, use `journalctl -u <unit>`.
 ### Retired: the admin Glance (until 2026-12-10)
 
 The Glance at `:8888` was **replaced outright** by the app (rock, 2026-12-10: "we're fully
-replacing the asgard:8888 dashboard … make sure to clean the old stuff up"). MarsBar stays a
-Glance for now and is next for the same treatment.
+replacing the asgard:8888 dashboard … make sure to clean the old stuff up"). MarsBar got the
+same treatment the same day (`Claude/marsbar.md` → *Retired: the Glance*), so no Glance runs
+on Asgard now.
 
 - **What it was:** seven pages — Asgard · Shopping · Requests · Eclipse · Minecraft · Power ·
   Terminal — on a generated tech-HUD (`hud.py`: panel frames, grid, pines, a line-art
@@ -1341,8 +1342,8 @@ Glance for now and is next for the same treatment.
 - **What stayed, because MarsBar uses it:** `Resources/Glance/{cards.css,dash.js,lights.js,
   eclipse.js,net.js,shopping.js,requests.js,theme.js,cats.*,fx.*}` and `tailscale-status.py`
   (the app's `/ts-api`). Of those, the app loads `cards.css`, `dash.js`, `lights.js`,
-  `eclipse.js`, `shopping.js` and `requests.js` unchanged. ⚠ `theme.js` and `garden.js` still
-  carry their Asgard-profile branches: dead code, left for the MarsBar redo to clear.
+  `eclipse.js`, `shopping.js` and `requests.js` unchanged. `theme.js`, `cats.*`, `fx.*` and
+  `garden.js` went with MarsBar's Glance later that day.
 - **Not carried over, on purpose:** the HUD and picker (the app's look is its three pictures),
   the ravens and the garden skin, the Terminal iframe (a Services chip links to `:7681`), the
   long CPU history and range chips, the LAN device list. `Claude/asgard-app.md` → *Left out*.
@@ -1353,7 +1354,7 @@ Glance for now and is next for the same treatment.
   c=$(git log --diff-filter=D --format=%h -1 -- "$f")
   git show "$c^:$f"
   ```
-- **Glance lessons that still hold — for MarsBar:** an `html` widget's source is emitted raw
+- **Glance lessons, should a Glance ever come back:** an `html` widget's source is emitted raw
   (0.8.5 does not sanitise it); `${…}` config variables are expanded as plain text over the
   whole file, comments included, and a variable that can't be read stops Glance starting;
   `/assets/` is sent with a 2 h `Cache-Control`, so link scripts with `?v=<content hash>`;

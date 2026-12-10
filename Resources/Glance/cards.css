@@ -3,9 +3,9 @@
    (eclipse.js), the network card (net.js), now playing, and the frame,
    skeleton and badges they share.
 
-   Loaded by a <link> in each dashboard's document.head (Modules/Server/
-   marsbar.nix after her custom-css-file; rock's Asgard app's index.html,
-   before its app.css). Written ONLY against tokens — never a hard-coded theme
+   Loaded by a <link> in each dashboard's document.head (both apps'
+   index.html, Resources/MarsBar-App and Resources/Asgard-App, each before
+   its app.css). Written ONLY against tokens — never a hard-coded theme
    colour — so each dashboard themes it by defining them:
 
      ink       --ag-text --ag-text-dim --ag-text-faint --ag-line --ag-line-soft
@@ -16,10 +16,11 @@
      status    --ag-good --ag-warn --ag-bad (their glows and tints are
                color-mix()es of these, so they follow each theme too)
 
-   marsbar.css maps her purple onto them; rock's app (Resources/Asgard-App/
-   app.css) maps the picked picture's colours. (asgard.css did it for the
-   admin Glance until that was retired, 2026-12-10 — its HUD squaring is
-   still named in a few comments below.)
+   Two pages map them: rock's app (Resources/Asgard-App/app.css) onto the
+   picked picture's colours, Kit-Kat's MarsBar app (Resources/MarsBar-App/
+   app.css) onto hers. (asgard.css did it for the admin Glance and
+   marsbar.css for her Glance until both were retired, 2026-12-10 — the
+   HUD squaring is still named in a few comments below.)
    ════════════════════════════════════════════════════════════════════════════ */
 
 /* ── Section headings inside a widget ──────────────────────────────────────
@@ -1363,79 +1364,6 @@ html.sh-locked, html.sh-locked body { overflow: hidden; }
   .rq-hero .sh-swash { width: 230px; }
 }
 @media (prefers-reduced-motion: reduce) { .rq-row { transition: none; } }
-
-/* ── The colour picker (theme.js) — its base look, both dashboards ─────────────
-   In place of Glance's own theme picker (hidden: its presets fight these
-   stylesheets). Kept as weak as it can be so a dashboard restyles it freely
-   (asgard.css squares it into the HUD; MarsBar keeps this rounded version in
-   her colours): :where() costs nothing, and the buttons carry exactly one
-   type selector — `button:where(…)` — because Glance's own `button { border:
-   0; background: none }` would otherwise win and blank every swatch. A swatch button at the end of the nav bar — or, with no bar
-   (MarsBar on a desktop), a round button in the bottom-right corner (.fab) —
-   opens presets, two-tone themes, Cats, a custom colour and Reset; on a
-   phone the same is a row in the ☰ menu. */
-.theme-picker { display: none !important; }
-button:where(.hud-pick) {
-  align-self: center; flex: none; display: inline-flex; align-items: center; gap: 8px;
-  margin-left: 12px; padding: 6px 10px; font: inherit; color: var(--ag-text-dim); cursor: pointer;
-  border: 1px solid var(--ag-line); border-radius: 999px; background: var(--ag-well);
-  -webkit-tap-highlight-color: transparent; transition: color 0.2s ease, background 0.2s ease, border-color 0.2s ease;
-}
-button:where(.hud-pick) svg { width: 1.8rem; height: 1.8rem; }
-button:where(.hud-pick) i { width: 1.4rem; height: 1.4rem; border-radius: 50%; background: var(--color-primary); box-shadow: 0 0 8px var(--color-primary); }
-button:where(.hud-pick:hover, .hud-pick[aria-expanded="true"]) { color: var(--ag-text); border-color: var(--color-primary); }
-button:where(.hud-pick.fab) { display: none; position: fixed; right: 22px; bottom: 22px; z-index: 45; margin: 0; padding: 11px 15px;
-  background: var(--ag-pop); box-shadow: 0 14px 34px -14px rgb(0 0 0 / 0.8); }
-button:where(html.hud-fab .hud-pick.fab) { display: inline-flex; }
-:where(.hud-pop) {
-  position: fixed; z-index: 50; width: 264px; padding: 16px 16px 14px;
-  border: 1px solid var(--ag-line); border-radius: 16px; background: var(--ag-pop);
-  box-shadow: 0 18px 44px -14px rgb(0 0 0 / 0.75);
-}
-:where(.hud-pop-h) { font-size: 1.15rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ag-text);
-  padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px solid var(--ag-line-soft); }
-:where(.hud-sws) { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
-button:where(.hud-sw) { aspect-ratio: 1; border: none; padding: 0; cursor: pointer; border-radius: 8px; background: var(--sw);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.15); transition: transform 0.15s ease, filter 0.15s ease; }
-button:where(.hud-sw:hover) { transform: translateY(-1px); filter: brightness(1.12); }
-button:where(.hud-sw.duo) { background: linear-gradient(135deg, var(--sw) 0 50%, var(--sw2) 50% 100%); }
-button:where(.hud-sw[aria-pressed="true"]) { box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 4px rgb(0 0 0 / 0.5); }
-/* A fun theme: its two-tone, with its mark on it (--ic: theme.js draws the
-   mark — the cat's face, the snowflake, the bat …) in a dark ink of the main colour. */
-.hud-sw.fun { position: relative; }
-.hud-sw.fun::after { content: ""; position: absolute; inset: 17% 15% 15%; background: color-mix(in srgb, var(--sw) 34%, #0e0905);
-  -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat; }
-:where(.hud-tip[hidden]) { display: none; }
-:where(.hud-tip) { margin-top: 8px; font-size: 1.05rem; line-height: 1.4; color: var(--ag-text-faint); }
-/* A switch in the picker (MarsBar's blossoms / butterflies / fireflies): a row with a little track and knob. */
-button:where(.hud-tg) { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 8px; padding: 7px 10px 7px 12px;
-  font: inherit; text-align: left; color: var(--ag-text); background: var(--ag-well); border: 1px solid var(--ag-line);
-  border-radius: 10px; cursor: pointer; }
-button:where(.hud-tg:hover) { border-color: var(--color-primary); }
-:where(.hud-tg) > span { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: 1.15rem; font-weight: 600; }
-:where(.hud-tg) small { font-size: 1rem; font-weight: 400; color: var(--ag-text-faint); }
-:where(.hud-tg) > i { flex: none; position: relative; width: 34px; height: 20px; border-radius: 10px; background: var(--ag-line);
-  transition: background 0.2s ease; }
-:where(.hud-tg) > i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
-  background: var(--ag-text-dim); transition: transform 0.2s ease, background 0.2s ease; }
-:where(.hud-tg[aria-pressed="true"]) > i { background: var(--color-primary); }
-:where(.hud-tg[aria-pressed="true"]) > i::after { transform: translateX(14px); background: #fff; }
-:where(.hud-sub) { margin: 12px 0 8px; font-size: 1.1rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ag-text-faint); }
-:where(.hud-pop-f, .hud-row-h) { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; }
-:where(.hud-own) { display: inline-flex; align-items: center; gap: 8px; font-size: 1.15rem; color: var(--ag-text-dim); }
-/* The custom pair: two wells side by side, the main colour and its partner. */
-:where(.hud-wells) { display: inline-flex; gap: 4px; }
-:where(.hud-custom) { width: 34px; height: 26px; padding: 0; border: none; background: none; cursor: pointer; }
-:where(.hud-custom)::-webkit-color-swatch-wrapper { padding: 0; }
-:where(.hud-custom)::-webkit-color-swatch { border: 1px solid var(--ag-line); border-radius: 6px; }
-:where(.hud-custom)::-moz-color-swatch { border: 1px solid var(--ag-line); border-radius: 6px; }
-button:where(.hud-reset) { font: inherit; font-size: 1.05rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase;
-  color: var(--ag-text-dim); padding: 6px 12px; border-radius: 10px; border: 1px solid var(--ag-line); background: var(--ag-well); cursor: pointer; }
-button:where(.hud-reset:hover) { color: var(--ag-text); border-color: var(--color-primary); }
-:where(.hud-row) { padding: 4px 16px 14px; margin-bottom: 10px; border-bottom: 1px solid var(--ag-line-soft); }
-:where(.hud-row-h) { margin: 0 0 12px; }
-:where(.hud-row-h > span:not(.hud-wells)) { flex: 1; font-size: 1.2rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ag-text-dim); }
-:where(.hud-row .hud-sws) { grid-template-columns: repeat(6, 34px); justify-content: space-between; gap: 8px 0; }
 
 @keyframes ag-blink { 50% { opacity: 0.35; } }
 @keyframes ag-spin { to { transform: rotate(360deg); } }

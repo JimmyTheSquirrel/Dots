@@ -10,7 +10,7 @@
   #   backend   Resources/Shopping-List/shopping-list.py  (stdlib Python, SSE)
   #   client    Resources/Glance/shopping.js               (shared, both dashboards)
   #   styles    Resources/Glance/cards.css                 (tokens → themed by each)
-  #   cards     asgard-app (Resources/Asgard-App) → Lists → Shopping; marsbar.nix → her Shopping column
+  #   cards     asgard-app (Resources/Asgard-App) → Lists → Shopping; marsbar.nix (Resources/MarsBar-App) → her Shopping tab
   #
   # Reached the same two ways as the other live backends: the dashboard on
   # :8888 through its /shop-api mount (asgard-app.py, on loopback); MarsBar through her own serve mount

@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="-20 -20 40 40"><!-- MarsBar: the blossom at the top of each card's vine rail. --><defs>
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="-20 -20 40 40"><defs>
   <linearGradient id="st" x1="0" y1="0" x2="0" y2="1">
     <stop offset="0" stop-color="#5ec495"/><stop offset=".5" stop-color="#3f9a74"/><stop offset="1" stop-color="#5ec495"/>
   </linearGradient>

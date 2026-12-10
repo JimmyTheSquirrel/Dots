@@ -4,7 +4,7 @@
 `Modules/Server/requests.nix` · **:9561**, tailnet only
 **Client:** `Resources/Glance/requests.js` (one script, BOTH dashboards) · styles in
 `Resources/Glance/cards.css` (`.rq-*`, tokens)
-**Where:** her MarsBar → the **foot of her Home column** (first dot) · rock's Asgard app
+**Where:** her MarsBar app → the **Requests** tab · rock's Asgard app
 (`asgard:8888`) → **Lists → Requests**, titled *Kit-Kat's requests* (`Claude/asgard-app.md`;
 until 2026-12-10 the admin Glance's **Requests** page)
 **Built:** 2026-12-08
@@ -64,7 +64,7 @@ beside it, **What gets copied** (rune *inguz*, the copy icon).
      (Kit-Kat, 6 Dec)
   ```
 
-⚠ **The clipboard on http.** Both dashboards (MarsBar's Glance, rock's app) are plain http, which is not a secure context, so
+⚠ **The clipboard on http.** Both dashboards (her MarsBar app, rock's app) are plain http, which is not a secure context, so
 `navigator.clipboard` doesn't exist there. `copy()` uses it only when it does, and otherwise a
 hidden textarea + `document.execCommand("copy")` — which works because it runs inside the
 click. If even that fails, the toast says so and the text in *What gets copied* is selected,
@@ -170,5 +170,6 @@ try the app's copy locally, run `asgard-app.py` with `APP_PROXY` pointing `/req-
 | `Resources/Glance/cards.css` | `.rq-*` |
 | `Modules/Server/requests.nix` | the unit, backups, nightly timer, `requests-list-restore` |
 | `Resources/Asgard-App/app.js`, `index.html` | rock's copy: the Lists → Requests view and the script tag (`data-admin`, `data-who="Rock"`) |
-| `Modules/Server/marsbar.nix` | her card, script tag, the `/req-api` serve mount |
+| `Resources/MarsBar-App/index.html`, `app.js` | her copy: the Requests tab and the script tag (`data-who="Kit-Kat"`) |
+| `Modules/Server/marsbar.nix` | her `/req-api` serve mount (and the app's stream proxy to it) |
 | `Resources/Scripts/requests.sh` | the `requests` command (Sisyphus), packaged in `Modules/Shell/deploy-tools.nix` |

@@ -26,7 +26,11 @@ Four jobs, stdlib only, like the other backends here:
   * GET /app-api/services — the "14 of 14 up" check: an HTTP GET to every
     service in APP_SERVICES (Modules/Server/asgard-app.nix) plus the state of
     every podman-*.service, cached for 30 s so any number of open phones cost
-    one sweep.
+    one sweep. Not there at all (404) when APP_SERVICES is empty.
+
+The same server runs Kit-Kat's MarsBar app (Modules/Server/marsbar.nix), on
+loopback behind her `marsbar` node's serve proxy, with her mounts and no
+APP_SERVICES.
 
 Safety: this adds no new verbs. A write still has to carry `X-Dash: 1`, which
 the backend checks, and this server never answers a CORS preflight, so a page
@@ -284,7 +288,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if 0 < n <= 1 << 20:
                 self.rfile.read(n)
             return self._plain(405, b"no\n")
-        if path == "/app-api/services":
+        # Only where APP_SERVICES is set: MarsBar runs this same server with
+        # none, and her page has no business listing Asgard's containers.
+        if path == "/app-api/services" and SERVICES:
             return self._plain(200, services_body(), "application/json", {"Cache-Control": "no-store"})
         if path == "/app-api/mux":
             return self._mux()

@@ -11,7 +11,7 @@
   #   backend   Resources/Requests-List/requests-list.py  (stdlib Python, SSE)
   #   client    Resources/Glance/requests.js               (shared, both dashboards)
   #   styles    Resources/Glance/cards.css                 (.rq-*, tokens → themed by each)
-  #   cards     asgard-app (Resources/Asgard-App) → Lists → Requests; marsbar.nix → the foot of her Home column
+  #   cards     asgard-app (Resources/Asgard-App) → Lists → Requests; marsbar.nix (Resources/MarsBar-App) → her Requests tab
   #
   # Reached the same two ways as the other live backends: the dashboard on
   # :8888 through its /req-api mount (asgard-app.py, on loopback); MarsBar through her own serve mount

@@ -336,7 +336,8 @@ between them. One key deleted the branch.
 edit moves everything. Adding a preset needs nothing else.
 
 ⚠ `css` is a **literal colour**, and it is the one exception to "HUD colours must be
-`var(--hud…)`" / "marsbar.css colours are `hsl(var(--mb-h)…)`". A swatch shows what the
+`var(--hud…)`" / "marsbar.css colours are `hsl(var(--mb-h)…)`" (both retired 2026-12-10; the
+same holds for the two apps' tokens). A swatch shows what the
 **lamp** will look like; recolouring it to the viewer's theme would make it a lie.
 
 ### Two layers of memory, and both were measured
@@ -515,8 +516,9 @@ rock's Asgard app → **House** tab: the *Bedroom* card (a switch per bulb) and 
 brightness* (a Caitlin/Rhys picker, the nine swatches and a brightness slider for the picked
 bulb, and **Mix your own** folded at its foot, shared by both) — `app.js` → `buildHouse`, from
 `bulbs`/`presets`/`customChannels` in its `config.json`. (Until 2026-12-10 it was the admin
-Glance's Power page, `glance.nix` → `bulbCard`.) MarsBar → the Lights card, under a
-**Bedroom** heading (`marsbar.nix` → `bulbCard`), with its `.mb-mix` panel. ⚠ The two
+Glance's Power page, `glance.nix` → `bulbCard`.) MarsBar → the Lights tab, **Bedroom** then
+**Colour and brightness** (`Resources/MarsBar-App/app.js` → `buildLights`), with the same
+*Mix your own*. ⚠ The two
 dashboards are separate markup against the same `data-ha-*` contract in
 `Resources/Glance/lights.js` — **add a control to one and it must go in the other**, like
 every other shared card.

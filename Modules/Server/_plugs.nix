@@ -7,7 +7,7 @@
 #
 #   Modules/Server/home-assistant.nix → ha-bridge's ALLOWED + watch list, and the
 #                                members of the Living Room Lights group
-#   Modules/Server/marsbar.nix        → her light tiles
+#   Modules/Server/marsbar.nix        → her app's lights (config.json)
 #   Modules/Server/asgard-app.nix     → the dashboard's config.json: House's
 #                                lights, bulbs, Power card, plugs and room
 #
@@ -39,7 +39,9 @@ let
   #                   Living Room Lights group, drawn on MarsBar
   #           false → a running MACHINE. Monitored, never toggleable: these
   #                   relays are mains feeds and cutting one is an unclean stop.
-  #   her     optional overrides for MarsBar's tile ({ name; sub; })
+  #   her     optional, for Kit-Kat's MarsBar app ({ name; short; home; }):
+  #           name/short replace the label there; home = true puts it on
+  #           her Home by default (she picks her own with Edit after that)
   #
   # List order is display order, on both dashboards.
   plugs = [
@@ -132,6 +134,7 @@ let
       short = "Caitlin";
       room = "Bedroom";
       icon = "◉";
+      her = { home = true; }; # Kit-Kat's lamp: on her Home to start with
     }
     {
       slug = "rhys_bedside_table";
@@ -346,7 +349,7 @@ let
     entity = "switch.living_room_lights";
     name = "Living Room Lights";
     members = map (p: p.entity) lights;
-    her = { name = "All Lights"; sub = "Everything at once"; icon = "✦"; };
+    her = { name = "Lounge room"; home = true; }; # as both apps label it
   };
 in
 {
