@@ -20,7 +20,7 @@
   #   shopping.nix   the shared shopping list + recipes (both dashboards)
   #   minecraft.nix  Minecraft servers (itzg containers), backups, `minecraft`
   #   minecraft-servers.nix  …and the list of them — the file to edit
-  #   glance.nix     the Glance dashboard and its whole config
+  #   asgard-app.nix the dashboard on :8888 (the phone app that replaced Glance)
   #   ttyd.nix       web terminal
   #   _lib.nix       shell helpers (waitForHttp), imported by path
   #
@@ -108,8 +108,9 @@
 # ══════════════════════════════════════════════════════════════════════════════
 
     # --- Podman (OCI backend for the containers: Audiobookshelf, Shelfarr,
-    # FlareSolverr, FileBrowser, Decluttarr). Glance is NOT one of them — it runs
-    # as a native unit so server-stats can read the host's /proc and /sys. ---
+    # FlareSolverr, FileBrowser, Decluttarr). The dashboard is NOT one of them
+    # — asgard-app is a native unit, and the host's numbers come from
+    # asgard-stats. ---
     #
     # No dockerSocket: its only consumer was cAdvisor, removed along with the
     # rest of the metrics stack, and the socket is root-equivalent for anyone in

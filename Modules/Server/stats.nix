@@ -1,14 +1,14 @@
 { ... }: {
   # ════════════════════════════════════════════════════════════════════════════
-  # asgard-stats — the live numbers behind the dashboard's Asgard + Storage cards
+  # asgard-stats — the live numbers behind the dashboard's Home and Server tabs
   # ════════════════════════════════════════════════════════════════════════════
   # Glance's built-in server-stats widget showed three tiny bars (CPU, RAM, one
-  # disk) refreshed on page load. This replaces it with a stream: CPU per core,
+  # disk) refreshed on page load. This replaced it with a stream: CPU per core,
   # temperatures, fans, memory, LAN throughput, every disk + the mergerfs pool,
   # drive health, what Jellyfin is playing and what SABnzbd is downloading —
   # pushed to the page every 2 s
   # over Server-Sent Events (Resources/Asgard-Stats/asgard-stats.py, rendered by
-  # Resources/Glance/stats.js).
+  # the Asgard app, Resources/Asgard-App/app.js, through its /stats-api mount).
   #
   # Two units, split by privilege:
   #   asgard-stats  DynamicUser. /proc, /sys and statvfs need nothing more.
@@ -132,7 +132,7 @@
         ASGARD_DISKS = builtins.toJSON disks;
         JELLYFIN_URL = "http://127.0.0.1:8096";
         # The socat proxy into the Mullvad namespace (downloads.nix) — the same
-        # path Glance and speedtest.service use.
+        # path speedtest.service uses.
         SABNZBD_URL = "http://127.0.0.1:8080";
         DASH_ORIGINS = lib.concatStringsSep "," (import ./_origins.nix config.asgard);
       };

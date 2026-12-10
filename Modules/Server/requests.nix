@@ -11,10 +11,10 @@
   #   backend   Resources/Requests-List/requests-list.py  (stdlib Python, SSE)
   #   client    Resources/Glance/requests.js               (shared, both dashboards)
   #   styles    Resources/Glance/cards.css                 (.rq-*, tokens → themed by each)
-  #   cards     glance.nix → the Requests page; marsbar.nix → the foot of her Home column
+  #   cards     asgard-app (Resources/Asgard-App) → Lists → Requests; marsbar.nix → the foot of her Home column
   #
-  # Reached the same two ways as the other live backends: the admin Glance
-  # calls :9561 directly over the tailnet; MarsBar through her own serve mount
+  # Reached the same two ways as the other live backends: the dashboard on
+  # :8888 through its /req-api mount (asgard-app.py, on loopback); MarsBar through her own serve mount
   # (/req-api, marsbar.nix), so she needs no grant on this port. 9561 is not in
   # allowedTCPPorts — tailscale0 is trusted, the LAN is not.
   #
@@ -169,7 +169,7 @@
   in
   {
     systemd.services.requests-list = {
-      description = "Shared requests list for the Glance dashboards";
+      description = "Shared requests list for the dashboards";
       after = [ "network.target" ];
       wantedBy = [ "multi-user.target" ];
       # Soft: the list lives on the NVMe and must keep working with a data

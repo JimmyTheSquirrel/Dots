@@ -1,8 +1,8 @@
 # ══════════════════════════════════════════════════════════════════════════
 # liveCard — a Glance widget whose content is drawn in the browser from a
-# stream (dash.js + stats.js / net.js / eclipse.js), shared by both
-# dashboards (glance.nix, marsbar.nix) so the markup the scripts look for is
-# the same in both.
+# stream (dash.js + net.js / eclipse.js / shopping.js / requests.js), for
+# MarsBar (marsbar.nix). It was shared with the admin Glance until the app in
+# asgard-app.nix replaced that, which writes the same ids in its own page.
 #
 # Plain function, not a module — the leading underscore keeps import-tree off
 # it. Use: liveCard = import ./_livecard.nix lib;

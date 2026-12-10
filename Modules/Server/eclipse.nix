@@ -1,6 +1,6 @@
 { ... }: {
   # Asgard — the Eclipse control endpoint: the JSON API + live event stream
-  # behind Glance's Eclipse page and MarsBar's TV card, driving the LibreELEC TV
+  # behind the dashboard's Eclipse tab and MarsBar's TV card, driving the LibreELEC TV
   # box over SSH. See Claude/eclipse.md.
   #
   # Part of `flake.nixosModules.server`: every Modules/Server/*.nix file except
@@ -14,8 +14,9 @@
   {
 
     # Eclipse control endpoint — status JSON, /events (SSE) and the /act/ verbs.
-    # The admin Glance draws its Eclipse page natively from /events
-    # (Resources/Glance/eclipse.js); it used to iframe a page this served.
+    # The dashboard draws its Eclipse tab natively from /events
+    # (Resources/Glance/eclipse.js, shared with MarsBar); it used to iframe a
+    # page this served.
     # Drives the LibreELEC TV box (100.80.62.3) over SSH.
     #
     # SSH not Kodi JSON-RPC on purpose: the headline action is "restart Kodi when
@@ -35,7 +36,7 @@
     networking.firewall.interfaces.${lanInterface}.allowedTCPPorts = [ 9557 ];
 
     systemd.services.eclipse-control = {
-      description = "Eclipse (LibreELEC) control endpoint for Glance";
+      description = "Eclipse (LibreELEC) control endpoint for the dashboards";
       # `after` network-online.target alone orders against a target nothing
       # has pulled in — NixOS warns about exactly that — so want it as well.
       after = [ "network-online.target" "tailscaled.service" ];

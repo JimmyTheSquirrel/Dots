@@ -8,10 +8,8 @@
 #   Modules/Server/home-assistant.nix → ha-bridge's ALLOWED + watch list, and the
 #                                members of the Living Room Lights group
 #   Modules/Server/marsbar.nix        → her light tiles
-#   Modules/Server/glance.nix         → the main Glance: the home page's light
-#                                tiles, the Power page's chart, cards and
-#                                switches, Plug Health, and the one Jinja query
-#                                behind them all
+#   Modules/Server/asgard-app.nix     → the dashboard's config.json: House's
+#                                lights, bulbs, Power card, plugs and room
 #
 # Before this file the same five plugs were spelled out in about eight places —
 # Jinja tuples on the old Monitoring page, the bridge allowlist, the HA group, the
@@ -26,8 +24,8 @@ let
   # Every plug is an Athom Plug V3 on ESPHome, so every entity hangs off one
   # device slug: switch.<slug>_switch, sensor.<slug>_power, sensor.<slug>_voltage,
   # sensor.<slug>_total_daily_energy, binary_sensor.<slug>_status, … — the
-  # Power page's Jinja (plugQuery in glance.nix) builds all of those from
-  # `slug` alone.
+  # dashboard's config.json (asgard-app.nix) builds all of those from `slug`
+  # alone.
   #
   # Fields:
   #   slug    ESPHome device prefix (see above)

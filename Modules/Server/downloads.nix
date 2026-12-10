@@ -197,8 +197,8 @@
     };
 
     # 3b. socat proxy — exposes SABnzbd (inside vpn namespace) on host port 8080
-    # All access goes through this: web UI, arr callbacks, Glance's queue
-    # widgets, Tailscale.
+    # All access goes through this: web UI, arr callbacks, asgard-stats (the
+    # dashboard's Downloads card), Tailscale.
     systemd.services.sabnzbd-proxy = {
       description = "SABnzbd proxy (host:8080 → vpn namespace)";
       bindsTo = [ "veth-vpn.service" ];

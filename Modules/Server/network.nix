@@ -1,6 +1,6 @@
 { ... }: {
-  # Asgard — networking: Tailscale (+ the status proxy behind Glance's Yggdrasil
-  # widget), the Ookla speed test and network panel, and the Cloudflare tunnel.
+  # Asgard — networking: Tailscale (+ the status proxy behind the dashboard's
+  # Tailnet card), the Ookla speed test and network panel, and the Cloudflare tunnel.
   #
   # Part of `flake.nixosModules.server`: every Modules/Server/*.nix file except
   # home-assistant.nix, marsbar.nix and _lib.nix defines that same module, and the
@@ -67,13 +67,14 @@
       extraUpFlags = [ "--hostname=${lib.toLower config.networking.hostName}" ];
     };
 
-    # Tailscale status for the Glance "Yggdrasil Network" widget: reads
+    # Tailscale status for the dashboard's Tailnet card (Server → Network): reads
     # tailscaled's LocalAPI over its unix socket and serves a sorted, trimmed
     # JSON list (MagicDNS names, online/offline, last seen, direct/relay) on
-    # 127.0.0.1:9553 — loopback only, Glance fetches it server-side. See
+    # 127.0.0.1:9553 — loopback only; asgard-app.py passes it to the page at
+    # /ts-api. See
     # Resources/Glance/tailscale-status.py. Root, as before, for the socket.
     systemd.services.tailscale-status-proxy = {
-      description = "Tailscale status HTTP proxy for Glance";
+      description = "Tailscale status HTTP proxy for the dashboard";
       after = [ "tailscaled.service" ];
       wantedBy = [ "multi-user.target" ];
       serviceConfig = {
@@ -227,12 +228,12 @@
     };
 
     # ── Network panel endpoint (port 9555, Tailscale-only) ─────────────────────
-    # Backs the Network card on the Glance main page: live LAN + tailnet
+    # Backs the dashboard's Network page and Home card: live LAN + tailnet
     # throughput sampled from /proc/net/dev, internet/router latency (only while
     # a dashboard watches), the last speed-test result, the history of them
     # (per-day averages, each day's runs, a CSV export, and a "Clear"), and a
     # POST /run that triggers a fresh test from the "Run now" button.
-    # GET /events streams it to the admin dashboard; GET /api is the one-shot
+    # GET /events streams it to the dashboard on :8888; GET /api is the one-shot
     # snapshot MarsBar polls (its shape is a contract — add, never rename).
     #
     # Replaced `flow` inside a second read-only ttyd on :7682. ttyd kills its
@@ -244,7 +245,7 @@
     # It is not exposed beyond the tailnet: 9555 is deliberately absent from
     # allowedTCPPorts and only reachable via trusted tailscale0.
     systemd.services.network-panel = {
-      description = "Network throughput + speed test endpoint for Glance";
+      description = "Network throughput + speed test endpoint for the dashboards";
       after = [ "network-online.target" ];
       wants = [ "network-online.target" ];
       wantedBy = [ "multi-user.target" ];
@@ -252,9 +253,8 @@
       environment = {
         NETPANEL_IFACE = lanInterface;
         NETPANEL_PORT = "9555";
-        # The dashboards allowed to call it cross-origin (comma-separated) —
-        # the main Glance polls /api and POSTs /run from the browser. Same list
-        # as ha-bridge and eclipse-control: Modules/Server/_origins.nix.
+        # The dashboards allowed to call it cross-origin (comma-separated).
+        # Same list as ha-bridge and eclipse-control: Modules/Server/_origins.nix.
         DASH_ORIGINS = lib.concatStringsSep "," (import ./_origins.nix config.asgard);
       };
       serviceConfig = {

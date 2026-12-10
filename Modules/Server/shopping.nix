@@ -10,10 +10,10 @@
   #   backend   Resources/Shopping-List/shopping-list.py  (stdlib Python, SSE)
   #   client    Resources/Glance/shopping.js               (shared, both dashboards)
   #   styles    Resources/Glance/cards.css                 (tokens → themed by each)
-  #   cards     glance.nix → the Shopping page; marsbar.nix → her Shopping column
+  #   cards     asgard-app (Resources/Asgard-App) → Lists → Shopping; marsbar.nix → her Shopping column
   #
-  # Reached the same two ways as the other live backends: the admin Glance
-  # calls :9558 directly over the tailnet; MarsBar through her own serve mount
+  # Reached the same two ways as the other live backends: the dashboard on
+  # :8888 through its /shop-api mount (asgard-app.py, on loopback); MarsBar through her own serve mount
   # (/shop-api, marsbar.nix), so she needs no grant on this port. 9558 is not in
   # allowedTCPPorts — tailscale0 is trusted, the LAN is not.
   #
@@ -341,7 +341,7 @@
   in
   {
     systemd.services.shopping-list = {
-      description = "Shared shopping list + recipes for the Glance dashboards";
+      description = "Shared shopping list + recipes for the dashboards";
       after = [ "network.target" ];
       wantedBy = [ "multi-user.target" ];
       # Soft, unlike the media units' RequiresMountsFor: the list itself lives

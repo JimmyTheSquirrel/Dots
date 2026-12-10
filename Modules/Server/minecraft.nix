@@ -5,7 +5,8 @@
   # The SERVERS are listed in minecraft-servers.nix — that is the file to edit.
   # This one is the machinery: the options, the containers, backups, the
   # `minecraft` command, and minecraft-panel (:9559, the live feed and buttons
-  # behind the Minecraft page on Asgard's Glance — Resources/Minecraft-Panel/).
+  # behind the Minecraft drop-down on the dashboard's Server tab —
+  # Resources/Minecraft-Panel/).
   # Full write-up: Claude/minecraft.md.
   #
   # Each server is the community image itzg/minecraft-server
@@ -49,8 +50,8 @@
     };
 
     dataRoot = "/var/lib/minecraft";
-    # minecraft-panel, the Minecraft page's feed (the dashboard has the same
-    # number as mcPort in glance.nix).
+    # minecraft-panel, the Minecraft drop-down's feed (asgard-app.nix mounts the
+    # same number at /mc-api).
     panelPort = 9559;
     backupMount = "/data/.state";
     backupRoot = "${backupMount}/backups/minecraft";
@@ -750,14 +751,14 @@
           };
         };
 
-        # The Minecraft page's feed and buttons (Asgard's Glance only — see
+        # The Minecraft drop-down's feed and buttons (the dashboard only — see
         # Resources/Minecraft-Panel/minecraft-panel.py and Claude/minecraft.md).
         # Root, like network-panel: it starts and stops units, execs into the
         # containers for their consoles, and reads the worlds. Tailnet-only:
         # the port is in no allowedTCPPorts, and it refuses any client outside
         # the tailnet itself (podman0 is a trusted interface here).
         minecraft-panel = {
-          description = "Minecraft servers: live status and controls for Glance";
+          description = "Minecraft servers: live status and controls for the dashboard";
           after = [ "network-online.target" ];
           wants = [ "network-online.target" ];
           wantedBy = [ "multi-user.target" ];

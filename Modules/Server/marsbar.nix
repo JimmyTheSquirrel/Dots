@@ -19,9 +19,10 @@
   #                                      ├── /shop-api/*   → 127.0.0.1:9558  shopping-list
   #                                      └── /req-api/*    → 127.0.0.1:9561  requests-list
   #
-  # Only Glance itself binds loopback-only. The other five are shared with the
-  # admin dashboard, which calls them directly over Asgard's own tailnet address,
-  # so they listen on 0.0.0.0 — kept off the LAN by the firewall (none of their
+  # Only Glance itself binds loopback-only. The other five are shared with
+  # Asgard's own dashboard (asgard-app.nix, through its loopback proxy) and with
+  # tools that call them over the tailnet (`requests` on Sisyphus), so they
+  # listen on 0.0.0.0 — kept off the LAN by the firewall (none of their
   # ports is in allowedTCPPorts; only tailscale0 is trusted). Nothing here opens a
   # port either: the serve proxy terminates inside tailscaled, so the LAN and even
   # Asgard's own tailnet node cannot reach this dashboard.
@@ -48,8 +49,9 @@
     # Nix-string inside a `document.head: |` block scalar, where one mis-indented
     # line silently ended the scalar and broke the whole config.
     #
-    # Everything but marsbar.css is SHARED with the main Glance — the same
-    # light client, the same Eclipse panel, the same network card — so she has
+    # Everything but marsbar.css is SHARED with Asgard's dashboard (the app on
+    # :8888) — the same light client, the same Eclipse panel, the same lists —
+    # so she has
     # every control he has, both dashboards behave the same, and a fix lands on
     # both. Only the look differs: cards.css is written against colour tokens,
     # and marsbar.css defines them in her purple.
@@ -136,8 +138,9 @@
       ''{{ printf "${fmt}" (.JSON.Float "${keyOf entity}") }}'';
 
     # ── The bedside bulbs ───────────────────────────────────────────────────
-    # The SAME controls as the admin dashboard's Power page (glance.nix →
-    # bulbCard), against the same data-ha-* contract in lights.js, because she
+    # The SAME controls as Asgard's dashboard's House tab
+    # (Resources/Asgard-App/app.js → buildHouse), against the same data-ha-*
+    # contract in lights.js, because she
     # is the one who actually uses them. ⚠ Add a control to one and it must go
     # in the other, or the two dashboards drift — see Claude/marsbar.md.
     #
@@ -161,8 +164,9 @@
       </button>
     '';
 
-    # ⚠ Mirrors glance.nix's customSwatch / mixPanel — the Bedroom controls are
-    # shared between the two dashboards. Change one and change the other.
+    # ⚠ Mirrors the Custom swatch and Mix your own panel in Asgard's dashboard
+    # (app.js → buildHouse) — the Bedroom controls are shared between the two
+    # dashboards. Change one and change the other.
     customSwatch = b: ''
       <button type="button"
         class="mb-swatch mb-swatch-custom{{ if eq (.JSON.String "${keyOf b.preset}") "${inventory.customName}" }} is-active{{ end }}"
@@ -241,7 +245,7 @@
     '';
 
     # ── Eclipse + network: the shared live cards ────────────────────────────
-    # The SAME panel as the admin dashboard's Eclipse page (Resources/Glance/
+    # The SAME panel as Asgard's dashboard's Eclipse tab (Resources/Glance/
     # eclipse.js, from eclipse-control's /events stream through her
     # /eclipse-api serve path): status, what the TV is playing, every action —
     # Restart Kodi, Sync library, Test link, the Jellyfin path, Reboot — the
@@ -409,9 +413,9 @@
     };
   in {
     # ── Glance instance ─────────────────────────────────────────────────────
-    # Separate unit from the main `glance.service` so restarting one never takes
-    # the other down, and so her dashboard cannot be broken by an edit to the
-    # admin config.
+    # Its own unit and its own config, so her dashboard cannot be broken by an
+    # edit anywhere else. (It once sat beside the admin Glance on :8888, retired
+    # 2026-12-09 for the app in asgard-app.nix.)
     systemd.services.glance-marsbar = {
       description = "Glance dashboard for the marsbar tailnet node";
       wantedBy = [ "multi-user.target" ];

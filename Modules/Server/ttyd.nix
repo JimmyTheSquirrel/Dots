@@ -1,5 +1,6 @@
 { ... }: {
-  # Asgard — ttyd, the web terminal behind Glance's "Terminal" page (port 7681).
+  # Asgard — ttyd, the web terminal (port 7681): the Terminal link on the
+  # dashboard's Services card (it was an iframe page on the old Glance).
   #
   # Part of `flake.nixosModules.server`: every Modules/Server/*.nix file except
   # home-assistant.nix, marsbar.nix and _lib.nix defines that same module, and the
@@ -9,7 +10,7 @@
   {
 
     # ── ttyd — web terminal (port 7681, Tailscale-only) ─────────────────────────
-    # Embedded as the "Terminal" page in Glance. Default entrypoint is `login`
+    # Opened from the dashboard's Services card. Default entrypoint is `login`
     # (runs as root), so the browser gets a real login prompt — no unauthenticated
     # shell exposed to the tailnet.
     services.ttyd = {
