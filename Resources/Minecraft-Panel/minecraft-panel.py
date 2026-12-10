@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-minecraft-panel — the live feed and the buttons behind the Minecraft page on
-Asgard's Glance (Resources/Glance/minecraft.js). Admin dashboard only: MarsBar
-has no Minecraft card.
+minecraft-panel — the live feed and the buttons behind the Minecraft drop-down
+on the Asgard app's Server tab (Resources/Asgard-App/minecraft.js, through the
+app's /mc-api mount). MarsBar has no Minecraft card.
 
 What it knows about each server (the list comes from Nix: MCPANEL_SERVERS is
 the same catalogue the `minecraft` command reads, built in
@@ -73,12 +73,10 @@ SPEEDTEST = os.environ.get("MCPANEL_SPEEDTEST", "/var/lib/speedtest/latest.json"
 CGROUP_ROOT = os.environ.get("MCPANEL_CGROUP_ROOT", "/sys/fs/cgroup")
 RUN_DIR = os.environ.get("MCPANEL_RUN_DIR", "/run")  # oci-containers' /run/<container>/ctr-id
 
-# Mirrors Modules/Server/_origins.nix, passed in by the unit; this default is
-# only for running it by hand.
+# Cross-origin callers: none (minecraft.nix passes ""). The Asgard app reaches
+# it same-origin through /mc-api, from loopback.
 DASH_ORIGINS = frozenset(o.strip() for o in os.environ.get(
-    "DASH_ORIGINS",
-    "http://asgard:8888,http://asgard.tailb54b82.ts.net:8888,http://100.126.205.100:8888",
-).split(",") if o.strip())
+    "DASH_ORIGINS", "").split(",") if o.strip())
 
 # Who may talk to it at all: the tailnet (Tailscale's CGNAT range) and the
 # machine itself. Not podman0's 10.88/16 — see the docstring.

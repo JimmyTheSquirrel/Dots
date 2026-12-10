@@ -10,7 +10,7 @@ No statuses, no threads — an entry is on the list until someone removes it.
 One small process holds the list in memory, writes it to one JSON file on
 every change, and pushes the whole thing to every open dashboard the moment
 it changes. Both dashboards run the same client (Resources/Glance/requests.js):
-the admin Glance on asgard:8888 calls this directly over the tailnet; MarsBar
+the Asgard app on asgard:8888 through its /req-api mount; MarsBar
 reaches it through its own `tailscale serve` mount at /req-api, so her browser
 never needs a grant on this port.
 
@@ -67,9 +67,7 @@ STATE = os.environ.get("REQ_STATE") or os.path.join(
 # in as DASH_ORIGINS; this default only applies when run by hand.
 DASH_ORIGINS = frozenset(o.strip() for o in os.environ.get(
     "DASH_ORIGINS",
-    "http://asgard:8888,http://asgard.tailb54b82.ts.net:8888,"
-    "http://100.126.205.100:8888,http://marsbar:1111,"
-    "http://marsbar.tailb54b82.ts.net:1111",
+    "http://marsbar:1111,http://marsbar.tailb54b82.ts.net:1111",
 ).split(",") if o.strip())
 
 MAX_ITEMS = 200

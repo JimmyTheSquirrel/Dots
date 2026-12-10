@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en" class="th-cove" data-link="connecting">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e1719">
+<meta name="color-scheme" content="dark">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Asgard</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preload" href="config.json" as="fetch" crossorigin="anonymous">
+<link rel="stylesheet" href="cards.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="minecraft.css">
+<!-- Before anything that opens a stream: every one of them goes down one
+     connection (see mux.js). Its mounts are asgard-app.py's. -->
+<script src="mux.js" data-mounts="/stats-api /net-api /ha /eclipse-api /shop-api /req-api /mc-api"></script>
+<script>
+  // The picked picture and text size before the first paint, so the page
+  // never flashes the wrong colours.
+  (function () {
+    try {
+      var s = JSON.parse(localStorage.getItem("asgard-app") || "{}");
+      var r = document.documentElement;
+      if (s.theme) r.className = "th-" + s.theme;
+      if (s.text) r.setAttribute("data-text", s.text);
+      if (s.glass != null) r.style.setProperty("--glass", s.glass);
+    } catch (e) { /* private window */ }
+  })();
+</script>
+<script src="dash.js" defer></script>
+<script src="rain.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<div class="wall" id="wall" aria-hidden="true"></div>
+<canvas class="glass" id="glass" aria-hidden="true"></canvas>
+
+<header class="topbar" id="topbar">
+  <span class="tb-who"><i class="tb-dot" id="tb-dot"></i><b>Asgard</b></span>
+  <span class="tb-now" id="tb-now" hidden></span>
+  <span class="tb-end">
+    <button type="button" class="tb-cog" id="tb-cog" aria-label="Settings" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+    </button>
+    <span class="tb-clock" id="tb-clock"></span>
+  </span>
+</header>
+
+<main id="views">
+  <section class="view" id="v-home" data-view="home"><div class="stack" id="home"></div></section>
+
+  <section class="view" id="v-server" data-view="server" hidden>
+    <div class="stack">
+      <div class="ptitle"><h2>SERVER</h2><p id="srv-sub">Asgard</p></div>
+      <div class="seg" role="tablist" id="srv-seg">
+        <button type="button" role="tab" data-sub="system">System</button>
+        <button type="button" role="tab" data-sub="network">Network</button>
+      </div>
+      <div id="srv-system"></div>
+      <div id="srv-network" hidden></div>
+      <!-- Only while minecraft-servers.nix has a server (config.json says so);
+           minecraft.js draws #mc, app.js the summary line. -->
+      <details class="card drop mc-card" id="mc-card" hidden>
+        <summary><span class="ti"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12L4 7.5M12 12v9"/></svg></span>
+          <span class="mc-sum-b"><b>Minecraft</b><small id="mc-line">connecting</small></span>
+          <span class="ags-live" id="mc-live">connecting</span>
+          <span class="chev"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></summary>
+        <div id="mc"><div class="ags-skel"></div></div>
+      </details>
+    </div>
+  </section>
+
+  <section class="view" id="v-house" data-view="house" hidden><div class="stack" id="house"></div></section>
+
+  <section class="view" id="v-eclipse" data-view="eclipse" hidden>
+    <div class="stack">
+      <div class="ptitle"><div class="ptitle-row"><h2>ECLIPSE</h2><span class="ags-live" id="ec-live">connecting</span></div><p>The TV box · Pi 5 · LibreELEC · Kodi</p></div>
+      <article class="card"><h3 class="ch">Eclipse</h3><div id="ec-main"><div class="ags-skel"></div></div></article>
+      <article class="card"><h3 class="ch">On the TV</h3><div id="ec-tv"><div class="ags-skel"></div></div></article>
+      <article class="card"><h3 class="ch">Game streams · Wolf on Sisyphus</h3><div id="ec-wolf"><div class="ags-skel"></div></div></article>
+      <article class="card"><h3 class="ch">Controllers</h3><div id="ec-ctl"><div class="ags-skel"></div></div></article>
+      <article class="card"><h3 class="ch">Network · cable and Wi-Fi</h3><div id="ec-net"><div class="ags-skel"></div></div></article>
+      <article class="card"><h3 class="ch">Activity</h3><div id="ec-log"><div class="ags-skel"></div></div></article>
+    </div>
+  </section>
+
+  <section class="view" id="v-lists" data-view="lists" hidden>
+    <div class="stack">
+      <div class="ptitle"><h2>LISTS</h2></div>
+      <div class="seg" role="tablist" id="lists-seg">
+        <button type="button" role="tab" data-sub="shopping">Shopping</button>
+        <button type="button" role="tab" data-sub="requests">Requests</button>
+      </div>
+      <div id="lists-shopping">
+        <div class="subhead"><span>One list for both phones</span><span class="ags-live" id="sh-live">connecting</span></div>
+        <article class="card card-list"><div id="sh-list"><div class="ags-skel"></div></div></article>
+      </div>
+      <div id="lists-requests" hidden>
+        <article class="card"><div class="ch-row"><h3 class="ch" id="rq-title">Kit-Kat's requests</h3><span class="ags-live" id="rq-live">connecting</span></div><div id="rq-list"><div class="ags-skel"></div></div></article>
+        <article class="card" id="rq-copy-card"><h3 class="ch">What gets copied</h3><div id="rq-copy"></div></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="view" id="v-settings" data-view="settings" hidden><div class="stack" id="settings"></div></section>
+</main>
+
+<nav class="navbar" id="navbar" aria-label="Pages">
+  <button type="button" data-tab="home"><span class="nb-pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.5L12 3.5l8.5 7"/><path d="M5.5 9v11h13V9"/><path d="M10 20v-5.5h4V20"/></svg></span><span class="nb-l">Home</span></button>
+  <button type="button" data-tab="server"><span class="nb-pill"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4" width="17" height="7" rx="2"/><rect x="3.5" y="13" width="17" height="7" rx="2"/><path d="M7.5 7.5h.01M7.5 16.5h.01"/></svg></span><span class="nb-l">Server</span></button>
+  <button type="button" data-tab="house"><span class="nb-pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 18h5M10.5 21h3"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/></svg></span><span class="nb-l">House</span></button>
+  <button type="button" data-tab="eclipse"><span class="nb-pill"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span><span class="nb-l">Eclipse</span></button>
+  <button type="button" data-tab="lists"><span class="nb-pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h16l-1.6 9.3A2 2 0 0 1 16.4 21H7.6a2 2 0 0 1-2-1.7z"/><path d="M8.5 10L12 4l3.5 6"/><path d="M9.5 14v3.5M14.5 14v3.5"/></svg></span><span class="nb-l">Lists</span></button>
+</nav>
+</body>
+</html>

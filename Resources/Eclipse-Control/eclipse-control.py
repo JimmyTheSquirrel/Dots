@@ -3,8 +3,8 @@
 Eclipse control endpoint for the dashboards.
 
 A JSON API, not a page: both dashboards draw the same Eclipse panel from
-GET /events with the same script (Resources/Glance/eclipse.js) — the admin Glance
-directly, MarsBar through her /eclipse-api serve mount. Actions are executed on
+GET /events with the same script (Resources/Glance/eclipse.js) — the Asgard app
+through its /eclipse-api mount, MarsBar through her /eclipse-api serve mount. Actions are executed on
 the Eclipse LibreELEC box over SSH.
 
   GET  /status           the Pi's state (JSON), one-shot
@@ -73,9 +73,7 @@ PORT = int(os.environ.get("ECLIPSE_PORT", "9554"))
 # matters.
 DASH_ORIGINS = frozenset(o.strip() for o in os.environ.get(
     "DASH_ORIGINS",
-    "http://asgard:8888,http://asgard.tailb54b82.ts.net:8888,"
-    "http://100.126.205.100:8888,http://marsbar:1111,"
-    "http://marsbar.tailb54b82.ts.net:1111",
+    "http://marsbar:1111,http://marsbar.tailb54b82.ts.net:1111",
 ).split(",") if o.strip())
 
 # How long one status answer is reused. Short enough that a dashboard never

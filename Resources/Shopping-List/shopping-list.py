@@ -5,8 +5,8 @@ shopping-list — the shared shopping list and recipe book behind both dashboard
 One small process holds the list (and the recipes, and what has been bought
 before) in memory, writes it to one JSON file on every change, and pushes the
 whole thing to every open dashboard the moment it changes. Both dashboards run
-the same client (Resources/Glance/shopping.js): the admin Glance on asgard:8888
-calls this directly over the tailnet; MarsBar reaches it through its own
+the same client (Resources/Glance/shopping.js): the Asgard app on asgard:8888
+through its /shop-api mount; MarsBar reaches it through its own
 `tailscale serve` mount at /shop-api, so her browser never needs a grant on
 this port.
 
@@ -83,9 +83,7 @@ SEED = os.environ.get("SHOP_SEED", "")
 # in as DASH_ORIGINS; this default only applies when run by hand.
 DASH_ORIGINS = frozenset(o.strip() for o in os.environ.get(
     "DASH_ORIGINS",
-    "http://asgard:8888,http://asgard.tailb54b82.ts.net:8888,"
-    "http://100.126.205.100:8888,http://marsbar:1111,"
-    "http://marsbar.tailb54b82.ts.net:1111",
+    "http://marsbar:1111,http://marsbar.tailb54b82.ts.net:1111",
 ).split(",") if o.strip())
 
 MAX_ITEMS = 300

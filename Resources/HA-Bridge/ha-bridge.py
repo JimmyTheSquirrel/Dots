@@ -2,10 +2,9 @@
 """
 Home Assistant bridge for the dashboards (asgard:8888 and marsbar:1111).
 
-Why a bridge at all: Glance renders every widget server-side and injects the
-markup with innerHTML, so a dashboard cannot talk to HA by itself — a <script>
-in a widget template never executes, embedding the token would publish it in
-page source, and HA refuses cross-origin calls anyway. This holds the token
+Why a bridge at all: a dashboard cannot talk to HA by itself — embedding the
+token would publish it in page source, and HA refuses cross-origin calls
+anyway. This holds the token
 server-side and exposes a handful of verbs:
 
   GET  /events           Server-Sent Events: a full snapshot on connect, then one
@@ -357,9 +356,10 @@ async def get_history(request):
 def cors_headers(request):
     """Allow the listed dashboards — and only those — to read cross-origin.
 
-    The main Glance calls this port directly (asgard:8888 → asgard:9556), so it
-    needs these. MarsBar goes through tailscale serve on its own origin and
-    needs nothing. Never `*`: see POST /toggle below for why that matters.
+    Neither dashboard needs these today: the Asgard app (asgard:8888) passes
+    every call through its own /ha mount, MarsBar through tailscale serve,
+    both same-origin. The list is for a page that ever calls this port
+    directly. Never `*`: see POST /toggle below for why that matters.
     """
     origin = request.headers.get("Origin")
     if origin and origin in ORIGINS:

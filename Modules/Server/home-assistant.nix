@@ -156,12 +156,10 @@
       ];
     };
 
-    # ── Glance → HA bridge ───────────────────────────────────────────────────
-    # Glance renders every widget server-side and injects the markup with
-    # innerHTML, so the dashboards cannot talk to HA by themselves: a <script>
-    # in a widget template never executes, embedding the token would publish it
-    # in page source, and HA refuses cross-origin calls anyway. This holds the
-    # token server-side, keeps a live snapshot of the plugs over HA's websocket
+    # ── Dashboards → HA bridge ───────────────────────────────────────────────
+    # The dashboards (the Asgard app on :8888, MarsBar) cannot talk to HA by
+    # themselves: embedding the token would publish it in page source, and HA
+    # refuses cross-origin calls anyway. This holds the token server-side, keeps a live snapshot of the plugs over HA's websocket
     # and pushes every change to the dashboards as Server-Sent Events. See
     # Resources/HA-Bridge/ha-bridge.py.
     #
@@ -174,7 +172,7 @@
     haBridgeConfig = pkgs.writeText "ha-bridge.json" (builtins.toJSON {
       allowed = inventory.toggleable;
       watched = inventory.watched;
-      # Charted on the Power page from HA's history API (GET /history).
+      # Charted on the app's House tab (Power) from HA's history API (GET /history).
       history = map (p: p.power) inventory.plugs;
       # The pages allowed to call it cross-origin (and so to pass the
       # preflight its X-Dash header forces) — see Modules/Server/_origins.nix.
@@ -344,10 +342,10 @@
     # haBridgeConfig above and Resources/HA-Bridge/ha-bridge.py.
     # Port 9556 is deliberately absent from allowedTCPPorts: reachable over the
     # trusted tailscale0 only, exactly like network-panel on 9555. (It binds
-    # 0.0.0.0 because the admin Glance calls it directly over the tailnet;
-    # MarsBar reaches it through its own serve proxy at /ha.)
+    # 0.0.0.0 like the other backends; the Asgard app reaches it through its
+    # own /ha mount on loopback, MarsBar through its serve proxy at /ha.)
     systemd.services.ha-bridge = {
-      description = "Home Assistant live-state bridge for the Glance dashboards";
+      description = "Home Assistant live-state bridge for the dashboards";
       after = ["home-assistant.service"];
       wants = ["home-assistant.service"];
       wantedBy = ["multi-user.target"];
@@ -377,8 +375,8 @@
       };
     };
 
-    # Long-lived access token for HA's API, used by ha-bridge (above) and by the
-    # Glance power-monitoring widgets (Modules/Server/glance.nix). Value is set by hand
+    # Long-lived access token for HA's API, used by ha-bridge (above) and
+    # nothing else since the admin Glance (its Power page) was retired. Value is set by hand
     # via `sops Secrets/secrets.yaml` — HA tokens can't be minted declaratively,
     # they require an existing logged-in session.
     #
@@ -388,17 +386,14 @@
     # let every local uid read it and cut the power, bypassing ha-bridge's
     # allowlist entirely.
     #
-    # Now sops' default: root-only 0400. Neither consumer reads this file
-    # itself — each gets a private copy as a systemd credential (LoadCredential:
+    # Now sops' default: root-only 0400. ha-bridge doesn't read this file
+    # itself — it gets a private copy as a systemd credential (LoadCredential:
     # systemd, as root, copies it into a per-unit directory only that unit's
-    # DynamicUser can read):
-    #   • ha-bridge, above, reads $CREDENTIALS_DIRECTORY/ha-token
-    #   • glance.service (glance.nix) reads it through Glance's
-    #     ''${readFileFromEnv:HA_TOKEN_FILE}, the same way it gets the SABnzbd key
+    # DynamicUser can read) and reads $CREDENTIALS_DIRECTORY/ha-token.
     sops.secrets."ha-token" = {
-      # A credential is copied at unit start (and Glance reads its config only
-      # then), so a rotated token reaches both only on restart.
-      restartUnits = ["ha-bridge.service" "glance.service"];
+      # A credential is copied at unit start, so a rotated token reaches the
+      # bridge only on restart.
+      restartUnits = ["ha-bridge.service"];
     };
 
     # Discovery protocols are multicast and arrive unsolicited, so the firewall

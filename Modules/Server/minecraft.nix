@@ -769,9 +769,11 @@
             MC_DATA_ROOT = dataRoot;
             MC_BACKUP_MOUNT = backupMount;
             MC_BACKUP_ROOT = backupRoot;
-            # The admin Glance's names only: MarsBar has no Minecraft card.
-            DASH_ORIGINS = lib.concatStringsSep ","
-              (lib.filter (lib.hasSuffix ":8888") (import ./_origins.nix config.asgard));
+            # No cross-origin caller at all: the Asgard app reaches the panel
+            # same-origin (its /mc-api mount) and MarsBar has no Minecraft
+            # card. Empty, not unset — unset would fall back to the script's
+            # built-in default.
+            DASH_ORIGINS = "";
           };
           serviceConfig = {
             ExecStart = "${pkgs.python3}/bin/python3 ${../../Resources/Minecraft-Panel/minecraft-panel.py}";

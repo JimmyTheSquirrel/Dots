@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """asgard-stats — live host stats for the Asgard dashboard, pushed over SSE.
 
-Replaces Glance's small server-stats widget with one stream the page renders
-itself (Resources/Glance/stats.js):
+One stream the page renders itself — the Asgard app's Home and Server tabs
+(Resources/Asgard-App/app.js, through its /stats-api mount):
 
   GET /stream    text/event-stream: the last 3 min of CPU/memory history and
                  a snapshot on connect, then a snapshot every 2 s, plus a ping

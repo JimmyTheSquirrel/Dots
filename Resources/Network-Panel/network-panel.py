@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Network panel endpoint for Glance.
+Network panel endpoint for the dashboards (the Asgard app, MarsBar).
 
 Three jobs in one process:
 
@@ -35,16 +35,10 @@ but ttyd kills the child whenever the websocket drops — a backgrounded tab, a
 suspend, a brief network blip — and xterm.js then paints its "reconnecting"
 banner over the panel, which is what it spent most of its life showing.
 
-Glance 0.8.5 renders each widget server-side exactly ONCE per page load: page.js
-calls fetchPageContent() a single time from setupPage(), and there is no
-client-side widget refresh to hook into. So /api gets consumed twice:
-
-  * by Glance itself over localhost, to server-render the initial state
-  * by a poller in Glance's `document.head`, over the tailnet, to keep it live
-
-which is why this sends CORS and binds 0.0.0.0 rather than 127.0.0.1. It is
-still tailnet-only: tailscale0 is a trusted firewall interface and 9555 is
-deliberately not in allowedTCPPorts.
+It binds 0.0.0.0 (it was once polled straight from the admin Glance's page)
+and is still tailnet-only: tailscale0 is a trusted firewall interface and 9555
+is deliberately not in allowedTCPPorts. Both dashboards reach it same-origin
+now — the Asgard app through its /net-api mount, MarsBar through hers.
 
 CORS goes to the dashboards only (DASH_ORIGINS), never `*`, and POST /run needs
 an `X-Dash: 1` header. Together those stop any other web page open in a tailnet
@@ -83,14 +77,10 @@ UNIT = os.environ.get("NETPANEL_UNIT", "speedtest.service")
 MANUAL = os.environ.get("NETPANEL_MANUAL", os.path.join(os.path.dirname(RESULTS), ".manual"))
 
 # Mirrors Modules/Server/_origins.nix, which Modules/Server/network.nix passes in
-# as DASH_ORIGINS (comma-separated); this default only applies when run by hand. The admin Glance
-# builds this panel's URL from location.hostname, so each name it is opened by
-# is listed.
+# as DASH_ORIGINS (comma-separated); this default only applies when run by hand.
 DASH_ORIGINS = frozenset(o.strip() for o in os.environ.get(
     "DASH_ORIGINS",
-    "http://asgard:8888,http://asgard.tailb54b82.ts.net:8888,"
-    "http://100.126.205.100:8888,http://marsbar:1111,"
-    "http://marsbar.tailb54b82.ts.net:1111",
+    "http://marsbar:1111,http://marsbar.tailb54b82.ts.net:1111",
 ).split(",") if o.strip())
 
 SAMPLE_SECONDS = 1.0

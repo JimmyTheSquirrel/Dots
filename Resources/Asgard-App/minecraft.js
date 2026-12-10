@@ -1,7 +1,9 @@
-// minecraft.js — the Minecraft page, drawn from minecraft-panel's /events
-// stream (Resources/Minecraft-Panel/minecraft-panel.py, :9559). Asgard's
-// Glance only: MarsBar has no Minecraft card. One block per server, in name
-// order:
+// minecraft.js — the Minecraft drop-down at the foot of the app's Server tab,
+// drawn from minecraft-panel's /events stream
+// (Resources/Minecraft-Panel/minecraft-panel.py, :9559, through the app's
+// /mc-api mount). Moved here from the admin Glance's Minecraft page when the
+// app replaced it; MarsBar has no Minecraft card. One block per server, in
+// name order:
 //
 //   the hero    running / starting / saving / failed…, what it runs, for how
 //               long, how many are on (the game's own status ping: the unit
@@ -20,7 +22,7 @@
 //
 // Restore is deliberately NOT a button: it replaces a world. On Asgard,
 // `minecraft restore NAME latest` does it and keeps the old one aside.
-// Colours are tokens only (minecraft.css), so the viewer's pick recolours it.
+// Colours are the picture's roles only (minecraft.css), so each theme recolours it.
 (function () {
   "use strict";
   var D = window.Dash;
@@ -124,8 +126,8 @@
       var ip = st.publicIp, pr = s.probe, testing = probing[s.name];
       h += '<div class="mc-addr pub"><span class="mc-k">Friends type</span>' +
         (ip ? '<code>' + esc(addr(ip, s.port)) + '</code>' + copyBtn(s.name, "pub", addr(ip, s.port)) +
-          '<button type="button" class="mc-mini" data-mc-probe="' + esc(s.name) + '"' + (testing || !running(s) ? " disabled" : "") + '>' + (testing ? "Testing…" : "Test") + '</button>'
-          : '<span class="mc-none">the home\'s public IP — not known until a speed test runs (Asgard page → Network → Run now)</span>') +
+          '<button type="button" class="mc-mini" data-mc-probe="' + esc(s.name) + '"' + (testing || !running(s) ? " disabled" : "") + '>' + (testing ? "Testing" : "Test") + '</button>'
+          : '<span class="mc-none">the home\'s public IP — not known until a speed test runs (Server → Network → Run now)</span>') +
         '</div>';
       if (pr && ip) {
         h += '<div class="mc-probe ' + (pr.ok ? "ok" : "bad") + '">' + (pr.ok
@@ -176,10 +178,10 @@
   function actions(s) {
     var n = s.name, ph = s.phase, backing = s.backing;
     return '<div class="mc-actions">' +
-      btn(n, "start", ph === "starting" || ph === "restarting" ? "Starting…" : "Start", ph === "off" || ph === "failed" || ph === "crashed", " primary") +
-      btn(n, "stop", ph === "stopping" || ph === "saving" ? "Stopping…" : "Stop", ph === "up" || ph === "deaf" || ph === "starting" || ph === "restarting", " danger") +
+      btn(n, "start", ph === "starting" || ph === "restarting" ? "Starting" : "Start", ph === "off" || ph === "failed" || ph === "crashed", " primary") +
+      btn(n, "stop", ph === "stopping" || ph === "saving" ? "Stopping" : "Stop", ph === "up" || ph === "deaf" || ph === "starting" || ph === "restarting", " danger") +
       btn(n, "restart", "Restart", ph === "up" || ph === "deaf" || ph === "starting") +
-      btn(n, "backup", backing ? "Backing up…" : "Back up now", st.mounted !== false && !backing && ph !== "saving" && ph !== "stopping") +
+      btn(n, "backup", backing ? "Backing up" : "Back up now", st.mounted !== false && !backing && ph !== "saving" && ph !== "stopping") +
     '</div>';
   }
 
@@ -189,7 +191,7 @@
         '<span class="mc-slash" aria-hidden="true">/</span>' +
         '<input type="text" name="cmd" maxlength="300" spellcheck="false" autocapitalize="off" enterkeyhint="send" aria-label="Server command"' +
           ' placeholder="' + (up ? "say hello · op Steve · whitelist add Alex · list" : "the console opens once the server is up") + '"' + (up ? "" : " disabled") + '>' +
-        '<button type="submit" class="ag-pill"' + (up && !sending[s.name] ? "" : " disabled") + '>' + (sending[s.name] ? "Sending…" : "Send") + '</button>' +
+        '<button type="submit" class="ag-pill"' + (up && !sending[s.name] ? "" : " disabled") + '>' + (sending[s.name] ? "Sending" : "Send") + '</button>' +
       '</form>' +
       '<div class="mc-reply' + (r ? (r.ok ? "" : " bad") : " none") + '">' + (r
         ? '<span class="mc-rq">/' + esc(r.cmd || "") + '</span><pre>' + esc(r.out || (r.ok ? "(no answer — done)" : "failed")) + '</pre>'
@@ -242,7 +244,7 @@
       '<div class="mc-folds">' +
         fold(n, "log", "Log", logEnd, function () { return logBody(s); }) +
         fold(n, "mods", "Mods", m ? m.jars.length + (m.jars.length === 1 ? " jar · " : " jars · ") + size(m.size) : "none yet", function () { return modsBody(s); }) +
-        fold(n, "backups", "Backups", s.backing ? "backing up now…" : b && b.count ? "last " + D.ago(b.list[0].t) + " · " + b.count + " kept · " + size(b.total) : "none yet", function () { return backupsBody(s); }) +
+        fold(n, "backups", "Backups", s.backing ? "backing up now" : b && b.count ? "last " + D.ago(b.list[0].t) + " · " + b.count + " kept · " + size(b.total) : "none yet", function () { return backupsBody(s); }) +
       '</div>' +
     '</section>';
   }

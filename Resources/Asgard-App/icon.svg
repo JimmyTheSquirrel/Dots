@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Asgard: rain on dark glass over a cove-green glow, with the server's two
+       racks. Kept inside the middle 80% so a maskable crop never cuts it. -->
+  <defs>
+    <radialGradient id="g" cx="50%" cy="38%" r="70%">
+      <stop offset="0" stop-color="#2f4542"/>
+      <stop offset="1" stop-color="#0e1719"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#g)"/>
+  <g fill="none" stroke="#a9c7c1" stroke-width="22" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="146" y="150" width="220" height="90" rx="24"/>
+    <rect x="146" y="272" width="220" height="90" rx="24"/>
+  </g>
+  <g fill="#a9c7c1">
+    <circle cx="196" cy="195" r="13"/>
+    <circle cx="196" cy="317" r="13"/>
+  </g>
+  <g stroke="#d6e7e3" stroke-width="7" stroke-linecap="round" opacity=".55">
+    <path d="M306 186v22M334 176v14M320 300v26M346 292v12"/>
+  </g>
+</svg>

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """
-Tailnet status for the main Glance's "Yggdrasil Network" widget (asgard:8888).
+Tailnet status for the Tailnet card on the Asgard app's Server → Network page
+(asgard:8888; it was the admin Glance's "Yggdrasil Network" widget).
 
 Reads tailscaled's LocalAPI over its unix socket and serves one small JSON
-document on 127.0.0.1:9553, which Glance fetches server-side and renders. Loopback
-only and no CORS: nothing but Glance itself ever reads it.
+document on 127.0.0.1:9553, which the app fetches through its /ts-api mount
+(asgard-app.py, also on this machine). Loopback only and no CORS.
 
     GET /status  →  {"online": 6, "total": 9, "nodes": [ … ]}
 
@@ -20,7 +21,7 @@ and "when did I last see the one that isn't":
     reports "localhost", so two phones showed up as two identical "localhost"
     rows; LibreELEC reports "LibreELEC" for a box everyone calls eclipse.
   * `seen` is tailscaled's LastSeen as RFC 3339, only for offline nodes (it is
-    the zero time while a node is online) — Glance turns it into a live "9h".
+    the zero time while a node is online) — the page turns it into "seen 9 h ago".
   * `link` says how an online peer is reached right now: "direct", "relay syd"
     (via a DERP server), or "idle" (no traffic with it recently).
 
