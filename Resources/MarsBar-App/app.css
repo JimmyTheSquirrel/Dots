@@ -432,7 +432,7 @@ details.drop[open] > summary .chev { transform: rotate(90deg); }
 
 /* ── the shared cards (cards.css), inside our glass ───────────────────────── */
 .card .ags-skel { min-height: 8rem; }
-.card #ec-main, .card #ec-tv, .card #ec-wolf, .card #ec-ctl, .card #ec-net, .card #ec-log, .card #nw,
+.card #ec-main, .card #ec-tv, .card #ec-wolf, .card #ec-ctl, .card #ec-subs, .card #ec-net, .card #ec-log, .card #nw,
 .card #sh-list, .card #rq-list { min-width: 0; }
 .ags-live {
   display: inline-flex; align-items: center; gap: 0.5rem; height: 2.4rem; padding: 0 1rem; border-radius: 1.2rem;
@@ -441,6 +441,10 @@ details.drop[open] > summary .chev { transform: rotate(90deg); }
 .ags-live::before { content: ""; width: 0.6rem; height: 0.6rem; border-radius: 50%; background: currentColor; }
 .ags-live.on { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
 .ags-live.off { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
+/* Kit-Kat (2026-12-11): no "live" pill. It shows only when something is
+   wrong — "reconnecting" — and never while it works or is first connecting.
+   rock's app keeps its pills; this is hers alone. */
+.ags-live:not(.off) { display: none; }
 
 /* ── Settings ─────────────────────────────────────────────────────────────── */
 .pickrow {

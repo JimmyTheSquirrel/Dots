@@ -161,7 +161,8 @@ the two dashboards in sync; nothing is per-browser.
   daemon has form for burning CPU): the **paired** devices, each with our name for it, BlueZ's
   name (`model`), a kind (gamepad / audio / keyboard / …), `trusted`, `connected`, `live`, `stale`,
   battery, plus Bluetooth power and subtitles. (The network rows moved to their own card,
-  `#ec-net`, 2026-10-09.)
+  `#ec-net`, 2026-10-09; the subtitle rows to theirs, `#ec-subs`, 2026-12-11 — both drawn
+  from this same event.)
 - **`scan`**: a search and what it has found — every device BlueZ sees that is **not** paired,
   with its signal (RSSI) and icon, controllers first then strongest signal. Nameless devices
   (BlueZ shows them as their MAC) are counted, not listed. Results stay up 3 minutes after the
@@ -1067,7 +1068,8 @@ Kodi screenshot shows English subtitles on screen with nothing selected by hand.
 ### Re-applying it: the *Repair subtitles* button
 
 Because the clobber is silent and it is never rock who notices first, **both dashboards can put the
-patch back without a terminal.** The Eclipse card's *Subtitles* section has a second row —
+patch back without a terminal.** The *Subtitles* card (`#ec-subs`, under *On the TV*; until
+2026-12-11 a section of the Controllers card) has a second row —
 *"Subtitles stopped working?"* — with a **Repair** button, armed like *Reboot* (one extra tap),
 wired to `POST /act/subs-fix` → `act_subs_patch()` in `eclipse-control.py`.
 

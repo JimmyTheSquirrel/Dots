@@ -336,6 +336,7 @@
   // ── state: the server's, plus our unconfirmed changes on top ─────────────
   var srv = null, queue = [], busy = false, retryT = null, backoff = 1000, offline = false, queued = false;
   var ui = { typed: "", find: "", got: true, clearArm: 0, step: null, stepT: null,
+    open: null,                                                    // the list row whose requests are showing
     tab: "list",                                                   // list | pantry | recipes
     uEdit: false, uGroup: "all", uJust: {},                        // the pantry
     addTouched: false, addCat: "" };                               // the add box's details
@@ -848,11 +849,17 @@
     var ps = it.parts || [], recipes = ps.filter(function (p) { return p.from; }).length;
     return recipes === ps.length ? plural(ps.length, "recipe", "recipes") + " — check" : "Added " + times(ps.length) + " — check";
   }
+  // Only the circle ticks a row (rock, 2026-12-11: a tap on the name kept
+  // ticking things by accident). The name is a button only when the thing was
+  // asked for more than once: it drops down who asked, how much and for which
+  // recipe, with Just one / Get both while that's undecided. Asked for once,
+  // a tap on the name does nothing at all.
+  function multiAsk(it) { return (it.parts || []).length >= 2; }
   function rowNode(it) {
-    var meta = "", flagged = isFlagged(it);
-    // The flag sits inside the tick button but is checked first in onListClick,
-    // so tapping it opens the decision instead of ticking the row.
-    if (flagged) meta += '<span class="sh-flag" data-sh-flag>' + I.flag + esc(flagLabel(it)) + '</span>';
+    var meta = "", flagged = isFlagged(it), multi = multiAsk(it), open = multi && ui.open === it.id;
+    // The chip says why the name opens, and its arrow shows that it does.
+    if (flagged) meta += '<span class="sh-flag">' + I.flag + '<span>' + esc(flagLabel(it)) + '</span>' + I.chev + '</span>';
+    else if (multi) meta += '<span class="sh-asks">' + plural(it.parts.length, "request", "requests") + I.chev + '</span>';
     if (it.from) meta += '<span class="sh-from">' + esc((icons[it.from.split(",")[0].trim()] || "🍳") + " " + it.from) + '</span>';
     if (it.by && it.by !== WHO) meta += '<span class="sh-by" title="' + esc("Added by " + it.by) + '">' + esc(it.by) + '</span>';
     // The quantity is its own control, outside the tick: tap it and it opens
@@ -869,14 +876,20 @@
     } else if (it.qty) {
       qty = '<button type="button" class="sh-qty" data-sh-step-open aria-label="' + esc(it.qty + " — tap to change how many") + '">' + esc(it.qty) + '</button>';
     }
+    var txt = '<span class="sh-txt"><span class="sh-name">' + esc(it.name) + '</span>' +
+      (meta ? '<span class="sh-meta">' + meta + '</span>' : '') + '</span>';
     var html =
-      '<div class="sh-row' + (it.done ? " done" : "") + (flagged ? " flagged" : "") + '" role="listitem" data-k="i:' + it.id + '" data-id="' + it.id + '">' +
-        '<button type="button" class="sh-main" data-sh-tick aria-pressed="' + !!it.done + '" ' +
-          'aria-label="' + esc((it.done ? "Put back: " : "Got it: ") + it.name + (flagged ? " — asked for " + times(it.parts.length) + ", see ⋯" : "")) + '">' +
-          '<span class="sh-box" aria-hidden="true">' + I.check + '</span>' +
-          '<span class="sh-txt"><span class="sh-name">' + esc(it.name) + '</span>' + (meta ? '<span class="sh-meta">' + meta + '</span>' : '') + '</span>' +
-        '</button>' + qty +
+      '<div class="sh-row' + (it.done ? " done" : "") + (flagged ? " flagged" : "") + (open ? " open" : "") + '" role="listitem" data-k="i:' + it.id + '" data-id="' + it.id + '">' +
+        '<button type="button" class="sh-tick" data-sh-tick aria-pressed="' + !!it.done + '" ' +
+          'aria-label="' + esc((it.done ? "Put back: " : "Got it: ") + it.name) + '">' +
+          '<span class="sh-box" aria-hidden="true">' + I.check + '</span></button>' +
+        (multi
+          ? '<button type="button" class="sh-main" data-sh-open aria-expanded="' + open + '" aria-label="' +
+              esc(it.name + ": asked for " + times(it.parts.length) + ", tap to see who asked") + '">' + txt + '</button>'
+          : '<div class="sh-main">' + txt + '</div>') +
+        qty +
         '<button type="button" class="sh-more" data-sh-edit aria-label="' + esc("Change " + it.name) + '">' + I.dots + '</button>' +
+        (open ? dropHtml(it, flagged) : '') +
       '</div>';
     return { k: "i:" + it.id, sig: html, html: html };
   }
@@ -1187,14 +1200,13 @@
   // on <body>, not in the card (her backdrop-filter would trap position:fixed),
   // above everything. One at a time. Kinds:
   //   item    a list row's ⋯: name, how many, aisle, Remove, ☆ add to usuals
-  //   flag    a doubled-up row: who asked for how much → Get both / Just one / Void one
   //   want    a pantry thing onto the list: how much (with units)?
   //   usual   a usual: picture, name, usual amount, group, aisle
   //   group   a group of usuals: name, delete
   //   cook    a recipe to shop for: tick what's needed → Add N to the list
   //   recipe  the recipe editor: picture, name, ingredient rows, notes
   // Editors are drawn ONCE when opened (the other phone's changes can't wipe
-  // what's being typed); flag and cook show live state and are repainted with
+  // what's being typed); cook shows live state and is repainted with
   // everything else (paintSheet). Unsaved typing asks before it's thrown away.
   var SH = null, SE = null;
   function sheetRoot() {
@@ -1261,7 +1273,7 @@
     setTimeout(function () { if (!SH) { SE.root.hidden = true; SE.body.innerHTML = ""; SE.foot.innerHTML = ""; } }, CALM ? 0 : 280);
     refresh();
   }
-  function markDirty() { if (SH && SH.kind !== "flag" && SH.kind !== "cook" && SH.kind !== "want") SH.dirty = true; }
+  function markDirty() { if (SH && SH.kind !== "cook" && SH.kind !== "want") SH.dirty = true; }
   function sheetErr(msg) {
     var e = SE.body.querySelector(".sh-err");
     if (!e) { e = document.createElement("div"); e.className = "sh-err"; SE.body.appendChild(e); }
@@ -1280,12 +1292,7 @@
   // The live sheets, on every render.
   function paintSheet(s) {
     if (!SH) return;
-    if (SH.kind === "flag") {
-      var it = byId(s, SH.id);
-      if (!it || !isFlagged(it)) { closeSheet(true); return; } // decided on the other phone
-      D.paint(SE.body, flagBody(it));
-      D.paint(SE.foot, flagFoot(it));
-    } else if (SH.kind === "cook") {
+    if (SH.kind === "cook") {
       var r = recipe(s, SH.id);
       if (!r) { closeSheet(true); return; }
       D.paint(SE.body, cookBody(s, r));
@@ -1293,7 +1300,7 @@
     }
   }
 
-  // Who asked for how much — on a flag, and in a row's sheet. With two or more,
+  // Who asked for how much — in a row's drop-down, and in its sheet. With two or more,
   // each can be voided (a mistake, or both of you remembering the same thing).
   function partsHtml(it) {
     var ps = it.parts || [], many = ps.length >= 2;
@@ -1333,7 +1340,7 @@
     closeSheet(true);
   }
 
-  // ── flag: a doubled-up row ───────────────────────────────────────────────
+  // ── a doubled-up row: Just one / Get both ────────────────────────────────
   // The biggest single ask — "just one" of the thing.
   function baseOf(q) { var p = parseQty(q || "1"); return p.n == null ? 0 : p.n * ({ kg: 1000, L: 1000 }[p.u] || 1); }
   function justOne(it) {
@@ -1341,24 +1348,18 @@
     (it.parts || []).forEach(function (p) { var b = baseOf(p.qty); if (b > n) { n = b; best = p.qty || ""; } });
     return best;
   }
-  function openFlag(id) {
-    var it = byId(current(), id);
-    if (!it) return;
-    openSheet({ kind: "flag", id: id, icon: "⚑", title: it.name, sub: "Asked for " + times(it.parts.length) + " — how much do you need?",
-      body: flagBody(it), foot: flagFoot(it) });
-  }
-  function flagBody(it) {
-    return '<p class="sh-lede">' + (it.parts.every(function (p) { return p.from; })
-        ? "More than one recipe needs this. If they're cooked separately you'll want it all; if one lot does both, just one."
-        : "This was asked for more than once. Keep it all, just one lot — or void a request that was a mistake.") + '</p>' +
-      partsHtml(it) +
-      '<div class="sh-total"><span>All together</span><b>' + esc(it.qty || "1") + '</b></div>' +
-      '<button type="button" class="sh-link" data-flag-other>Some other amount…</button>';
-  }
   function flagFoot(it) {
     var n = it.parts.length;
     return '<button type="button" class="sh-btn ghost" data-flag-one>Just one · ' + esc(justOne(it) || "1") + '</button>' +
       '<button type="button" class="sh-btn go" data-flag-all>' + (n === 2 ? "Get both" : "Get all " + n) + ' · ' + esc(it.qty || String(n)) + '</button>';
+  }
+
+  // A row's drop-down: the requests behind it, and while it's undecided the
+  // choice: Just one or Get both. Voiding down to one request closes it
+  // (the row stops being a button).
+  function dropHtml(it, flagged) {
+    return '<div class="sh-drop">' + partsHtml(it) +
+      (flagged ? '<div class="sh-drop-act">' + flagFoot(it) + '</div>' : '') + '</div>';
   }
 
   // ── the pantry: things you always keep in, in groups you make ────────────
@@ -1696,13 +1697,15 @@
   function cookBody(s, r) {
     function row(g, i) {
       var on = !SH.off[i], have = onList(s, g.name);
-      return '<button type="button" class="shx-check' + (on ? " on" : "") + (g.skip ? " have" : "") + '" role="listitem" data-cook-ing="' + i + '" aria-pressed="' + on + '">' +
-        '<span class="sh-box" aria-hidden="true">' + I.check + '</span>' +
+      // Only the circle ticks, as on the list.
+      return '<div class="shx-check' + (on ? " on" : "") + (g.skip ? " have" : "") + '" role="listitem">' +
+        '<button type="button" class="shx-tick" data-cook-ing="' + i + '" aria-pressed="' + on + '" aria-label="' +
+          esc((on ? "Adding " : "Not adding ") + g.name + ", tap to change") + '"><span class="sh-box" aria-hidden="true">' + I.check + '</span></button>' +
         '<span class="shx-pic sm" aria-hidden="true">' + pic(iconFor(g)) + '</span>' +
         '<span class="shx-t"><b>' + esc(g.name) + '</b>' +
           (have && on ? '<small class="warn">' + I.flag + 'On the list' + (have.qty ? ' · ' + esc(have.qty) : '') + ' — this adds to it</small>'
-            : g.skip ? '<small>' + (on ? "Adding it this time" : "Tap if you\'ve run out") + '</small>' : '') + '</span>' +
-        (g.qty ? '<span class="sh-qty">' + esc(g.qty) + '</span>' : '') + '</button>';
+            : g.skip ? '<small>' + (on ? "Adding it this time" : "Tick it if you\'ve run out") + '</small>' : '') + '</span>' +
+        (g.qty ? '<span class="sh-qty">' + esc(g.qty) + '</span>' : '') + '</div>';
     }
     var main = "", kept = "";
     r.ingredients.forEach(function (g, i) { if (g.skip) kept += row(g, i); else main += row(g, i); });
@@ -1933,7 +1936,27 @@
       else if ((el = t.closest("[data-add-cat]"))) { ui.addCat = el.getAttribute("data-add-cat"); addSync(); buzz(); }
       return;
     }
-    if (t.closest("[data-sh-flag]") && id) { openFlag(id); return; } // inside the tick: first
+    if ((el = t.closest("[data-part-void]")) && id) {
+      voidPart(id, el.getAttribute("data-part-void"));
+      buzz();
+      refresh();
+      return;
+    }
+    if (t.closest("[data-flag-all]") && id) {
+      var fa = byId(current(), id);
+      if (fa) { edit(id, { settled: true }); ui.open = null; say(fa.name + ": getting " + (fa.qty || "both")); }
+      return;
+    }
+    if (t.closest("[data-flag-one]") && id) {
+      var fo = byId(current(), id), one = fo && justOne(fo);
+      if (fo) { edit(id, { qty: one, settled: true }); ui.open = null; say(fo.name + ": just " + (one || "one")); }
+      return;
+    }
+    if (t.closest("[data-sh-open]") && id) {
+      ui.open = ui.open === id ? null : id;
+      refresh();
+      return;
+    }
     if (t.closest("[data-sh-step-open]") && id) {
       stepFor(id);
     } else if ((el = t.closest("[data-sh-step]")) && id) {
@@ -2037,26 +2060,6 @@
             el.textContent = "★ In the pantry"; el.setAttribute("aria-pressed", "true");
             say(cap(name) + " is in the pantry now");
           }
-        }
-        return;
-      case "flag":
-        it = byId(s, SH.id);
-        if (!it) { closeSheet(true); return; }
-        if (t.closest("[data-flag-all]")) {
-          edit(it.id, { settled: true });
-          closeSheet(true);
-          say(it.name + ": getting " + (it.qty || "both"));
-        } else if (t.closest("[data-flag-one]")) {
-          var one = justOne(it);
-          edit(it.id, { qty: one, settled: true });
-          closeSheet(true);
-          say(it.name + ": just " + (one || "one"));
-        } else if (t.closest("[data-flag-other]")) {
-          closeSheet(true);
-          openItem(it.id);
-        } else if ((el = t.closest("[data-part-void]"))) {
-          voidPart(it.id, el.getAttribute("data-part-void"));
-          buzz();
         }
         return;
       case "want":

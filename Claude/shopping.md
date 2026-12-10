@@ -64,8 +64,13 @@ rock's browser ──► asgard:9558 (tailnet, CORS) ─────────
   the last meaningful word wins, so *chicken stock* is Pantry and *frozen peas* Frozen).
   **Move an item once (⋯ → Aisle) and that name lives there from then on** — the server
   remembers it per name.
-- **Tick** = tap anywhere on the row. Ticked things sink into **In the trolley** (newest
-  first, collapsible, remembered per browser) with a **Clear** button.
+- **Tick** = tap the **circle**, and only the circle (rock, 2026-12-11: a tap on the name
+  kept ticking things by accident — before, the whole row was the tick). The name is a
+  button **only when the thing was asked for more than once**: it drops down its requests
+  under the row (next section). Asked for once, a tap on the name does nothing. The cook
+  sheet's checklist works the same way: only its circles tick. Ticked things sink into
+  **In the trolley** (newest first, collapsible, remembered per browser) with a **Clear**
+  button.
 - **Same thing twice is merged, not duplicated.** Names match ignoring case, spacing and a
   plural (`Onions` = `onion`). Quantities with the same unit add up (`500g` + `500g` =
   `1000g`); different units join (`1 tin + 400g`). Re-adding something already *in the
@@ -91,21 +96,23 @@ whoever is in the shop decides.
   quantity and un-settles the item. The client adds the request on screen at once
   (`addUp()`, the JS twin of the server's `add_up`/`merge_qty` for the common cases;
   anything odd waits for the server's reply).
-- **Void a request** (`items/unpart {id, part}`): each request in the flag sheet and in the
-  item sheet's **Requests** has **Void** — *"Rock asked for 700g · ✕ Void"*. The amount
+- **Void a request** (`items/unpart {id, part}`): each request in a row's drop-down and in
+  the item sheet's **Requests** has **Void** — *"Rock asked for 700g · ✕ Void"*. The amount
   becomes the sum of what's left (and who added it / which recipes follow); down to one,
-  the flag goes and the flag sheet closes itself. The last request can't be voided (that's
+  the flag goes and the drop-down closes (the name stops being a button). The last request can't be voided (that's
   Remove). Undo puts the same request back: an add with the voided request's id — which
   `_seen()` lets in again, because an item's own id only counts as "seen" while no stored
   request carries it.
 - **Flagged = not ticked, not `settled`, two or more parts.** The row gets a gold edge and
-  a chip — *⚑ 2 recipes — check* or *⚑ Added twice — check* — inside the tick button but
-  checked first in `onListClick`, so tapping it opens the decision instead of ticking.
-- The **flag sheet** lists each request (*You asked for 500g*, *Rock asked for 700g*,
-  with the recipe under it if there was one — and Void on each) and the total, then
-  **Just one · 300mL** (the biggest single part — `justOne()`) or **Get both · 600mL**
-  (*Get all 3* for three). *Some other amount…* opens the item sheet. Either answer
-  settles it, on both phones.
+  a chip — *⚑ 2 recipes — check* or *⚑ Added twice — check*, with a ⌄ that says the name
+  opens. A settled row with two or more requests says *2 requests ⌄* instead.
+- **Tap the name → the drop-down** (`dropHtml()`, 2026-12-11; one open at a time,
+  `ui.open`): each request (*You asked for 500g*, *Rock asked for 700g*, with the recipe
+  under it if there was one — and Void on each), then, while it's flagged, **Just one ·
+  300mL** (the biggest single part — `justOne()`) or **Get both · 600mL** (*Get all 3* for
+  three). Either answer settles it, on both phones, and closes the drop-down. Another
+  amount is the pill's − / + or ⋯. (This replaced the **flag sheet**, a pop-up with the
+  same choices that the chip used to open.)
 - **Changing the amount by hand settles it too** — the server sets `settled` on any `qty`
   edit (the pill's − / +, the item sheet). A *third* ask re-flags.
 - Amounts sum with `add_up()` in the .py: a part with no amount counts as one —
@@ -160,6 +167,11 @@ in the .py — ⚠ their metric tables must agree)
     Kit-Kat (500g)* — and **Add my request** adds yours alongside, flagged ⚑.
   - Tiles are **stacked** (picture over name): a phone's two columns are too narrow to put
     a name beside the picture and the + — it broke words mid-letter.
+  - **Two to a row on any phone** (2026-12-11). The grid used to be
+    `minmax(150px, 1fr)`, which needs ~384 CSS px of screen; most Android phones are 360,
+    so on Kit-Kat's phone the pantry (and the recipes) dropped to ONE tile per row. Now a
+    column is `min(150px, half the row)`, so a narrow phone still gets two. The recipe
+    grid does the same at 140px, and its tiles were made smaller.
 - **Edit** → tiles become buttons with a pencil (tap one → its sheet), each group header
   gets **Rename** (the group sheet: name, who's in it, *Delete group* — its things stay,
   with no group, and Undo brings both back), and **+ New group** / **+ Add to the pantry**.

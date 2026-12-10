@@ -590,7 +590,7 @@ html[data-text="l"] .swatches { display: grid; grid-template-columns: repeat(5, 
 
 /* ── the shared cards (cards.css), inside our glass ───────────────────────── */
 .card .ags-skel { min-height: 8rem; }
-.card #ec-main, .card #ec-tv, .card #ec-wolf, .card #ec-ctl, .card #ec-net, .card #ec-log,
+.card #ec-main, .card #ec-tv, .card #ec-wolf, .card #ec-ctl, .card #ec-subs, .card #ec-net, .card #ec-log,
 .card #sh-list, .card #rq-list, .card #rq-copy { min-width: 0; }
 .ags-live {
   display: inline-flex; align-items: center; gap: 0.5rem; height: 2.4rem; padding: 0 1rem; border-radius: 1.2rem;

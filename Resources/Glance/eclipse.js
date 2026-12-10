@@ -17,8 +17,8 @@
 //   wolf      Moonlight streams Wolf is serving on Sisyphus         (#ec-wolf)
 //   activity  the last actions from EITHER dashboard              (#ec-log)
 //   busy      what is running now — every open page greys it out
-//   ctl       paired Bluetooth devices + our names for them, subtitles,
-//             network path                                         (#ec-ctl)
+//   ctl       paired Bluetooth devices + our names for them      (#ec-ctl)
+//             and subtitles: on by default, Repair                (#ec-subs)
 //   scan      a Bluetooth search and what it has found             (#ec-ctl)
 //   ctlbusy   which device is pairing / connecting / … right now
 //   ctlpair   the code a pairing is waiting on — a keyboard asks for six
@@ -383,6 +383,40 @@
     return h;
   }
 
+  // ── Subtitles: its own card (Kit-Kat, 2026-12-11: not a controller thing) ─
+  // Fed by the same ctl event as the controllers.
+  function renderSubs() {
+    var el = $("ec-subs"); if (!el) return;
+    var c = S.ctl; if (!c) return;
+    if (!c.reachable) {
+      D.paint(el, '<div class="ags-idle">Eclipse isn’t answering, so its subtitles can’t be changed right now</div>');
+      return;
+    }
+    var h = '<div class="ec bt">';
+    // Subtitles — a Jellyfin user setting, not a Kodi one (see eclipse.nix).
+    var sb = c.subs;
+    if (sb) {
+      h += '<div class="bt-line solo"><span><b>On by default</b><small>' +
+        (sb.on ? "Subtitles show on everything" : "Only when the film itself asks for them") + (sb.lang_name ? " · " + esc(sb.lang_name) : "") + '</small></span>' +
+        '<button type="button" role="switch" aria-checked="' + !!sb.on + '" class="bt-switch' + (sb.on ? " on" : "") + '" data-act="' + (sb.on ? "subs-off" : "subs-on") + '"' +
+        (S.busy["subs-on"] || S.busy["subs-off"] || S.local["subs-on"] || S.local["subs-off"] ? " disabled" : "") + ' aria-label="Subtitles on by default"><i></i></button></div>';
+    }
+    // "Repair subtitles" — re-applies the add-on patch without which none of
+    // the above reaches the screen, and which every add-on update wipes
+    // (act_subs_patch in eclipse-control.py). Outside the `if (sb)`: when the
+    // Jellyfin side can't be read at all, this is still exactly the button
+    // someone wants. Armed, because a missing patch means it restarts Kodi.
+    var fixBusy = S.busy["subs-fix"] || S.local["subs-fix"], fixArmed = S.armed === "subs-fix";
+    h += '<div class="bt-line solo"><span><b>Subtitles stopped working?</b><small>' +
+      'Puts back the fix the box loses when its Jellyfin app updates. Only restarts Kodi if it had actually gone.' +
+      '</small></span><button type="button" class="bt-btn' + (fixArmed ? " armed" : "") + '" data-act="subs-fix"' +
+      (fixBusy ? " disabled" : "") + '>' + (fixBusy ? '<i class="bt-spin"></i>' : "") +
+      (fixArmed ? "Tap to confirm" : "Repair") + '</button></div>';
+
+    h += '</div>';
+    D.paint(el, h);
+  }
+
   function renderCtl() {
     var el = $("ec-ctl"); if (!el) return;
     var c = S.ctl; if (!c) return;
@@ -410,27 +444,6 @@
     else h += '<div class="bt-list">' + devs.map(devRow).join("") + '</div>';
 
     h += addSection(c);
-
-    // Subtitles — a Jellyfin user setting, not a Kodi one (see eclipse.nix).
-    var sb = c.subs;
-    h += '<div class="ag-sec">Subtitles</div>';
-    if (sb) {
-      h += '<div class="bt-line solo"><span><b>On by default</b><small>' +
-        (sb.on ? "Subtitles show on everything" : "Only when the film itself asks for them") + (sb.lang_name ? " · " + esc(sb.lang_name) : "") + '</small></span>' +
-        '<button type="button" role="switch" aria-checked="' + !!sb.on + '" class="bt-switch' + (sb.on ? " on" : "") + '" data-act="' + (sb.on ? "subs-off" : "subs-on") + '"' +
-        (S.busy["subs-on"] || S.busy["subs-off"] || S.local["subs-on"] || S.local["subs-off"] ? " disabled" : "") + ' aria-label="Subtitles on by default"><i></i></button></div>';
-    }
-    // "Repair subtitles" — re-applies the add-on patch without which none of
-    // the above reaches the screen, and which every add-on update wipes
-    // (act_subs_patch in eclipse-control.py). Outside the `if (sb)`: when the
-    // Jellyfin side can't be read at all, this is still exactly the button
-    // someone wants. Armed, because a missing patch means it restarts Kodi.
-    var fixBusy = S.busy["subs-fix"] || S.local["subs-fix"], fixArmed = S.armed === "subs-fix";
-    h += '<div class="bt-line solo"><span><b>Subtitles stopped working?</b><small>' +
-      'Puts back the fix the box loses when its Jellyfin app updates. Only restarts Kodi if it had actually gone.' +
-      '</small></span><button type="button" class="bt-btn' + (fixArmed ? " armed" : "") + '" data-act="subs-fix"' +
-      (fixBusy ? " disabled" : "") + '>' + (fixBusy ? '<i class="bt-spin"></i>' : "") +
-      (fixArmed ? "Tap to confirm" : "Repair") + '</button></div>';
 
     h += '</div>';
     D.paint(el, h);
@@ -725,7 +738,7 @@
     netPost("wifi/" + encodeURIComponent(id), { pass: pw }).then(function (j) { netSay(j); });
   }
 
-  function render() { queued = false; renderMain(); renderTv(); renderWolf(); renderCtl(); renderNet(); renderLog(); }
+  function render() { queued = false; renderMain(); renderTv(); renderWolf(); renderCtl(); renderSubs(); renderNet(); renderLog(); }
   // The search countdown moves every second while one runs.
   setInterval(function () {
     if (document.hidden) return;
@@ -751,7 +764,7 @@
   function onClick(e) {
     var t = e.target && e.target.closest ? e.target : null;
     if (!t) return;
-    var b = t.closest("#ec-main [data-act], #ec-ctl [data-act], #ec-net [data-act]");
+    var b = t.closest("#ec-main [data-act], #ec-ctl [data-act], #ec-subs [data-act], #ec-net [data-act]");
     if (b && b.closest("summary")) e.preventDefault();
     if (b && !b.disabled) {
       var name = b.getAttribute("data-act");
@@ -895,7 +908,7 @@
     }
   }
 
-  D.ready("#ec-main, #ec-tv, #ec-wolf, #ec-ctl, #ec-net, #ec-log", function () {
+  D.ready("#ec-main, #ec-tv, #ec-wolf, #ec-ctl, #ec-subs, #ec-net, #ec-log", function () {
     D.stream(API + "/events", {
       status: function (d) { S.status = d; soon(); },
       tv: function (d) { S.tv = d; soon(); },

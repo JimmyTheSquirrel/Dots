@@ -342,8 +342,12 @@ Asgard, so she never needs (or gets) anything on Sisyphus. Not hers: the network
 - **`ec-net` — Eclipse's network** (added 2026-10-09): Wired ⇄ Wi-Fi, search, join with a
   password, forget — every control, same as rock's, since she's the one who'd take
   the box to a friend's. See `Claude/eclipse.md` → *Network · `#ec-net`*.
-- **`ec-ctl` — the Bluetooth manager and the subtitle default** (added
-  2026-10-05; its network rows moved to `ec-net`). She gets every control he does — pair, rename, auto-connect, forget, search —
+- **`ec-subs` — Subtitles, its own card under *On the TV*** (2026-12-11, Kit-Kat:
+  subtitles aren't a controller thing). The same two rows that used to sit at the
+  bottom of the Controllers card — *On by default* and *Subtitles stopped working? →
+  Repair* — drawn by `renderSubs()` from the same `ctl` event. Both apps have the card.
+- **`ec-ctl` — the Bluetooth manager** (added
+  2026-10-05; its network rows moved to `ec-net`, its subtitle rows to `ec-subs`). She gets every control he does — pair, rename, auto-connect, forget, search —
   and `eclipse.js` deliberately has **no** `data-readonly` split (unlike `net.js`, where she
   has no "Run now" because a speed test pauses SABnzbd). **It stays in sync with rock's
   app because nothing is kept in the browser:** device names, a running search and a pair
@@ -366,7 +370,7 @@ Asgard, so she never needs (or gets) anything on Sisyphus. Not hers: the network
     clobbers the patch** — if she reports having to pick subtitles by hand again, re-run
     it before touching anything else. See `Claude/eclipse.md` → *Subtitles never came on
     by themselves*.
-  - ✅ **She can put the patch back herself.** Under the toggle, *"Subtitles stopped
+  - ✅ **She can put the patch back herself.** In the Subtitles card, under the toggle, *"Subtitles stopped
     working?"* → **Repair** (`/act/subs-fix`): it pipes the repo's `patch_subs.py` to the
     Pi and runs it there, restarting Kodi **only if the patch had actually gone**. Armed
     like *Reboot*, so a mis-tap can't interrupt a film. Idempotent — pressing it when
@@ -380,6 +384,15 @@ Asgard, so she never needs (or gets) anything on Sisyphus. Not hers: the network
   `#ec-ctl [data-bt-*]` list for the Bluetooth buttons), so a
   button in a card that is not listed renders enabled and is simply never matched —
   presenting exactly like the 2026-09 dead-button bug and taking just as long to find.
+
+## No "live" pills (2026-12-11)
+
+She asked for the green **live** pill on Shopping to go. In her app, every `.ags-live`
+(Shopping, Requests, Eclipse, Asgard's network) is hidden unless it says
+**reconnecting** — `app.css`: `.ags-live:not(.off) { display: none; }`. So nothing shows
+while it works, or while it is first connecting, and the warning still appears when a
+stream drops (when a tick might not have reached the other phone). `dash.js` still sets
+the pill's class and text as before; rock's app keeps his pills.
 
 ## Live lights (no polling)
 
