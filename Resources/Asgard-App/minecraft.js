@@ -100,7 +100,6 @@
       '<div class="mc-id"><div class="mc-name">' + esc(s.name) + '<em>' + esc(what(s)) + '</em></div>' +
         '<div class="mc-sub"><b class="' + p.c + '">' + esc(sub[0]) + '</b>' + sub.slice(1).map(function (x) { return " · " + esc(x); }).join("") + '</div>' +
         '<div class="mc-motd">' + esc((on && on.motd) || s.motd) + '</div></div>' +
-      '<div class="mc-count">' + (on ? '<b>' + on.online + '</b><span>of ' + on.max + ' on</span>' : '<b>–</b><span>' + (s.phase === "crashed" ? "down" : s.phase === "off" ? "off" : "players") + '</span>') + '</div>' +
     '</div>';
   }
 

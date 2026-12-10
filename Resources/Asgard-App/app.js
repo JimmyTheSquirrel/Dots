@@ -456,7 +456,7 @@
         "</b><small>" + esc(on ? x.sub : bad ? "failed" : "stopped") + "</small></span></div>";
     }).join("");
     return card(head("check", "Services", "", sv.text, sv.cls) + '<div class="svc">' + chips + "</div>" +
-      (v.containers ? '<div class="hr"></div>' + head("box", "Containers", "", running + " of " + c.length + " running") + '<div class="ctr">' + rows + "</div>" : ""));
+      (c.length ? '<div class="hr"></div>' + head("box", "Containers", "", running + " of " + c.length + " running") + '<div class="ctr">' + rows + "</div>" : ""));
   }
 
   function dlCard(d) {
@@ -664,7 +664,7 @@
           esc(b.name) + ' brightness"><span><span>' + ic("sun") + 'Brightness</span><b data-ha-bright-label>–</b></span></label>' +
           '<span class="note" style="margin-top:.8rem" data-bfoot="' + b.slug + '"></span></div>';
       }).join("") +
-      '<details class="drop mix" data-ha-mix><summary><span>Mix your own</span><span>' + C.customChannels.map(function (c) { return esc(c.label.toLowerCase()); }).join(" · ") +
+      '<details class="drop mix" data-ha-mix><summary><span>Mix your own</span><span>' + C.customChannels.length + " channels" +
       '<span class="chev">' + ic("chev") + '</span></span></summary><div class="mix-rows">' +
       C.customChannels.map(function (c) {
         return '<div data-ha-chan-of="' + c.entity + '"><label class="slide sm" style="--fill:' + (CHAN_C[c.key] || "var(--pri)") + '"><i></i><input type="range" min="0" max="255" step="1" value="' +
@@ -1114,7 +1114,7 @@
   applyLook();
   if (window.AppRain) {
     try {
-      rain = window.AppRain($("glass"), function (ok) { root.classList.toggle("glass-on", ok); });
+      rain = window.AppRain($("rain"), function (ok) { root.classList.toggle("rain-on", ok); });
     } catch (e) { rain = null; }
     if (rain) rain.set({ wall: P.theme, active: P.rain });
   }

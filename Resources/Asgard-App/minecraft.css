@@ -44,9 +44,6 @@
 .mc-sub b.ok { color: var(--ok); } .mc-sub b.go { color: var(--pri); }
 .mc-sub b.warn { color: var(--warn); } .mc-sub b.bad { color: var(--bad); }
 .mc-motd { margin-top: 0.2rem; font-size: 1.1rem; color: var(--mut); opacity: 0.8; overflow-wrap: anywhere; }
-.mc-count { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 0.8rem; }
-.mc-count b { font-size: 2.4rem; font-weight: 600; line-height: 1; color: var(--fg); }
-.mc-count span { font-size: 1.15rem; color: var(--mut); }
 
 /* ── notes ── */
 .mc-alert { padding: 0.9rem 1.2rem; border-radius: 1.2rem; font-size: 1.2rem; line-height: 1.45; color: var(--mut);
