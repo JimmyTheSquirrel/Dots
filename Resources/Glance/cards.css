@@ -4,20 +4,22 @@
    skeleton and badges they share.
 
    Loaded by a <link> in each dashboard's document.head (Modules/Server/
-   glance.nix, Modules/Server/marsbar.nix), after that dashboard's own
-   custom-css-file. Written ONLY against tokens — never a hard-coded theme
+   marsbar.nix after her custom-css-file; rock's Asgard app's index.html,
+   before its app.css). Written ONLY against tokens — never a hard-coded theme
    colour — so each dashboard themes it by defining them:
 
      ink       --ag-text --ag-text-dim --ag-text-faint --ag-line --ag-line-soft
                --ag-tile --ag-surface --ag-shadow --ag-r-tile --ag-ease
-     data      --s1 … --s6        (the validated palette — see asgard.css)
+     data      --s1 … --s6        (the validated palette)
      accents   --c-green --c-orange --c-moss --c-purple --c-rose, and --acc
                (the card's own accent: set by an acc-* class or the theme)
      status    --ag-good --ag-warn --ag-bad (their glows and tints are
                color-mix()es of these, so they follow each theme too)
 
-   asgard.css defines them for the admin dashboard; marsbar.css maps her
-   purple onto the same names.
+   marsbar.css maps her purple onto them; rock's app (Resources/Asgard-App/
+   app.css) maps the picked picture's colours. (asgard.css did it for the
+   admin Glance until that was retired, 2026-12-10 — its HUD squaring is
+   still named in a few comments below.)
    ════════════════════════════════════════════════════════════════════════════ */
 
 /* ── Section headings inside a widget ──────────────────────────────────────

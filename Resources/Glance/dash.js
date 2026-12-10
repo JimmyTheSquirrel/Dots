@@ -1,6 +1,6 @@
-// dash.js — the helpers every live card on the main Glance shares, so
-// stats.js, net.js and eclipse.js (and asgard.js's power chart) don't each carry
-// their own copy. Loaded first from document.head; exposes window.Dash.
+// dash.js — the helpers every live card shares — on MarsBar (net.js,
+// eclipse.js, …) and in rock's Asgard app (app.js, eclipse.js, minecraft.js,
+// …) — so they don't each carry their own copy. Loaded first from document.head; exposes window.Dash.
 //
 //   Dash.stream(url, handlers, badge)  one EventSource with the whole lifecycle:
 //       reconnect with backoff (EventSource gives up for good on an HTTP error,

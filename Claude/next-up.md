@@ -690,7 +690,8 @@ automation, and it is what point 3 should be built around.
 
 1. ~~**Show it where the other temps are.**~~ ✅ **Done 2026-10-31, deployed 2026-11-01.**
    It is the fourth ring in the Asgard page's host card, beside the CPU temperature, with
-   humidity under it (`stats.js`, declared as `room` in `_plugs.nix`). ⚠ The ring's
+   humidity under it (`stats.js`, declared as `room` in `_plugs.nix`; since 2026-12-10 the Asgard
+   app's Home ring and House → room card, `app.js`). ⚠ The ring's
    `warn`/`bad` are **30/35 °C and are a guess** — that is what point 3 is for.
    ⚠ **A `cpu over room` delta row was added and removed the same day at rock's
    request** — he wants the room temperature on the card, not a derived figure. Don't put

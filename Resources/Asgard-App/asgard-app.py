@@ -23,7 +23,7 @@ Four jobs, stdlib only, like the other backends here:
     drops is retried here, and the page is told (`"e": "_down"`) so its badge
     can say so; when it comes back its first events (a full snapshot — every
     backend here starts with one) flow through like any other.
-  * GET /app-api/services — the "13 of 13 up" check: an HTTP GET to every
+  * GET /app-api/services — the "14 of 14 up" check: an HTTP GET to every
     service in APP_SERVICES (Modules/Server/asgard-app.nix) plus the state of
     every podman-*.service, cached for 30 s so any number of open phones cost
     one sweep.

@@ -1,0 +1,191 @@
+# The Asgard app — rock's dashboard at `asgard:8888`
+
+**Module:** `Modules/Server/asgard-app.nix` (part of `nixosModules.server`)
+**Server:** `Resources/Asgard-App/asgard-app.py` · unit `asgard-app` · **:8888**, tailnet only
+**Page:** `Resources/Asgard-App/` — `index.html`, `app.js`, `app.css`, `mux.js`, `rain.js` +
+`rain.fs`, `minecraft.js` + `minecraft.css`, `walls/{cove,autumn,jungle}.jpg`, `yggdrasil.png`,
+`icon.svg`, `manifest.webmanifest`
+**Shared with MarsBar, loaded unchanged:** `Resources/Glance/{dash.js,lights.js,eclipse.js,
+shopping.js,requests.js,cards.css}`
+**URL:** `http://asgard:8888/` · for rock only (Kit-Kat's dashboard is MarsBar)
+**Built:** 2026-12-10 — designed on a claude.ai design canvas over seven rounds (the last one
+*Asgard in the rain*), then built here. It **replaced the admin Glance** that was on this port;
+that Glance's record is in `Claude/server-info.md` → *Retired: the admin Glance*.
+
+A phone-first web app (Android, added to the home screen; it works in any browser). Five tabs
+along the bottom and a cog for Settings, drawn on the picture rock picks, with rain on the
+glass. **Notifications are left out on purpose** (rock, 2026-12-10: "leave the notifications
+for now") — a page can't send any without a push service, which would be a new container.
+
+## The tabs
+
+| Tab | What | Drawn by |
+|---|---|---|
+| **Home** | day and time · the Asgard card (CPU, CPU temp, memory, **Room temp** rings; "N of N up"; opens Server) · **Watching** (Jellyfin streams with posters, Wolf streams) · **Network** (live ↓/↑, the last speed test) | `app.js` |
+| **Server → System** | Right now (three big rings, fans) · CPU (the history since the page opened, per-thread bars) · Memory · Drives (the pool, each disk, SMART, asleep/spinning) · **Services** (a chip per service, each a link to it; the podman containers) · **Downloads** (SABnzbd queue, today/week) · **Minecraft** drop-down, last | `app.js`; the drop-down's inside is `minecraft.js` |
+| **Server → Network** | Traffic (LAN ↓/↑ since the page opened, Tailscale, latency) · Speed tests (Run now; *Past results*: per-day chart, 7 d / 30 d / All, ↓/↑/ping, each day opens into its runs, Export CSV, Clear) · Tailnet (the Yggdrasil banner, every node) | `app.js` |
+| **House** | All off · Lounge room (the group switch, each lamp) · Bedroom (each bulb) · Colour and brightness (a bulb picker, nine swatches, brightness, *Mix your own*) · Power (now, today, the 24 h chart, per plug, **Cost outlook**) · Plugs (each opens into V, A, Wi-Fi, today, a year at this draw) · the room sensor | `app.js` writes the markup with `lights.js`'s `data-ha-*` contract; `lights.js` owns every control |
+| **Eclipse** | the whole Eclipse panel, the same as MarsBar's | `eclipse.js` |
+| **Lists → Shopping / Requests** | the shared shopping list; *Kit-Kat's requests* with Copy | `shopping.js` (`data-who="Rock"`), `requests.js` (`data-who="Rock"`, `data-admin`) |
+| **Settings** | picture (Cove · Autumn · Jungle — each brings its colours), glass, text size S/M/L, **rain on/off**, Home's Watching and Network cards on/off, °C/°F, Mb/s or MB/s, 12/24 h | `app.js`; kept per phone in `localStorage["asgard-app"]` |
+
+The Minecraft drop-down is there **only while a server has `enable = true`**
+(`asgard-app.nix`: `minecraft = lib.any …` decides the `/mc-api` mount, whether
+`minecraft.js` is served, and `config.json`'s `minecraft`). Folded it says how the server is;
+open, it is the old Minecraft page — `Claude/minecraft.md` → The dashboard.
+
+## How it is built
+
+**`asgard-app.py`** (stdlib Python, DynamicUser) does four things — its docstring has the
+detail:
+
+1. **Serves the page** from `APP_DIR`, a `pkgs.linkFarm` of the files above, `config.json`,
+   the two PNG icons (rendered from `icon.svg` by `rsvg-convert` at build time) and two fonts
+   from nixpkgs (`fonts/orbitron-medium.ttf`, `fonts/dancing-script-bold.ttf` — the shopping
+   headings' font, which `cards.css` finds next to itself). ETag + `Cache-Control: no-cache`,
+   so a deploy shows on the next load.
+2. **One origin for every backend.** A request under a mount in `APP_PROXY` is passed to that
+   backend on loopback:
+
+   | Mount | Backend | Port |
+   |---|---|---|
+   | `/stats-api` | asgard-stats | 9552 |
+   | `/ts-api` | tailscale-status | 9553 |
+   | `/eclipse-api` | eclipse-control | 9554 |
+   | `/net-api` | network-panel | 9555 |
+   | `/ha` | ha-bridge | 9556 |
+   | `/shop-api` | shopping-list | 9558 |
+   | `/req-api` | requests-list | 9561 |
+   | `/mc-api` | minecraft-panel (only while a server is enabled) | 9559 |
+
+   So no backend needs a CORS entry for the app — `_origins.nix` lists MarsBar's two origins
+   only, and minecraft-panel's `DASH_ORIGINS` is empty.
+3. **`/app-api/mux`** — every stream down **one** connection. A browser keeps at most six
+   HTTP/1.1 connections to an origin and the page holds six or seven streams, so opened one by
+   one they would take them all and a tap's POST would wait for ever. `mux.js` replaces
+   `window.EventSource` before anything else runs: each script still opens "its own"
+   EventSource, and `mux.js` feeds them all from one real one. The server reads each backend
+   stream on its own thread, retries one that drops, and tells the page (`_down`).
+4. **`/app-api/services`** — probes every entry of the `services` list in `asgard-app.nix`
+   (any answer below 500 is up) and lists `podman-*.service`, cached 30 s.
+
+**`asgard-app.nix`** writes `config.json` from `_plugs.nix` (plugs, the group, bulbs, presets,
+the custom channels, the room sensor), the Jellyfin URL, SABnzbd's port, the tariff (`rate`,
+`supplyDaily` — the GloBird numbers, with their comment), the CPU name and the NixOS release.
+**The lamp and bulb names reach the page only from there** — nothing in `Resources/Asgard-App/`
+names them.
+
+**Every URL in the page is relative** (`stats-api/stream`, `config.json`, `walls/cove.jpg`), and
+`mux.js` works out the page's folder, so the app would work under a path as well as at `/`.
+
+### The shared scripts
+
+They are MarsBar's, unchanged. Each takes its API from `data-api` on its script tag (`ha`,
+`eclipse-api`, `shop-api`, `req-api`, `mc-api` — relative, through the app's mounts). `app.js`
+adds them with `loadScript()`; `document.currentScript` works for an inserted script, which is
+what they read. `cards.css` is written against tokens (`--ag-*`, `--s1…`, `--acc`,
+`--color-primary`), and `app.css` defines every one of them from the picked picture's colours —
+`--ag-alt` (the Recipes colour) is `--ter`. **A change to a shared script shows on both
+dashboards**: check MarsBar too.
+
+### Rendering
+
+Every view is a string of HTML morphed into place by `Dash.paint` (dash.js), batched to one
+pass a frame and only for the screen that is showing. House is built once, because its
+controls belong to lights.js; after that only its text and the parts without controls are
+repainted (`updateHouse`).
+
+### The look
+
+- **Three pictures** in `walls/` — `cove.jpg` (the default), `autumn.jpg`, `jungle.jpg` — and
+  their colours in `THEMES` in `app.js` (primary, secondary, tertiary, text, surface, base, and
+  where to crop). ⚠ The repo is public, and so are these pictures.
+- **Rain on the glass** — `rain.js` runs Rainglass's shader (`rain.fs`, a WebGL2 port of
+  `Resources/Rainglass/rain.frag`) over the picture on one canvas behind the cards, with
+  Rainglass's defaults and no lightning; one switch, on or off. Off dries the glass and stops
+  the loop. No WebGL2: the plain picture.
+- **Glass** (the cards' see-through) and **text size** scale everything through `--glass` and
+  the root font size (`html[data-text]`).
+
+## Safety
+
+- Tailnet only: 8888 is in no `allowedTCPPorts`, so only the **trusted** interfaces reach it —
+  `tailscale0`, and also `podman0` and `veth-vpn-br` (`default.nix`), which is why the next
+  point exists.
+- **`APP_CLIENTS`** (default: the tailnet's 100.64.0.0/10 and fd7a:115c:a1e0::/48, and
+  loopback) — anything else gets 403. Not for privacy, for the backends: the app reaches them
+  from 127.0.0.1, and **minecraft-panel trusts loopback**. So without this a container (the
+  public modded Minecraft server among them) could drive the panel through
+  `asgard:8888/mc-api/…`, round its own tailnet check.
+- No new verbs: a write must still carry `X-Dash: 1`, which each backend checks, and the app
+  **never answers a CORS preflight** (405), so no other origin's page can add that header.
+  Origin and Referer are not passed on.
+- The HA token never reaches the page: ha-bridge holds it (`Claude/home-assistant.md`).
+
+## Left out, on purpose
+
+- **Notifications** ("Tell me when") — see the top.
+- **The admin Glance's extras** — the HUD, the colour picker and skins, the ravens and the
+  garden skin, the fun themes; the app's look is its three pictures.
+- **The Terminal page** — ttyd in an iframe; now a chip on Services that opens `:7681`.
+- **What no backend can give it yet**: following Sisyphus's wallpaper, starting/stopping
+  containers, the LAN device list, HA automations, range chips (1 h / 24 h / 7 d) and a long
+  CPU history (asgard-stats keeps 3 minutes; the page keeps 30 while it is open).
+
+## Gotchas
+
+- ⛔ **Never name a layer `.glass`.** The rain canvas was `class="glass"`, the same name as the
+  `.btn.glass` button style, so every glass button (Done, All off, Export CSV, Clear, Show all
+  days) became a full-screen fixed, invisible, untappable layer. It is `.rain` / `#rain`.
+  Before adding a class, grep `app.css`, `cards.css` and `minecraft.css` for it.
+- A slider is a `<label class="slide">` — a label is inline, so it needs `display: block` or it
+  has no height.
+- **Both bars are fixed**; `html { scroll-padding }` keeps a focused or scrolled-to control
+  clear of them.
+- **No "…" in the app's own text** (`app.js`, `minecraft.js`). The shared scripts keep theirs.
+- `lights.js` opens its stream only once it sees `data-ha-*` markup — that is why `buildHouse`
+  runs before it is loaded.
+- It is **http**, so there is no `navigator.clipboard`: the requests list's Copy falls back by
+  itself (`Claude/requests.md`).
+
+## Testing it without Asgard
+
+The four stdlib backends run anywhere; the other four need Asgard (aiohttp + Home Assistant,
+the Pi, tailscaled, podman), so for those use stand-ins that send the same events (shapes in
+each backend's source; `eclipse.js` and `minecraft.js` read them field by field).
+
+```bash
+# the page's files, as the linkFarm lays them out (symlinks to the working tree)
+W=$(mktemp -d); R=$PWD/Resources
+for f in index.html app.js app.css mux.js rain.js rain.fs manifest.webmanifest icon.svg \
+         yggdrasil.png minecraft.css minecraft.js walls; do ln -s $R/Asgard-App/$f $W/$f; done
+for f in dash.js lights.js eclipse.js shopping.js requests.js cards.css; do ln -s $R/Glance/$f $W/$f; done
+# config.json: take it from a build of the module, or write one by hand
+
+SHOP_PORT=19558 SHOP_STATE=/tmp/shop.json python3 $R/Shopping-List/shopping-list.py &
+REQ_PORT=19561 REQ_STATE=/tmp/req.json python3 $R/Requests-List/requests-list.py &
+ASGARD_STATS_PORT=19552 LAN_IFACE=eth0 python3 $R/Asgard-Stats/asgard-stats.py &
+NETPANEL_PORT=19555 NETPANEL_IFACE=eth0 NETPANEL_RESULT=/tmp/latest.json \
+  NETPANEL_HISTORY=/tmp/history.jsonl python3 $R/Network-Panel/network-panel.py &
+APP_PORT=18888 APP_HOST=127.0.0.1 APP_DIR=$W \
+  APP_PROXY='{"/stats-api":19552,"/net-api":19555,"/shop-api":19558,"/req-api":19561}' \
+  python3 $R/Asgard-App/asgard-app.py
+```
+
+Then Playwright at a phone's size. Shoot a view **in a viewport as tall as the page**, not with
+`fullPage`: a full-page capture leaves the fixed bars mid-page and the picture short. Test the
+clipboard on a non-localhost http origin — `127.0.0.1` is a secure context. Try 360 px wide
+with large text: that is where things crowd first.
+
+Checked 2026-12-10 this way, against stand-ins for ha-bridge, eclipse-control,
+tailscale-status and minecraft-panel: every tab, the Minecraft drop-down, a lamp switch, a
+swatch, the cost outlook, a plug, the mix panel, a theme and text-size change surviving a
+reload, and 360 px with large text — no console errors. **Not yet seen on Asgard itself**; the
+whole flake could not be evaluated in that session (its inputs were unreachable), only this
+module on its own.
+
+## Next
+
+- **MarsBar gets the same treatment** (rock, 2026-12-10) — a phone app of her own. Then
+  `Resources/Glance/` can shrink to what is still shared, and `theme.js`'s and `garden.js`'s
+  Asgard branches can go.

@@ -3,9 +3,10 @@
 **Backend:** `Resources/Shopping-List/shopping-list.py` · unit `shopping-list` from
 `Modules/Server/shopping.nix` · **:9558**, tailnet only
 **Client:** `Resources/Glance/shopping.js` (one script, BOTH dashboards) · styles in
-`Resources/Glance/cards.css` (tokens) + the HUD squaring in `asgard.css`
-**Where:** rock's Glance → the **Shopping** page (`asgard:8888/shopping`) · her MarsBar →
-the **second dot**, Home · **Shopping** · Eclipse
+`Resources/Glance/cards.css` (tokens; rock's app maps them onto its theme in `app.css`)
+**Where:** rock's Asgard app (`asgard:8888`) → **Lists → Shopping** (`Claude/asgard-app.md`;
+until 2026-12-10 the admin Glance's **Shopping** page) · her MarsBar → the **second dot**,
+Home · **Shopping** · Eclipse
 **Built:** 2026-11-24
 
 One list for the two of you. A tick on her phone in the shop is on rock's screen before
@@ -261,18 +262,18 @@ in the .py — ⚠ their metric tables must agree)
 
 **The headings (Shopping, Pantry, Recipes)**
 - The title is **Dancing Script Bold** — from nixpkgs (`pkgs.dancing-script`), served by
-  BOTH Glances at `/assets/fonts/dancing-script-bold.ttf` (glance.nix `fontFiles`,
-  marsbar.nix's asset farm) and loaded by `@font-face "Shop Script"` in cards.css, whose
+  both dashboards next to cards.css at `fonts/dancing-script-bold.ttf` (the app's file tree
+  in `asgard-app.nix`, MarsBar's `/assets/fonts/` from marsbar.nix's asset farm) and loaded by `@font-face "Shop Script"` in cards.css, whose
   relative `url("fonts/…")` resolves next to cards.css. Nothing is fetched from the web.
   It's gradient-filled in the tab's colour with a swash underneath. Neon (Beon) and a
   cookbook serif (Fraunces) were mocked up too; handwritten was picked for both dashboards.
 - The drawings (`TROLLEY`, `BASKET`, `POT` in shopping.js) are inline SVG coloured **only by
   classes** in cards.css (`--k`, `--k2`, a warm `--wood`) — never a literal — so they follow
   both colour pickers. The pot's steam and bubbles, the trolley's goods bobbing and the
-  sparkles are CSS animations, still under reduced motion. On the HUD (asgard.css) the heading gets a grid instead of dots and the drawing
-  glows; everything is squared and the tab labels are Orbitron.
+  sparkles are CSS animations, still under reduced motion. On the admin Glance's HUD (asgard.css, gone 2026-12-10) the heading got a grid instead of dots and the drawing
+  glowed; everything was squared and the tab labels were Orbitron. rock's app draws it as cards.css does, in its theme's tokens.
 - `--ag-alt` (the second colour) is a token each theme defines — `marsbar.css`
-  (`hsl(var(--mb-h2) …)`) and `asgard.css` (`var(--hud2)`) — so cards.css stays
+  (`hsl(var(--mb-h2) …)`) and rock's `app.css` (the picture's `--ter`) — so cards.css stays
   theme-neutral.
 
 **Sheets — one system for every editor**
@@ -290,8 +291,8 @@ in the .py — ⚠ their metric tables must agree)
   what's being typed. The **flag and cook sheets repaint live** (`paintSheet()` on every
   state), so a decision made on the other phone shows at once.
 - ⚠ The sheet uses `--ag-surface` (opaque), not `--ag-pop` — pop is see-through and the
-  list showed through it. HUD squaring for it is `.sh-scrim .sh-sheet` in asgard.css: a
-  bare `.sh-sheet` loses to cards.css, which loads later.
+  list showed through it. Any theme rule for it must be `.sh-scrim .sh-sheet`: a
+  bare `.sh-sheet` loses to cards.css, which loads later (the HUD's squaring did this).
 
 ## Instant, and fine on one bar of signal
 

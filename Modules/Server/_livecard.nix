@@ -14,8 +14,8 @@
 #   id     the element the script paints (#ags-host, #nw, #ec-main, …)
 #   acc    the card's light: mint or teal (→ acc-mint / acc-teal)
 #   rune   the card's name from the Elder Futhark (→ rune-*): on the admin
-#          dashboard it picks the card's icon and tag (asgard.css); MarsBar's
-#          cards have her crown blossom instead
+#          Glance (retired 2026-12-10) it picked the card's icon and tag;
+#          MarsBar's cards have her crown blossom instead
 #   badge  id of a live/reconnecting badge in the header, for the script
 #   link   { href; text; } — a header link out to the service's own UI
 #   haStream  true → the card carries `data-ha-watch`, which is lights.js's

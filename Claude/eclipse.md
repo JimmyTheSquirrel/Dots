@@ -121,9 +121,10 @@ round-trip entirely.
 ## Control panel (both dashboards)
 
 `eclipse-control` on Asgard (`:9554`) is an API with a live event stream; **both dashboards
-draw the same panel from it** with the same script, `Resources/Glance/eclipse.js` — the admin
-Glance's **Eclipse** page directly, MarsBar's Eclipse page through her `/eclipse-api` serve
-mount. She has every control he has (`Claude/marsbar.md`).
+draw the same panel from it** with the same script, `Resources/Glance/eclipse.js` — rock's
+**Asgard app** (`asgard:8888`, its **Eclipse** tab, through the app's `/eclipse-api` mount —
+it replaced the admin Glance 2026-12-10, `Claude/asgard-app.md`) and MarsBar's Eclipse page
+through her `/eclipse-api` serve mount. She has every control he has (`Claude/marsbar.md`).
 
 - Service: `systemd.services.eclipse-control` in `Modules/Server/eclipse.nix`
 - Implementation: `Resources/Eclipse-Control/eclipse-control.py`
@@ -420,7 +421,7 @@ connects with) and `addon_data/plugin.video.jellyfin/settings.xml` (`id="server"
 in the addon's own settings screen). Both, then `systemctl restart kodi` so the addon re-reads
 `data.json`.
 
-**There's a button for this now** — Glance → Eclipse page → "Jellyfin: switch to …". Backed by
+**There's a button for this now** — the Eclipse panel (the app's Eclipse tab, or MarsBar's) → "Jellyfin: switch to …". Backed by
 `act_jellyfin_toggle()` in `Resources/Eclipse-Control/eclipse-control.py`, which reads the current
 address out of `data.json`, flips it to whichever of `JELLYFIN_LAN` /`JELLYFIN_REMOTE` it *isn't*,
 sed-replaces both files, and restarts Kodi. The status row's "Jellyfin" cell (also new) reads the
@@ -2219,8 +2220,8 @@ needs a real electrical link end to end:
 cec-ctl -d /dev/cec0 --to 0 --give-device-power-status   # TV replies REPORT_POWER_STATUS → link is fine
 ```
 
-Fix is `systemctl restart kodi` with the cable in the USB-C-side port. The Glance panel at
-`asgard:9554` has a button for it.
+Fix is `systemctl restart kodi` with the cable in the USB-C-side port. The Eclipse panel (the
+app's Eclipse tab, or MarsBar's; backend `eclipse-control` :9554) has a button for it.
 
 Check the link itself from the kernel, not from Kodi:
 
@@ -2244,7 +2245,7 @@ prev=""; for i in $(seq 1 300); do s=$(cat /sys/class/drm/card1-HDMI-A-1/status)
 ### Auto-recovery: `hdmi-hotplug.service` (added 2026-08-30)
 
 Kodi's never-re-probe behaviour is now handled automatically, so a restored link brings the picture
-back on its own instead of needing the Glance button or an SSH restart.
+back on its own instead of needing the panel's button or an SSH restart.
 
 ```
 /storage/hdmi-hotplug.sh                              # the watcher

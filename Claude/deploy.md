@@ -177,7 +177,8 @@ Nothing about deploying changed, because of the probe above: the app says which 
 went ("Asgard will ask for rock's sudo password") and catches the prompt in a box. The
 password is the sops `user-password-hash` — **the same one as Sisyphus**, not a separate
 server password. Nothing on Asgard shells out to `sudo` non-interactively, so there was
-nothing else to fix; the Glance *Terminal* page (ttyd) logs in as rock and will ask.
+nothing else to fix; the web terminal (ttyd, `asgard:7681` — a link on the app's Services card since the
+Glance *Terminal* page went, 2026-12-10) logs in as rock and will ask.
 
 ### "Activation failed" when the switch actually worked (2026-11-12)
 

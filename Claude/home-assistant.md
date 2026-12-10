@@ -152,18 +152,16 @@ journalctl -u ha-bridge -n 50                  # link transitions + websocket er
 An **admin** long-lived token: anything holding it can call any HA service, including
 `switch.toggle` on `switch.server_power_switch`. It was mode `0444` (any local uid
 could read it and bypass the bridge's allowlist entirely), then briefly `0440` with a
-group only Glance was in. Now it is **sops' default, root-only `0400`**, and neither
-consumer reads the file itself — each gets a private copy as a systemd credential
+group only Glance was in. Now it is **sops' default, root-only `0400`**, and its one
+consumer doesn't read the file itself — it gets a private copy as a systemd credential
 (`LoadCredential`: systemd, as root, copies it into a per-unit directory only that unit's
 DynamicUser can read):
 
-- `ha-bridge` reads `$CREDENTIALS_DIRECTORY/ha-token`.
-- `glance.service` (`Modules/Server/glance.nix`) has `HA_TOKEN_FILE` pointing at its copy,
-  and the Power page's widgets send `Authorization: Bearer ${readFileFromEnv:HA_TOKEN_FILE}`
-  — Glance's own config variable, expanded as text over the whole config file at startup,
-  so it works inside a `headers:` map (verified against Glance 0.8.5).
-- `restartUnits = ["ha-bridge.service" "glance.service"]`: a credential is copied at unit
-  start (and Glance reads its config only then), so a rotated token needs both restarted.
+- `ha-bridge` reads `$CREDENTIALS_DIRECTORY/ha-token`. **It is the only holder** since the admin
+  Glance went (2026-12-10): that Glance also had a copy, for the Power page's first-paint Jinja
+  query, and the Asgard app that replaced it asks the bridge for everything instead.
+- `restartUnits = ["ha-bridge.service"]`: a credential is copied at unit start, so a rotated
+  token needs the bridge restarted.
 
 ## Troubleshooting
 
@@ -192,9 +190,9 @@ Two Athom RGBCW bulbs on ESPHome, in the **bedroom touch lamps**:
 Declared in `Modules/Server/_plugs.nix` under **`bulbs`** — deliberately *not* in `plugs`.
 
 **They are not plugs.** No relay, and **no power/voltage/current/energy sensors at all**.
-Everything power-related on the Glance Power page (the 24 h chart, the per-device cards,
-Plug Health, the Jinja `plugQuery`) iterates `inventory.plugs`, so a bulb added to that
-list would render blank rows. Added 2026-10-31.
+Everything power-related on the Asgard app's House tab (the Power card and its 24 h chart, the
+Plugs list, the cost outlook — `plugs` in the app's `config.json`) iterates `inventory.plugs`,
+so a bulb added to that list would render blank rows. Added 2026-10-31.
 
 ### ⚠ Three separate problems, three different fixes
 
@@ -513,13 +511,15 @@ curl -s -N http://192.168.0.152/events | grep -m1 RGBCW_Bulb
 
 ### On the dashboards
 
-Admin Glance → **Power** page → Lights widget, under a **Bedroom** heading
-(`glance.nix` → `bulbCard`). MarsBar → the Lights card, same section
-(`marsbar.nix` → `bulbCard`). Each bulb gets a tile, the nine swatches and a brightness
-slider; the **Mix your own** panel (`.ag-mix` / `.mb-mix`) sits once at the foot of the
-section, shared by both bulbs. ⚠ The two dashboards are separate markup against the same
-`data-ha-*` contract in `Resources/Glance/lights.js` — **add a control to one and it must
-go in the other**, like every other shared card.
+rock's Asgard app → **House** tab: the *Bedroom* card (a switch per bulb) and *Colour and
+brightness* (a Caitlin/Rhys picker, the nine swatches and a brightness slider for the picked
+bulb, and **Mix your own** folded at its foot, shared by both) — `app.js` → `buildHouse`, from
+`bulbs`/`presets`/`customChannels` in its `config.json`. (Until 2026-12-10 it was the admin
+Glance's Power page, `glance.nix` → `bulbCard`.) MarsBar → the Lights card, under a
+**Bedroom** heading (`marsbar.nix` → `bulbCard`), with its `.mb-mix` panel. ⚠ The two
+dashboards are separate markup against the same `data-ha-*` contract in
+`Resources/Glance/lights.js` — **add a control to one and it must go in the other**, like
+every other shared card.
 
 **Live on Asgard since 2026-11-01** — the colour ladder, the Custom swatch, the mix panel
 and the room ring all went out in one `system-rebuild rock Asgard`; verified in the
@@ -543,23 +543,28 @@ problem can be caught — or something shut down — before the hardware is cook
 ### On the dashboard
 
 Declared as **`room`** in `Modules/Server/_plugs.nix` (temp, humidity, online, plus the
-ring's `floor`/`ceiling`/`warn`/`bad`), and drawn by `stats.js` as a **fourth ring in the
-Asgard page's host card**, beside the CPU temperature, with **humidity** as a fact row
-underneath. Written 2026-10-31, **deployed 2026-11-01** — before that it was in HA but on
-no dashboard at all, which is simply why it was invisible.
+ring's `floor`/`ceiling`/`warn`/`bad`). Written 2026-10-31, **deployed 2026-11-01** — before
+that it was in HA but on no dashboard at all, which is simply why it was invisible. It was
+drawn by the admin Glance's `stats.js` as a fourth ring in the host card, with humidity as a
+fact row underneath; since **2026-12-10** it is rock's Asgard app (`app.js`): a **fourth ring
+on Home's Asgard card**, beside the CPU temperature, with the **humidity inside the ring under
+the temperature**, and a room card at the foot of **House** (temperature and humidity rings,
+and the warm/hot thresholds in words).
 
 Three decisions worth keeping:
 
 - **Not a card of its own**, so the room sits beside the CPU temperature and the two can
   be read in one glance.
-- ⚠ **It appears TWICE, on purpose.** As the ring, and as a plain `room temp` fact row
-  immediately beside `humidity`. That is not clutter — it is how **memory** is already
+- ⚠ **It appears TWICE, on purpose** (on the Glance; the app keeps the same point by putting
+  the humidity in the ring itself, so the two readings are never apart). As the ring, and as
+  a plain `room temp` fact row immediately beside `humidity`. That is not clutter — it is how **memory** is already
   presented on this card (a ring for the proportion, a fact for the raw figure). rock went
   looking for the room temperature *in the fact list* three times running, because
   humidity is there; the two room readings belong next to each other. **Don't "tidy" one
   of them away.**
 - ⚠ **The ring's label is "Room temp", not "Room".** It was "Room" at first, directly
   beside "CPU temp", and simply did not read as a temperature. Keep the labels parallel.
+  (The app's first build said "Room" too; fixed before it shipped.)
 - ⚠ **The room's own numbers, and nothing derived.** A `cpu over room` delta row was
   added here and **removed the same day at rock's request** — he asked for the room
   temperature, not a computed figure. Don't reintroduce it on the dashboard. The delta is
@@ -567,7 +572,8 @@ Three decisions worth keeping:
   in `Claude/next-up.md`, not on the card.
 - **It rides the ha-bridge stream, it does not poll.** The three entities are in
   `inventory.watched`, so they arrive on the SSE connection `lights.js` already holds
-  open, and `stats.js` picks them up from the `ha:state` event it dispatches.
+  open, and the dashboard's own script (`app.js` now, `stats.js` on the Glance) picks them
+  up from the `ha:state` event it dispatches.
 
   ⚠ **TWO things have to be true, and missing either leaves the ring at "–":**
   1. The entity is in **`inventory.watched`** — ha-bridge publishes nothing else.
@@ -609,13 +615,15 @@ A reading that is not a number nulls the ring rather than drawing 0 — a 0 °C 
 would be a lie — and a sensor reporting offline is drawn with the word *stale* under it,
 never as a cold room.
 
-## Glance
+## On rock's dashboard (the Asgard app)
 
-HA is a monitor in the main Glance's **All** and **Management** tabs — one entry in the
-`services` list in `Modules/Server/glance.nix`. The **Power** page (was Monitoring) renders its
-first frame from HA's `/api/template` with one generated Jinja query (`plugQuery`); after that
-everything on it is live from ha-bridge's stream — `lights.js` for the switches, `asgard.js`
-for the figures (it listens to lights.js's `ha:state` events).
+HA is a chip on the app's **Services** card — one entry in the `services` list in
+`Modules/Server/asgard-app.nix`. The **House** tab is live from ha-bridge's stream, reached
+same-origin through the app's `/ha` mount: `lights.js` owns the switches, swatches and sliders,
+`app.js` draws the figures (it listens to lights.js's `ha:state` events). The first frame is
+the stream's own snapshot. (The admin Glance's **Power** page, which this replaced 2026-12-10,
+rendered its first frame from HA's `/api/template` with a generated Jinja query, `plugQuery`,
+with its own copy of the HA token.)
 
 **What ha-bridge watches** (`watched` in `_plugs.nix`): every relay, and per plug its power,
 voltage, current, today's energy, wifi signal (% and dBm) and `binary_sensor.<slug>_status`
@@ -628,8 +636,8 @@ bucketed to 10-minute **time-weighted** averages (a reading holds until the next
 1-minute blip in an hour barely moves the bucket; unknown/unavailable is a gap, never a
 zero). Fetched only when a page asks, cached 2 minutes, one HA query however many tabs ask.
 
-⚠️ HA returns **302** on `/` until onboarding is finished. If Glance shows it down, either
-complete onboarding (after which `/` is 200) or add `alt-status-codes = [ 302 ];` to its entry.
+HA returns **302** on `/` until onboarding is finished; the app's probe counts any answer below
+500 as up, so that shows green.
 
 ## ⚠ Power cost maths — never divide an ESPHome counter by a wall clock
 
@@ -654,16 +662,17 @@ internally consistent and cannot be wrong by an order of magnitude. Label these
 **"at current draw"**, never "average". Verified against hand calculation after
 deploying: Asgard 56.7 W → $151/yr, all five plugs 69.6 W → $186/yr.
 
-A true average would need HA's long-term statistics API, which is out of reach from
-the Jinja template Glance runs.
+A true average would need HA's long-term statistics API, which no dashboard queries.
 
 **Rule of thumb:** if a projection must use a cumulative counter, sanity-check it
 against `W * 0.024` and distrust it when they diverge.
 
-Tunables live in the `let` block of `Modules/Server/glance.nix`: `powerRate` (0.3041 $/kWh,
-the GloBird *balance* rate), `powerRefW` (150 W draw-bar ceiling),
-`powerSupplyDaily`. The same `W * 0.024` arithmetic runs twice — in the Jinja (first paint)
-and in `Resources/Glance/asgard.js` (live, from the bridge's power sensors) — keep them in step.
+Tunables live in the `let` block of `Modules/Server/asgard-app.nix`: `rate` (0.3041 $/kWh,
+the GloBird *balance* rate) and `supplyDaily`, passed to the page in `config.json`. The
+`W * 0.024` arithmetic runs once, in `Resources/Asgard-App/app.js` (`costBlock`, `plugLive` —
+live, from the bridge's power sensors); the draw bars scale to the busiest plug. (On the
+Glance it ran twice — the Jinja first paint and `asgard.js` — and had a fixed 150 W bar
+ceiling, `powerRefW`.)
 Until 2026-10-03 the cards were labelled **"Avg Daily"** with a caveat that the figure "firms
 up as it runs"; it never could, and both are gone.
 

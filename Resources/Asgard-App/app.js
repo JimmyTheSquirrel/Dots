@@ -27,7 +27,7 @@
 //   /ha/events            (opened by lights.js) every watched HA entity, read
 //                         here from its `ha:state` events
 // Fetched while their screen is open:
-//   /app-api/services     the 13 services and the containers, every minute
+//   /app-api/services     every service and the containers, every minute
 //   /ts-api/status        the tailnet, every minute
 //   /ha/history           24 h of every plug's draw, every five minutes
 //   /net-api/history?day= one day's speed tests, when that day is opened
@@ -304,7 +304,7 @@
       gauge({ frac: (ct || 0) / 90, num: deg(ct), unit: "°", label: "CPU temp", color: "var(--ter)", lvl: lvl(ct, 75, 85) }) +
       gauge({ frac: (mem || 0) / 100, num: mem == null ? "–" : Math.round(mem), unit: "%", label: "Memory", color: "var(--sec)", lvl: lvl(mem, 85, 95) }) +
       (rm ? gauge({ frac: rm.t == null ? 0 : (rm.t - rm.R.floor) / (rm.R.ceiling - rm.R.floor), num: rm.t == null ? "–" : (P.temp === "f" ? deg(rm.t) : rm.t.toFixed(1)),
-        unit: "°", label: "Room", color: "var(--ok)", sub: rm.h == null ? "" : Math.round(rm.h) + "%", lvl: lvl(rm.t, rm.R.warn, rm.R.bad) }) : "") +
+        unit: "°", label: "Room temp", color: "var(--ok)", sub: rm.h == null ? "" : Math.round(rm.h) + "%", lvl: lvl(rm.t, rm.R.warn, rm.R.bad) }) : "") +
       "</div>";
     var asg = '<button type="button" class="card" data-go="server/system" aria-label="Asgard. Open System">' +
       '<div class="head"><span class="head-l">' + ic("server") + "<b>Asgard</b><small>" + (s ? "up " + upFor(s.uptime) : "connecting") + "</small></span>" +

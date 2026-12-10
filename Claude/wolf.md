@@ -698,8 +698,8 @@ points nowhere near the real cause. Add its class to the gate.
 
 ## Session control — `wolf-bridge` (added 2026-10-03)
 
-The Eclipse panel lists Wolf's sessions and can end one (two taps) — on the admin
-Glance AND on MarsBar, which share the panel (`Resources/Glance/eclipse.js`) — the
+The Eclipse panel lists Wolf's sessions and can end one (two taps) — in rock's
+Asgard app (Eclipse tab) AND on MarsBar, which share the panel (`Resources/Glance/eclipse.js`) — the
 fix for the "Wolf never reaps the session" problem above when it happens outside
 the stuck-pad case the reaper catches. Every end is logged in the panel's shared
 activity list, whichever dashboard did it.

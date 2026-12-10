@@ -324,8 +324,9 @@ html[data-ha-link="offline"] .mb-light[data-ha-entity] {
 
 
 /* ── The bedside bulbs: tile + colour swatches + brightness ─────────────────
-   The SAME controls as the admin dashboard's Power page (asgard.css's
-   .ag-bulb block), sized for a thumb. One stacked block per bulb; the tile
+   The SAME controls as rock's Asgard app's House tab (app.js →
+   buildHouse; the admin Glance's .ag-bulb until 2026-12-10), sized for a
+   thumb. One stacked block per bulb; the tile
    keeps its own on/off behaviour and the controls sit under it as siblings,
    because a <button> cannot contain another one.
    Markup: Modules/Server/marsbar.nix → bulbCard. Behaviour: lights.js. */
@@ -662,8 +663,9 @@ html.mb-garden:not([data-cats]) .widget > .widget-header::before {
 }
 
 /* ── Mix your own ─────────────────────────────────────────────────────────
-   ⚠ Mirrors asgard.css — the Bedroom controls are shared between the two
-   dashboards. Change one and change the other. */
+   ⚠ Mirrors rock's app (House → Mix your own, .mix in app.css) — the
+   Bedroom controls are shared between the two dashboards. Change one and
+   change the other. */
 .mb-swatch-custom .mb-swatch-dot {
   /* Custom has no one colour, so no literal: a spectrum, not a lie. */
   background: conic-gradient(from 210deg, #ff5410, #ffbe5c, #fff3e6, #7fd4ff, #ff5410);

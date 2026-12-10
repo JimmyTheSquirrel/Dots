@@ -1,18 +1,25 @@
 # MarsBar — partner-facing dashboard
 
 **Module:** `Modules/Server/marsbar.nix` · imported by `Hosts/Asgard/system.nix`
-**Styling:** `Resources/MarsBar/marsbar.css` (+ `vine.svg`, `bloom.svg`) · **shared with the admin
-dashboard:** `Resources/Glance/{cards.css,dash.js,lights.js,eclipse.js,net.js,shopping.js}`, `Modules/Server/_livecard.nix`
+**Styling:** `Resources/MarsBar/marsbar.css` (+ `vine.svg`, `bloom.svg`) · **shared with rock's
+Asgard app:** `Resources/Glance/{cards.css,dash.js,lights.js,eclipse.js,shopping.js,requests.js}` ·
+**hers alone now:** `net.js`, `theme.js`, `cats.*`, `fx.*`, `Modules/Server/_livecard.nix`
 **Plugs:** `Modules/Server/_plugs.nix` (the one inventory — see Safety)
 **URL:** `http://marsbar:1111/` (tailnet only)
 **Built:** 2026-09-19 · live lights + restyle 2026-10-03 · full Eclipse panel + vine 2026-10-04
 
 A second, deliberately small Glance for the user's partner: house lights,
-Jellyfin/Jellyseerr/Shelfarr links, and the **full** Eclipse panel — the same one the admin
+Jellyfin/Jellyseerr/Shelfarr links, and the **full** Eclipse panel — the same one rock's
 dashboard has (status, Restart Kodi, Sync library, link test, Jellyfin path, Reboot, ending
 a stuck Wolf stream, what the TV is playing, the shared activity log) plus a read-only
 network card. She is the one in front of the TV when it locks up. Purple, so it is never
-confused with Asgard's green tech-HUD Yggdrasil dashboard.
+confused with rock's dashboard.
+
+> ⚠ **2026-12-10: the admin Glance this was built beside is gone.** rock's dashboard at
+> `asgard:8888` is now the **Asgard app** (`Claude/asgard-app.md`) — not a Glance. MarsBar is
+> unchanged and is **next for the same treatment** (rock's call: a phone app of her own). Until
+> then, where this file says "the admin dashboard", read *rock's app*; the scripts both use stay
+> in `Resources/Glance/`, and whatever says *Glance* about MarsBar itself is still true.
 
 ---
 
@@ -57,16 +64,16 @@ or set `auto_approve_requests` to true in `books-setup.service`. Otherwise her r
 silently and look identical to every other "stuck on pending" fault.
 
 ⚠️ The icon is `sh:shelfarr.png`, **with the extension** — selfh.st has no `shelfarr.svg` and
-`sh:` defaults to `.svg`, which 404s to a blank tile. Same trap as the admin dashboard.
+`sh:` defaults to `.svg`, which 404s to a blank tile. The admin Glance had the same trap.
 
 ## Why a second tailnet node, not a page or a path on Asgard
 
 (This is why `marsbar` shows up in the tailnet as a device of its own.)
 
 - **Isolation.** Tailscale ACLs filter by *machine and port* — they cannot see a URL
-  path. Glance has no logins. So a page or path on `asgard:8888` (`asgard:8888/her`)
-  would need her granted `asgard:8888`, and then every admin page — the terminal, the
-  power relays' page, all of it — is one URL edit away. A separate node lets her
+  path. Neither Glance nor rock's app has logins. So a page or path on `asgard:8888`
+  (`asgard:8888/her`) would need her granted `asgard:8888`, and then all of rock's dashboard
+  — the power relays, the Minecraft console, all of it — is one URL edit away. A separate node lets her
   grant be `marsbar:1111` (+ Jellyfin, Jellyseerr and Shelfarr): she cannot open a single
   other Asgard port, and the ACL's `tests` block asserts that on every policy edit.
 - **The name.** MagicDNS names come from **machines**, not services, so a URL like
@@ -89,9 +96,10 @@ her browser ──► marsbar:1111 ──► tailscaled (userspace netstack, own
                                    └── /req-api/*    → 127.0.0.1:9561  requests-list
 ```
 
-Only `glance-marsbar` binds **loopback only**. The five APIs are shared with the
-admin dashboard, which calls them directly over Asgard's tailnet address, so they
-listen on `0.0.0.0` and are kept off the LAN by the firewall (none is in
+Only `glance-marsbar` binds **loopback only**. The five APIs are shared with
+rock's app, which reaches them over loopback through its own proxy (the admin Glance used to
+call them directly over Asgard's tailnet address); they still listen on `0.0.0.0` — the
+`requests` CLI on Sisyphus calls requests-list that way — and are kept off the LAN by the firewall (none is in
 `allowedTCPPorts`; only `tailscale0` is trusted). Nothing here opens a port — the
 serve proxy terminates inside tailscaled, so neither the LAN nor Asgard's own
 tailnet node can reach this dashboard.
@@ -227,7 +235,7 @@ web page open in a tailnet browser can no longer fire them with a one-line
 `fetch()`. Same-origin callers (MarsBar via serve, the eclipse panel's own page)
 just send the header.
 
-**Her Eclipse controls are the admin dashboard's, all of them** (`eclipse.js`, shared):
+**Her Eclipse controls are rock's, all of them** (`eclipse.js`, shared with his app's Eclipse tab):
 Restart Kodi, Sync library, Test link, the Jellyfin LAN/Tailscale switch, Reboot, and
 ending a Wolf stream on Sisyphus. The two that interrupt what is on screen (Reboot, the
 path switch) and ending a stream need a second tap within 3 s. Ending a stream goes
@@ -268,7 +276,8 @@ Asgard, so she never needs (or gets) anything on Sisyphus. Not hers: the network
   drawer.) Glance allows at most 3 columns, at most 2 of them `full`, and `width:
   slim` caps it at 2 — so the page has no width setting. It opens on the first
   full column (Home).
-- **The Eclipse and network cards are the admin dashboard's own**, not a copy:
+- **The Eclipse card is the same script as rock's app's Eclipse tab**, and the network card
+  was the admin Glance's own (hers alone since that went) — neither is a copy:
   `html` widgets (`_livecard.nix`) painted by `eclipse.js` / `net.js` from their
   `/events` streams, loaded here with `data-api="/eclipse-api"` / `"/net-api"` (her
   origin) and posters from `http://asgard:8096` (in her grant). They are styled by
@@ -278,7 +287,8 @@ Asgard, so she never needs (or gets) anything on Sisyphus. Not hers: the network
   happened to the old hand-built copy here (three actions, a 15 s poll, `marsbar.js`,
   now deleted). Glance's `html` widget does NOT sanitise markup (0.8.5).
 - **Her Eclipse column is `ec-main · ec-tv · ec-wolf · ec-ctl · ec-net · ec-log`.** ⚠️ The card
-  list in `marsbar.nix` and the one in `glance.nix` are **independent by design** — a
+  list in `marsbar.nix` and the app's Eclipse tab (`Resources/Asgard-App/index.html`, its
+  `#ec-*` cards; `glance.nix` until 2026-12-10) are **independent by design** — a
   new card must be added to BOTH, plus the `D.ready` selector and the `.ags-skel`
   height list in `cards.css`, or one dashboard gets a collapsing card and the other
   does not. This is exactly how the two drifted before `2a831da`.
@@ -437,16 +447,15 @@ switch, `marsbar-garden = "off"`, then split into three the same day at rock's r
   which is still the browser's own. Do the same in any new script that animates an
   HTML element with the Web Animations API.
 - Reduced motion: crowns stand still, no butterflies or fireflies are ever made.
-- **Shared with Asgard** (2026-10-09): rock's dashboard has a **Tech + Garden** skin that runs
-  these same two files over his HUD (with `Resources/Glance/garden-hud.css` fitting them to the
-  neon frames — see `Claude/server-info.md` → Skins). `garden.css` was split out of marsbar.css
-  for that; garden.js tells the two dashboards apart by `<html data-dash>` (her keys stay
-  `marsbar-<part>`, his are `asgard-garden-<part>`, and his skin adds a fourth part, the vines).
-  ⚠ A change to either file shows on **both** dashboards — check both.
+- **Was shared with Asgard** (2026-10-09 to 2026-12-10): the admin Glance had a **Tech +
+  Garden** skin that ran these same two files over his HUD (`garden-hud.css`, deleted with that
+  Glance). `garden.css` was split out of marsbar.css for that, and garden.js still tells
+  dashboards apart by `<html data-dash>` (her keys `marsbar-<part>`); the Asgard branch is dead
+  code now, harmless, and can go when MarsBar is rebuilt.
 
 ## Live lights (no polling)
 
-`Resources/Glance/lights.js` — shared with the admin dashboard — holds one
+`Resources/Glance/lights.js` — shared with rock's app — holds one
 `EventSource` on `ha-bridge`'s `/events` (here `/ha/events`, through serve). The
 bridge keeps an in-memory snapshot from HA's websocket and pushes every change, so a
 lamp flipped from her phone, the HA app, an automation or the plug's own button
@@ -475,13 +484,13 @@ colour **swatches** (Candle · Ember · Amber · Honey · Gold · Warm · Neutra
 and driving **both** lamps. She is the one who actually uses these, which is why the
 colour control exists here and not only on the admin Power page.
 
-⚠ The mix panel is mirrored on the admin dashboard (`.ag-mix` there, `.mb-mix` here);
-change one, change the other. Dragging a slider posts to the bridge's `/mix` and
+⚠ The mix panel is mirrored in rock's app (House → *Colour and brightness* → *Mix your own*,
+`.mix` in `app.js`; `.mb-mix` here); change one, change the other. Dragging a slider posts to the bridge's `/mix` and
 **never switches a lamp on** — the flow is: tap *Custom* on a lamp that is already lit,
 then dial it in and watch it move.
 
-⚠ **The SAME controls as the admin dashboard** (`glance.nix` → `bulbCard` /
-`.ag-bulb` in asgard.css; here `marsbar.nix` → `bulbCard` / `.mb-bulb` in marsbar.css).
+⚠ **The SAME controls as rock's app** (House tab, `app.js` → `buildHouse`; here
+`marsbar.nix` → `bulbCard` / `.mb-bulb` in marsbar.css).
 Separate markup, one shared `data-ha-*` contract in `lights.js` — **add a control to one
 and it must go in the other**, exactly like the Eclipse cards.
 

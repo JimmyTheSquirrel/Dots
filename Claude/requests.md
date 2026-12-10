@@ -3,9 +3,10 @@
 **Backend:** `Resources/Requests-List/requests-list.py` · unit `requests-list` from
 `Modules/Server/requests.nix` · **:9561**, tailnet only
 **Client:** `Resources/Glance/requests.js` (one script, BOTH dashboards) · styles in
-`Resources/Glance/cards.css` (`.rq-*`, tokens) + the HUD squaring in `asgard.css`
-**Where:** her MarsBar → the **foot of her Home column** (first dot) · rock's Glance → the
-**Requests** page (`asgard:8888/requests`)
+`Resources/Glance/cards.css` (`.rq-*`, tokens)
+**Where:** her MarsBar → the **foot of her Home column** (first dot) · rock's Asgard app
+(`asgard:8888`) → **Lists → Requests**, titled *Kit-Kat's requests* (`Claude/asgard-app.md`;
+until 2026-12-10 the admin Glance's **Requests** page)
 **Built:** 2026-12-08
 
 Instead of word of mouth: she writes down what she'd like changed or fixed, **one thing per
@@ -63,14 +64,14 @@ beside it, **What gets copied** (rune *inguz*, the copy icon).
      (Kit-Kat, 6 Dec)
   ```
 
-⚠ **The clipboard on http.** Both Glances are plain http, which is not a secure context, so
+⚠ **The clipboard on http.** Both dashboards (MarsBar's Glance, rock's app) are plain http, which is not a secure context, so
 `navigator.clipboard` doesn't exist there. `copy()` uses it only when it does, and otherwise a
 hidden textarea + `document.execCommand("copy")` — which works because it runs inside the
 click. If even that fails, the toast says so and the text in *What gets copied* is selected,
 ready for Ctrl+C. (Tested on a non-localhost http origin — `127.0.0.1` IS a secure context,
 so testing on it proves nothing.)
 
-⚠ **Seven tabs.** The Requests page made Asgard's nav seven tabs, and on a `slim` page the bar
+⚠ **Seven tabs** (the admin Glance, gone 2026-12-10 — rock's app has five tabs, Requests under Lists). The Requests page made Asgard's nav seven tabs, and on a `slim` page the bar
 is only 869px: TERMINAL ran under the colour picker. The tabs' side padding went 1.4em → 1em
 and their letter-spacing 0.16em → 0.14em (`asgard.css` → `.nav-item`), which fits seven with
 room to spare at every width. An **eighth page will overflow again** — measure before adding.
@@ -142,22 +143,23 @@ StateDirectory). The same scheme as the shopping list:
 
 `requests.js` builds the card from the **shopping list's parts** — `.sh-in`, `.sh-btn`,
 `.sh-x`, `.sh-empty`, `.sh-foot`, `.sh-toast`, the `.sh-hero` heading and the `.sh-ill` line-art
-classes — so asgard.css's HUD squaring and her purple reach it with no rules of their own. Its
+classes — so her purple (and, while it lasted, the admin Glance's HUD squaring) reach it with no rules of their own. Its
 own rules are `.rq-*` in `cards.css`, tokens only (never a literal colour); the drawing adds
-`.rq-ill .bug` / `.pencil`, still for reduced motion via `.sh-ill *`. The two card icons are
-`note` and `copy` in `hud.py`'s `ICONS`.
+`.rq-ill .bug` / `.pencil`, still for reduced motion via `.sh-ill *`. The two card icons were
+`note` and `copy` in the admin Glance's `hud.py` (gone); rock's app draws its own.
 
 ⚠ Renaming an `.sh-*` class in the shopping card renames it here too.
 
 ## Running it by hand
 
 ```bash
-REQ_PORT=9561 REQ_STATE=/tmp/req.json DASH_ORIGINS=http://127.0.0.1:8888 \
-  python3 Resources/Requests-List/requests-list.py
+REQ_PORT=9561 REQ_STATE=/tmp/req.json python3 Resources/Requests-List/requests-list.py
 ```
 
-The client builds its URL from `location.hostname` (admin) or `data-api` (MarsBar), so a local
-Glance needs the backend on the same host and its origin in `DASH_ORIGINS`.
+The client takes its API from `data-api` on its script tag — `req-api` in rock's app (a
+mount the app proxies to :9561, so no CORS) and `/req-api` on MarsBar (her serve mount). To
+try the app's copy locally, run `asgard-app.py` with `APP_PROXY` pointing `/req-api` at it
+(`Claude/asgard-app.md` → Testing).
 
 ## Files
 
@@ -166,9 +168,7 @@ Glance needs the backend on the same host and its origin in `DASH_ORIGINS`.
 | `Resources/Requests-List/requests-list.py` | the backend |
 | `Resources/Glance/requests.js` | the client, both dashboards |
 | `Resources/Glance/cards.css` | `.rq-*` |
-| `Resources/Glance/asgard.css` | `.rune-berkano`, `.rune-inguz`, the HUD squaring, the nav padding |
-| `Resources/Glance/hud.py` | the `note` and `copy` icons |
 | `Modules/Server/requests.nix` | the unit, backups, nightly timer, `requests-list-restore` |
-| `Modules/Server/glance.nix` | the Requests page + script tag (`data-admin`) |
+| `Resources/Asgard-App/app.js`, `index.html` | rock's copy: the Lists → Requests view and the script tag (`data-admin`, `data-who="Rock"`) |
 | `Modules/Server/marsbar.nix` | her card, script tag, the `/req-api` serve mount |
 | `Resources/Scripts/requests.sh` | the `requests` command (Sisyphus), packaged in `Modules/Shell/deploy-tools.nix` |

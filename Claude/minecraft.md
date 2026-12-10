@@ -7,7 +7,7 @@ Added 2026-12-04. Any number of Minecraft servers, each its own container on Asg
 | `Modules/Server/minecraft-servers.nix` | **the server list — the file you edit** |
 | `Modules/Server/minecraft.nix` | the machinery: `my.minecraft.instances` options, containers, backups, the `minecraft` command, the `minecraft-panel` service |
 | `Resources/Minecraft-Panel/minecraft-panel.py` | the dashboard's backend (:9559) — live state + the buttons |
-| `Resources/Glance/minecraft.js` + `minecraft.css` | the **Minecraft** page on Asgard's Glance |
+| `Resources/Asgard-App/minecraft.js` + `minecraft.css` | the **Minecraft** drop-down at the foot of the Asgard app's *Server → System* (`Claude/asgard-app.md`) |
 
 Both are part of `nixosModules.server`, so nothing in `Hosts/Asgard/` changes. Deploy with
 `system-rebuild rock Asgard`.
@@ -323,11 +323,15 @@ minecraft restore NAME [latest|FILE]
 
 From Sisyphus: `ssh -t asgard minecraft …`. It re-runs itself under sudo (containers are root's).
 
-## The dashboard — the Minecraft page (Asgard's Glance only)
+## The dashboard — the Minecraft drop-down (rock's app only)
 
-Added 2026-12-04. A **Minecraft** page on the admin Glance (`asgard:8888`, between Eclipse and
-Power), **not** on MarsBar (rock's call). The page exists only while some server has
-`enable = true` (`glance.nix`: `minecraft = lib.any …`), and so does its script.
+Added 2026-12-04 as a page on the admin Glance; since **2026-12-10** it is a **drop-down at the
+foot of the Asgard app's *Server → System*** (`asgard:8888`, `Claude/asgard-app.md`), the Glance
+being gone. **Not** on MarsBar (rock's call). It exists only while some server has
+`enable = true` (`asgard-app.nix`: `minecraft = lib.any …` — that also decides the `/mc-api`
+mount and whether `minecraft.js` is served at all). Folded, its summary line says how the
+server is (*dragons · Running · 2 of 10 on*; with several, how many run and how many are in
+trouble); open, it is the block below, unchanged from the old page.
 
 One block per server, live over SSE:
 
@@ -367,8 +371,8 @@ One block per server, live over SSE:
 containers, and reads the 0750 worlds — like network-panel). Its server list is the same
 catalogue JSON the `minecraft` command reads. `GET /events` (SSE: `init`, then `state` at most
 ~once a second, `ping` every 15 s), `GET /api`, `GET /mods/NAME.zip`, and the POSTs
-`/start|stop|restart|backup|probe|cmd/NAME` (all need `X-Dash: 1`; CORS only for the
-**`:8888`** origins in `_origins.nix`). It polls unit state + load every 3 s and pings every
+`/start|stop|restart|backup|probe|cmd/NAME` (all need `X-Dash: 1`; **no CORS at all** — the app
+reaches it same-origin through its `/mc-api` mount, so `DASH_ORIGINS` is empty). It polls unit state + load every 3 s and pings every
 6 s **only while a page is connected**; the log followers (`journalctl -f`, one per server) run
 always, so a page opened mid-start shows how far it got.
 
@@ -376,6 +380,10 @@ always, so a page opened mid-start shows how far it got.
 being in no `allowedTCPPorts`: `podman0` is a **trusted** firewall interface on Asgard
 (`Modules/Server/default.nix`), so without that check any container — the public, modded
 Minecraft server included — could drive it. See the gotcha below.
+
+⚠ The app's proxy (`asgard-app.py`) calls it **from loopback**, which this check lets through —
+so the app has the **same allowlist** of its own (`APP_CLIENTS`: the tailnet and loopback), or
+a container could reach the panel through `asgard:8888/mc-api/…` instead.
 
 ## Worlds and backups
 

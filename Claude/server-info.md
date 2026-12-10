@@ -17,7 +17,7 @@ by area, every file defining that same module and flake-parts merging them. Host
 | `downloads.nix` | SABnzbd (nixflix) + the Mullvad namespace, Decluttarr |
 | `books.nix` / `manga.nix` / `photos.nix` / `files.nix` | ABS + Shelfarr + `books-setup` / Suwayomi + FlareSolverr (native) / Immich / FileBrowser |
 | `network.nix` | Tailscale, status proxy, speed test, network panel, Cloudflare tunnel, WAN shaping |
-| `eclipse.nix` / `glance.nix` / `ttyd.nix` | Eclipse control endpoint / the whole Glance config + unit / web terminal |
+| `eclipse.nix` / `asgard-app.nix` / `ttyd.nix` | Eclipse control endpoint / rock's dashboard, the Asgard app (was `glance.nix` until 2026-12-10) / web terminal |
 | `_lib.nix` | `waitForHttp` — imported by path (the `_` keeps import-tree off it) |
 | `home-assistant.nix`, `marsbar.nix` | separate modules, separate docs |
 
@@ -106,7 +106,7 @@ temperatures could not be read at all.
 - Jellyfin, Jellyseerr, SABnzbd — all healthy
 - Prowlarr — 3 indexers pre-configured (Miatrix, NZBgeek, NzbPlanet) via sops secrets, app sync configured to push to all arrs
 - SABnzbd — FrugalUsenet (primary) + Newshosting (backup), dual Usenet backbone, running inside Mullvad VPN namespace with kill switch
-- Glance dashboard (port 8888) — every card live (pushed): Asgard / Storage / Now Playing / Downloads, network + speed test, Eclipse panel, Power (lights, 24 h chart, devices), tabbed service monitors, Yggdrasil Network — see *Dashboard — Glance*
+- The Asgard app (port 8888, rock's dashboard; replaced the admin Glance 2026-12-10) — every card live (pushed): Home, Server (system, drives, services, downloads, Minecraft; network, speed tests, tailnet), House (lights, bulbs, power, plugs, room), Eclipse, Lists — see *Dashboard — the Asgard app* and `Claude/asgard-app.md`
 - FileBrowser, Immich, Audiobookshelf, Shelfarr — running
 - Decluttarr — running, config auto-generated from individual arr/sabnzbd API key secrets
 - Recyclarr — runs on boot + daily. **Only four quality profiles exist** (2026-08-23): "Asgard - Movies" (Radarr), "Asgard - TV" / "Asgard TV - 1080p" / "Asgard - Anime" (Sonarr). All TRaSH stock profiles were deleted so Jellyseerr shows a short list
@@ -115,7 +115,7 @@ temperatures could not be read at all.
 - **Networking** — stock Tailscale, `tailscale0` trusted in firewall, all services reachable via `asgard:port` from tailnet devices
 - **Mullvad VPN** — SABnzbd confined to WireGuard network namespace (`/var/run/netns/vpn`), Mullvad Sydney exit, socat proxy host:8080 → namespace
 - **asgard-stats** — `Resources/Asgard-Stats/asgard-stats.py` (port 9552, Tailscale only), unit in `Modules/Server/stats.nix`. Pushes host stats over SSE every 2 s for the dashboard's Asgard, Storage and Now Playing cards. Its root companion `asgard-smart.timer` (every 5 min) runs `smartctl -n standby,3 -i -H -A -l selftest` per disk into `/var/lib/asgard-smart/smart.json` (temp, health, identity, wear counters, last self-test, kernel name) — **never wakes a sleeping drive**; an asleep one keeps its last-known details
-- **tailscale-status-proxy** — `Resources/Glance/tailscale-status.py` (port 9553, loopback) reads tailscaled's LocalAPI over its Unix socket and serves the Yggdrasil widget a sorted device list (MagicDNS names, online/offline, last seen, direct/relay)
+- **tailscale-status-proxy** — `Resources/Glance/tailscale-status.py` (port 9553, loopback) reads tailscaled's LocalAPI over its Unix socket and serves the app's Tailnet card (under the Yggdrasil banner) a sorted device list (MagicDNS names, online/offline, last seen, direct/relay)
 - **No metrics/log stack** — Prometheus, the exporters (node, Exportarr ×4, SABnzbd), cAdvisor, Loki, Alloy and Grafana were all **removed 2026-10-03** — unused. asgard-stats covers host CPU/RAM/temps/disks, its Downloads widgets ask SABnzbd's API directly, and logs are `journalctl -u <unit>`. Kavita, Komga and the tailnet NFS export of `/data/media` (the Eclipse "Native mode" trial) went in the same pass
 
 ---
@@ -135,20 +135,20 @@ temperatures could not be read at all.
 | Audiobookshelf     | 13378 | Tailscale only | Podman container |
 | Shelfarr           | 5056 | Tailscale only | Podman container — book request portal |
 | **Suwayomi**       | 4567 | Tailscale only | Manga server (native NixOS service). **Package pinned to 2.3.x on purpose — nixpkgs' 2.1 finds ZERO sources.** See *Manga* below |
-| ~~Homepage~~       | ~~3000~~ | — | Removed — replaced by Glance |
+| ~~Homepage~~       | ~~3000~~ | — | Removed — replaced by Glance, itself replaced by the Asgard app (2026-12-10) |
 | File Browser       | 8081 | Tailscale only | Quantum fork. Credentials synced from sops |
 | asgard-stats       | 9552 | Tailscale only | `GET /stream` (SSE: 3 min of CPU/memory history on connect, then a snapshot every 2 s), `GET /snapshot`. Read-only: no verbs. CPU per thread, temps, fans, memory, every disk + the pool (`ismount`-checked, fs type, inodes), per-drive read/write rate (`/proc/diskstats`), SMART + drive identity/wear/self-test from `asgard-smart`; Jellyfin now-playing and SABnzbd queue/history only while a dashboard is connected. CORS only for `_origins.nix` |
-| tailscale-status-proxy | 9553 | **loopback only** | `GET /status` — the tailnet device list behind Glance's Yggdrasil widget (read server-side by Glance; no CORS) |
-| **Glance**         | 8888 | Tailscale only | Main dashboard (native systemd service, not container). Pages Asgard / Shopping / Requests / Eclipse / Minecraft / Power / Terminal — see *Dashboard — Glance* |
+| tailscale-status-proxy | 9553 | **loopback only** | `GET /status` — the tailnet device list behind the app's Tailnet card (through its `/ts-api` mount; no CORS) |
+| **asgard-app**     | 8888 | Tailscale only | rock's dashboard (native systemd service, stdlib Python): the app's files plus a same-origin proxy to the backends below and one multiplexed SSE stream. Refuses any client outside the tailnet/loopback itself. Replaced the admin Glance 2026-12-10 — see `Claude/asgard-app.md` |
 | network-panel      | 9555 | Tailscale only | `GET /events` (SSE: LAN + tailnet throughput every second, latency, speed tests + history summary), `GET /api` (snapshot), `GET /history[?day=]`, `GET /history.csv`, `POST /run` and `POST /history/clear` (need `X-Dash: 1`). Backs the Network card on both dashboards; CORS only for `_origins.nix` |
 | eclipse-control    | 9554 | Tailscale only | Eclipse TV box API — `GET /events` (SSE: status, TV now-playing, Wolf streams, shared activity, busy), `GET /status`, `/act/<name>` verbs (incl. `reboot`) and `/wolf/stop/<id>` (POSTs need `X-Dash: 1`). Both dashboards draw the same panel from it. **Deliberately off the LAN**; that is why the LAN speed test needed 9557 |
 | eclipse speedtest sink | 9557 | **LAN + Tailscale** | Zero-filled payload only, no control surface. Opened via `networking.firewall.interfaces."enp3s0"` so the Pi can measure LAN throughput. Safe to expose *because* it has no verbs |
 | **glance-marsbar** | 8890 | **loopback only** | Partner dashboard. Reachable solely via the `marsbar` tailnet node's serve proxy — see `Claude/marsbar.md` |
 | ha-bridge          | 9556 | Tailscale only | Holds the HA token server-side. `GET /events` (SSE push of every plug relay + its power, V, A, kWh today, signal, online), `GET /states` (snapshot, from memory), `GET /history` (24 h of power per plug, 10-min buckets), `POST /toggle/<entity>` (needs `X-Dash: 1`) against a hard allowlist — see `Claude/home-assistant.md` |
-| **ttyd**           | 7681 | Tailscale only | Web terminal (Glance "Terminal" page). Login prompt (root `login` entrypoint) — log in as `rock`, passwordless sudo for reboot/shutdown |
+| **ttyd**           | 7681 | Tailscale only | Web terminal (a link on the app's Services card; was Glance's "Terminal" page). Login prompt (root `login` entrypoint) — log in as `rock`, passwordless sudo for reboot/shutdown |
 | FlareSolverr       | 8191 | Tailscale only | **Native** (`services.flaresolverr`, 2026-11-24) — Cloudflare challenge solver for Suwayomi + Shelfarr |
 | Home Assistant     | 8123 | Tailscale only | Smart plugs — see `Claude/home-assistant.md` |
-| minecraft-panel    | 9559 | Tailscale only | `GET /events` (SSE: every server's phase, status ping, players, load, log tail, mods, backups, public IP), `GET /api`, `GET /mods/NAME.zip`, `POST /start\|stop\|restart\|backup\|probe\|cmd/NAME` (need `X-Dash: 1`). Backs the Minecraft page; CORS only for the `:8888` origins, and it **refuses clients outside the tailnet/loopback** (podman0 is trusted). See `Claude/minecraft.md` |
+| minecraft-panel    | 9559 | Tailscale only | `GET /events` (SSE: every server's phase, status ping, players, load, log tail, mods, backups, public IP), `GET /api`, `GET /mods/NAME.zip`, `POST /start\|stop\|restart\|backup\|probe\|cmd/NAME` (need `X-Dash: 1`). Backs the app's Minecraft drop-down, same-origin through its `/mc-api` mount (no CORS), and it **refuses clients outside the tailnet/loopback** (podman0 is trusted). See `Claude/minecraft.md` |
 | requests-list      | 9561 | Tailscale only | `GET /events` (SSE: the whole list), `GET /state`, `POST /items/add\|edit\|remove\|restore` (need `X-Dash: 1`, all idempotent). Kit-Kat's requests list behind the Requests page and her MarsBar card; CORS only for `_origins.nix`. User data, backed up to `/data/.state/backups/requests-list/` — see `Claude/requests.md` |
 | **Minecraft `dragons`** | 25565 | **Internet** (router port forward) + LAN + Tailscale | itzg/minecraft-server container, NeoForge 1.21.1. Other servers get their own ports — `Modules/Server/minecraft-servers.nix`, see `Claude/minecraft.md` |
 
@@ -470,7 +470,7 @@ that is a genuine TVDB/skyhook off-by-one plus a series split, written up in
 - Backend: `virtualisation.oci-containers.backend = "podman"`. No Docker-compat socket — its only
   consumer was cAdvisor, and it is root-equivalent for the `podman` group
 - **Decluttarr:** `decluttarr-config.service` generates `/var/lib/decluttarr/config/config.yaml` from individual arr + sabnzbd sops secrets before the container starts. No separate `decluttarr-env` secret — reuses existing API key secrets directly. `remove_orphans: false` — do NOT enable this, it kills newly queued downloads before SABnzbd picks them up (within 2 minutes).
-- **Glance is NOT a container** — it runs as a native systemd service (`pkgs.glance`). Config built as a Nix attrset and serialised by `pkgs.formats.yaml` into the store. Uses `DynamicUser = true`.
+- **The dashboards are NOT containers** — rock's Asgard app (`asgard-app.py`, stdlib Python) and MarsBar's Glance (`pkgs.glance`, config a Nix attrset serialised by `pkgs.formats.yaml`) are native systemd services with `DynamicUser = true`.
 
 **It is all one control plane.** There is no second system here: no compose file, no `podman run`
 anywhere in the repo, no imperative container state. Every container is declared in the same Nix
@@ -1308,472 +1308,60 @@ redirect that exists only for old clients.
 
 ---
 
-## Dashboard — Glance
+## Dashboard — the Asgard app (port 8888)
 
-There is no metrics or log pipeline any more (see *Current Status*). Glance reads everything
-live: host stats from asgard-stats on `:9552`, the network panel from `:9555`, SABnzbd's queue from its own
-API, power from Home Assistant, light state from ha-bridge. For logs, use `journalctl -u <unit>`.
+rock's dashboard at **`http://asgard:8888`** is the **Asgard app** (2026-12-10): a phone-first
+web app with five tabs (Home · Server · House · Eclipse · Lists) and Settings, drawn on the
+picture theme he picks, with rain on the glass. **Everything about it is in
+`Claude/asgard-app.md`.** Code: `Modules/Server/asgard-app.nix`, `Resources/Asgard-App/`.
 
-### Glance Dashboard (port 8888)
+There is no metrics or log pipeline (see *Current Status*). The app reads everything live from
+the same backends Glance did — host stats from asgard-stats `:9552`, the network panel `:9555`,
+the tailnet `:9553`, Eclipse `:9554`, lights and power from ha-bridge `:9556`, the lists
+`:9558`/`:9561`, Minecraft `:9559` — all same-origin through its own proxy, so none of them
+answers CORS for it. For logs, use `journalctl -u <unit>`.
 
-**Pages:** Asgard · Shopping · Requests · Eclipse · Minecraft · Power · Terminal (rebuilt 2026-10-04 —
-the Downloads page was folded into a live card, Monitoring became Power and took the lights;
-**Minecraft** 2026-12-04, present only while a server is enabled — `Claude/minecraft.md`;
-**Requests** 2026-12-08, Kit-Kat's list of changes and fixes — `Claude/requests.md`). ⚠ Seven
-tabs only just fit a `slim` page's bar — see `Claude/requests.md` → Seven tabs. The
-Overview page (2026-10-09) was retired 2026-12-04 — see *Retired: the Overview page* below.
+### Retired: the admin Glance (until 2026-12-10)
 
-**Files:** `Modules/Server/glance.nix` (config + unit) · `Resources/Glance/`:
-`asgard.css` (this dashboard's theme + home/Power cards), `hud.py` (the HUD's artwork and
-icons — generated at build time, see The look), `theme.js` (the **UI colour picker**),
-`cards.css` (the cards
-**shared with MarsBar**: Eclipse panel, network card, now playing), `dash.js` (helpers every
-live card uses: stream lifecycle, DOM morphing, sparklines, hover read-outs), `lights.js`
-(**shared with MarsBar**), `asgard.js` (Power page), `stats.js` (home live cards), `net.js`
-and `eclipse.js` (**shared with MarsBar**), `tailscale-status.py`, `yggdrasil-banner.png`,
-`minecraft.js` + `minecraft.css` (the Minecraft page, Asgard only),
-`garden-hud.css` (the Tech + Garden skin; with MarsBar's `garden.css` / `garden.js`),
-`cats.css` + `cats.js`, `fx.css` + `fx.js` and `ravens.css` + `ravens.js` (the fun themes).
-`Modules/Server/_livecard.nix` builds the card frame both dashboards use. Plugs come from
-`Modules/Server/_plugs.nix`, services from the `services` list in `glance.nix`.
+The Glance at `:8888` was **replaced outright** by the app (rock, 2026-12-10: "we're fully
+replacing the asgard:8888 dashboard … make sure to clean the old stuff up"). MarsBar stays a
+Glance for now and is next for the same treatment.
 
-#### How it is built
+- **What it was:** seven pages — Asgard · Shopping · Requests · Eclipse · Minecraft · Power ·
+  Terminal — on a generated tech-HUD (`hud.py`: panel frames, grid, pines, a line-art
+  Yggdrasil), a per-browser colour picker (`theme.js`) with skins (Tech, Tech + Garden), fun
+  themes (Cats, Snow, Starry night, Spooky, Ocean) and Huginn and Muninn (`ravens.*`), and ttyd
+  in an iframe. Power's first frame came from one Jinja query to HA's `/api/template`, which
+  is why Glance held its own copy of the HA token.
+- **What went:** `Modules/Server/glance.nix`; `Resources/Glance/{asgard.css,asgard.js,stats.js,
+  hud.py,ravens.css,ravens.js,garden-hud.css}`; Glance's copy of `ha-token`; the `:8888`
+  origins in `_origins.nix` (now MarsBar's two only). `minecraft.js`/`.css` and
+  `yggdrasil-banner.png` **moved** into `Resources/Asgard-App/` (the banner as
+  `yggdrasil.png`).
+- **What stayed, because MarsBar uses it:** `Resources/Glance/{cards.css,dash.js,lights.js,
+  eclipse.js,net.js,shopping.js,requests.js,theme.js,cats.*,fx.*}` and `tailscale-status.py`
+  (the app's `/ts-api`). Of those, the app loads `cards.css`, `dash.js`, `lights.js`,
+  `eclipse.js`, `shopping.js` and `requests.js` unchanged. ⚠ `theme.js` and `garden.js` still
+  carry their Asgard-profile branches: dead code, left for the MarsBar redo to clear.
+- **Not carried over, on purpose:** the HUD and picker (the app's look is its three pictures),
+  the ravens and the garden skin, the Terminal iframe (a Services chip links to `:7681`), the
+  long CPU history and range chips, the LAN device list. `Claude/asgard-app.md` → *Left out*.
+- **To look at it again:** it is in git history. The commit that deleted a file still has it in
+  its parent, so per file:
+  ```
+  f=Modules/Server/glance.nix      # or Resources/Glance/asgard.js, hud.py, …
+  c=$(git log --diff-filter=D --format=%h -1 -- "$f")
+  git show "$c^:$f"
+  ```
+- **Glance lessons that still hold — for MarsBar:** an `html` widget's source is emitted raw
+  (0.8.5 does not sanitise it); `${…}` config variables are expanded as plain text over the
+  whole file, comments included, and a variable that can't be read stops Glance starting;
+  `/assets/` is sent with a 2 h `Cache-Control`, so link scripts with `?v=<content hash>`;
+  Glance replaces `HTMLElement.prototype.animate` (use `Element.prototype.animate`); `sh:`/`di:`
+  icons default to `.svg` and a miss is a silent blank tile — **curl an icon before using it**
+  (`sh:shelfarr.png`, not `sh:shelfarr`: selfh.st has no SVG of it). See `Claude/marsbar.md`.
 
-- **The config is a Nix attrset serialised by `pkgs.formats.yaml`**, not hand-written YAML —
-  same as MarsBar. Markup is generated: light tiles and power cards from `_plugs.nix`, every
-  monitor from one `services` list (`tab` = category tab). Add a service or a plug in ONE place.
-  ⚠ Never `readFile`/interpolate content into an indented YAML block scalar — see
-  `Claude/marsbar.md` for how that silently ends the scalar.
-- **CSS and JS are real files** served from Glance's assets dir (`pkgs.linkFarm`). Linked with
-  `?v=<content hash>` because Glance sends `/assets/` with a 2h `Cache-Control`;
-  `custom-css-file` is stamped by Glance itself. `cards.css` is a `<link>` in `document.head`.
-- **Live cards are `html` widgets**, not `custom-api`: Glance 0.8.5 emits an html widget's source
-  raw (it does NOT sanitise it — the old belief that it did is why Eclipse was an iframe), so each
-  carries Glance's own `.widget` markup and a skeleton, and a script paints it from a stream.
-- **Glance expands `${…}` config variables as plain text over the whole file before parsing**
-  (`parseConfigVariables`, 0.8.5) — comments and markup included. Only the secret below may
-  appear that way.
-
-#### Secret — via `readFileFromEnv`
-
-`LoadCredential` copies the root-only (0400) sops secret into `glance.service`'s private
-credentials dir; an env var points at the copy; Glance substitutes it at startup:
-
-- `HA_TOKEN_FILE` — the Power widgets' `Authorization: Bearer …` header (first frame only;
-  everything after comes from ha-bridge). It used to be `${secret:ha-token}` (a direct
-  `/run/secrets` read), which forced the admin token to 0444. Now plain root-only 0400.
-
-Glance **no longer holds SABnzbd's full-control API key**: the old Queue widget was its only
-user, and the Downloads card reads SAB through asgard-stats instead.
-
-⚠ Glance **refuses to start** if a variable can't be read — a missing credential takes the whole
-dashboard down. A rotated token restarts `glance.service` (`restartUnits`).
-
-#### Live, not polled
-
-Glance renders each widget server-side **once per page load** (0.8.5 has no client-side
-refresh). Everything that moves is a stream, opened only on a page that has its cards, parked
-after 60 s in a hidden tab, reconnected with backoff, and watchdogged (every backend sends
-something at least every 15 s, so 40 s of silence = a half-open link → reconnect):
-
-| Cards | Script | Stream | Backend |
-|---|---|---|---|
-| Lights, relay states | `lights.js` | `/events` | ha-bridge :9556 |
-| Bedroom bulbs: swatch + brightness + the five-channel mix | `lights.js` | `/events` | ha-bridge `POST /light` and `POST /mix`; the *chosen* colour is read from `input_select`/`input_number`, never from the light's attributes (a touch lamp is `unavailable` half the time) |
-| Power: watts, V, A, kWh today, cost today, signal, plug online, projections | `asgard.js` | lights.js's `ha:state` events | ha-bridge (watches all of them — `_plugs.nix`) |
-| Power: 24 h chart | `asgard.js` | `GET /history` every 5 min | ha-bridge (2 min cache) |
-| Asgard, Storage, Now Playing, Downloads | `stats.js` | `/stream` | asgard-stats :9552 |
-| Asgard: the **room** ring + humidity | `stats.js` | lights.js's `ha:state` events | ha-bridge :9556. Needs **both** the sensor in `_plugs.nix`'s `watched` **and** `haStream = true` on the card (`_livecard.nix` → `data-ha-watch`), because lights.js only opens its stream on a page that asks — and this page has no light tile |
-| Network | `net.js` | `/events` | network-panel :9555 |
-| Eclipse, On the TV, Streams, Activity | `eclipse.js` | `/events` | eclipse-control :9554 |
-| Minecraft (Asgard only) | `minecraft.js` | `/events` | minecraft-panel :9559 |
-| Requests, What gets copied | `requests.js` | `/events` | requests-list :9561 |
-
-Every card **morphs** its new HTML into the DOM (dash.js — attributes and text only) rather than
-swapping `innerHTML`: that is what lets rings and bars animate between ticks and keeps posters
-from being re-fetched. Every browser-side URL is built from `location.hostname`, so the page
-works opened as `asgard`, the FQDN or the IP (each is in `Modules/Server/_origins.nix`). Every
-POST carries `X-Dash: 1`; the backends refuse a POST without it and answer CORS only for
-`_origins.nix`.
-
-**Caches** (server-side, first frame only): Lights 1s and Devices 1s (they render switch
-positions) · Power 30s · Cost Outlook 5m · Plug Health 1m · Yggdrasil 1m · monitors 1m.
-
-#### The look — the HUD (asgard.css + hud.py)
-
-A tech/cyberpunk heads-up display on a neutral **tech-grey** ground (grey grid, grey pines
-in grey mist), the same on every page — rock's mockup, 2026-10-04, after the
-overgrown-forest themes, which are in git history. It ships **mint**; the **colour picker**
-(below) recolours the whole HUD for whoever is looking. Only the HUD carries colour — the
-ground, the glass and the text stay grey whatever is picked:
-- **every card is a panel**: a chamfered neon outline (top-left and bottom-right corners
-  cut) with bright corner brackets and small readout marks, over dark glass with faint
-  scanlines. The outline is a 9-slice `border-image` (`--h-frame`, 56px corners, straight
-  edges that **stretch**, so any card size is exact) on `.widget::after`; the glass is
-  `.widget::before`, chamfered by `clip-path`. Both sit over the card's box and under its
-  content (`isolation` + `z-index: -1`), so text always wins;
-- each **title**: a boxed line icon, the name in **Orbitron** (`pkgs.orbitron`, served
-  from Glance's assets), a small **tag** after it ("Server overview", "Media pool",
-  "Uplink"…), and a rule under it that starts bright. The card's rune class (`rune-*`, one
-  per card) picks its icon and tag in asgard.css; tags drop in the narrow column;
-- the **host's facts** each sit beside a boxed icon (`stats.js` marks them `data-k`), the
-  **gauges** wear a ring of ticks, inner tiles and controls are squared off and edged in
-  the HUD's colour, buttons and section headings are in Orbitron, numbers stay JetBrains Mono.
-  There are **four** gauges: CPU, memory, CPU temp and the **room** (added 2026-10-31) —
-  the room reads on its own 10-40 °C axis and through the sky rather than the weave, so a
-  glance never confuses "the room is warm" with "the CPU is warm". On a phone they fold
-  2x2 on a fixed-track grid, *not* flex-wrap: `.ags-ring-v` is absolutely positioned at
-  the ring's own left edge, so the box must stay exactly as wide as the svg;
-- the **navigation** is a HUD bar of angled tabs, the current page lit solid; the logo is
-  a **Yggdrasil emblem** — a symmetric tree, forking crown and spread roots with a lit
-  node at every tip, in a ring (also the tab icon; the phone home-screen icon is still
-  `yggdrasil.png`). rock asked for Norse over the first angular "A" (2026-10-05);
-- the **Yggdrasil card** (the tailnet list) carries the full tree (`--h-ygg`, 252px): a
-  trunk of six strands twisting round each other, a dome of arching branches — balanced
-  in mirrored pairs, lit tips, side twigs and leaves filling the canopy, motes and an
-  aura behind it — three great roots through the **three wells**, the **nine realms** as
-  hexagon nodes joined like a network (Asgard at the crown, Midgard on the trunk, Hel
-  below the roots), and a HUD ring banded with the **24 runes of the Elder Futhark**.
-  Branches in the HUD's colour; roots, wells and runes in its second light (so a
-  two-tone theme splits the tree in two);
-- **the backdrop never runs out**: the ground is a grid with circuit traces (`--h-grid`),
-  one 480px tile **repeated down the page** — it scrolls with the content, so a page of
-  any length is covered. Misty **pines** (`--h-forest`) are pinned to the foot of the
-  *screen* by a `position: fixed` layer (phones honour that; they ignore
-  `background-attachment: fixed`, which is what made the old full-page backdrop "cut
-  off"). A vignette and scanlines over the backdrop; nothing animates.
-
-**How it is made — `Resources/Glance/hud.py`.** A seeded generator, run by Nix **at build
-time** (`hud` in `glance.nix`, a `runCommand` linked into the assets as `hud/`), so no
-generated SVG is committed: `frame.svg`, `grid.svg`, `forest.svg`, `ygg.svg`, `logo.svg`,
-`tpl.js` (the coloured pieces as templates, for the picker) and `hud.css` — the URLs (with `?v=<hash of hud.py>`, so Glance's 2 h asset cache never
-serves an old piece) and the **icon set** (`--ic-server`, `--ic-storage`, … `--ic-fan`:
-24px line icons, used as CSS masks). To add a card: give it a rune class and map it to an
-icon and a tag in asgard.css's "Accents, icons and tags". Everything is small — the frame
-1.4 KB, the grid 2 KB, the pines ~80 KB, the card's tree ~90 KB, `tpl.js` ~95 KB.
-
-**The colour picker — `Resources/Glance/theme.js`.** A swatch button at the right end of
-the nav bar (on a phone: a row at the top of the ☰ menu) opens **eighteen two-tone themes**
-— first the house colours (**Asgard**: mint + teal, which picks the default and leaves the
-stylesheet's own palette alone), then seventeen named for the Nine Realms and their people:
-Aurora, Vanaheim, Fjord, Jötunheim, Bifröst, Skaði, Niflheim, Loki, Midgard, Álfheim, Sól and
-Máni, Mead, Svartálfheim, Muspelheim, Ragnarök, Iðunn, Freyja (sorted by main colour, so the
-grid runs round the wheel) — then **Just for fun** (below), **Your own** (two colour wells:
-the main light and its partner — they show whatever is on, so a tweak starts from there) and
-**Reset**. History: rock found the first, saturated set "a lot" and asked for lighter colours
-with more variation (2026-10-05); then (2026-10-09) "remove the base colours and have more 2
-tone variants I really like those" — the twelve single colours went and the two-tones went
-from six to eighteen. An old one-colour pick in someone's browser still works (the HUD derives
-a partner for it); the picker just no longer offers one. It replaces Glance's own theme
-picker, which asgard.css hides (its presets fight the HUD's tokens).
-- **A pick in, the whole palette out**: `--hud`, `--hud2`, `--hud-hot`, `--hud-deep`,
-  `--hud-rgb`/`--hud2-rgb` and the data slots `--s1…--s6`. A pick is `#rrggbb`, or
-  `#rrggbb+#rrggbb` for a two-tone theme (stored as such). One colour: the second light
-  and the other series are neighbours a fair way round the wheel (hue +30, +48 and a
-  paler −34). Two-tone: the second colour is the second light and the second series, the
-  third sits between the two. Lightness is held in a **light band, 0.6–0.84** (the partner
-  may go to 0.55), and saturation capped at 0.9, so even a custom pick comes out soft on the
-  glass (and a near-black one doesn't vanish).
-- **A pick changes the room, not just the outlines** (2026-10-09: "they're all the same
-  somehow" — two pastels on the same grey read as one colour). The pairs were rebuilt to
-  *contrast* (halves far apart on the wheel; the partner may be deeper — Fjord's deep blue,
-  Muspelheim's red fire, Skaði's pine), and each pick also sets `--ag-page`, `--ag-ground`,
-  `--ag-surface` and `--ag-pop` — the ground, the glass and pop-ups take the main colour's
-  hue at a low, dark saturation (`ground()` in theme.js; near-white mains use the partner's
-  hue) — while the two lights fall from the top corners and the partner glows low on the
-  page. The **card frame** runs from the first colour (top-left bracket) into the second
-  (bottom-right), a gradient in hud.py's `frame()`; the **active tab** carries both. Everything else follows because it is written in those tokens: ⚠ **a new rule
-  that colours the HUD must use `var(--hud…)` / `rgb(var(--hud-rgb) / a)` / `--s*`, never
-  a literal mint** (or it stays mint under every other pick). Status colours (good / warn /
-  bad) deliberately don't move.
-- **The artwork** (frame, the Yggdrasil card, logo — the only SVGs with the HUD's colour in them)
-  is redrawn from `tpl.js`: hud.py writes each with its colours swapped for `__A__` (mint),
-  `__H__` (hot), `__B__` (teal) and `__D__` (the logo's dark), and theme.js fills them in
-  as data-URIs (`--h-frame`, `--h-ygg`, the `.logo img`). Grid and pines are grey, so they
-  never need it. A new coloured piece in hud.py must be added to that loop in `main()`.
-- **No flash**: theme.js is a plain (not deferred) script in `<head>`, so the stored
-  colour's palette is on `:root` before the first paint, and the redrawn artwork is cached
-  in localStorage beside it (`asgard-hud-colour`, `asgard-hud-art`, the latter keyed to the
-  HUD's build so a new hud.py redraws once). `tpl.js` is fetched only when a colour is
-  picked — a browser on the default never downloads it.
-- **Per browser, not per server**: the pick lives in that browser's localStorage. Nothing
-  is stored on Asgard and nothing in Nix changes; the default for a fresh browser is
-  `data-default` on the script tag in `glance.nix`. A private window still recolours for
-  the visit.
-- **MarsBar has it too** — the same file, `data-profile="marsbar"` (see
-  `Claude/marsbar.md` → Her colour picker). Shared base styles for the button, panel and
-  swatches are in `cards.css`, as weak as CSS allows (`:where()`, and `button:where(…)` for
-  the buttons — Glance's own `button { background: none; border: 0 }` would otherwise
-  blank every swatch); asgard.css restyles them into the HUD and takes the base's
-  rounding back off (`border-radius: 0`; the HUD cuts corners with `clip-path`).
-- **Which fun themes each dashboard gets**: Cats, Snow, Starry night, Spooky and Ocean on both;
-  **Sakura on MarsBar only** (rock, 2026-10-09: not on Asgard); **Ravens on Asgard only**. theme.js
-  tags a one-dashboard theme `mb` or `hud` in `FUN`; a stale pick from the other's list (an old
-  Sakura on Asgard) falls back to the house colours.
-- **Cats** — the "Just for fun" row: a ginger-and-pink theme (`#ffb36b+#ff9ec4` through
-  the normal palette) that also sets `html[data-cats]` and pulls in
-  `Resources/Glance/cats.css` + `cats.js` (`data-cats` / `data-cats-js` on the script tag;
-  fetched only when picked — theme.js only switches them on and off: `Cats.on()` /
-  `Cats.off()`, and off takes every cat, timer and listener back out). ⚠ theme.js marks
-  what it adds with `data-cats-loaded` (the `<link>`) and `data-cats-loaded-js` (the
-  `<script>`) — never `data-cats-js`: its own tag carries that, so checking for it would
-  match itself and never load the cats (the same goes for `data-fx-js`).
-  - **The cats** are inline SVG with their parts rigged (each part drawn round its own
-    pivot, so cats.css can turn an ear about its base, a tail about the rump, a leg
-    about the shoulder; right-hand parts are the left ones under `scale(-1 1)`). One per
-    top-level card, alternating pose, side and coat (ginger, `.coat1` cream, `.coat2`
-    grey, `.coat3` pink): `.cat-peek` (head and paws over the card's top edge — the head
-    is clipped at the edge so it can duck behind it), `.cat-sit` (sitting on the edge,
-    tail hanging down the front), `.cat-loaf` (a sleeper, tail round its paws). Paw
-    prints sit behind everything, the section headings get paws and the logo a cat face.
-    (A `.cat-walk` used to stroll along the foot of the screen — **removed 2026-10-09** at
-    rock's request. Its two-frame sprite, `--cat-walk` in cats.css, lives on as the laser
-    runner and the download carrier.)
-  - **Idle**: CSS keeps them blinking (each its own rhythm), a sitter's tail swishing, a
-    loaf breathing. One ticker (1.1 s, only cats on screen, only in a shown tab) hands
-    out "acts" — a class for as long as its animation runs: ear twitch, head tilt,
-    yawn, a look round, a peeker ducking behind the card and peeking back, kneading, a
-    sitter grooming (paw to mouth, then a face rub), a tail flick, a sleeper stirring or
-    dreaming (paws twitching).
-  - **You**: tap a cat → "mrrp?"/"meow" with a head tilt, or a purr (hearts, and a buzz
-    on Android). Three taps in five seconds → it hides (a peeker ducks behind its card, a
-    sitter jumps off) for 12–22 s. A sleeper stirs and mumbles. Bubbles near the top of
-    the screen go to the side. With a mouse, every cat's eyes follow the pointer (the
-    pupil slides across the iris) and ears perk as it comes close. **Laser pointer**: a
-    double-click on the page itself (not a card or control) — the nearest cat jumps down
-    and a runner in its coat chases the red dot, pouncing when it catches it; Esc, another
-    double-click, the pointer leaving the window or 20 s of stillness sends it home.
-  - **The dashboard** (read from the cards' own markup — no card script knows the cats
-    exist): all-lights switch `off` → the Lights card's cat curls up asleep (a loaf); on →
-    it wakes ("mrrp!") and is its old self (never a loaf while lit). `.ags-play` progress
-    bar (On the TV, Now Playing) → a kitten sits on it with a paw on the playhead,
-    batting while it plays. `#ec-main` going unreachable or rebooting → every cat
-    scatters, then they come home one at a time when it's back (only on a change seen
-    on the page, never as first loaded). `.ags-ring.hue-temp.warn|bad` (Asgard's CPU
-    ≥ 75°) or `.ec-temp b.warn|bad` (the Pi ≥ 70°) → a cat naps on the gauge with heat
-    shimmering off it (above the SoC number, never on it). A name at the top of the
-    Downloads card's Recent list that the page has never shown → a cat trots across the
-    card with a mouse in its mouth.
-  - **Taps never get eaten**: only a cat's painted body takes one (never the tail), and
-    only when `layout()` has found it covers no button/link/toggle (`.tap`) — a cat
-    sitting over a light tile lets the tap through to the light.
-  - Cats only ever go *into* a `.widget` or `<body>` — never inside a `Dash.paint` target,
-    which would morph them away. Reduced motion: no acts, no chase, no scattering (they
-    just vanish), no trotting; they still answer a tap with a word.
-- **Snow, Sakura, Starry night, Spooky, Ocean** — the rest of the "Just for fun" row (Sakura is MarsBar's only)
-  (2026-10-09, "maybe some other themes"). Each is a two-tone of its own plus something
-  living on the page, all in `Resources/Glance/fx.css` + `fx.js` (`data-fx` / `data-fx-js`
-  on the script tag, fetched only when one is picked; theme.js sets `html[data-fx="<kind>"]`
-  and calls `Fx.on(kind)` / `Fx.off()`, which takes every layer, timer and listener out):
-  - **Snow** — flakes at three depths, the nearest few real six-armed ones, turning.
-  - **Sakura** — blossom petals tumbling across on the wind.
-  - **Starry night** — a sky with a crescent moon behind the cards, stars glinting for a
-    moment all over the page, and now and then a shooting star; **tap an empty bit of sky**
-    and one shoots from there. Its main colour is the night (violet), the partner the
-    starlight (gold) — so the HUD goes violet and the moon, stars and logo go gold.
-  - **Spooky** — a low moon and mist behind the cards; bats flit across in ones to threes
-    (**tap one**: it squeaks "eek!" and bolts), and every half-minute or so a spider lets
-    itself down on a thread from the top of a card that's on screen, hangs there swaying
-    and climbs back (**tap it** and it shoots straight back up).
-  - **Ocean** — light coming down through the water behind the cards, bubbles rising, a
-    fish now and then (**tap it**: it darts off in a puff of bubbles).
-  - Two fixed layers: `.fx-back` behind everything (z-index −1, like the paw prints) and
-    `.fx-front` over the cards (z-index 6, under the picker and the ☰ menu). **Neither
-    takes a tap**: a creature is hit-tested by position on `pointerdown` and the tap goes
-    on to whatever is under it, so a bat crossing a light never eats the tap meant for it.
-    The spider goes *into* a `.widget`, like a cat (never a `Dash.paint` target).
-  - Each theme's **mark** (snowflake, blossom, moon, bat, fish — drawn once in theme.js's
-    `MARK`, with the cat's face) is on its swatch, becomes Asgard's logo, and — handed over
-    as `--fx-ic` with the two colours as `--fx-a` / `--fx-b` — goes on the section headings
-    and MarsBar's crowns (fx.css).
-  - Cheap: everything that moves is a CSS transform/opacity animation; the falling things
-    are made once and loop, with no timers. Spawners skip their turn in a hidden tab and the
-    layers pause. **On MarsBar the back layer stands still** — her cards are frosted glass
-    (`backdrop-filter`), and anything moving under the glass is re-blurred every frame.
-    Reduced motion: nothing falls, flies or twinkles; the sky, moon, mist and light stay.
-- **Ravens — Huginn and Muninn** (2026-10-09, Asgard only — MarsBar has her garden; a stale
-  `ravens` pick there falls back to her default). Odin's two ravens "fly each day over the
-  wide world" and bring him the news, which is what this dashboard is for. `ravens.css` +
-  `ravens.js` (`data-ravens` / `data-ravens-js`, fetched only when picked; `html[data-ravens]`,
-  `Ravens.on()` / `.off()`). Silver and raven-violet (`#c9d2ec+#9d8cff`).
-  - Two rigged SVG ravens perch on cards' top edges — black, with a rim of the theme's second
-    colour so they read on the dark ground, and an eye-glint of the first. They breathe, blink,
-    tilt, look round, preen, ruffle, bob and hop; now and then one flies to another card on
-    screen along a rising arc (sampled WAAPI keyframes, `Element.prototype.animate` — Glance
-    replaces `HTMLElement`'s), wings beating. Scrolled out of sight for a while, one flies back
-    to a card you can see.
-  - **Tap one**: it croaks and says something it has seen. **Huginn** (thought, the *ansuz*
-    rune) — what's happening now: downloads, what's playing, the lamps, Asgard's load and heat,
-    Eclipse and its network, the hour. **Muninn** (memory, *mannaz*) — what has happened: the
-    last download to land, the last thing done to Eclipse, Asgard's uptime, the free space
-    ("left in the hoard"), today's downloads; and, when the cards say nothing, Grímnismál.
-    Pester one (five taps) and it flies off.
-  - **News**: when a download lands, something starts playing, Eclipse drops off or comes back
-    or changes network, or the lamps change, a raven flies to that card and waits with a
-    glowing mark until tapped (one piece of news per 20 s; nothing is news on first load).
-  - It reads the cards **from the outside** (their text and classes), like the cats. Read-outs
-    live in the `<body>` (a card is its own stacking context — inside it they'd slide under
-    the next card). A perch is chosen **clear of every button and link, of the nav bar and the
-    phone's menu bar, and of the other raven**; a card with no clear spot (the 12 px gap under
-    the Storage card's drive row) is skipped, and a raven that can't land clear waits for the
-    next look. Reduced motion: no acts, no flights (news is just the mark); a tap still answers.
-
-**Skins** (2026-10-09, Asgard only) — the *whole look*, not its colour. The picker (now
-"Skin & colour") opens on a **Skin** row of two tiles; the pick is `asgard-skin` in
-localStorage (none = Tech), applied before first paint like the colour, and **any colour works in
-either skin**. The skin's **switches** sit under the row (stored as `asgard-garden-<part>` =
-`off`; on is the default). Its files are fetched only when it's picked (`data-garden` /
-`data-garden-js` / `data-vine` on theme.js's tag) and taken back out when you change skin.
-- **Tech** — the HUD as it ships.
-- **Tech + Garden** — Kit-Kat's garden grown over your HUD (rock: "merge my tech skin with
-  kitkats garden theme"). It runs **her own files** — `Resources/MarsBar/garden.css` (blossoms,
-  butterflies, fireflies) and `garden.js` (the same script MarsBar runs; `data-dash` tells it
-  which dashboard it's on) — plus `garden-hud.css`, which fits them to the HUD: on MarsBar her vine
-  climbs inside each card, here **it climbs the neon frame** — up the left edge and along the top
-  from the corner, where the crown blossom grows over the bracket — and the glass takes a little
-  leaf-green. Switches: **Vines · Blossoms · Butterflies · Fireflies**. Colour: her `vine.svg`
-  recoloured to the pick (`gardenPaint()`: purples → the petals' hue `--mb-h`, greens → the
-  leaves' `--mb-h2`); the house colours give **her lavender flowers on his mint leaves**, and a
-  pick puts its partner in the flowers (unless it's within 45° of the main — then lavender).
-- (A **Star Wars** skin was built the same day and taken out — rock: "looks very basic".)
-
-**The colour system** — the default the picker starts from (table and reasoning at the
-top of `asgard.css`): **mint** `#3be8a8`
-is the HUD itself, **teal** `#1fc8c4` its second light (`acc-mint` / `acc-teal` cards),
-**lime** `#b8f04a` "the other series". Data `--s1…--s6`: mint, lime, cyan-teal, moss, pale
-mint, deep emerald — one family, told apart by hue/lightness steps and, for the six plugs,
-by a label on each. CPU mint, memory lime; Disk 1 mint, Disk 2 lime; download mint, upload
-lime; **ping** in the weave (mint → teal, `#ag-weave` from `dash.js`). The **CPU-temperature
-ring** runs teal → amber with the heat. **Status** (good `#4dffa6` / warn `#ffc247` / bad
-`#ff4f5e`) is reserved and always paired with a word. ⚠ **Glance's rem is 10px** (9.4px
-under 550px): nothing read is under 1.1rem.
-
-⚠️ **Glance frames widget content itself** (`.widget-content:not(.widget-content-frameless),
-.widget-content-frame` get a background, border and shadow). Styling `.widget` as a card
-produces a **box inside a box** — keep the outer card and flatten the inner frame; a group's
-tabs are `.widget`s too, so `.widget .widget` is reset. Find Glance's rules with
-`curl <glance>/static/<hash>/css/bundle.css`.
-
-⚠ A hidden hover read-out must be `display: none`, not `opacity: 0` — an invisible absolutely
-positioned box still widens the page on a phone, which zooms the whole page out and puts the
-bottom navigation off its tap targets.
-
-#### Page 1 — Asgard
-
-Full column: **Asgard** (CPU / memory / CPU-temp rings, facts, per-thread bars, 3-minute CPU +
-memory chart) · **Storage** (pool, a segment per data disk, a row per disk with age, temperature,
-spin state, SMART — it opens as an **overview** (the pool, its segments, and one chip
-per drive: health dot, name, temperature, a word if anything's wrong) and **the arrow**
-drops the full rows down, each of which **opens into the drive**, below; open/closed is
-remembered per browser, `asgard-storage-open`) · **Network** (below) · **Service health** group (All / Media / Downloads /
-Arr / Management, generated from `services`; no bookmarks column — rows are clickable).
-
-Small column: Clock · **Now Playing** (every Jellyfin stream, poster from Jellyfin's anonymous
-image endpoint on :8096) · **Downloads** (speed, queue, ETA, the current item with progress, up
-next, the last few finished or failed with sizes and SAB's day/week totals; release names are
-prettified — `Dune.Part.Two.2024.1080p…` → `Dune Part Two (2024)`; header links to SABnzbd) ·
-**Yggdrasil Network** (the tree banner over every tailnet device, sorted by the proxy).
-
-**A drive, opened** (stats.js; each row is a `<details>`, kept open across the 2 s repaints):
-- a verdict: Healthy, or Needs attention with what is wrong;
-- **Drive**: model, family, serial, firmware, capacity, type (rpm / form factor / NVMe), link speed;
-- **Health**: temperature, power-on time, power cycles;
-  - a spinning disk adds the failure predictors — reallocated, pending and uncorrectable
-    sectors, CRC errors (cable, not disk), head loads;
-  - NVMe adds its health log instead — life used, spare left, data written and read, media
-    errors, unsafe shutdowns;
-  - any non-zero counter is called out with a word;
-- the **last self-test**, the **filesystem** (type, use, inodes), **read/write MB/s right
-  now**, when it was read, and its `/dev` name.
-
-All of it comes from `asgard-smart`, which never wakes a sleeping drive. An asleep drive keeps
-what it reported when it was last awake.
-
-**Network card** (net.js):
-- LAN down/up (each on its own scale — they differ by an order of magnitude);
-- the tailnet's share (tailscale0);
-- latency to the internet and the router (TCP handshake every 5 s, only while watched);
-- the speed test — last result, the last 7 days as one sparkline per figure (hover any tile
-  for each run), and Run now.
-
-Under it, **History** (a toggle; remembered per browser):
-- every run kept on Asgard, as per-day averages: a bar chart with one bar per calendar day (a
-  missed day is a gap) and a min–max whisker, hover for the day;
-- below the chart, the days as rows that **open into that day's runs** — time, figures,
-  jitter, loss, background traffic, server, and a MANUAL tag for "Run now";
-- range 7 d / 30 d / 90 d / All; measure ↓ down / ↑ up / ◷ ping;
-- **Export CSV**, and **Clear** (two taps within 4 s; admin only — MarsBar shows the history
-  read-only).
-
-#### Page 2 — Eclipse
-
-Drawn natively by `eclipse.js` from eclipse-control's `/events` (it was an iframe). **The same
-file runs on MarsBar** — she has every control here. Eclipse card (status, SoC temperature,
-under-voltage/throttle alerts, Kodi / display / Jellyfin path / link-test tiles, Restart Kodi ·
-Sync library · Test link · Reboot, and a LAN / Tailscale path switch) · Streams (Wolf on
-Sisyphus, End a stuck one) | On the TV (Jellyfin, filtered to the Kodi addon) · Activity (the
-last actions from EITHER dashboard, from eclipse-control's memory). Reboot, the path switch and
-End need a second tap within 3 s. See `Claude/eclipse.md`.
-
-#### Page 3 — Minecraft (2026-12-04, only while a server is enabled)
-
-One block per server, live from minecraft-panel (:9559): phase from the game's status ping,
-players, load, the public address with a Test through it, Start / Stop / Restart / Back up now,
-a console line, the log, the mods (and a zip of them), the backups. Asgard only — not MarsBar.
-See `Claude/minecraft.md` → The dashboard.
-
-#### Page 4 — Power (was Monitoring)
-
-Full column: **Lights** — three sections, **Groups** (the Living Room Lights master switch, full
-width), **Lamps** (one warm tile each) and **Bedroom** (added 2026-10-31: a tile per bedside
-bulb, nine colour swatches and a brightness slider each, then one shared **Mix your own**
-panel of five 0-255 channel sliders — `Claude/home-assistant.md`); moved here from the home
-page so every switch and
-every watt is in one place · **Power** — total draw, machines vs lights, today's cost so far
-and the yearly rate, a **share bar** (who is drawing it right now, one segment per plug,
-live), legend chips with live watts, and **the last 24 hours as ONE smooth line** — the house's
-total, green ripening into red towards now, with peak · average · kWh beside it; hover any moment for
-every plug's share of it. (It was a stacked band per plug, which read as clutter.) ·
-**Devices** — one card per plug, machines first, relay locked on machines; expand for V, A,
-apparent power, power factor, kWh and cost today. Small column: **Cost Outlook**, **Plug
-Health** (online dot + Wi-Fi, live).
-
-All first frames POST the **same generated Jinja query** to HA's `/api/template` — `plugQuery`
-in `glance.nix`. Projections are **instantaneous draw × 24 h, labelled "at current draw"** —
-never "average"; see `Claude/home-assistant.md` for why.
-
-#### Page 5 — Terminal
-
-ttyd (:7681), sized to the window (`.term-widget`) instead of a fixed 700 px box.
-
-**Theme:** background `hsl(213, 14%, 7%)` (tech grey, a faint blue cast), primary
-`hsl(158, 79%, 57%)` (the default mint — Glance's own uses only; the HUD's colour is the
-picker's), positive `hsl(150, 100%, 65%)`, negative `hsl(355, 100%, 65%)`. `branding.app-name = "Asgard"`, footer hidden.
-
-**Icons:** `sh:` (selfh.st, coloured); a CDN URL where selfh.st has none. Avoid `si:` — monochrome.
-
-⚠️⚠️ **`sh:` and `di:` default to `.svg`, and a miss fails SILENTLY — blank card, no error
-anywhere.** If a project only ships a raster icon, **the extension is load-bearing**:
-`icon = "sh:shelfarr.png"`, not `sh:shelfarr`. Glance's documented syntax allows
-`sh:<name>.png` / `.webp` exactly for this.
-
-This is what made **Shelfarr the only card with no image** (fixed 2026-11-14): it was pointed at
-`dashboard-icons/svg/shelfarr.svg`, which is a **404 — that repo has no shelfarr at all**
-(only `audiobookshelf`, `booklore`, `calibre*`). selfh.st does have it, but as `.png`/`.webp`
-only — so a "tidy-up" to a bare `sh:shelfarr` re-breaks it the same silent way. Don't.
-
-**Before adding or changing an icon, curl it.** A 404 looks identical to a working config:
-
-```bash
-curl -s -o /dev/null -w '%{http_code}\n' https://cdn.jsdelivr.net/gh/selfhst/icons/svg/<name>.svg
-curl -s -o /dev/null -w '%{http_code}\n' https://cdn.jsdelivr.net/gh/selfhst/icons/png/<name>.png
-```
-
-FileBrowser's hard-coded `dashboard-icons/svg/filebrowser.svg` was re-checked 2026-11-14 and is
-still a live 200. It could be written `di:filebrowser` now that Glance has that prefix, but there
-is no reason to touch it.
-
-#### Retired: the Overview page (2026-10-09 – 2026-12-04)
+### Retired: the Overview page (2026-10-09 – 2026-12-04)
 
 A good project, retired because it was taking up space (rock, 2026-12-04: "was a cool project
 but we can move onto other things"). Kept here as a record of what it was.
@@ -1925,7 +1513,7 @@ Forms auth with the `admin-password` sops secret. No manual wizard step needed o
   namespace IP. Built from `config.asgard.*`; it carried the **pre-re-key** tailnet IP
   (100.119.193.77) until then
 - `inet_exposure = 4` — safe because tailnet-only
-- `x_frame_options = 0` — needed for Glance iframe
+- `x_frame_options = 0` — was for an iframe on the admin Glance (gone 2026-12-10); harmless
 - `web_color = "Night"`, `web_compact`, `web_fullscreen`, `web_tabbed` — UI
 
 **KNOWN DO-NOT-ADD keys (from 2026-06 incident, see [memory/sab-corruption-postmortem.md](../.claude/projects/-home-rock-Dots/memory/sab-corruption-postmortem.md)):**
@@ -2120,7 +1708,7 @@ curl -s -b /tmp/t.txt -X POST "http://localhost:5055/api/v1/settings/initialize"
 Homepage (`services.homepage-dashboard`) has been removed and replaced by Glance (port 8888).
 Glances (`services.glances`) was also removed — it was only used as a Homepage widget backend.
 
-All service monitoring is now done via Glance — the live asgard-stats cards, the network panel on :9555 and the `monitor` widgets generated from `services` in `glance.nix`.
+All service monitoring is now done by the Asgard app (2026-12-10; Glance before it) — the live asgard-stats cards, the network panel on :9555 and the Services card, which probes the `services` list in `asgard-app.nix`.
 
 ---
 
@@ -2152,7 +1740,7 @@ usenet/newshosting/password        # Newshosting NNTP password
 user-password-hash                 # bcrypt password hash ($ signs get mangled by sops --set)
 eclipse-ssh-key                    # Asgard → Eclipse SSH key (eclipse-control), mode 0400
 tailscale-auth-key                 # joins Asgard (authKeyFile) AND the marsbar node — Core/sops.nix
-ha-token                           # Home Assistant ADMIN token, root-only 0400; ha-bridge + glance get credential copies — home-assistant.nix
+ha-token                           # Home Assistant ADMIN token, root-only 0400; ha-bridge gets a credential copy, its only holder since the admin Glance went — home-assistant.nix
 zlibrary-email                     # Z-Library account for Shelfarr — books.nix. NO matching
                                    #   zlibrary-password: it deliberately REUSES admin-password
                                    #   (rock's call, 2026-11-14). Rotate in BOTH places.
@@ -2425,7 +2013,7 @@ every sibling is `0775`. **Follow-up:** `chgrp -R media` those two trees (files 
    - Jellyfin's remote bitrate cap is `nixflix.jellyfin.system.remoteClientBitrateLimit` (40 Mbps)
    - rock's password comes from the sops `user-password-hash` (Core/sops.nix) — there is no
      `initialPassword` fallback on Asgard any more
-5. Everything else (arr wiring, Jellyseerr setup, Glance dashboard) is automatic
+5. Everything else (arr wiring, Jellyseerr setup, both dashboards) is automatic
 
 ---
 
