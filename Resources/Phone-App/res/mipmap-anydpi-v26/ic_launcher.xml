@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- An adaptive icon, so the launcher's own shape (circle, squircle) clips
+     the art instead of shrinking it onto a white plate. The foreground is the
+     app's icon.svg drawn 77dp wide in the middle of the 108dp layer (a mask
+     shows about the middle 72dp; icon-fg.py), and the background the page's
+     colour, seen only when a launcher nudges the layers. Made by
+     Modules/Server/_phone-app.nix. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/bg"/>
+    <foreground android:drawable="@mipmap/ic_fg"/>
+</adaptive-icon>

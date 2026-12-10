@@ -1,0 +1,446 @@
+package home.asgard.shell;
+
+import android.app.Activity;
+import android.app.DownloadManager;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.Insets;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowInsets;
+import android.webkit.CookieManager;
+import android.webkit.DownloadListener;
+import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.URLUtil;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import org.json.JSONObject;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.ConnectException;
+import java.net.HttpURLConnection;
+import java.net.NoRouteToHostException;
+import java.net.SocketTimeoutException;
+import java.net.URL;
+import java.net.UnknownHostException;
+import java.util.Properties;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * The phone app: one full-screen WebView on the dashboard's own address
+ * (Asgard's or MarsBar's — assets/app.properties says which; Nix writes it).
+ *
+ * The page itself is loaded live from Asgard, so a deploy reaches the phone
+ * with no new APK. What this adds over a browser tab:
+ *  - its own icon, name and window: no address bar, no tabs
+ *  - links to anywhere else (Jellyfin, Seerr, …) open in the phone's browser
+ *  - downloads (the mods zip, a CSV, a new copy of this app) go to Downloads
+ *  - the bars take the page's colour, which follows the theme she or rock picks
+ *  - a proper "can't reach it" screen (Tailscale off, Asgard down) that keeps
+ *    trying by itself and says what is wrong, instead of Chrome's dinosaur
+ *
+ * Built without Gradle or AndroidX (Modules/Server/_phone-app.nix): javac, d8,
+ * aapt2. Write plain Android API, nothing from a library.
+ */
+public class Main extends Activity {
+    private static final String ASSET = "file:///android_asset/";
+    private static final String TAILSCALE = "com.tailscale.ipn";
+    private static final long SLOW_MS = 1200;      // show "Connecting to …" after this
+    private static final long GIVE_UP_MS = 25000;  // a load that hasn't drawn by now has failed
+    private static final long RETRY_MS = 8000;     // the offline screen tries again this often
+
+    // Tells the page it is in the app (and which build), so Settings can offer
+    // a newer one: "AsgardPhoneApp/<versionCode>".
+    private static final String UA = " AsgardPhoneApp/";
+
+    // Run on each of our pages once it has loaded: report the theme colour
+    // (meta theme-color, which both apps update when a theme is picked).
+    private static final String HOOK =
+        "(function(){var m=document.querySelector('meta[name=\"theme-color\"]');"
+        + "if(!m||m.__ap||!window.AsgardPhone)return;m.__ap=1;"
+        + "function s(){AsgardPhone.themeColor(m.getAttribute('content')||'')}s();"
+        + "new MutationObserver(s).observe(m,{attributes:true,attributeFilter:['content']})})()";
+
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final ExecutorService bg = Executors.newSingleThreadExecutor();
+    private final Properties cfg = new Properties();
+
+    private FrameLayout root;
+    private WebView web;
+    private TextView connecting;
+    private Uri home;
+    private String place;
+    private int code;
+
+    private boolean shown;        // something has been drawn at least once
+    private boolean failed;       // the current main-frame load failed
+    private boolean offline;      // the offline screen is up
+    private boolean clearHistory; // drop the offline screen from Back once the page is back
+    private boolean probing;
+    private boolean dead;         // the renderer died: this WebView may only be destroyed
+    private ConnectivityManager.NetworkCallback net;
+
+    private final Runnable slow = new Runnable() {
+        @Override public void run() { if (!shown) connecting.setVisibility(View.VISIBLE); }
+    };
+    private final Runnable giveUp = new Runnable() {
+        @Override public void run() {
+            if (offline) return;
+            web.stopLoading();
+            failed = true;
+            showOffline("Nothing answered at " + home.getHost() + " for " + (GIVE_UP_MS / 1000) + " seconds.");
+        }
+    };
+    private final Runnable retry = new Runnable() {
+        @Override public void run() { if (offline) probe(); }
+    };
+
+    // ── start ────────────────────────────────────────────────────────────────
+
+    @Override
+    protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        try (InputStream in = getAssets().open("app.properties")) {
+            cfg.load(in);
+        } catch (IOException e) {
+            throw new IllegalStateException("assets/app.properties is missing", e);
+        }
+        home = Uri.parse(cfg.getProperty("url"));
+        place = cfg.getProperty("place", home.getHost());
+        code = Integer.parseInt(cfg.getProperty("code", "1"));
+        int bgColour = colour(cfg.getProperty("bg"), Color.BLACK);
+
+        root = new FrameLayout(this);
+        root.setBackgroundColor(bgColour);
+        web = new WebView(this);
+        web.setBackgroundColor(bgColour);
+        root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        connecting = new TextView(this);
+        connecting.setText("Connecting to " + place);
+        connecting.setTextColor(0xA6FFFFFF);
+        connecting.setTextSize(15);
+        connecting.setGravity(Gravity.CENTER);
+        connecting.setVisibility(View.GONE);
+        root.addView(connecting, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        setContentView(root);
+        bars(bgColour);
+
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);            // the apps keep their settings in localStorage
+        s.setSupportMultipleWindows(false);      // target=_blank comes through shouldOverrideUrlLoading
+        s.setUserAgentString(s.getUserAgentString() + UA + code);
+        web.addJavascriptInterface(new Bridge(), "AsgardPhone");
+        web.setWebViewClient(new Client());
+        web.setWebChromeClient(new WebChromeClient());
+        web.setDownloadListener(new DownloadListener() {
+            @Override public void onDownloadStart(String url, String agent, String disposition, String mime, long length) {
+                download(url, agent, disposition, mime);
+            }
+        });
+
+        load();
+    }
+
+    /** The page reaches under the status and navigation bars' colour, never under the bars. */
+    @SuppressWarnings("deprecation") // the bar colours still matter below Android 15
+    private void bars(int colour) {
+        Window w = getWindow();
+        if (Build.VERSION.SDK_INT >= 30) {
+            // Edge to edge (Android 15 insists on it anyway): the root is padded
+            // by the bars, the cutout and the keyboard, and its background shows
+            // through the transparent bars.
+            w.setDecorFitsSystemWindows(false);
+            w.setStatusBarColor(Color.TRANSPARENT);
+            w.setNavigationBarColor(Color.TRANSPARENT);
+            w.setNavigationBarContrastEnforced(false);
+            root.setOnApplyWindowInsetsListener((v, insets) -> {
+                Insets b = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                Insets k = insets.getInsets(WindowInsets.Type.ime());
+                v.setPadding(b.left, b.top, b.right, Math.max(b.bottom, k.bottom));
+                return WindowInsets.CONSUMED;
+            });
+        } else {
+            w.setStatusBarColor(colour);
+            w.setNavigationBarColor(colour);
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void setColour(int c) {
+        root.setBackgroundColor(c);
+        web.setBackgroundColor(c);
+        if (Build.VERSION.SDK_INT < 30) {
+            getWindow().setStatusBarColor(c);
+            getWindow().setNavigationBarColor(c);
+        }
+    }
+
+    // ── loading, and the offline screen ──────────────────────────────────────
+
+    private void load() {
+        failed = false;
+        ui.removeCallbacks(retry);
+        ui.removeCallbacks(slow);
+        ui.removeCallbacks(giveUp);
+        if (!shown) ui.postDelayed(slow, SLOW_MS);
+        ui.postDelayed(giveUp, GIVE_UP_MS);
+        web.loadUrl(home.toString());
+    }
+
+    private void showOffline(String why) {
+        ui.removeCallbacks(slow);
+        ui.removeCallbacks(giveUp);
+        connecting.setVisibility(View.GONE);
+        shown = true;
+        offline = true;
+        // Always a fresh load: a failed navigation has put WebView's own error
+        // page in its place, even when it started from this screen.
+        web.loadUrl(ASSET + "offline.html?why=" + Uri.encode(why) + "&ts=" + (hasTailscale() ? 1 : 0));
+        ui.removeCallbacks(retry);
+        ui.postDelayed(retry, RETRY_MS);
+    }
+
+    /** From the offline screen: ask quietly first, and only load the page once it answers. */
+    private void probe() {
+        ui.removeCallbacks(retry);
+        if (probing) return;
+        probing = true;
+        say("trying", null);
+        final String url = home.toString();
+        bg.execute(() -> {
+            String why = null;
+            HttpURLConnection c = null;
+            try {
+                c = (HttpURLConnection) new URL(url).openConnection();
+                c.setConnectTimeout(6000);
+                c.setReadTimeout(6000);
+                c.setInstanceFollowRedirects(false);
+                int status = c.getResponseCode();
+                if (status >= 500) why = place + " answered, but the app isn't running (" + status + ").";
+            } catch (UnknownHostException e) {
+                why = "Your phone can't find " + home.getHost() + ". Tailscale may be off.";
+            } catch (SocketTimeoutException | ConnectException | NoRouteToHostException e) {
+                why = "Nothing answered at " + home.getHost() + ".";
+            } catch (IOException e) {
+                why = String.valueOf(e.getMessage());
+            } finally {
+                if (c != null) c.disconnect();
+            }
+            final String w = why;
+            ui.post(() -> {
+                probing = false;
+                if (!offline) return;
+                if (w == null) {
+                    load();
+                } else {
+                    say("failed", w);
+                    ui.postDelayed(retry, RETRY_MS);
+                }
+            });
+        });
+    }
+
+    /** Call a function the offline page defines, if it is the page showing. */
+    private void say(String fn, String arg) {
+        String url = web.getUrl();
+        if (url == null || !url.startsWith(ASSET)) return;
+        web.evaluateJavascript("window." + fn + "&&" + fn + "(" + (arg == null ? "" : JSONObject.quote(arg)) + ")", null);
+    }
+
+    private static String describe(int error, CharSequence what, String host) {
+        switch (error) {
+            case WebViewClient.ERROR_HOST_LOOKUP:
+                return "Your phone can't find " + host + ". Tailscale may be off.";
+            case WebViewClient.ERROR_CONNECT:
+            case WebViewClient.ERROR_TIMEOUT:
+                return "Nothing answered at " + host + ".";
+            default:
+                return String.valueOf(what);
+        }
+    }
+
+    // ── what the page may ask of the app ─────────────────────────────────────
+
+    private final class Bridge {
+        @JavascriptInterface public void themeColor(String c) {
+            ui.post(() -> { int v = colour(c, 0); if (v != 0) setColour(v); });
+        }
+        @JavascriptInterface public void retry() { ui.post(Main.this::probe); }
+        @JavascriptInterface public void openTailscale() { ui.post(Main.this::launchTailscale); }
+    }
+
+    private boolean ours(Uri u) {
+        if (u == null) return false;
+        if (u.toString().startsWith(ASSET)) return true;
+        return home.getScheme().equalsIgnoreCase(String.valueOf(u.getScheme()))
+            && home.getHost().equalsIgnoreCase(String.valueOf(u.getHost()))
+            && port(home) == port(u);
+    }
+
+    private static int port(Uri u) {
+        int p = u.getPort();
+        return p != -1 ? p : "https".equalsIgnoreCase(u.getScheme()) ? 443 : 80;
+    }
+
+    private final class Client extends WebViewClient {
+        @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+            if (ours(r.getUrl())) return false;
+            open(r.getUrl());
+            return true;
+        }
+
+        @Override public void onPageCommitVisible(WebView v, String url) {
+            if (url.startsWith(ASSET) || failed) return;
+            ui.removeCallbacks(slow);
+            ui.removeCallbacks(giveUp);
+            ui.removeCallbacks(retry);
+            connecting.setVisibility(View.GONE);
+            shown = true;
+            if (offline) {
+                offline = false;
+                clearHistory = true;
+            }
+        }
+
+        @Override public void onPageFinished(WebView v, String url) {
+            if (url.startsWith(ASSET) || failed) return;
+            if (clearHistory) {
+                clearHistory = false;
+                v.clearHistory();
+            }
+            v.evaluateJavascript(HOOK, null);
+        }
+
+        @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
+            if (!r.isForMainFrame() || r.getUrl().toString().startsWith(ASSET)) return;
+            failed = true;
+            showOffline(describe(e.getErrorCode(), e.getDescription(), home.getHost()));
+        }
+
+        @Override public void onReceivedHttpError(WebView v, WebResourceRequest r, WebResourceResponse res) {
+            if (!r.isForMainFrame() || res.getStatusCode() < 500) return;
+            failed = true;
+            showOffline(place + " answered, but the app isn't running (" + res.getStatusCode() + ").");
+        }
+
+        @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
+            // The page's renderer died (often the phone reclaiming memory). This
+            // WebView can't be used again; start over with a fresh one.
+            dead = true;
+            ui.removeCallbacksAndMessages(null);
+            recreate();
+            return true;
+        }
+    }
+
+    // ── leaving the app: other sites, downloads, Tailscale ───────────────────
+
+    private void open(Uri u) {
+        String scheme = String.valueOf(u.getScheme()).toLowerCase();
+        if (scheme.equals("javascript") || scheme.equals("file") || scheme.equals("content") || scheme.equals("intent")) return;
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, "Nothing on this phone can open that link", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void download(String url, String agent, String disposition, String mime) {
+        Uri u = Uri.parse(url);
+        String scheme = String.valueOf(u.getScheme());
+        if (!scheme.equals("http") && !scheme.equals("https")) return; // blob:/data: — nothing to hand on
+        if (Build.VERSION.SDK_INT < 29) { open(u); return; }            // older phones: let the browser save it
+        String name = URLUtil.guessFileName(url, disposition, mime);
+        DownloadManager.Request r = new DownloadManager.Request(u)
+            .setMimeType(mime)
+            .addRequestHeader("User-Agent", agent)
+            .setTitle(name)
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
+        String cookie = CookieManager.getInstance().getCookie(url);
+        if (cookie != null) r.addRequestHeader("Cookie", cookie);
+        ((DownloadManager) getSystemService(DOWNLOAD_SERVICE)).enqueue(r);
+        Toast.makeText(this, "Downloading " + name, Toast.LENGTH_SHORT).show();
+    }
+
+    private boolean hasTailscale() {
+        return getPackageManager().getLaunchIntentForPackage(TAILSCALE) != null;
+    }
+
+    private void launchTailscale() {
+        Intent i = getPackageManager().getLaunchIntentForPackage(TAILSCALE);
+        if (i != null) startActivity(i);
+    }
+
+    private static int colour(String s, int otherwise) {
+        try { return s == null || s.isEmpty() ? otherwise : Color.parseColor(s.trim()); }
+        catch (IllegalArgumentException e) { return otherwise; }
+    }
+
+    // ── the rest of its life ─────────────────────────────────────────────────
+
+    @SuppressWarnings("deprecation") // still delivered: predictive Back is not opted into
+    @Override public void onBackPressed() {
+        if (!dead && !offline && web.canGoBack()) web.goBack();
+        else super.onBackPressed();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (dead) return;
+        web.onResume();
+        if (Build.VERSION.SDK_INT >= 24) {
+            ConnectivityManager cm = getSystemService(ConnectivityManager.class);
+            net = new ConnectivityManager.NetworkCallback() {
+                // Tailscale coming up is a new network: try again at once.
+                @Override public void onAvailable(Network n) { ui.post(() -> { if (offline) probe(); }); }
+            };
+            try { cm.registerDefaultNetworkCallback(net); } catch (RuntimeException e) { net = null; }
+        }
+        if (offline) probe();
+    }
+
+    @Override protected void onPause() {
+        if (!dead) web.onPause();
+        ui.removeCallbacks(retry);
+        if (net != null) {
+            try { getSystemService(ConnectivityManager.class).unregisterNetworkCallback(net); } catch (RuntimeException e) { /* gone */ }
+            net = null;
+        }
+        super.onPause();
+    }
+
+    @Override protected void onDestroy() {
+        ui.removeCallbacksAndMessages(null);
+        bg.shutdownNow();
+        root.removeView(web);
+        web.destroy();
+        super.onDestroy();
+    }
+}

@@ -85,6 +85,9 @@ PASS_DOWN = ("Content-Type", "Content-Length", "Cache-Control", "Content-Disposi
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 mimetypes.add_type("text/plain", ".fs")
 mimetypes.add_type("font/ttf", ".ttf")
+# the phone apps (Modules/Server/phone-apps.nix): this type is what makes a
+# phone offer to install the download rather than just keep it
+mimetypes.add_type("application/vnd.android.package-archive", ".apk")
 
 
 def mount_of(path):

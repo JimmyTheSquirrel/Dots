@@ -84,7 +84,9 @@
     fly: '<path d="M12 7v12"/><path d="M12 9C9 4.5 4 4 4.2 8.2c.2 3 3.6 3.8 7.8 3.3"/><path d="M12 9c3-4.5 8-5 7.8-.8-.2 3-3.6 3.8-7.8 3.3"/><path d="M12 12c-3 .5-6 2.4-5 5 .9 2 3.6.6 5-2.5"/><path d="M12 12c3 .5 6 2.4 5 5-.9 2-3.6.6-5-2.5"/>',
     glow: '<circle cx="12" cy="12" r="2.5"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2 2M16.4 16.4l2 2M5.6 18.4l2-2M16.4 7.6l2-2"/>',
     clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
-    info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.5h.01"/>'
+    info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.5h.01"/>',
+    phone: '<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/>',
+    dl: '<path d="M12 4v11"/><path d="M7 10.5l5 5 5-5"/><path d="M5 20h14"/>'
   };
   function ic(n) { return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + (LI[n] || "") + "</svg>"; }
 
@@ -162,7 +164,11 @@
 
   // Every light Home can show, in the Lights tab's order: the lounge room's
   // switch, each lamp, then the bedside bulbs.
+  // Settings can paint before config.json has arrived (a reload on #settings):
+  // these must answer "nothing yet" then, not throw — a throw here stopped the
+  // whole page before it ever asked for the config.
   function homeChoices() {
+    if (!CFG) return [];
     var C = CFG, out = [{ e: C.group.entity, kind: "group", name: C.group.name, room: "all " + C.lights.length + " together" }];
     C.lights.forEach(function (p) { out.push({ e: p.entity, kind: "light", name: p.name, room: p.room, p: p }); });
     C.bulbs.forEach(function (b) { out.push({ e: b.entity, kind: "bulb", name: b.name, room: b.room, b: b }); });
@@ -170,7 +176,7 @@
   }
   function homePicks() {
     var all = homeChoices().map(function (c) { return c.e; });
-    var picks = Array.isArray(P.home) ? P.home : CFG.home || [];
+    var picks = Array.isArray(P.home) ? P.home : (CFG && CFG.home) || [];
     return picks.filter(function (e) { return all.indexOf(e) >= 0; });
   }
   function haState(e) { var s = st.ha[e]; return s === undefined ? "unknown" : s; }
@@ -394,6 +400,7 @@
 
   // ══ SETTINGS ══════════════════════════════════════════════════════════════
   function homeLine() {
+    if (!CFG) return "";
     var picks = homePicks();
     if (!picks.length) return "none yet";
     var names = homeChoices().filter(function (c) { return picks.indexOf(c.e) >= 0; }).map(function (c) { return c.name; });
@@ -426,7 +433,25 @@
     }).join("") + "</div>");
     var about = card('<div class="head"><span class="head-l">' + ic("info") + "<b>MarsBar</b></span><span class=\"head-r\">" + esc(location.host) + "</span></div>" +
       '<span class="note" style="margin-top:.6rem">Settings here are kept on this phone. What you add to the shopping list and requests is marked Kit-Kat.</span>');
-    D.paint($("settings"), top + fonts + colours + home + garden + clock + about);
+    D.paint($("settings"), top + fonts + colours + home + garden + clock + phoneCard() + about);
+  }
+
+  // ── her phone app (Modules/Server/phone-apps.nix) ─────────────────────────
+  // In an Android browser: offer it. Inside the app (its user agent ends
+  // "AsgardPhoneApp/<code>"): offer a newer build once the server has one.
+  function phoneCard() {
+    var A = CFG && CFG.phoneApp, ua = navigator.userAgent;
+    if (!A) return "";
+    var inApp = /AsgardPhoneApp\/(\d+)/.exec(ua);
+    var get = '<a class="btn filled" style="margin-top:1.1rem" href="' + esc(A.file) + '" download>' + ic("dl") + "Download</a>";
+    if (inApp) {
+      if (+inApp[1] >= A.code) return "";
+      return card(head("phone", "A new version of the app", "version " + esc(A.version)) +
+        '<span class="note" style="margin-top:.6rem">Download it, open it from the notification and tap Update. Your settings stay.</span>' + get);
+    }
+    if (!/Android/i.test(ua)) return "";
+    return card(head("phone", "MarsBar as an app") +
+      '<span class="note" style="margin-top:.6rem">Its own icon and its own window, with no address bar. Download it, open it, and let your browser install it when Android asks. The app keeps its own settings, so pick your colours again there.</span>' + get);
   }
 
   function applyLook() {

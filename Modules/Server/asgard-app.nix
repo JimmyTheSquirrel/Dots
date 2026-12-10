@@ -98,8 +98,12 @@
     # Generated from _plugs.nix, the one inventory, so a plug or bulb added
     # there appears here with nothing else to edit. Entity ids only — what HA
     # may do with them is ha-bridge's allowlist, not this.
+    # The phone app's build, for Settings to offer a newer one (phone-apps.nix).
+    phone = import ./_phone-app.nix { inherit pkgs lib; };
+
     appConfig = pkgs.writeText "asgard-app-config.json" (builtins.toJSON {
       jellyfin = "http://${host}:${toString jellyfinPort}";
+      phoneApp = { file = "asgard.apk"; inherit (phone) version code; };
       inherit sabPort rate supplyDaily minecraft;
       cpu = "i5-14400";
       nixos = config.system.nixos.release;
@@ -144,6 +148,9 @@
         "config.json" = appConfig;
         "icon-192.png" = "${icons}/icon-192.png";
         "icon-512.png" = "${icons}/icon-512.png";
+        # The Android app, signed on this machine by phone-apps.nix (a 404
+        # until that has run once).
+        "asgard.apk" = "/var/lib/phone-apps/asgard.apk";
         # Orbitron for the titles; Dancing Script is cards.css's handwritten
         # list headings (its @font-face is relative to cards.css).
         "fonts/orbitron-medium.ttf" = "${pkgs.orbitron}/share/fonts/truetype/Orbitron Medium.ttf";
@@ -151,6 +158,19 @@
       });
   in
   {
+    # The Android app (phone-apps.nix): this page in its own window.
+    my.phoneApps.asgard = {
+      id = "home.asgard.app";
+      label = "Asgard";
+      url = "http://${host}:${toString port}/";
+      place = "Asgard";
+      hint = "Your phone reaches Asgard through Tailscale. Check it's on, then try again.";
+      bg = "#0e1719";      # Cove, the first picture (app.js THEMES)
+      accent = "#a9c7c1";
+      onAccent = "#14302c";
+      icon = app + "/icon.svg";
+    };
+
     systemd.services.asgard-app = {
       description = "Asgard's dashboard (the phone app) on :${toString port}";
       after = [ "network.target" ];

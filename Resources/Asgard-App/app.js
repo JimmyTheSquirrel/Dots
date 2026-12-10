@@ -910,7 +910,25 @@
     var about = card('<div class="head"><span class="head-l">' + ic("info") + "<b>Asgard</b></span>" +
       '<span class="head-r">' + esc(location.host) + "</span></div>" +
       '<span class="note" style="margin-top:.6rem">Settings here are kept on this phone. What you add to the shopping list and requests is marked Rock.</span>');
-    D.paint($("settings"), top + look + rain + home + units + about);
+    D.paint($("settings"), top + look + rain + home + units + phoneCard() + about);
+  }
+
+  // ── the phone app (Modules/Server/phone-apps.nix) ─────────────────────────
+  // In an Android browser: offer it. Inside the app (its user agent ends
+  // "AsgardPhoneApp/<code>"): offer a newer build once the server has one.
+  function phoneCard() {
+    var A = CFG && CFG.phoneApp, ua = navigator.userAgent;
+    if (!A) return "";
+    var inApp = /AsgardPhoneApp\/(\d+)/.exec(ua);
+    var get = '<a class="btn filled" style="margin-top:1.1rem" href="' + esc(A.file) + '" download>' + ic("dl") + "Download</a>";
+    if (inApp) {
+      if (+inApp[1] >= A.code) return "";
+      return card(head("phone", "A new version of the app", "", "version " + esc(A.version)) +
+        '<span class="note" style="margin-top:.6rem">Download it, open it from the notification and tap Update. Your settings stay.</span>' + get);
+    }
+    if (!/Android/i.test(ua)) return "";
+    return card(head("phone", "Asgard as an app") +
+      '<span class="note" style="margin-top:.6rem">Its own icon and its own window, with no address bar. Download it, open it, and let your browser install it when Android asks. The app keeps its own settings, so set your picture again there.</span>' + get);
   }
 
   function applyLook() {

@@ -126,6 +126,14 @@ repainted (`updateHouse`).
   Origin and Referer are not passed on.
 - The HA token never reaches the page: ha-bridge holds it (`Claude/home-assistant.md`).
 
+## The phone app
+
+The app is also an **Android app** (`home.asgard.app`, 2026-12-10): this page in its own
+full-screen window with no address bar, downloaded from `asgard:8888/asgard.apk` through
+Settings → *Asgard as an app* (shown only in an Android browser, or inside the app when a newer
+build is out). It loads the page live — a deploy needs no new APK — and keeps its own settings.
+The build, the signing on Asgard and updates: `Claude/phone-apps.md`.
+
 ## Left out, on purpose
 
 - **Notifications** ("Tell me when") — see the top.

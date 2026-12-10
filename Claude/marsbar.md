@@ -34,7 +34,7 @@ here, the same as rock's.
 | **Shopping** | the shared list, pantry and recipes | `shopping.js` (`data-who="Kit-Kat"`) |
 | **Eclipse** | `ec-main · ec-tv · ec-wolf · ec-ctl · ec-net · ec-log`, then **Asgard's network** (read-only) | `eclipse.js`, `net.js` |
 | **Requests** | her list of changes for rock | `requests.js` (`data-who="Kit-Kat"`) |
-| **Settings** (the cog) | Headings · Your colours · Home (which lights) · The garden · Clock (12/24 h) · About | `app.js` |
+| **Settings** (the cog) | Headings · Your colours · Home (which lights) · The garden · Clock (12/24 h) · **MarsBar as an app** (in an Android browser only, or inside the app when a newer build is out) · About | `app.js` |
 
 The bar on top: **MarsBar**, a **now-playing chip** while the TV plays (a show is named by its
 series; tap it for Eclipse), the cog, the clock. Tabs are `#home`, `#lights`, …; Settings is
@@ -123,6 +123,20 @@ Each takes its API from `data-api` on its script tag (`ha`, `eclipse-api`, `net-
   bulbs are **not** in that group, deliberately — that tap must not light the bedroom at 11pm.
 - **On the TV** reads eclipse-control's `tv` event; the poster comes from Jellyfin
   (`links.jellyfin`, in her grant).
+
+## Her phone app
+
+MarsBar is also an **Android app** (`home.asgard.marsbar`): this page in its own full-screen
+window with her blossom as the icon, downloaded from her own dashboard
+(`marsbar:1111/marsbar.apk`, so her grant needs nothing new) through Settings → *MarsBar as an
+app*. It loads the page live, keeps its own settings, and shows a *Can't reach MarsBar* screen
+that keeps retrying when Tailscale is off. Everything about it — the build, the signing on
+Asgard, updates — is in `Claude/phone-apps.md`.
+
+⚠ **Settings can paint before `config.json` has arrived** (a reload on `#settings`, which is
+how the app or a browser comes back to it): anything Settings calls must cope with `CFG` being
+null. `homeChoices()`/`homePicks()` once didn't, and the throw stopped the whole page before it
+asked for the config — a blank app (fixed 2026-12-10, found testing the phone app's card).
 
 ## Left out, on purpose (for now)
 

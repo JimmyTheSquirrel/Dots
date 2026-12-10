@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The phone app's manifest, shared by Asgard's and MarsBar's. @ID@ and
+     @LABEL@ are filled in by Modules/Server/_phone-app.nix; the SDK levels and
+     the version are given to aapt2 there. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="@ID@">
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- to notice Tailscale (or Wi-Fi) coming back and try again at once -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+
+    <!-- Android 11+ hides other apps unless named: the offline screen's
+         "Open Tailscale" needs to see this one. -->
+    <queries>
+        <package android:name="com.tailscale.ipn"/>
+    </queries>
+
+    <!-- usesCleartextTraffic: the dashboards are plain http on the tailnet
+         (HTTPS on marsbar was tried and reverted, see Claude/marsbar.md), and
+         WebView reads only this app-wide switch, not per-host rules. -->
+    <application
+        android:label="@LABEL@"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:theme="@style/Shell"
+        android:usesCleartextTraffic="true"
+        android:allowBackup="false"
+        android:supportsRtl="true">
+        <activity
+            android:name="home.asgard.shell.Main"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection|colorMode|touchscreen">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

@@ -74,7 +74,10 @@
     # goes in the other (Resources/Asgard-App/app.js → buildHouse,
     # Resources/MarsBar-App/app.js → buildLights).
     herName = x: x.her.name or x.name;
+    # Her phone app's build, for Settings to offer a newer one (phone-apps.nix).
+    phone = import ./_phone-app.nix { inherit pkgs lib; };
     appConfig = pkgs.writeText "marsbar-app-config.json" (builtins.toJSON {
+      phoneApp = { file = "marsbar.apk"; inherit (phone) version code; };
       # Her ACL grant reaches these three on Asgard (see the Shelfarr note).
       links = {
         jellyfin = "http://asgard:8096";
@@ -156,6 +159,9 @@
         "icon-192.png" = "${icons}/icon-192.png";
         "icon-512.png" = "${icons}/icon-512.png";
         "fonts" = fonts;
+        # Her Android app, signed on Asgard by phone-apps.nix (a 404 until
+        # that has run once). Her grant reaches it: it is on marsbar:1111.
+        "marsbar.apk" = "/var/lib/phone-apps/marsbar.apk";
       });
 
     # Her streams, opened by the app on loopback and carried down one
@@ -168,6 +174,21 @@
       "/req-api" = reqPort;
     };
   in {
+    # Her Android app (phone-apps.nix, in nixosModules.server — which every
+    # host with MarsBar has): this page in its own window. The url is the one
+    # she types; serve routes on the Host header, so it must be the name.
+    my.phoneApps.marsbar = {
+      id = "home.asgard.marsbar";
+      label = "MarsBar";
+      url = "http://marsbar:${toString servePort}/";
+      place = "MarsBar";
+      hint = "MarsBar lives on Asgard at home, and your phone reaches it through Tailscale. Check it's on, then try again.";
+      bg = "#121014";      # Lavender, her own (app.js THEMES)
+      accent = "#ca99f5";
+      onAccent = "#24152f";
+      icon = page + "/icon.svg";
+    };
+
     # ── The app ─────────────────────────────────────────────────────────────
     # Its own unit and its own files, so her dashboard cannot be broken by an
     # edit to rock's page. Loopback only: tailscaled-marsbar's serve proxy is

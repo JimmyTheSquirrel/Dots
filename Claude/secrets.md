@@ -10,6 +10,7 @@ Uses **sops-nix** with age keys. Secrets decrypted at system activation, availab
 - `.sops.yaml` — **at the repo ROOT** (not in `Secrets/`) — age public keys and path rules
 - `Secrets/secrets.yaml` — encrypted secrets, rock's machines (safe to commit)
 - `Secrets/kit-kat.yaml` — Elektra's machine only, its own recipients (see below)
+- `Secrets/phone-apps.yaml` — `signing-key`, the key that signs the two Android apps on Asgard (`Claude/phone-apps.md`). A file of its own only because it was created where `secrets.yaml` couldn't be opened (a cloud session, with no private age key: sops can CREATE a file from the public keys, not edit one). Same recipients as `secrets.yaml` (the catch-all rule). ⛔ Never rotate it casually: Android only installs an update signed by the same key, so a new key means uninstalling both apps
 - `Modules/Core/sops.nix` — sops-nix module config
 
 ## Key Locations

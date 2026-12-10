@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- @BG@ is the app's own background (its page's theme-color), filled in by
+     Modules/Server/_phone-app.nix, so the window opens in the page's colour
+     rather than flashing white before it loads. -->
+<resources>
+    <color name="bg">@BG@</color>
+    <style name="Shell" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:colorBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/bg</item>
+    </style>
+</resources>
