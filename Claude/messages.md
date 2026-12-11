@@ -37,15 +37,15 @@ rock's phone ──► asgard:8888/msg-api/* ──► asgard-app.py ──┘
   a little burst of hearts floating up from the button, on both phones (from the box when the
   chat is open). None under *reduce motion*.
 - **The chat** is a sheet from the bottom (a dialog on a desktop). Its parts:
-  - The header: the other person's initial and name, and *Just the two of you* (or the offline
-    note).
+  - The header: **My Honey ❤️** with a heart for the avatar, and *Just the two of you* (or the
+    offline note). Both chats call the other person that (below).
   - The messages as bubbles: yours on the right in the accent colour, theirs on the left on a
     tile, each with its time. *Today* / *Yesterday* / a weekday / a date separate the days.
     A message that is **only emoji (up to three)** is drawn big with no bubble.
   - **Seen** under your last message once the other person has opened the chat since.
   - Emoji come from the phone keyboard. A row of twelve quick ones sat above the box at first;
     rock dropped it the same day ("we can send using our own keyboards").
-  - The box (*Message Rock* / *Message Kit-Kat*) and a send button. **Enter sends**,
+  - The box (*Message My Honey ❤️*) and a send button. **Enter sends**,
     Shift+Enter is a new line, and the box grows to five or so lines.
 - **Tap one of your own messages** for *Take it back*: it goes from both phones.
 - Close with ✕, a tap outside, Esc, or **the phone's back button**. Opening the chat pushes a
@@ -56,9 +56,15 @@ rock's phone ──► asgard:8888/msg-api/* ──► asgard-app.py ──┘
   scroll clear of the button. Mid-list, rows scroll under it like any floating button.
 
 The names come from the page: `loadScript("messages.js", { api: "msg-api", who: "Kit-Kat", them:
-"Rock" })` in MarsBar's `app.js`, the other way round in rock's (`loadLists()`). `who` is
-stamped on what that app sends, and it is how "mine" and "unread" are worked out, so the two
-apps must use the same two spellings.
+"Rock", call: "My Honey ❤️" })` in MarsBar's `app.js`, the other way round in rock's
+(`loadLists()`). `who` is stamped on what that app sends, and it is how "mine" and "unread" are
+worked out, so the two apps must use the same two spellings.
+
+`call` is only what the chat **shows** for the other person: the header, its avatar (the name's
+emoji, or its first letter), the box's placeholder and the pop-up by the button. rock asked for
+*My Honey ❤️* both ways, in the chat only (2026-12-11). It is never stored or sent, so the
+backend, the shopping list and requests, and the phone notifications still say *Rock* /
+*Kit-Kat*. The notification title would need the APK's `them` changed and a new build.
 
 ## The backend
 

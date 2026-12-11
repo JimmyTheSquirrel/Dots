@@ -1109,7 +1109,7 @@
     loadScript("shopping.js", { api: "shop-api", who: "Rock" });
     loadScript("requests.js", { api: "req-api", who: "Rock", admin: true });
     // the little messages to and from Kit-Kat: the round button bottom-left
-    loadScript("messages.js", { api: "msg-api", who: "Rock", them: "Kit-Kat" });
+    loadScript("messages.js", { api: "msg-api", who: "Rock", them: "Kit-Kat", call: "My Honey ❤️" });
   }
 
   // ── the clock and the slow fetches ────────────────────────────────────────

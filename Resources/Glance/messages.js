@@ -6,10 +6,11 @@
 // also come as Android notifications while it is shut (2026-12-11:
 // Resources/Phone-App/Notify.java holds this same stream open).
 //
-//   loadScript("messages.js", { api: "msg-api", who: "Kit-Kat", them: "Rock" })
+//   loadScript("messages.js", { api: "msg-api", who: "Kit-Kat", them: "Rock", call: "My Honey ❤️" })
 //
 // `who` is the name stamped on what this app sends and `them` the other
-// person; the backend is Resources/Messages/messages.py behind the app's
+// person, as stored; `call` is what the chat calls them on screen (rock,
+// 2026-12-11: "My Honey ❤️" both ways), its emoji the avatar; the backend is Resources/Messages/messages.py behind the app's
 // /msg-api mount (its stream comes down the app's one-connection mux).
 //
 // Draws, on <body>:
@@ -42,6 +43,9 @@
   var me = document.currentScript, cfg = (me && me.dataset) || {};
   var API = cfg.api || "msg-api";
   var WHO = (cfg.who || "").slice(0, 20), THEM = (cfg.them || "").slice(0, 20);
+  var CALL = cfg.call || THEM;                       // shown, never stored
+  var MARK = (CALL.match(/\p{Extended_Pictographic}\uFE0F?/u) || [(CALL[0] || "?").toUpperCase()])[0];
+  function shown(by) { return by === THEM ? CALL : by; }
   var TEXT_LEN = 1000;
   var CALM = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
   var LOVE = /❤|💕|💖|💗|💓|💞|💘|😘|🥰|😍|💜|🩷|🧡|💛|💚|💙|🤍|🖤/u;
@@ -167,7 +171,7 @@
     var fab = document.createElement("button");
     fab.type = "button";
     fab.className = "ms-fab";
-    fab.setAttribute("aria-label", "Messages with " + THEM);
+    fab.setAttribute("aria-label", "Messages with " + CALL);
     fab.innerHTML = IC.chat + '<i class="ms-badge" hidden></i>';
     var pop = document.createElement("button");
     pop.type = "button";
@@ -182,14 +186,14 @@
     scrim.innerHTML =
       '<div class="ms-sheet" role="dialog" aria-modal="true" aria-labelledby="ms-t">' +
         '<div class="ms-grip" aria-hidden="true"></div>' +
-        '<div class="ms-head"><span class="ms-av" aria-hidden="true">' + esc((THEM[0] || "?").toUpperCase()) + '</span>' +
-          '<span class="ms-tt"><b id="ms-t">' + esc(THEM) + '</b><small data-ms-sub></small></span>' +
+        '<div class="ms-head"><span class="ms-av" aria-hidden="true">' + esc(MARK) + '</span>' +
+          '<span class="ms-tt"><b id="ms-t">' + esc(CALL) + '</b><small data-ms-sub></small></span>' +
           '<button type="button" class="ms-x ms-bell" data-ms-bell hidden></button>' +
           '<button type="button" class="ms-x" data-ms-close aria-label="Close">' + IC.x + '</button></div>' +
         '<div class="ms-tip" data-ms-tip hidden></div>' +
         '<div class="ms-list" role="log" aria-live="polite" data-ms-list></div>' +
         '<form class="ms-compose" data-ms-form>' +
-          '<textarea class="ms-in" rows="1" maxlength="' + TEXT_LEN + '" enterkeyhint="send" autocapitalize="sentences" placeholder="Message ' + esc(THEM) + '" aria-label="Message ' + esc(THEM) + '"></textarea>' +
+          '<textarea class="ms-in" rows="1" maxlength="' + TEXT_LEN + '" enterkeyhint="send" autocapitalize="sentences" placeholder="Message ' + esc(CALL) + '" aria-label="Message ' + esc(CALL) + '"></textarea>' +
           '<button type="submit" class="ms-send" aria-label="Send">' + IC.send + '</button>' +
         '</form>' +
       '</div>';
@@ -286,8 +290,8 @@
   function arrived(m) {
     if (LOVE.test(m.text)) hearts();
     if (ui.open && !document.hidden) return;
-    E.pop.innerHTML = '<b>' + esc(m.by) + '</b><span class="' + (bigEmoji(m.text) ? "big" : "") + '">' + esc(m.text).replace(/\n/g, "<br>") + '</span>';
-    E.pop.setAttribute("aria-label", "New message from " + m.by + ": " + m.text + ". Tap to open.");
+    E.pop.innerHTML = '<b>' + esc(shown(m.by)) + '</b><span class="' + (bigEmoji(m.text) ? "big" : "") + '">' + esc(m.text).replace(/\n/g, "<br>") + '</span>';
+    E.pop.setAttribute("aria-label", "New message from " + shown(m.by) + ": " + m.text + ". Tap to open.");
     E.pop.hidden = false;
     E.pop.classList.remove("show");
     void E.pop.offsetWidth;
@@ -325,7 +329,7 @@
     E.badge.hidden = !un;
     E.badge.textContent = un > 9 ? "9+" : String(un);
     E.fab.classList.toggle("unread", !!un);
-    E.fab.setAttribute("aria-label", "Messages with " + THEM + (un ? ", " + un + " new" : ""));
+    E.fab.setAttribute("aria-label", "Messages with " + CALL + (un ? ", " + un + " new" : ""));
     if (!ui.open) return;
 
     E.sub.textContent = offline && queue.length ? "Offline: " + queue.length + " waiting, sent when you're back" : ui.note || "Just the two of you";

@@ -631,7 +631,7 @@
     loadScript("shopping.js", { api: "shop-api", who: "Kit-Kat" });
     loadScript("requests.js", { api: "req-api", who: "Kit-Kat" });
     // the little messages to and from rock: the round button bottom-left
-    loadScript("messages.js", { api: "msg-api", who: "Kit-Kat", them: "Rock" });
+    loadScript("messages.js", { api: "msg-api", who: "Kit-Kat", them: "Rock", call: "My Honey ❤️" });
     soon();
   }
 
