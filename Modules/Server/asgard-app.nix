@@ -175,6 +175,7 @@
       # Message notifications: the same spellings as app.js gives messages.js.
       who = "Rock";
       them = "Kit-Kat";
+      call = "My Honey ❤️";   # what the notifications call them, like the chat
     };
 
     systemd.services.asgard-app = {

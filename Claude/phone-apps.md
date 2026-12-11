@@ -104,7 +104,7 @@ find marsbar* — which is at least an honest answer.
    `Notification.Builder.setSilent` is NotificationCompat's, not the framework's). Then
    `d8 --min-api 26` → one `classes.dex` (39 KB), shared by both apps.
 2. Per app: the manifest and theme with the id, label and colour filled in; `assets/` holds
-   `app.properties` (url, place, bg, accent, who, them, code), `offline.html` (place, hint,
+   `app.properties` (url, place, bg, accent, who, them, call, code; read as UTF-8), `offline.html` (place, hint,
    colours), `icon.svg`.
 3. The **adaptive icon**: `icon-fg.py` draws the app's `icon.svg` 77 dp wide in the middle of
    the 108 dp layer (a launcher's mask shows about the middle 72 dp, so the icon's own square

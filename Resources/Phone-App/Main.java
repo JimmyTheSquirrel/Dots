@@ -41,12 +41,14 @@ import org.json.JSONObject;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.net.ConnectException;
 import java.net.HttpURLConnection;
 import java.net.NoRouteToHostException;
 import java.net.SocketTimeoutException;
 import java.net.URL;
 import java.net.UnknownHostException;
+import java.nio.charset.StandardCharsets;
 import java.util.Properties;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -130,7 +132,7 @@ public class Main extends Activity {
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         try (InputStream in = getAssets().open("app.properties")) {
-            cfg.load(in);
+            cfg.load(new InputStreamReader(in, StandardCharsets.UTF_8));   // Nix writes it as UTF-8
         } catch (IOException e) {
             throw new IllegalStateException("assets/app.properties is missing", e);
         }

@@ -87,6 +87,8 @@
             # messages.js has them. Empty: no notifications in this app.
             who = lib.mkOption { type = lib.types.str; default = ""; };
             them = lib.mkOption { type = lib.types.str; default = ""; };
+            # What the notifications call the other person; empty: `them`.
+            call = lib.mkOption { type = lib.types.str; default = ""; };
           };
       });
     };

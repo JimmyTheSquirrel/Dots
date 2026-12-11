@@ -60,6 +60,9 @@ import java.util.concurrent.Executors;
  *
  * The other person, and who this phone is, come from assets/app.properties
  * (`who`, `them`; Modules/Server/_phone-app.nix). Without them it does nothing.
+ * `call` is what the notifications call the other person (the chat's own
+ * name for them: "My Honey ❤️"); `them` stays the name messages are stored
+ * under, and is what tells theirs from ours.
  *
  * Plain Android API and Java 8, like Main.java: there is no Gradle here.
  */
@@ -86,7 +89,7 @@ public final class Notify extends Service {
     private final Object wake = new Object();
     private final SecureRandom random = new SecureRandom();
     private Properties cfg;
-    private String base, who, them;
+    private String base, who, them, call;
     private int accent;
     private SharedPreferences prefs;
     private NotificationManager nm;
@@ -105,7 +108,8 @@ public final class Notify extends Service {
     static Properties config(Context c) {
         Properties p = new Properties();
         try (InputStream in = c.getAssets().open("app.properties")) {
-            p.load(in);
+            // UTF-8, not load(InputStream)'s Latin-1: `call` has an emoji in it.
+            p.load(new InputStreamReader(in, StandardCharsets.UTF_8));
         } catch (IOException e) {
             return p;
         }
@@ -177,6 +181,8 @@ public final class Notify extends Service {
         base = url.endsWith("/") ? url : url + "/";
         who = cfg.getProperty("who", "");
         them = cfg.getProperty("them", "");
+        call = cfg.getProperty("call", "");
+        if (call.isEmpty()) call = them;
         accent = colour(cfg.getProperty("accent"));
         prefs = prefs(this);
         nm = getSystemService(NotificationManager.class);
@@ -230,7 +236,7 @@ public final class Notify extends Service {
 
     private void channels() {
         NotificationChannel m = new NotificationChannel(CH_MSG, "Messages", NotificationManager.IMPORTANCE_HIGH);
-        m.setDescription("Messages from " + them);
+        m.setDescription("Messages from " + call);
         m.setShowBadge(true);
         NotificationChannel l = new NotificationChannel(CH_LINK, "Staying connected", NotificationManager.IMPORTANCE_MIN);
         l.setDescription("Shown while the app listens for messages. Turn this one off to hide it; messages still come through.");
@@ -243,7 +249,7 @@ public final class Notify extends Service {
         Notification n = new Notification.Builder(this, CH_LINK)
             .setSmallIcon(icon())
             .setColor(accent)
-            .setContentTitle(them.isEmpty() ? "Messages" : "Ready for messages from " + them)
+            .setContentTitle(call.isEmpty() ? "Messages" : "Ready for messages from " + call)
             .setContentText("Hold this to hide it. Messages still come through.")
             .setContentIntent(open(false))
             .setCategory(Notification.CATEGORY_SERVICE)
@@ -398,7 +404,7 @@ public final class Notify extends Service {
         Notification.Builder b = new Notification.Builder(this, CH_MSG)
             .setSmallIcon(icon())
             .setColor(accent)
-            .setContentTitle(them)
+            .setContentTitle(call)
             .setContentText(text)
             .setWhen(latest.optLong("at", System.currentTimeMillis() / 1000) * 1000L)
             .setShowWhen(true)
@@ -411,7 +417,7 @@ public final class Notify extends Service {
         if (!fresh) b.setOnlyAlertOnce(true);
         if (unread.size() > 1) {
             Notification.InboxStyle st = new Notification.InboxStyle()
-                .setBigContentTitle(them)
+                .setBigContentTitle(call)
                 .setSummaryText(unread.size() + " new messages");
             for (int i = Math.max(0, unread.size() - SHOW_LINES); i < unread.size(); i++) st.addLine(unread.get(i).optString("text"));
             b.setStyle(st);
@@ -420,7 +426,7 @@ public final class Notify extends Service {
         }
         b.addAction(new Notification.Action.Builder(Icon.createWithResource(this, icon()), "Send " + HEART,
             action(ACTION_HEART, 2, PendingIntent.FLAG_IMMUTABLE)).build());
-        RemoteInput input = new RemoteInput.Builder(KEY_TEXT).setLabel("Message " + them).build();
+        RemoteInput input = new RemoteInput.Builder(KEY_TEXT).setLabel("Message " + call).build();
         b.addAction(new Notification.Action.Builder(Icon.createWithResource(this, icon()), "Reply",
             action(ACTION_REPLY, 3, Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0)).addRemoteInput(input).build());
         nm.notify(ID_MSG, b.build());
@@ -448,7 +454,7 @@ public final class Notify extends Service {
                     .setSmallIcon(icon())
                     .setColor(accent)
                     .setContentTitle("Not sent")
-                    .setContentText("“" + text + "” didn't reach " + them + ". Open the app to send it again.")
+                    .setContentText("“" + text + "” didn't reach " + call + ". Open the app to send it again.")
                     .setContentIntent(open(true))
                     .setAutoCancel(true)
                     .setOnlyAlertOnce(true)

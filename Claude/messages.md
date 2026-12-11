@@ -62,9 +62,9 @@ worked out, so the two apps must use the same two spellings.
 
 `call` is only what the chat **shows** for the other person: the header, its avatar (the name's
 emoji, or its first letter), the box's placeholder and the pop-up by the button. rock asked for
-*My Honey ❤️* both ways, in the chat only (2026-12-11). It is never stored or sent, so the
-backend, the shopping list and requests, and the phone notifications still say *Rock* /
-*Kit-Kat*. The notification title would need the APK's `them` changed and a new build.
+*My Honey ❤️* both ways (2026-12-11): in the chat, and then in the phone notifications too
+(the APK's own `call`, below). It is never stored or sent, so the backend, the shopping list and
+requests still say *Rock* / *Kit-Kat*.
 
 ## The backend
 
@@ -126,6 +126,11 @@ What it shows:
 
 Who's who comes from the APK: `my.phoneApps.<name>.who/.them` → `assets/app.properties`, spelt as
 `app.js` gives `messages.js` (*Rock* / *Kit-Kat*). An app with no `who` has no notifications.
+What the notifications **call** the other person is `my.phoneApps.<name>.call` (*My Honey ❤️* on
+both, like the chat; empty means `them`): the title, *Ready for messages from …*, the reply box
+and *Not sent*. `them` still decides whose messages are whose. ⚠ `app.properties` is read as
+**UTF-8** (`load(Reader)`), because plain `Properties.load(InputStream)` is Latin-1 and would
+garble the heart.
 
 What it costs, as told to rock before it was built:
 - Android insists on a *Ready for messages from …* notification while the listener runs. It sits

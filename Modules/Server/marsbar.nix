@@ -194,6 +194,7 @@
       # Message notifications: the same spellings as app.js gives messages.js.
       who = "Kit-Kat";
       them = "Rock";
+      call = "My Honey ❤️";   # what the notifications call them, like the chat
     };
 
     # ── The app ─────────────────────────────────────────────────────────────

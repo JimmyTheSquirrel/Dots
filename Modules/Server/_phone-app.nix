@@ -70,7 +70,9 @@ let
   # and two that may be left out:
   #   who, them  message notifications (Notify.java): this phone's name and
   #          the other person's, spelt as messages.js has them. Empty: none.
-  build = { name, id, label, url, place, hint, bg, accent, onAccent, icon, who ? "", them ? "" }:
+  #   call   what the notifications call the other person ("My Honey ❤️");
+  #          empty: `them`. Display only, like messages.js's `call`.
+  build = { name, id, label, url, place, hint, bg, accent, onAccent, icon, who ? "", them ? "", call ? "" }:
     pkgs.runCommand "${name}-unsigned.apk" {
       nativeBuildInputs = [ jdk pkgs.librsvg pkgs.python3 pkgs.zip ];
       props = ''
@@ -80,6 +82,7 @@ let
         accent=${accent}
         who=${who}
         them=${them}
+        call=${call}
         code=${toString code}
       '';
       passAsFile = [ "props" ];
