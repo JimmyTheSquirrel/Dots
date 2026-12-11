@@ -362,6 +362,29 @@ html:is([data-ha-link="reconnecting"], [data-ha-link="offline"]) .sw > span { fi
 .lrow:last-child { border-bottom: 0; }
 .lrow .ti { color: var(--mut); transition: background 0.3s, color 0.3s; }
 .lrow[data-on] .ti { color: var(--lc, var(--pri)); background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--lc, var(--pri)) 33%, transparent), color-mix(in srgb, var(--lc, var(--pri)) 6%, transparent) 70%); }
+/* Home's drop-downs (her request, 2026-12-11): a group's icon and name open
+   its lamps, a bulb's open its colours. The switch beside them stays a switch. */
+.ltap {
+  appearance: none; border: 0; background: none; padding: 0; margin: 0; font: inherit; color: inherit; text-align: left; cursor: pointer;
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: inherit; border-radius: 1.2rem; -webkit-tap-highlight-color: transparent;
+}
+.ltap:focus-visible { outline: 2px solid var(--pri); outline-offset: 0.3rem; }
+.chev.dchev { display: inline-flex; vertical-align: -0.2rem; margin-left: 0.5rem; }
+.ltap[aria-expanded="true"] .dchev { transform: rotate(90deg); }
+.ldrop[hidden] { display: none; }
+.ldrop { animation: ldrop 0.22s var(--ease); }
+@keyframes ldrop { from { opacity: 0; transform: translateY(-0.4rem); } }
+/* a group's lamps, set in under its header */
+.grp-drop { margin: 0.8rem 0 0 1.8rem; padding-left: 1.2rem; border-left: 2px solid var(--line); }
+/* a bulb and its colours, one block */
+.lwrap { border-bottom: 1px solid var(--line); }
+.lwrap:last-child { border-bottom: 0; }
+.lwrap > .lrow { border-bottom: 0; }
+.bulb-drop { padding: 0 0 1rem; }
+.bulb-drop .swatches { margin: 0.4rem 0 1.2rem; }
+/* nine swatches don't fit beside a group's indent: two rows there */
+.grp-drop .swatches { display: grid; grid-template-columns: repeat(5, 1fr); justify-items: center; row-gap: 1.2rem; }
+@media (prefers-reduced-motion: reduce) { .ldrop { animation: none; } }
 .swatches { display: flex; justify-content: space-between; gap: 0.2rem; margin: 1.4rem 0; }
 .swatch {
   appearance: none; border: 0; background: none; padding: 0; cursor: pointer;

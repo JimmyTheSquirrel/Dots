@@ -101,6 +101,7 @@
         shelfarr = "http://asgard:5056";
       };
       group = { inherit (inventory.group) entity members; name = herName inventory.group; };
+      bedGroup = { inherit (inventory.bedGroup) entity members; name = herName inventory.bedGroup; };
       lights = map (p: {
         inherit (p) entity power room;
         name = herName p;
@@ -116,7 +117,7 @@
       customChannels = map (c: { inherit (c) key entity label defaultValue; }) inventory.customChannels;
       inherit (inventory) customName restoreState defaultBrightness;
       # Home's lights until she picks her own (`her.home` in _plugs.nix).
-      home = map (x: x.entity) (builtins.filter (x: x.her.home or false) ([ inventory.group ] ++ inventory.lights ++ inventory.bulbs));
+      home = map (x: x.entity) (builtins.filter (x: x.her.home or false) ([ inventory.group ] ++ inventory.lights ++ [ inventory.bedGroup ] ++ inventory.bulbs));
     });
 
     # The home-screen icons a phone wants as PNG, from the one SVG.

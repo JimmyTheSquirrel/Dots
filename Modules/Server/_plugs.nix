@@ -351,10 +351,31 @@ let
     members = map (p: p.entity) lights;
     her = { name = "Lounge room"; home = true; }; # as both apps label it
   };
+
+  # ── Bedroom Lamps ───────────────────────────────────────────────────────
+  # The bedside bulbs as one switch (her request, 2026-12-11: "the Bedroom
+  # group of lights needs an on switch"). A `group` platform LIGHT in Home
+  # Assistant (home-assistant.nix), so, like Living Room Lights, it is a real
+  # entity: on if either bulb is on, and the bridge's ordinary toggle
+  # (light/toggle) turns both on or both off.
+  #
+  # Members are exactly the bulbs, and it is separate from `group` on
+  # purpose (see the note above `bulbs`). A lamp switched off at its base is
+  # `unavailable` and the group can't light it; with both off at the base
+  # the group itself is unavailable.
+  #
+  # ⚠ HA derives the entity id from `name`, as for `group` above: rename
+  # both together.
+  bedGroup = {
+    entity = "light.bedroom_lamps";
+    name = "Bedroom Lamps";
+    members = map (b: b.entity) allBulbs;
+    her = { name = "Bedroom"; }; # as both apps label it
+  };
 in
 {
   plugs = all;
-  inherit lights group;
+  inherit lights group bedGroup;
   machines = builtins.filter (p: !p.light) all;
 
   # The bedside bulbs and their colours — see the long note above `bulbs`.
@@ -371,10 +392,10 @@ in
   # ── What ha-bridge may toggle ───────────────────────────────────────────
   # THE safety boundary for every dashboard, not a UI hint: anything on the
   # tailnet can POST to the bridge, so the machines' relays being absent from
-  # this list is what actually keeps them unflippable. The group, its lamps and
-  # the bedside bulbs only — derived from `light`, so a newly added machine is
-  # safe by default.
-  toggleable = [ group.entity ] ++ group.members ++ map (b: b.entity) allBulbs;
+  # this list is what actually keeps them unflippable. The group, its lamps,
+  # the bedside bulbs and their group only — derived from `light`, so a newly
+  # added machine is safe by default.
+  toggleable = [ group.entity ] ++ group.members ++ [ bedGroup.entity ] ++ map (b: b.entity) allBulbs;
 
   # ── What ha-bridge may recolour ─────────────────────────────────────────
   # The same kind of boundary for POST /light: only these entities accept a
@@ -397,7 +418,7 @@ in
   # values — which is how a swatch lights up and a slider finds its position
   # without the bridge ever having to stream light attributes.
   watched =
-    [ group.entity ]
+    [ group.entity bedGroup.entity ]
     ++ map (p: p.entity) all
     ++ builtins.concatMap (p: [
       p.power

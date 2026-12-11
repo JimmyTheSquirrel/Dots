@@ -119,6 +119,7 @@
         online = "binary_sensor.${p.slug}_status";
       }) inventory.plugs;
       group = { inherit (inventory.group) entity members; };
+      bedGroup = { inherit (inventory.bedGroup) entity members; };
       bulbs = map (b: { inherit (b) slug entity name short preset bright powerOn online; }) inventory.bulbs;
       presets = map (p: { inherit (p) name css; }) inventory.presets;
       customChannels = map (c: { inherit (c) key entity label defaultValue; }) inventory.customChannels;

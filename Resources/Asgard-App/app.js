@@ -638,8 +638,15 @@
           '<button type="button" class="sw" role="switch" aria-checked="false" aria-label="' + esc(p.name) + '" data-ha-entity="' + p.entity + '" data-ha-toggle><span></span></button></div>';
       }).join(""), ' style="padding-bottom:.6rem"');
 
-    h += card('<div class="grp" id="bed"><span class="ti big">' + ic("bulb") + '</span><div class="grp-b"><b>Bedroom</b><small id="bed-line"></small></div></div>' +
-      '<div class="hr" style="margin:1.2rem 0 0"></div>' +
+    // The bedroom: one switch for both bulbs (Kit-Kat's request, 2026-12-11;
+    // the HA light group in _plugs.nix → bedGroup), then each.
+    var BG = C.bedGroup;
+    h += card('<div class="grp" id="bed"><span class="ti big">' + ic("bulb") + '</span><div class="grp-b"><b>Bedroom</b><small id="bed-line"></small></div>' +
+      (BG ? '<button type="button" class="sw" role="switch" aria-checked="false" aria-label="Both bedroom lamps" data-ha-entity="' + BG.entity + '" data-ha-toggle data-ha-members="' +
+        BG.members.join(" ") + '"><span></span></button>' : "") + "</div>" +
+      (BG ? '<span class="note" style="margin:1rem 0 .2rem">The switch turns ' + (C.bulbs.length === 2 ? "both lamps" : "all " + C.bulbs.length) +
+        " on or off together. A lamp switched off at its base stays off.</span>" : "") +
+      '<div class="hr" style="margin:' + (BG ? ".8rem" : "1.2rem") + ' 0 0"></div>' +
       C.bulbs.map(function (b) {
         return '<div class="lrow" data-bulb-row="' + b.slug + '"><span class="ti">' + ic("bulb") + '</span><span class="row-b"><span class="row-t">' + esc(b.name) +
           '</span><span class="row-s" data-bsub="' + b.slug + '"></span></span><button type="button" class="sw" role="switch" aria-checked="false" aria-label="' + esc(b.name) +

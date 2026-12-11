@@ -29,8 +29,8 @@ here, the same as rock's.
 
 | Tab | What is on it | Drawn by |
 |---|---|---|
-| **Home** | the day, then time · date, in handwriting (always Dancing Script); **Lights** (her picks, **Edit**, **All off**); **On the TV** (poster, progress, time left, a link to Eclipse); **Watch** (Jellyfin, Jellyseerr, Shelfarr) | `app.js` |
-| **Lights** | **Lounge room** (the group switch, then each of its lights), **Bedroom** (kit-kat's and rock's lamps), **Colour and brightness** (lamp picker, nine swatches, brightness, *Mix your own*) | `app.js` against `lights.js` |
+| **Home** | the day, then time · date, in handwriting (always Dancing Script); **Lights** (her picks, **Edit**, **All off**; tap a group to open its lamps, a bulb to open its colours); **On the TV** (poster, progress, time left, a link to Eclipse); **Watch** (Jellyfin, Jellyseerr, Shelfarr) | `app.js` |
+| **Lights** | **Lounge room** (the group switch, then each of its lights), **Bedroom** (one switch for both lamps, then kit-kat's and rock's), **Colour and brightness** (lamp picker, nine swatches, brightness, *Mix your own*) | `app.js` against `lights.js` |
 | **Shopping** | the shared list, pantry and recipes | `shopping.js` (`data-who="Kit-Kat"`) |
 | **Eclipse** | `ec-main · ec-tv · ec-wolf · ec-ctl · ec-net · ec-log`, then **Asgard's network** (read-only) | `eclipse.js`, `net.js` |
 | **Requests** | her list of changes for rock | `requests.js` (`data-who="Kit-Kat"`) |
@@ -424,9 +424,27 @@ browser locally). Details in `Claude/home-assistant.md`.
 - A hidden tab parks its stream after 60s and re-syncs on return; a page without a
   light tile never opens one.
 
+## Home's lights open up, and a Bedroom switch (2026-12-11)
+
+Two of her requests:
+- *"The Bedroom group of lights needs an on switch."* The Bedroom header (Lights tab, and Home
+  if she picks it in Edit) now has a switch for both lamps: `light.bedroom_lamps`, an HA light
+  group (`bedGroup` in `_plugs.nix`, `Claude/home-assistant.md` → *Bedroom Lamps group*), the
+  same kind of entity as the Lounge room's switch. A lamp switched off at its base stays off,
+  which the note under it says. rock's House tab has the same switch.
+- *"From the Home screen, tapping a group of lights should drop down the lights in the group.
+  For the bedroom lamps, touching the light should bring up the colour options."* On Home a
+  group's icon and name are one button (a chevron beside the name) that opens its lamps under
+  it, set in by a line. A bulb's opens its nine swatches and brightness, the same controls as
+  *Colour and brightness* (`lights.js` paints every copy, so a swatch picked on Home lights up
+  on the Lights tab too). Inside a group the swatches go in two rows. The switch beside each
+  stays a switch. What's open is remembered while the page is open (`st.drops`), so Edit
+  doesn't shut it. Drawn by `groupBox()`, `lampRow(c, k, drop)` and `bulbBlock()` in `app.js`.
+
 ## Bedroom bulb colour (added 2026-10-31, live 2026-11-01)
 
-On the **Lights** tab: the **Bedroom** card (a row per bedside bulb), then **Colour and
+On the **Lights** tab: the **Bedroom** card (a switch for both lamps, then a row per bedside
+bulb — see *Home's lights open up*, below), then **Colour and
 brightness** — a lamp picker, a row of colour **swatches** (Candle · Ember · Amber · Honey · Gold · Warm · Neutral · Cool ·
 **Custom**) and a **brightness** slider, plus a shared **Mix your own** panel — five
 0-255 channel sliders behind the Custom swatch, sitting once at the foot of the section

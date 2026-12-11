@@ -114,7 +114,7 @@
 
   // ── state ─────────────────────────────────────────────────────────────────
   var CFG = null;
-  var st = { view: "home", settings: false, ha: {}, tv: null, bulb: 0, minute: "" };
+  var st = { view: "home", settings: false, ha: {}, tv: null, bulb: 0, minute: "", drops: {} };
 
   // ── rendering, batched ────────────────────────────────────────────────────
   var dirty = {}, raf = 0;
@@ -163,7 +163,7 @@
   }
 
   // Every light Home can show, in the Lights tab's order: the lounge room's
-  // switch, each lamp, then the bedside bulbs.
+  // switch, each lamp, then the bedroom's switch and the bedside bulbs.
   // Settings can paint before config.json has arrived (a reload on #settings):
   // these must answer "nothing yet" then, not throw — a throw here stopped the
   // whole page before it ever asked for the config.
@@ -171,6 +171,7 @@
     if (!CFG) return [];
     var C = CFG, out = [{ e: C.group.entity, kind: "group", name: C.group.name, room: "all " + C.lights.length + " together" }];
     C.lights.forEach(function (p) { out.push({ e: p.entity, kind: "light", name: p.name, room: p.room, p: p }); });
+    if (C.bedGroup) out.push({ e: C.bedGroup.entity, kind: "bed", name: C.bedGroup.name, room: C.bulbs.length === 2 ? "both lamps together" : "all " + C.bulbs.length + " together" });
     C.bulbs.forEach(function (b) { out.push({ e: b.entity, kind: "bulb", name: b.name, room: b.room, b: b }); });
     return out;
   }
@@ -183,27 +184,91 @@
 
   // One light's row: the same on Home and on the Lights tab. lights.js paints
   // the switch; updateLights() the line under the name and the glowing tile.
-  function lampRow(c, k) {
+  // With `drop` (Home only) the icon and name are one button that opens what
+  // sits under the row: a group's lamps, or a bulb's colours.
+  function dropId(key) { return "dr-" + key.replace(/[^a-z0-9]+/gi, "-"); }
+  function tapOpen(key, inner) {
+    var open = !!st.drops[key];
+    return '<button type="button" class="ltap" data-drop="' + esc(key) + '" aria-expanded="' + open + '" aria-controls="' + dropId(key) + '">' + inner + "</button>";
+  }
+  function dropBody(key, inner, cls, extra) {
+    return '<div class="ldrop' + (cls ? " " + cls : "") + '" id="' + dropId(key) + '"' + (st.drops[key] ? "" : " hidden") + (extra || "") + ">" + inner + "</div>";
+  }
+  function lampRow(c, k, drop) {
     var icon = c.kind === "bulb" ? "bulb" : /christmas|fairy/i.test(c.e + c.name) ? "spark" : "bulb";
-    return '<div class="lrow" data-lrow="' + c.e + '"' + (c.kind === "light" ? ' style="--lc:' + LAMP_C[k % LAMP_C.length] + '"' : "") + '><span class="ti">' + ic(icon) +
-      '</span><span class="row-b"><span class="row-t">' + esc(c.name) + '</span><span class="row-s" data-lsub="' + c.e + '"></span></span>' +
+    var who = '<span class="ti">' + ic(icon) + '</span><span class="row-b"><span class="row-t">' + esc(c.name) +
+      (drop ? '<span class="chev dchev">' + ic("chev") + "</span>" : "") + '</span><span class="row-s" data-lsub="' + c.e + '"></span></span>';
+    return '<div class="lrow" data-lrow="' + c.e + '"' + (c.kind === "light" ? ' style="--lc:' + LAMP_C[k % LAMP_C.length] + '"' : "") + ">" +
+      (drop ? tapOpen(drop, who) : who) +
       '<button type="button" class="sw" role="switch" aria-checked="' + (st.ha[c.e] === "on") + '" aria-label="' + esc(c.name) + '" data-ha-entity="' + c.e +
       '" data-ha-state="' + haState(c.e) + '" data-ha-toggle><span></span></button></div>';
   }
-  function groupBox(withNote) {
-    var G = CFG.group;
-    return '<div class="grp-box"><div class="grp" data-grp><span class="ti big">' + ic("home") + '</span><div class="grp-b"><b>' + esc(G.name) +
-      '</b><small data-gline></small></div><button type="button" class="sw" role="switch" aria-checked="' + (st.ha[G.entity] === "on") + '" aria-label="All ' +
-      esc(G.name.toLowerCase()) + ' lights" data-ha-entity="' + G.entity + '" data-ha-state="' + haState(G.entity) + '" data-ha-toggle data-ha-members="' +
-      G.members.join(" ") + '"><span></span></button></div>' +
-      (withNote ? '<span class="note">The switch turns all ' + CFG.lights.length + " on or off together</span>" : "") + "</div>";
+  // A group's header: its icon, name and line, and the one switch for all of
+  // it. `g` is the lounge room's (CFG.group) or the bedroom's (CFG.bedGroup);
+  // `drop` and `body` give it a drop-down of its lamps (Home).
+  function groupBox(g, note, drop, body) {
+    var bed = g === CFG.bedGroup;
+    var who = '<span class="ti big">' + ic(bed ? "bulb" : "home") + '</span><div class="grp-b"><b>' + esc(g.name) +
+      (drop ? '<span class="chev dchev">' + ic("chev") + "</span>" : "") + "</b><small " + (bed ? "data-bline" : "data-gline") + "></small></div>";
+    return '<div class="grp-box"><div class="grp" ' + (bed ? "data-bed" : "data-grp") + ">" + (drop ? tapOpen(drop, who) : who) +
+      '<button type="button" class="sw" role="switch" aria-checked="' + (st.ha[g.entity] === "on") + '" aria-label="All ' +
+      esc(g.name.toLowerCase()) + ' lights" data-ha-entity="' + g.entity + '" data-ha-state="' + haState(g.entity) + '" data-ha-toggle data-ha-members="' +
+      g.members.join(" ") + '"><span></span></button></div>' +
+      (note ? '<span class="note">' + note + "</span>" : "") + (drop ? dropBody(drop, body, "grp-drop") : "") + "</div>";
+  }
+  function loungeNote() { return "The switch turns all " + CFG.lights.length + " on or off together"; }
+  function bedNote() {
+    return "The switch turns " + (CFG.bulbs.length === 2 ? "both lamps" : "all " + CFG.bulbs.length) + " on or off together. A lamp switched off at its base stays off.";
   }
 
+  // A bulb's colours and brightness: the same controls as the Lights tab's
+  // Colour and brightness card, for one bulb (lights.js paints every copy).
+  // Drawn with the remembered choice already lit, since a Home rebuild comes
+  // after the stream's first snapshot.
+  function swatchesHtml(active) {
+    var sw = function (name, css, cls) {
+      var on = name === active;
+      return '<button type="button" class="swatch' + (cls ? " " + cls : "") + (on ? " is-active" : "") + '" data-ha-preset="' + esc(name) + '" aria-label="' + esc(name) +
+        '" aria-pressed="' + on + '"><i' + (css ? ' style="background:' + css + '"' : "") + "></i><span>" + esc(name) + "</span></button>";
+    };
+    return CFG.presets.map(function (p) { return sw(p.name, p.css); }).join("") + sw(CFG.customName, "", "custom");
+  }
+  function brightHtml(b) {
+    var v = num(st.ha[b.bright]);
+    return '<label class="slide" data-fill="' + b.entity + '"><i></i><input type="range" min="1" max="100" step="1" value="' + (v != null ? Math.round(v) : CFG.defaultBrightness) +
+      '" data-ha-bright aria-label="' + esc(b.name) + ' brightness"><span><span>' + ic("sun") + 'Brightness</span><b data-ha-bright-label>' + (v != null ? Math.round(v) + "%" : "–") + "</b></span></label>";
+  }
+  function bulbBlock(b, key) {
+    return '<div class="lwrap">' + lampRow({ e: b.entity, kind: "bulb", name: b.name, b: b }, 0, key) +
+      dropBody(key, '<div class="swatches">' + swatchesHtml(st.ha[b.preset]) + "</div>" + brightHtml(b), "bulb-drop",
+        ' data-ha-light="' + b.entity + '" data-ha-preset-of="' + b.preset + '" data-ha-bright-of="' + b.bright + '"') + "</div>";
+  }
+
+  // Open or shut one of Home's drop-downs. Remembered while the page is open,
+  // so Edit (which rebuilds Home) keeps what was open.
+  function toggleDrop(btn) {
+    var key = btn.getAttribute("data-drop"), open = !st.drops[key];
+    st.drops[key] = open;
+    btn.setAttribute("aria-expanded", String(open));
+    var body = document.getElementById(dropId(key));
+    if (body) body.hidden = !open;
+    if (open) each(".slide input", fillSlide, body);
+  }
+
+  // Home's lights, her picks. A group opens into its lamps and a bulb into
+  // its colours (her request, 2026-12-11); each switch still works on its own.
   function buildHomeLights() {
-    var picks = homePicks(), rows = "";
+    var picks = homePicks(), rows = "", C = CFG;
     homeChoices().forEach(function (c, k) {
       if (picks.indexOf(c.e) < 0) return;
-      rows += c.kind === "group" ? groupBox(true) : lampRow(c, k - 1);
+      if (c.kind === "group") {
+        rows += groupBox(C.group, "", c.e, C.lights.map(function (p, i) {
+          return lampRow({ e: p.entity, kind: "light", name: p.name, room: p.room, p: p }, i);
+        }).join(""));
+      } else if (c.kind === "bed") {
+        rows += groupBox(C.bedGroup, "", c.e, C.bulbs.map(function (b) { return bulbBlock(b, c.e + ">" + b.entity); }).join(""));
+      } else if (c.kind === "bulb") rows += bulbBlock(c.b, c.e);
+      else rows += lampRow(c, k - 1);
     });
     $("home-lights").innerHTML = card(
       '<div class="head"><span class="head-l">' + ic("bulb") + "<b>Lights</b></span>" +
@@ -254,16 +319,14 @@
     var h = '<div class="ptitle"><div class="ptitle-row"><h2>Lights</h2><button type="button" class="btn" data-act="alloff">' + ic("power") +
       'All off</button></div><p>Home Assistant · <span id="l-line">connecting</span></p></div>';
 
-    h += card(groupBox(true) + ch.filter(function (c) { return c.kind === "light"; }).map(function (c, k) { return lampRow(c, k); }).join(""), ' style="padding-bottom:.6rem"');
+    h += card(groupBox(C.group, loungeNote()) + ch.filter(function (c) { return c.kind === "light"; }).map(function (c, k) { return lampRow(c, k); }).join(""), ' style="padding-bottom:.6rem"');
 
-    h += card('<div class="grp-box"><div class="grp" data-bed><span class="ti big">' + ic("bulb") + '</span><div class="grp-b"><b>Bedroom</b><small id="bed-line"></small></div></div></div>' +
+    // The bedroom: its switch for both lamps (her request, 2026-12-11), then each.
+    h += card((C.bedGroup ? groupBox(C.bedGroup, bedNote())
+      : '<div class="grp-box"><div class="grp" data-bed><span class="ti big">' + ic("bulb") + '</span><div class="grp-b"><b>Bedroom</b><small data-bline></small></div></div></div>') +
       ch.filter(function (c) { return c.kind === "bulb"; }).map(function (c) { return lampRow(c, 0); }).join(""), ' style="padding-bottom:.6rem"');
 
-    var swatches = C.presets.map(function (p) {
-      return '<button type="button" class="swatch" data-ha-preset="' + esc(p.name) + '" aria-label="' + esc(p.name) + '" aria-pressed="false"><i style="background:' + p.css +
-        '"></i><span>' + esc(p.name) + "</span></button>";
-    }).join("") + '<button type="button" class="swatch custom" data-ha-preset="' + esc(C.customName) + '" aria-label="' + esc(C.customName) +
-      '" aria-pressed="false"><i></i><span>' + esc(C.customName) + "</span></button>";
+    var swatches = swatchesHtml(null);
     h += card(head("bulb", "Colour and brightness") +
       (C.bulbs.length > 1 ? '<div class="seg bulb-pick">' + C.bulbs.map(function (b, i) {
         return '<button type="button" data-bulb="' + i + '" aria-pressed="' + (i === st.bulb) + '">' + ic("check") + "<span>" + esc(b.short || b.name) + "</span></button>";
@@ -331,16 +394,16 @@
       });
       var t = (b.room ? b.room + " · " : "") + (s === "unavailable" ? "off at the lamp" : on ? [preset, br != null ? Math.round(br) + "%" : ""].filter(Boolean).join(" · ") : "off");
       each('[data-lsub="' + b.entity + '"]', function (el) { setText(el, t); });
-      var fill = q('[data-fill="' + b.entity + '"]');
-      if (fill && css) fill.style.setProperty("--fill", css);
+      if (css) each('[data-fill="' + b.entity + '"]', function (fill) { if (fill.style.getPropertyValue("--fill") !== css) fill.style.setProperty("--fill", css); });
       var po = H[b.powerOn], wifi = num(H[b.wifi]);
       var foot = po === undefined ? "" : po === C.restoreState ? "Comes back as " + (preset || "it was") + (br != null ? " at " + Math.round(br) + "%" : "") + " after the lamp is switched off at the base"
         : "Power-on is set to " + po + ", so it won't keep its colour after the lamp is switched off at the base";
       if (wifi != null) foot += (foot ? " · " : "") + "Wi-Fi " + Math.round(wifi) + "%";
       setText(q('[data-bfoot="' + b.entity + '"]'), foot);
     });
-    setText($("bed-line"), H[C.bulbs[0] && C.bulbs[0].entity] === undefined ? "connecting" : bOn + " of " + C.bulbs.length + " on");
-    setFlag(q("[data-bed]"), "data-on", bOn > 0);
+    var bl = H[C.bulbs[0] && C.bulbs[0].entity] === undefined ? "connecting" : bOn + " of " + C.bulbs.length + " on";
+    each("[data-bline]", function (el) { setText(el, bl); });
+    each("[data-bed]", function (el) { setFlag(el, "data-on", bOn > 0); });
     setText($("l-line"), Object.keys(H).length ? (nOn + bOn) + " of " + (C.lights.length + C.bulbs.length) + " lights on" : "connecting");
     each("[data-bulb]", function (b) { b.setAttribute("aria-pressed", String(+b.getAttribute("data-bulb") === st.bulb)); });
     each("[data-bulb-ctl]", function (el) { el.hidden = +el.getAttribute("data-bulb-ctl") !== st.bulb; });
@@ -502,6 +565,8 @@
 
   // ── input ─────────────────────────────────────────────────────────────────
   document.addEventListener("click", function (e) {
+    var d = e.target && e.target.closest ? e.target.closest("[data-drop]") : null;
+    if (d) { toggleDrop(d); return; }
     var t = e.target && e.target.closest ? e.target.closest("[data-tab],[data-go],#tb-cog,#scrim,[data-act],[data-pref],[data-theme],[data-font],[data-clock],[data-bulb],[data-pick]") : null;
     if (!t) return;
     if (t.hasAttribute("data-tab")) {

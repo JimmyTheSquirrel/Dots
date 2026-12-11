@@ -277,6 +277,19 @@
           }
         ];
 
+        # ── Bedroom Lamps ─────────────────────────────────────────────────
+        # The bedside bulbs as one light (`light.bedroom_lamps`), for the
+        # Bedroom switch on both apps: on if either is on, and a toggle turns
+        # both on or both off. Its own group, never part of Living Room
+        # Lights, so "all the lounge lights" can't light the bedroom.
+        light = [
+          {
+            platform = "group";
+            inherit (inventory.bedGroup) name;
+            entities = inventory.bedGroup.members;
+          }
+        ];
+
         # ── The bedside bulbs' memory ─────────────────────────────────────
         # One pair per bulb, generated from the inventory: the remembered
         # colour and brightness that a touch lamp's power cut cannot erase,

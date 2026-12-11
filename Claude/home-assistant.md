@@ -129,8 +129,8 @@ the watched entities only, every 10s, telling the pages (`link: polling`, shown 
 "Delayed").
 
 **Watched** = every plug relay (machines too — read-only is still worth seeing), the
-Living Room Lights group, and each plug's `sensor.<slug>_power`. **Allowed** = the
-group, the `light = true` plugs and the two bedside bulbs. Both come from
+Living Room Lights group, the Bedroom Lamps group, and each plug's `sensor.<slug>_power`.
+**Allowed** = the two groups, the `light = true` plugs and the two bedside bulbs. Both come from
 `_plugs.nix`; adding a plug there updates the bridge, the HA group and MarsBar's
 tiles together, and adding a `bulbs` entry updates the bridge, the HA helpers and
 both dashboards' swatches.
@@ -181,6 +181,18 @@ the owner account there; it is **not** declarable.
 `Modules/Server/_plugs.nix`. HA derives the entity id from the group's `name`, so
 renaming it renames the entity — change `group.entity` in `_plugs.nix` in the same
 edit.
+
+## Bedroom Lamps group (added 2026-12-11)
+
+`light.bedroom_lamps` is a `group` platform **light** declared beside it in
+`home-assistant.nix`, its members the two bedside bulbs (`bedGroup` in `_plugs.nix`, generated
+from `bulbs`). It is the **Bedroom switch** on both apps (Kit-Kat's request: *"the Bedroom
+group of lights needs an on switch"*): on if either bulb is on, and the bridge's ordinary
+toggle (`light/toggle`) turns both on or both off. A light turned on through the group comes
+back in the colour it last had. Same naming caveat: the entity id comes from `name`.
+
+A bulb whose lamp is switched off at the base is `unavailable` and the group can't light it.
+With both off at the base, the group itself is `unavailable` and both apps dim its switch.
 
 
 ## The bedside bulbs — a touch lamp, and why warm wasn't warm
@@ -528,7 +540,8 @@ and the room ring all went out in one `system-rebuild rock Asgard`; verified in 
 deployed `glance.yml` and `configuration.yaml`, not just in the build.
 
 The bedroom bulbs are **not** members of the Living Room Lights group, and should not
-become members: an "All Lights" tap at 11pm must not come on in the bedroom.
+become members: an "All Lights" tap at 11pm must not come on in the bedroom. They have a
+group of their own, Bedroom Lamps (above).
 
 ## The room sensor — `sensor.asgard_temp_humidity_sensor_*`
 
