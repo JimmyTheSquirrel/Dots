@@ -17,9 +17,11 @@ shut (*Phone notifications*, below). ⚠ **Not yet run on a phone.**
 ⭐ **Fleeting, not a chat** (rock, 2026-12-11): the first build was a chat sheet with bubbles,
 days, *Seen* and *Take it back*, and rock found it *"too formal"*. He asked for *"a little popup
 where messages are fleeting … press and hold a lil icon and you can drag up to send a heart,
-left to send I love you, right to send a book and down to exit"*. So there is **no history to
-scroll back through** on purpose. Don't add the chat back without asking. (The chat is in git at
-`90d2662` if it's ever wanted.)
+left to send I love you, right to send a boop and down to exit"*, and then *"short tap still
+lets us send a small message which does have short history (2 days?)"*. So the only history is
+**the last two days**, in the box a tap opens, and the server forgets anything older. Don't add
+the chat back (days of history, *Seen*, *Take it back*) without asking. (The chat is in git at
+`90d2662` if it's ever wanted.) The right-hand way was a book 📖 for an hour: rock meant *boop*.
 
 ```
 her phone ──► marsbar:1111/msg-api/* ──► tailscale serve ──┐
@@ -38,35 +40,49 @@ rock's phone ──► asgard:8888/msg-api/* ──► asgard-app.py ──┘
   amber edge means sends are waiting for Asgard.
 - **Hold it and drag** (`.ms-ring`): after 240 ms held, or as soon as the finger moves 12 px, the
   screen dims and four targets open round a dashed circle, with a puck that follows the finger:
-  - **up** ❤️ · **left** *I love you* (a pill, in the handwriting font) · **right** 📖 ·
-    **down** ✕, which just closes.
+  - **up** ❤️ · **left** *I love you* · **right** *Boop!* (both pills, in the handwriting font)
+    · **down** ✕, which just closes.
   - The way the finger has gone furthest picks one once it is 30 px out. The target lights up in
     the accent and grows, and the phone gives a tiny buzz. Let go to send it. Let go near the
     middle, or go down, and nothing is sent.
   - What was sent lifts off the target and fades (`.ms-fly`).
   - The ring is moved in from the screen's edges so all four fit (`openRing`, R = 96 px: its
     geometry is px because the clamp is).
-  - These are plain messages (`❤️`, `I love you`, `📖`), so the other side shows them like any
-    other. `WAYS` in `messages.js` is the list. The phone notifications send the same
-    *I love you* (`Notify.LOVE`).
-- **Tap it** (or Enter/Space on a keyboard): a small box (`.ms-box`) opens above the button to
-  type one. **Enter sends**, Shift+Enter is a new line, and it shuts once it's sent. Emoji come
-  from the phone's keyboard. Close with ✕, a tap outside, Esc or the phone's back button (it
-  pushes a history entry, `{msOpen: 1}`). On a phone in a browser it moves up to sit just above
-  the keyboard (`--kb`, from `visualViewport`). In the phone app it holds the notifications bell
-  and Android's tip line (*Phone notifications*, below).
+  - These are plain messages (`❤️`, `I love you`, `Boop!`), so the other side shows them like
+    any other. `WAYS` in `messages.js` is the list. The phone notifications send the same
+    *I love you* (`Notify.LOVE`). A typed *boop* counts too (`BOOP_RE`).
+- **Tap it** (or Enter/Space on a keyboard): a box (`.ms-box`) opens above the button with **the
+  last two days** (`.ms-log`, `KEEP_S`) and a line to type one:
+  - Theirs on the left on a tile, yours on the right in the accent, each with its time; *Today* /
+    *Yesterday* where the day changes. Only emoji (up to three) is drawn big with no bubble;
+    *I love you* and *Boop!* in the handwriting font. It scrolls, and opens at the newest.
+  - **Enter sends**, Shift+Enter is a new line. The box **stays open** after a send, and the
+    message joins the list. Emoji come from the phone's keyboard.
+  - While it's open, what comes in **goes straight into the list** (and counts as read) instead
+    of popping up. Hearts and boops still do their thing.
+  - Close with ✕, a tap outside, Esc or the phone's back button (it pushes a history entry,
+    `{msOpen: 1}`). On a phone in a browser it moves down to sit just above the keyboard
+    (`.typing`, `--kb` from `visualViewport`). In the phone app it holds the notifications bell
+    and Android's tip line (*Phone notifications*, below).
+  - ⚠ Focus is fiddly here, and both traps were hit: the box moves as the line gains or loses
+    focus, so (1) the button cancels `touchend`, or the browser's mouse events after a tap land
+    on the box (now over the button) and drop the focus, and (2) the box's buttons cancel
+    `mousedown`, or the line's blur moves the box out from under the finger and the tap on ✕ is
+    lost. The blur's re-fit also waits 200 ms.
 - **What comes in pops up** beside the button (`.ms-pop`) with the sender's name, then floats up
   and fades. One at a time: the next waits its turn. A short one stays 4 s, a long one up to
-  12 s, an emoji-only one (drawn big) or an *I love you* (in the handwriting font) 4.5 s. Tap it
-  to skip. While the box is open it pops up above the box.
-- **Read** means popped up on a phone that's looking (the page visible, the ring shut). That is
-  what clears the other phone's count and this phone's notification. A pop shown again
-  (`again()`) doesn't mark anything.
+  12 s, an emoji-only one (drawn big), an *I love you* or a *Boop!* (in the handwriting font)
+  4.5 s. Tap it to skip.
+- **Read** means popped up, or shown in the open box, on a phone that's looking (the page
+  visible, the ring shut). That is what clears the other phone's count and this phone's
+  notification.
 - **Opening the app** pops up what came while it was shut: the **last five** unread ones. Older
   ones are just marked read as those pop.
 - **Hearts**: a message with a heart in it (❤️ 💕 😘 🥰 😍 and the coloured hearts, `LOVE`), or
   an *I love you* (`LOVE_RE`), sends a little burst of hearts floating up from the button, on
-  both phones. None under *reduce motion*, which also turns off the other animations.
+  both phones. A **boop** squishes and wobbles the other phone's button (`.booped`) and buzzes
+  it. None of it under *reduce motion*, which also turns off the other animations (the buzz
+  stays).
 - Each view's end is padded (`html.has-ms #views`, in each `app.css`) so the last card can
   scroll clear of the button. Mid-list, rows scroll under it like any floating button.
 
@@ -76,7 +92,7 @@ The names come from the page: `loadScript("messages.js", { api: "msg-api", who: 
 worked out, so the two apps must use the same two spellings.
 
 `call` is only what the screen **shows** for the other person: the name on a pop, the box's
-placeholder. rock asked for *My Honey ❤️* both ways (2026-12-11), and in the phone notifications
+placeholder. (The list has no names: left is them, right is you.) rock asked for *My Honey ❤️* both ways (2026-12-11), and in the phone notifications
 too (the APK's own `call`, below). It is never stored or sent, so the backend, the shopping list
 and requests still say *Rock* / *Kit-Kat*.
 
@@ -98,7 +114,10 @@ and requests still say *Rock* / *Kit-Kat*.
 - Sending marks your own message read for you.
 - Text is trimmed to 1000 characters. Control characters and the bidi overrides are stripped.
   The joiners that hold emoji together (ZWJ, variation selectors) are kept, so 👩‍❤️‍👨 survives.
-- **The last 300 messages** are kept. Older ones drop off.
+- **Two days**, then a message is forgotten (`KEEP_SECONDS`, rock's two days): on start, on
+  every send and by an hourly sweep that pushes the new state to the open apps. Never more than
+  300 either. A forgotten id goes into `gone` like a taken-back one, so a very late retry of its
+  send can't bring it back. The backups therefore hold two days at most.
 - `sid` changes when a backup is restored, so an open app takes the restored (older) state
   instead of ignoring it as stale.
 
@@ -130,8 +149,9 @@ What it shows:
 - A message from **the other person** that this phone hasn't read: `n > read[who]`.
 - One notification for all of them: title the name, the latest message as the text, up to six
   lines when expanded, and the count. Tapping it opens the app, where the unread ones pop up by
-  themselves. If none is waiting (read on the other phone, say) the newest from them pops up
-  again (`window.AsgardMessages.open()`, or `__asgardOpenChat` when the page is still loading).
+  themselves. If none is waiting (read on the other phone, say) it opens the box on the last two
+  days, without the keyboard (`window.AsgardMessages.open()`, or `__asgardOpenChat` when the
+  page is still loading).
 - It **sounds only for something new**. A number higher than the last one it notified is kept
   in the app's prefs. On the very first connection, and when the conversation starts afresh (a
   new `sid`), everything already there counts as old.

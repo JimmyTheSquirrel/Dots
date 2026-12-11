@@ -66,7 +66,7 @@ import java.util.concurrent.Executors;
  *  - a proper "can't reach it" screen (Tailscale off, Asgard down) that keeps
  *    trying by itself and says what is wrong, instead of Chrome's dinosaur
  *  - message notifications while it is closed (Notify.java); a tap on one
- *    shows the newest again if nothing is popping up already
+ *    opens the last two days unless messages are popping up
  *
  * Built without Gradle or AndroidX (Modules/Server/_phone-app.nix): javac, d8,
  * aapt2. Write plain Android API, nothing from a library.

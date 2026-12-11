@@ -4,9 +4,10 @@
 // the screen that can be pressed" to send each other little messages. The
 // first go was a chat; rock (2026-12-11): too formal. "A little popup where
 // messages are fleeting. Press and hold a lil icon and you can drag up to
-// send a heart, left to send I love you, right to send a book and down to
-// exit." So there is no conversation to scroll back through: a message pops
-// up by the button, stays a few seconds, and floats away.
+// send a heart, left to send I love you, right to send a boop and down to
+// exit." Then: "short tap still lets us send a small message which does have
+// short history (2 days?)". So a message pops up by the button, stays a few
+// seconds and floats away, and the box behind a tap keeps two days of them.
 //
 //   loadScript("messages.js", { api: "msg-api", who: "Kit-Kat", them: "Rock", call: "My Honey ❤️" })
 //
@@ -18,18 +19,21 @@
 // Draws, on <body>:
 //   .ms-fab   the round button bottom-left, with a count of ones not yet shown
 //             · hold it (or start dragging): .ms-ring, four ways to go —
-//               up ❤️, left "I love you", right 📖, down closes. Let go on one
-//               to send it.
-//             · tap it: .ms-box, a small box to type one, which shuts once
-//               it's sent. In the phone app it also has the notifications
-//               bell, and a line when Android is in the way.
+//               up ❤️, left "I love you", right "Boop!", down closes. Let go
+//               on one to send it.
+//             · tap it: .ms-box, the last two days of messages (.ms-log) and a
+//               line to type one. In the phone app it also has the
+//               notifications bell, and a line when Android is in the way.
 //   .ms-pop   a message that came in: by the button for a few seconds, then
 //             it floats off. Several come one after another. Tap to skip.
-//   .ms-air   hearts floating up, for a heart or an I love you, on both phones
+//             With the box open they go straight into its list instead.
+//   .ms-air   hearts floating up, for a heart or an I love you, on both phones;
+//             a boop squishes the button and buzzes the phone
 //
-// A message counts as read once it has popped up on a phone that's looking,
-// which is what clears the other phone's notification. Ones that came while
-// the app was shut pop up when it next opens (the last five).
+// A message counts as read once it has popped up, or shown in the open box,
+// on a phone that's looking: that is what clears the other phone's
+// notification. Ones that came while the app was shut pop up when it next
+// opens (the last five). The server forgets messages after two days.
 //
 // Sends are optimistic and queued: they go to the server one at a time and
 // wait and retry with no network (every write on the server is idempotent,
@@ -37,7 +41,7 @@
 //
 // window.AsgardMessages = { open, phone } is for the phone app: open() from
 // a tapped notification (or window.__asgardOpenChat, set before this loads)
-// shows the newest message again if nothing is popping; phone() looks again
+// opens the box, unless messages are popping up already; phone() looks again
 // at what Android allows (window.AsgardPhone).
 (function () {
   "use strict";
@@ -52,14 +56,16 @@
   var TEXT_LEN = 1000;
   var HOLD_MS = 240, DRAG_PX = 12, PICK_PX = 30;     // when a press becomes the ring, and a direction
   var BACKLOG = 5;                                   // missed ones shown on opening
+  var KEEP_S = 2 * 86400;                            // the box shows two days; messages.py forgets older ones
   var CALM = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
   var LOVE_RE = /^\s*i\s+love\s+(you|u)\b[\s!.❤️♥]*$/i;
   var LOVE = /❤|💕|💖|💗|💓|💞|💘|😘|🥰|😍|💜|🩷|🧡|💛|💚|💙|🤍|🖤/u;
+  var BOOP_RE = /^\s*boo+p\b[\s!.👉]*$/i;
   // The four ways out of the ring. `send` null: just close.
   var WAYS = {
     up: { send: "❤️", face: "❤️", label: "Heart" },
-    left: { send: "I love you", face: "I love you", label: "", love: true },
-    right: { send: "📖", face: "📖", label: "Book" },
+    left: { send: "I love you", face: "I love you", label: "", word: true },
+    right: { send: "Boop!", face: "Boop!", label: "", word: true },
     down: { send: null, face: "", label: "Close" }
   };
 
@@ -86,11 +92,12 @@
     return n > 0 && n <= 3;
   }
   function loving(t) { return LOVE.test(t) || LOVE_RE.test(t); }
+  function wordy(t) { return LOVE_RE.test(t) || BOOP_RE.test(t); }   // drawn in the handwriting
   function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* not allowed */ } }
 
   // ── state ─────────────────────────────────────────────────────────────────
   var srv = null, queue = [], busy = false, offline = false, delay = 2000, retryT = null;
-  var ui = { lastN: null, pops: [], popping: null, popT: null, queued: {}, box: false, phone: null, note: "", noteT: null };
+  var ui = { lastN: null, pops: [], popping: null, popT: null, queued: {}, box: false, logSig: "", phone: null, note: "", noteT: null };
   var G = null;                                      // a press on the button, while it lasts
 
   function current() {
@@ -110,9 +117,15 @@
     var fresh = !srv || s.sid !== srv.sid;
     srv = s;
     var top = topN(s);
-    if (fresh) unread(current()).slice(-BACKLOG).forEach(queuePop);   // missed while shut
-    else s.msgs.forEach(function (m) { if (m.n > ui.lastN && m.by !== WHO) queuePop(m); });
+    var news = fresh ? unread(current()).slice(-BACKLOG)                 // missed while shut
+      : s.msgs.filter(function (m) { return m.n > ui.lastN && m.by !== WHO; });
     ui.lastN = Math.max(fresh ? 0 : ui.lastN, top);
+    if (ui.box && !document.hidden) {          // the open box lists them as they come: nothing to pop
+      news.forEach(function (m) { effects(m.text || ""); });
+      seenAll();
+    } else {
+      news.forEach(queuePop);
+    }
     paint();
     nextPop();
   }
@@ -161,6 +174,7 @@
     var s = current();
     if (n > +(s.read[WHO] || 0)) send("read", { by: WHO, n: n }, function (x) { x.read[WHO] = Math.max(+(x.read[WHO] || 0), n); });
   }
+  function seenAll() { var n = topN(current()); if (n) markRead(n); }
 
   // ── the parts on the page ─────────────────────────────────────────────────
   var E = {};
@@ -179,7 +193,7 @@
     ring.setAttribute("aria-hidden", "true");
     ring.innerHTML = '<div class="ms-dial">' + Object.keys(WAYS).map(function (k) {
       var w = WAYS[k];
-      return '<div class="ms-way ms-' + k + (w.love ? " love" : "") + '" data-way="' + k + '">' +
+      return '<div class="ms-way ms-' + k + (w.word ? " word" : "") + '" data-way="' + k + '">' +
         '<span class="ms-face">' + (k === "down" ? IC.x : esc(w.face)) + '</span>' +
         (w.label ? '<small>' + esc(w.label) + '</small>' : '') + '</div>';
     }).join("") + '<div class="ms-puck">' + IC.chat + '</div></div>';
@@ -192,6 +206,7 @@
         '<button type="button" class="ms-x ms-bell" data-ms-bell hidden></button>' +
         '<button type="button" class="ms-x" data-ms-close aria-label="Close">' + IC.x + '</button></div>' +
       '<div class="ms-tip" data-ms-tip hidden></div>' +
+      '<div class="ms-log" data-ms-log aria-live="polite"></div>' +
       '<form class="ms-compose" data-ms-form>' +
         '<textarea class="ms-in" rows="1" maxlength="' + TEXT_LEN + '" enterkeyhint="send" autocapitalize="sentences" placeholder="Message ' + esc(CALL) + '" aria-label="Message ' + esc(CALL) + '"></textarea>' +
         '<button type="submit" class="ms-send" aria-label="Send">' + IC.send + '</button>' +
@@ -201,7 +216,8 @@
     [air, ring, pop, box, fab, said].forEach(function (x) { document.body.appendChild(x); });
     E = { fab: fab, badge: fab.querySelector(".ms-badge"), pop: pop, air: air, ring: ring, dial: ring.firstElementChild,
       puck: ring.querySelector(".ms-puck"), box: box, hint: box.querySelector("[data-ms-hint]"), form: box.querySelector("[data-ms-form]"),
-      input: box.querySelector(".ms-in"), bell: box.querySelector("[data-ms-bell]"), tip: box.querySelector("[data-ms-tip]"), said: said };
+      input: box.querySelector(".ms-in"), bell: box.querySelector("[data-ms-bell]"), tip: box.querySelector("[data-ms-tip]"),
+      log: box.querySelector("[data-ms-log]"), said: said };
 
     fab.addEventListener("pointerdown", press);
     fab.addEventListener("pointermove", drag);
@@ -209,21 +225,35 @@
     fab.addEventListener("pointercancel", function (e) { release(e, true); });
     fab.addEventListener("lostpointercapture", function (e) { release(e, true); });
     fab.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+    // A press must not move focus onto the button, off the box's line just
+    // focused (so no keyboard on a phone): no focus on a mouse press, and no
+    // mouse events at all after a touch, since the box has moved over the
+    // button by then and they would land on it. Tab still reaches the button.
+    fab.addEventListener("mousedown", function (e) { e.preventDefault(); });
+    fab.addEventListener("touchend", function (e) { if (e.cancelable) e.preventDefault(); });
     fab.addEventListener("click", function (e) { if (e.detail === 0) openBox(); });   // Enter / Space
     pop.addEventListener("click", function () { endPop(true); });
     box.addEventListener("click", onBoxClick);
+    // Its buttons keep the focus (and the keyboard) on the line: otherwise the
+    // line's blur moves the box out from under the finger and the tap is lost.
+    box.addEventListener("mousedown", function (e) { if (e.target.closest("button")) e.preventDefault(); });
     E.form.addEventListener("submit", function (e) { e.preventDefault(); sendBox(); });
     E.input.addEventListener("keydown", function (e) {
       if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendBox(); }
     });
     E.input.addEventListener("input", grow);
     E.input.addEventListener("focus", fit);
-    E.input.addEventListener("blur", fit);
+    E.input.addEventListener("blur", function () { setTimeout(fit, 200); });   // after a tap lands, not under it
     document.addEventListener("pointerdown", function (e) {
       if (ui.box && !E.box.contains(e.target) && !E.fab.contains(e.target)) closeBox();
     }, true);
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && ui.box) closeBox(); });
-    document.addEventListener("visibilitychange", function () { if (!document.hidden) { nextPop(); phone(); } });
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden) return;
+      if (ui.box && ui.pops.length) { ui.pops = []; seenAll(); }   // came while away: they're in the open list
+      nextPop();
+      phone();
+    });
     window.addEventListener("popstate", function () { if (ui.box) closeBox(true); });
     if (window.visualViewport) visualViewport.addEventListener("resize", fit);
   }
@@ -298,24 +328,30 @@
   function fly(from) {
     if (!from || CALM) return;
     var r = from.getBoundingClientRect(), f = from.cloneNode(true);
-    f.setAttribute("class", "ms-fly" + (from.parentNode.classList.contains("love") ? " love" : ""));   // an <svg> has no settable className
+    f.setAttribute("class", "ms-fly" + (from.parentNode.classList.contains("word") ? " word" : ""));
     f.style.left = (r.left + r.width / 2) + "px";
     f.style.top = (r.top + r.height / 2) + "px";
     E.air.appendChild(f);
     setTimeout(function () { f.remove(); }, 1300);
   }
 
-  // ── tap: a box to type one ────────────────────────────────────────────────
-  function openBox() {
+  // ── tap: the last two days, and a line to type one ───────────────────────
+  // `quiet`: from a notification, so no keyboard.
+  function openBox(quiet) {
     if (ui.box) { closeBox(); return; }
     ui.box = true;
+    ui.pops = [];                              // what was waiting to pop up is in the list
+    if (ui.popping) endPop(true);
     E.box.hidden = false;
     try { history.pushState({ msOpen: 1 }, "", location.href); } catch (e) { /* sandboxed */ }
     void E.box.offsetWidth;
     E.box.classList.add("open");
+    ui.logSig = "";
     paint();
+    scrollLog();
+    seenAll();
     phone();
-    E.input.focus();
+    if (quiet !== true) E.input.focus();
     fit();
   }
   function closeBox(fromHistory) {
@@ -345,8 +381,38 @@
     E.input.value = "";
     grow();
     E.said.textContent = "Sent to " + CALL;
-    fly(E.fab.querySelector("svg"));
-    closeBox();
+    scrollLog();
+    E.input.focus();
+  }
+  // The box's list: the last two days, theirs left and yours right in the
+  // accent, a day name where the day changes. Drawn again only when it differs.
+  function renderLog() {
+    var now = Date.now() / 1000, day = null, h = "";
+    var list = current().msgs.filter(function (m) { return !m.at || m.at > now - KEEP_S; });
+    list.forEach(function (m) {
+      var d = dayName(m.at || now), text = m.text || "";
+      if (d !== day) { day = d; h += '<div class="ms-day"><span>' + esc(d) + '</span></div>'; }
+      h += '<div class="ms-m' + (m.by === WHO ? " mine" : "") + (m.pending ? " pending" : "") +
+        (bigEmoji(text) ? " big" : wordy(text) ? " word" : "") + '"><span class="ms-t">' + esc(text).replace(/\n/g, "<br>") +
+        '</span><time>' + esc(clock(m.at || now)) + '</time></div>';
+    });
+    if (!list.length) h = '<p class="ms-empty">Nothing in the last two days.</p>';
+    if (h === ui.logSig) return;
+    var L = E.log, atEnd = L.scrollHeight - L.scrollTop - L.clientHeight < 48;
+    ui.logSig = h;
+    L.innerHTML = h;
+    if (atEnd) L.scrollTop = L.scrollHeight;
+  }
+  function scrollLog() { if (E.log) E.log.scrollTop = E.log.scrollHeight; }
+  function dayName(at) {
+    var d = new Date(at * 1000), t = new Date(), y = new Date();
+    y.setDate(t.getDate() - 1);
+    if (d.toDateString() === t.toDateString()) return "Today";
+    if (d.toDateString() === y.toDateString()) return "Yesterday";
+    return d.toLocaleDateString([], { weekday: "long" });
+  }
+  function clock(at) {
+    return new Date(at * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(/\s+/g, " ").toLowerCase();
   }
   // On a phone, keep the box just above the keyboard. In a browser the
   // keyboard covers the page (the visual viewport shrinks); in the phone app
@@ -368,11 +434,11 @@
   }
   function nextPop() {
     paint();
-    if (ui.popping || !ui.pops.length || document.hidden || (G && G.ring) || !E.pop) return;
+    if (ui.popping || ui.box || !ui.pops.length || document.hidden || (G && G.ring) || !E.pop) return;
     var m = ui.pops.shift(), text = m.text || "";
-    var big = bigEmoji(text), love = LOVE_RE.test(text);
+    var big = bigEmoji(text), word = wordy(text);
     ui.popping = m;
-    E.pop.className = "ms-pop" + (big ? " big" : "") + (love ? " love" : "");
+    E.pop.className = "ms-pop" + (big ? " big" : "") + (word ? " word" : "") + (BOOP_RE.test(text) ? " boop" : "");
     E.pop.innerHTML = '<b>' + esc(CALL) + '</b><span>' + esc(text).replace(/\n/g, "<br>") + '</span>';
     E.pop.setAttribute("aria-label", "From " + CALL + ": " + text + ". Tap to close.");
     E.said.textContent = "From " + CALL + ": " + text;
@@ -380,9 +446,9 @@
     placePop();
     void E.pop.offsetWidth;
     E.pop.classList.add("show");
-    if (loving(text)) hearts();
-    if (m.n && !m.again) markRead(m.n);
-    var ms = big || love ? 4500 : Math.min(12000, 4000 + 55 * text.length);
+    effects(text);
+    if (m.n) markRead(m.n);
+    var ms = big || word ? 4500 : Math.min(12000, 4000 + 55 * text.length);
     clearTimeout(ui.popT);
     ui.popT = setTimeout(endPop, ms);
     paint();
@@ -412,6 +478,19 @@
       E.pop.style.left = "";
     }
   }
+  // What a message does as it arrives: hearts for a heart, a squish for a boop.
+  function effects(text) {
+    if (loving(text)) hearts();
+    if (BOOP_RE.test(text)) booped();
+  }
+  function booped() {
+    buzz([18, 70, 18]);
+    if (CALM || !E.fab) return;
+    E.fab.classList.remove("booped");
+    void E.fab.offsetWidth;
+    E.fab.classList.add("booped");
+    setTimeout(function () { E.fab.classList.remove("booped"); }, 700);
+  }
   // Hearts float up from the button.
   function hearts() {
     if (CALM || !E.air) return;
@@ -438,10 +517,11 @@
     E.fab.classList.toggle("unread", !!waiting);
     E.fab.classList.toggle("waiting", !!held);
     E.fab.setAttribute("aria-label", "Messages with " + CALL + (waiting ? ", " + waiting + " new" : "") +
-      ". Tap to write one, or hold and drag: up for a heart, left for I love you, right for a book.");
+      ". Tap for the last two days, or hold and drag: up for a heart, left for I love you, right for a boop.");
     if (ui.box) {
-      E.hint.textContent = held ? "Waiting for Asgard. It sends when it's back."
-        : ui.note || "Or hold the button and drag for ❤️, I love you or 📖";
+      E.hint.innerHTML = held ? "Waiting for Asgard. It sends when it's back."
+        : ui.note ? esc(ui.note) : "<b>Last two days</b> Hold the button for ❤️, I love you or Boop!";
+      renderLog();
     }
   }
 
@@ -506,17 +586,12 @@
   }
 
   // From a tapped notification: whatever is waiting pops up by itself; if
-  // nothing is, show the newest one from them again.
-  function again() {
-    if (!E.fab || ui.popping || ui.pops.length) return;
-    var last = null;
-    current().msgs.forEach(function (m) { if (m.by === THEM) last = m; });
-    if (!last) return;
-    ui.pops.push(Object.assign({}, last, { again: true }));
-    nextPop();
+  // nothing is, open the box (no keyboard) to show the last two days.
+  function fromNotification() {
+    if (!ui.popping && !ui.pops.length && !ui.box) openBox(true);
   }
   window.AsgardMessages = {
-    open: function () { if (E.fab && srv) again(); else window.__asgardOpenChat = 1; },
+    open: function () { if (E.fab && srv) fromNotification(); else window.__asgardOpenChat = 1; },
     phone: phone
   };
 
@@ -530,7 +605,7 @@
       state: function (s) {
         var first = !srv;
         take(s);
-        if (first && window.__asgardOpenChat) { window.__asgardOpenChat = 0; again(); }
+        if (first && window.__asgardOpenChat) { window.__asgardOpenChat = 0; fromNotification(); }
       }
     });
   }

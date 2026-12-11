@@ -4,9 +4,12 @@ messages — little messages between rock and Kit-Kat, on both dashboards.
 
 Kit-Kat asked for it on 2026-12-08 ("a lil messaging system for Asgard and
 MarsBar to send lil messages"): a floating button bottom-left on both apps,
-a chat behind it, hearts and emoji. Messages show while an app is open,
-and the phone apps hold this stream open themselves to put a message in the
-notifications (Resources/Phone-App/Notify.java, Claude/messages.md).
+hearts and emoji. rock made them fleeting (2026-12-11): they pop up by the
+button and float away, and the box behind it keeps two days, so this server
+forgets a message two days after it was sent (KEEP_SECONDS). Messages show
+while an app is open, and the phone apps hold this stream open themselves to
+put a message in the notifications (Resources/Phone-App/Notify.java,
+Claude/messages.md).
 
 One small process holds the conversation in memory, writes it to one JSON
 file on every change, and pushes the whole thing to every open dashboard the
@@ -24,8 +27,8 @@ port.
 
   POST /send        {id, by, text}   one message; `id` is the client's own
   POST /read        {by, n}          `by` has seen everything up to message n
-  POST /remove      {ids: [...]}     take messages back (the client offers it
-                                     on your own messages only)
+  POST /remove      {ids: [...]}     take messages back (nothing in the apps
+                                     offers it since the chat went)
 
 Every POST answers {ok, state} (or {ok: false, error, state}) and needs
 `X-Dash: 1`.
@@ -37,8 +40,11 @@ nothing if that id is already here or was removed (`gone`); read only ever
 moves forward; remove names ids.
 
 Each message gets `n`, a number that only goes up, so "read up to n" means
-the same thing on both phones whatever has been removed since. Only the last
-MAX_MSGS are kept.
+the same thing on both phones whatever has been removed or forgotten since.
+Messages older than KEEP_SECONDS are forgotten (on start, on every send and
+by an hourly sweep), and never more than the last MAX_MSGS are kept. A
+forgotten id goes into `gone` like a removed one, so a very late retry of
+its send can't bring it back.
 
 Security is the same as the other dashboard backends (Modules/Server/
 _origins.nix): CORS only for the dashboard origins, never `*`; a POST without
@@ -76,6 +82,8 @@ DASH_ORIGINS = frozenset(o.strip() for o in os.environ.get(
 ).split(",") if o.strip())
 
 MAX_MSGS = 300
+KEEP_SECONDS = 2 * 24 * 3600   # two days (rock); messages.js shows the same
+SWEEP_SECONDS = 3600
 MAX_GONE = 400
 TEXT_LEN = 1000
 WHO_LEN = 20
@@ -135,6 +143,8 @@ def load():
         st.setdefault("gone", [])
         st.setdefault("next", 1 + max([m.get("n", 0) for m in st["msgs"]] or [0]))
         _state = st
+        if forget_old():
+            save()
         return
     except FileNotFoundError:
         _state = empty()
@@ -157,6 +167,29 @@ def save():
         fh.flush()
         os.fsync(fh.fileno())
     os.replace(tmp, STATE)
+
+
+def forget_old():
+    """Drop messages older than KEEP_SECONDS. True if any went."""
+    cutoff = int(time.time()) - KEEP_SECONDS
+    old = [m["id"] for m in _state["msgs"] if int(m.get("at") or 0) < cutoff]
+    if not old:
+        return False
+    _state["msgs"] = [m for m in _state["msgs"] if int(m.get("at") or 0) >= cutoff]
+    _state["gone"] = (_state["gone"] + old)[-MAX_GONE:]
+    return True
+
+
+def sweeper():
+    """Forget old messages even when nobody writes, and tell the open apps."""
+    while True:
+        time.sleep(SWEEP_SECONDS)
+        with _lock:
+            try:
+                if forget_old():
+                    changed()
+            except OSError as exc:
+                print("could not save: %s" % exc, flush=True)
 
 
 def snapshot():
@@ -190,6 +223,7 @@ def op_send(body):
     _state["next"] = n + 1
     _state["msgs"].append({"id": mid, "n": n, "by": who, "text": text, "at": int(time.time())})
     del _state["msgs"][:-MAX_MSGS]
+    forget_old()
     # Sending is reading: you've seen everything up to your own message.
     _state["read"][who] = max(int(_state["read"].get(who, 0)), n)
     return {}
@@ -349,5 +383,6 @@ class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
 if __name__ == "__main__":
     with _lock:
         load()
+    threading.Thread(target=sweeper, name="sweeper", daemon=True).start()
     print("messages on :%d, state %s" % (PORT, STATE), flush=True)
     Server(("0.0.0.0", PORT), Handler).serve_forever()

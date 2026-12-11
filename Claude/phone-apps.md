@@ -78,8 +78,8 @@ with `phoneApp.code` in `config.json`. Download, tap the notification, *Update*;
   asks for notification permission (Android 13+) and starts the listener. Each resume re-syncs
   it, marks the app *on screen* (no notifications while it is) and clears the message
   notification. A tap on one arrives as an intent with `EXTRA_CHAT`: `onCreate` or
-  `onNewIntent`, then once the page has loaded it runs `AsgardMessages.open()` (the newest
-  from them pops up again, unless unread ones are already popping).
+  `onNewIntent`, then once the page has loaded it runs `AsgardMessages.open()` (the box opens
+  on the last two days, unless unread ones are already popping up).
   - The bridge also answers the page's message box (tap the button): `notifyState()` (JSON `{able, on, allowed,
     unrestricted}`), `setNotify(on)`, `allowNotify()` (Android's question, or its settings once
     it won't ask) and `allowBackground()` (the *Unrestricted* dialog).
