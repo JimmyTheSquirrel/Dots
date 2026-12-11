@@ -43,8 +43,8 @@ rock's phone ──► asgard:8888/msg-api/* ──► asgard-app.py ──┘
     tile, each with its time. *Today* / *Yesterday* / a weekday / a date separate the days.
     A message that is **only emoji (up to three)** is drawn big with no bubble.
   - **Seen** under your last message once the other person has opened the chat since.
-  - A row of quick emoji: ❤️ 😘 🥰 😍 😂 🥺 🤗 👍 😴 🍕 ☕ 🛒. One tap sends it. The row scrolls,
-    and its right edge fades to show that. The phone keyboard's own emoji work in the box too.
+  - Emoji come from the phone keyboard. A row of twelve quick ones sat above the box at first;
+    rock dropped it the same day ("we can send using our own keyboards").
   - The box (*Message Rock* / *Message Kit-Kat*) and a send button. **Enter sends**,
     Shift+Enter is a new line, and the box grows to five or so lines.
 - **Tap one of your own messages** for *Take it back*: it goes from both phones.

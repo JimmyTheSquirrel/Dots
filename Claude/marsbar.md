@@ -165,8 +165,9 @@ through `/req-api`), where he copies them into a Claude Code session and takes t
 entry to change its words, × to take it off (Undo). `Claude/requests.md`.
 
 **Messages** (2026-12-11, her request): the round button bottom-left on every tab opens a chat
-with rock: bubbles, a row of quick emoji, hearts that float up. A message that comes in while
-the app is open pops up by the button; missed ones are a count on it. No phone notifications.
+with rock: bubbles, hearts that float up when a heart is sent. A message that comes in while
+the app is open pops up by the button; missed ones are a count on it. With the app shut, the
+phone app (1.1) puts it in her notifications.
 The same chat as his (`messages.js` through `/msg-api`). `Claude/messages.md`.
 
 ## Shelfarr on her dashboard (added 2026-11-14)

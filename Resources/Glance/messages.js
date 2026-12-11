@@ -18,7 +18,9 @@
 //               seconds beside the button (tap it to open the chat); a heart
 //               sends hearts floating up from the button
 //   .ms-scrim   the chat: a sheet from the bottom, the messages as bubbles
-//               (yours on the right), a row of quick emoji, a box and Send.
+//               (yours on the right), a box and Send. Emoji come from the
+//               phone's own keyboard (a row of quick ones was dropped:
+//               rock, 2026-12-11).
 //               Tap one of your own to take it back. In the phone app the
 //               header has a bell (notifications on/off for this phone) and,
 //               when Android is in the way, a line saying what to allow.
@@ -42,7 +44,6 @@
   var WHO = (cfg.who || "").slice(0, 20), THEM = (cfg.them || "").slice(0, 20);
   var TEXT_LEN = 1000;
   var CALM = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
-  var QUICK = ["❤️", "😘", "🥰", "😍", "😂", "🥺", "🤗", "👍", "😴", "🍕", "☕", "🛒"];
   var LOVE = /❤|💕|💖|💗|💓|💞|💘|😘|🥰|😍|💜|🩷|🧡|💛|💚|💙|🤍|🖤/u;
 
   function rid() {
@@ -187,9 +188,6 @@
           '<button type="button" class="ms-x" data-ms-close aria-label="Close">' + IC.x + '</button></div>' +
         '<div class="ms-tip" data-ms-tip hidden></div>' +
         '<div class="ms-list" role="log" aria-live="polite" data-ms-list></div>' +
-        '<div class="ms-quick" role="group" aria-label="Send an emoji">' + QUICK.map(function (q) {
-          return '<button type="button" data-ms-quick="' + q + '" aria-label="Send ' + q + '">' + q + '</button>';
-        }).join("") + '</div>' +
         '<form class="ms-compose" data-ms-form>' +
           '<textarea class="ms-in" rows="1" maxlength="' + TEXT_LEN + '" enterkeyhint="send" autocapitalize="sentences" placeholder="Message ' + esc(THEM) + '" aria-label="Message ' + esc(THEM) + '"></textarea>' +
           '<button type="submit" class="ms-send" aria-label="Send">' + IC.send + '</button>' +
@@ -243,7 +241,6 @@
     if (t === E.scrim || t.closest("[data-ms-close]")) { closeChat(); return; }
     if (t.closest("[data-ms-bell]")) { bell(); return; }
     if ((el = t.closest("[data-ms-allow]"))) { allow(el.getAttribute("data-ms-allow")); return; }
-    if ((el = t.closest("[data-ms-quick]"))) { say(el.getAttribute("data-ms-quick")); return; }
     if ((el = t.closest("[data-ms-takeback]"))) {
       var id = el.getAttribute("data-ms-takeback");
       ui.sel = null;

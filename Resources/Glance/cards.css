@@ -1499,15 +1499,7 @@ html.ms-locked, html.ms-locked body { overflow: hidden; }
   border: 1px solid color-mix(in srgb, var(--ag-bad) 40%, transparent); }
 .ms-take svg { width: 16px; height: 16px; }
 .ms-seen { font-size: 1.1rem; color: var(--ag-text-faint); margin-right: 4px; }
-.ms-quick { flex: none; display: flex; gap: 4px; overflow-x: auto; padding: 8px 12px 2px; scrollbar-width: none; }
-.ms-quick::-webkit-scrollbar { display: none; }
-/* more than fit on a phone: fade the right edge so the row reads as one that scrolls */
-.ms-quick { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 64px), transparent);
-  mask-image: linear-gradient(to right, #000 calc(100% - 64px), transparent); padding-right: 40px; }
-.ms-quick button { flex: none; width: 40px; height: 44px; padding: 0; border: 0; border-radius: 12px; cursor: pointer; font-size: 2.4rem; line-height: 1;
-  background: none; transition: transform 0.1s, background-color 0.15s; }
-.ms-quick button:active { transform: scale(1.25); background: var(--ag-tile-hi); }
-.ms-compose { flex: none; display: flex; align-items: flex-end; gap: 8px; padding: 6px 12px calc(10px + env(safe-area-inset-bottom)); }
+.ms-compose { flex: none; display: flex; align-items: flex-end; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
 .ms-in { flex: 1; min-width: 0; min-height: 46px; max-height: 120px; resize: none; padding: 11px 16px; border-radius: 23px;
   font: inherit; font-size: max(16px, 1.6rem); line-height: 1.4; color: var(--ag-text); background: var(--ag-well); border: 1px solid var(--ag-line); }
 .ms-in:focus { outline: none; border-color: var(--ag-accent); }
