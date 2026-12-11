@@ -20,6 +20,9 @@ notifications*.
 **Version 1.2 (code 3, 2026-12-11):** an **I love you** button on the notification beside ❤️
 and Reply (the page's drag left sends the same), and the `VIBRATE` permission for the little
 buzz when the messages ring opens and picks (a WebView ignores `navigator.vibrate` without it).
+**Version 1.3 (code 4, 2026-12-11):** **no status bar** (rock: "make sure the app doesn't show
+our top bars from our phones … all the 5g and everything"). The page runs up to the top edge,
+under the camera, and keeps its own top bar clear of it (*No status bar*, below).
 
 | App | For | Package id | Opens | Download |
 |---|---|---|---|---|
@@ -56,9 +59,23 @@ with `phoneApp.code` in `config.json`. Download, tap the notification, *Update*;
 - **Downloads** (the Minecraft mods zip, a CSV, a new copy of itself) go to *Downloads*
   through `DownloadManager` with a notification; below Android 10 they go to the browser.
   `blob:` downloads can't be handed on — nothing in either app makes one today.
-- **The bars take the page's colour.** Edge to edge on Android 11+: the root view is padded by
-  the system bars, the cutout and the keyboard (so a text box is never under the keyboard),
-  and its background shows through the transparent bars. After each page load it runs a small
+- **No status bar** (1.3, Android 11+; older phones keep it, in the page's colour). It is
+  hidden with `WindowInsetsController` and comes back for a moment on a swipe down from the
+  top (`BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`), so the notification shade is two swipes;
+  `onWindowFocusChanged` hides it again after a dialog or another app. The window goes into
+  the cutout always (`LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS`; Android 11–14 would otherwise
+  leave a black strip where the bar was), and the root is **not** padded at the top for it:
+  the WebView runs under the camera, so the picture and the rain reach the top edge, and the
+  page keeps its top bar clear by itself. The app tells it how far, in CSS px, as
+  **`--app-top`**: the page's head script reads `AsgardPhone.insetTop()` before the first
+  paint, and the app sets the variable again (`evaluateJavascript`) whenever the insets change
+  and on each page commit. Both apps' `app.css` make `--top` the larger of that and
+  `env(safe-area-inset-top)` (`cards.css`'s top toast uses `--top` too), so a browser tab,
+  and an older app, are unchanged. Where the bar can't hide (split screen), it pads the root
+  and the page has only what the bar doesn't already cover to clear.
+- **The navigation bar takes the page's colour.** Edge to edge on Android 11+: the root view is
+  padded by the navigation bar, the cutout's sides and the keyboard (so a text box is never
+  under the keyboard), and its background shows through the transparent bar. After each page load it runs a small
   hook that reports `meta[name=theme-color]` — which both apps update when a theme is picked —
   and watches it, through the one bridge (`window.AsgardPhone.themeColor`).
 - **The offline screen** (`offline.html`, in the APK): when the page can't load — Tailscale
@@ -184,7 +201,8 @@ offline screen is plain HTML: open `assets/offline.html?why=…&ts=1` from the b
 browser. Checked 2026-12-10 this way, all eight card cases and both downloads.
 
 **On a real phone, check first:** it opens full screen in the right colour; a tab and a theme
-change recolour the bars; the keyboard doesn't cover the shopping box; Jellyfin opens in the
+change recolour the bars; no status bar (1.3), the picture runs up behind the camera and the
+top bar sits just below it, and a swipe down from the top shows the bar for a moment; the keyboard doesn't cover the shopping box; Jellyfin opens in the
 browser; Tailscale off → the offline screen, and turning it back on brings the page back by
 itself; the requests list's Copy works.
 

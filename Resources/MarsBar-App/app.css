@@ -63,7 +63,9 @@
   --bad: hsl(348 76% 72%);
   --dance: "Dancing Script", cursive;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
-  --top: env(safe-area-inset-top, 0px);
+  /* The phone app hides the status bar and runs the page up under the
+     camera, then says how far down to keep clear (--app-top, Main.java). */
+  --top: max(env(safe-area-inset-top, 0px), var(--app-top, 0px));
   --bot: env(safe-area-inset-bottom, 0px);
 
   /* cards.css's tokens, on her colours */

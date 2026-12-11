@@ -20,11 +20,13 @@
 <script src="mux.js" data-mounts="/ha /eclipse-api /net-api /shop-api /req-api /msg-api"></script>
 <script>
   // Her picks before the first paint, so the page never flashes the wrong
-  // colours, font or garden.
+  // colours, font or garden. In the phone app, also how far down to keep
+  // clear of the camera (the status bar is hidden there; app.css → --top).
   (function () {
+    var r = document.documentElement;
+    if (window.AsgardPhone && AsgardPhone.insetTop) r.style.setProperty("--app-top", AsgardPhone.insetTop() + "px");
     try {
       var s = JSON.parse(localStorage.getItem("marsbar-app") || "{}");
-      var r = document.documentElement;
       r.className = "g-" + (s.theme || "lavender") + " hf-" + (s.font || "plain") +
         (s.bfly === false ? " no-bfly" : "") + (s.ff === false ? " no-ff" : "") + (s.sway === false ? " no-sway" : "");
     } catch (e) { /* private window */ }

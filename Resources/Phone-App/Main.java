@@ -21,6 +21,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
 import android.webkit.JavascriptInterface;
@@ -62,7 +64,11 @@ import java.util.concurrent.Executors;
  *  - its own icon, name and window: no address bar, no tabs
  *  - links to anywhere else (Jellyfin, Seerr, …) open in the phone's browser
  *  - downloads (the mods zip, a CSV, a new copy of this app) go to Downloads
- *  - the bars take the page's colour, which follows the theme she or rock picks
+ *  - no status bar (clock, signal, battery): the page runs to the top edge,
+ *    under the camera, and pads itself by the camera's height (--app-top);
+ *    a swipe down from the top shows the bar for a moment
+ *  - the navigation bar takes the page's colour, which follows the theme she
+ *    or rock picks
  *  - a proper "can't reach it" screen (Tailscale off, Asgard down) that keeps
  *    trying by itself and says what is wrong, instead of Chrome's dinosaur
  *  - message notifications while it is closed (Notify.java); a tap on one
@@ -109,6 +115,7 @@ public class Main extends Activity {
     private boolean probing;
     private boolean dead;         // the renderer died: this WebView may only be destroyed
     private boolean chat;         // opened from a message notification: show it once the page is up
+    private volatile float top;   // the camera's height in CSS px: the page pads itself by it (--app-top)
     private ConnectivityManager.NetworkCallback net;
 
     private final Runnable slow = new Runnable() {
@@ -265,28 +272,75 @@ public class Main extends Activity {
         web.evaluateJavascript("window.AsgardMessages?AsgardMessages.open():(window.__asgardOpenChat=1)", null);
     }
 
-    /** The page reaches under the status and navigation bars' colour, never under the bars. */
+    /**
+     * Android 11 and later: no status bar, and the page runs up under the
+     * camera, which it clears itself (--app-top, below). The navigation bar
+     * and the keyboard pad the root, whose colour shows through the bar.
+     * Older phones keep the status bar, in the page's colour.
+     */
     @SuppressWarnings("deprecation") // the bar colours still matter below Android 15
     private void bars(int colour) {
         Window w = getWindow();
         if (Build.VERSION.SDK_INT >= 30) {
-            // Edge to edge (Android 15 insists on it anyway): the root is padded
-            // by the bars, the cutout and the keyboard, and its background shows
-            // through the transparent bars.
+            // Edge to edge (Android 15 insists on it anyway), into the cutout
+            // whether or not a bar is showing there.
             w.setDecorFitsSystemWindows(false);
+            WindowManager.LayoutParams lp = w.getAttributes();
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+            w.setAttributes(lp);
             w.setStatusBarColor(Color.TRANSPARENT);
             w.setNavigationBarColor(Color.TRANSPARENT);
             w.setNavigationBarContrastEnforced(false);
+            hideStatusBar();
             root.setOnApplyWindowInsetsListener((v, insets) -> {
-                Insets b = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                Insets b = insets.getInsets(WindowInsets.Type.systemBars());
+                Insets c = insets.getInsets(WindowInsets.Type.displayCutout());
                 Insets k = insets.getInsets(WindowInsets.Type.ime());
-                v.setPadding(b.left, b.top, b.right, Math.max(b.bottom, k.bottom));
+                // b.top is 0 while the status bar is hidden. Where it can't be
+                // (split screen, a freeform window) the bar pads the root, and
+                // the page has only what the bar doesn't already cover to clear.
+                v.setPadding(Math.max(b.left, c.left), b.top, Math.max(b.right, c.right),
+                    Math.max(Math.max(b.bottom, c.bottom), k.bottom));
+                setTop(Math.max(0, c.top - b.top));
                 return WindowInsets.CONSUMED;
             });
         } else {
             w.setStatusBarColor(colour);
             w.setNavigationBarColor(colour);
         }
+    }
+
+    /** Hidden until a swipe down from the top, which shows it for a moment. */
+    private void hideStatusBar() {
+        if (Build.VERSION.SDK_INT < 30) return;
+        WindowInsetsController ic = getWindow().getInsetsController();
+        if (ic == null) return;
+        ic.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        ic.hide(WindowInsets.Type.statusBars());
+    }
+
+    // Some phones bring the bar back after a dialog or another app; hide it again.
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused) hideStatusBar();
+    }
+
+    /**
+     * How far the page must keep its top bar down to clear the camera, in CSS
+     * px. Both apps' CSS take the larger of this (--app-top) and
+     * env(safe-area-inset-top) as their --top: the page reads it before its
+     * first paint (AsgardPhone.insetTop) and is told again whenever it changes.
+     */
+    private void setTop(int px) {
+        float css = px / getResources().getDisplayMetrics().density;
+        if (css == top) return;
+        top = css;
+        pushTop();
+    }
+
+    private void pushTop() {
+        if (dead) return;
+        web.evaluateJavascript("document.documentElement.style.setProperty('--app-top','" + top + "px')", null);
     }
 
     @SuppressWarnings("deprecation")
@@ -389,6 +443,7 @@ public class Main extends Activity {
         @JavascriptInterface public void themeColor(String c) {
             ui.post(() -> { int v = colour(c, 0); if (v != 0) setColour(v); });
         }
+        @JavascriptInterface public float insetTop() { return top; }
         @JavascriptInterface public void retry() { ui.post(Main.this::probe); }
         @JavascriptInterface public void openTailscale() { ui.post(Main.this::launchTailscale); }
         // The message box's bell and its "so messages reach you" line (messages.js).
@@ -427,6 +482,7 @@ public class Main extends Activity {
 
         @Override public void onPageCommitVisible(WebView v, String url) {
             if (url.startsWith(ASSET) || failed) return;
+            pushTop();      // in case it changed while the page was loading
             ui.removeCallbacks(slow);
             ui.removeCallbacks(giveUp);
             ui.removeCallbacks(retry);

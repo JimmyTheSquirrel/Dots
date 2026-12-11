@@ -25,8 +25,8 @@
 # ══════════════════════════════════════════════════════════════════════════════
 { pkgs, lib }:
 let
-  version = "1.2";   # 1.1: message notifications (Notify.java). 1.2: I love you on them, and vibration
-  code = 3;
+  version = "1.3";   # 1.1: message notifications (Notify.java). 1.2: I love you on them, and vibration. 1.3: no status bar
+  code = 4;
   minSdk = 26;    # Android 8
   targetSdk = 35; # Android 15
 
