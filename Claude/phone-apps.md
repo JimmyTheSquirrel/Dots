@@ -17,6 +17,9 @@ itself has never run on Android — this session had no emulator (no KVM).
 messages stream open and posts what the other person sends, with Reply and ❤️ on the
 notification. Untested on a phone too. The whole design is in `Claude/messages.md` → *Phone
 notifications*.
+**Version 1.2 (code 3, 2026-12-11):** an **I love you** button on the notification beside ❤️
+and Reply (the page's drag left sends the same), and the `VIBRATE` permission for the little
+buzz when the messages ring opens and picks (a WebView ignores `navigator.vibrate` without it).
 
 | App | For | Package id | Opens | Download |
 |---|---|---|---|---|
@@ -75,13 +78,14 @@ with `phoneApp.code` in `config.json`. Download, tap the notification, *Update*;
   asks for notification permission (Android 13+) and starts the listener. Each resume re-syncs
   it, marks the app *on screen* (no notifications while it is) and clears the message
   notification. A tap on one arrives as an intent with `EXTRA_CHAT`: `onCreate` or
-  `onNewIntent`, then once the page has loaded it runs `AsgardMessages.open()`.
-  - The bridge also answers the chat: `notifyState()` (JSON `{able, on, allowed,
+  `onNewIntent`, then once the page has loaded it runs `AsgardMessages.open()` (the newest
+  from them pops up again, unless unread ones are already popping).
+  - The bridge also answers the page's message box (tap the button): `notifyState()` (JSON `{able, on, allowed,
     unrestricted}`), `setNotify(on)`, `allowNotify()` (Android's question, or its settings once
     it won't ask) and `allowBackground()` (the *Unrestricted* dialog).
   - `Boot.java` starts the listener after a restart or an update.
   - Permissions: `POST_NOTIFICATIONS`, `FOREGROUND_SERVICE(_SPECIAL_USE)`,
-    `RECEIVE_BOOT_COMPLETED`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`. Service type
+    `RECEIVE_BOOT_COMPLETED`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, and (1.2) `VIBRATE`. Service type
     `specialUse` with its `PROPERTY_SPECIAL_USE_FGS_SUBTYPE`.
   - The notification icon is found **by name** (`getIdentifier("ic_note", "drawable", …)`):
     there is no `R` class, since the dex is shared by both package ids.
@@ -188,12 +192,15 @@ itself; the requests list's Copy works.
 - The first open asks to allow notifications. The *Ready for messages from …* notification
   appears and can be hidden through its channel.
 - A message from the other phone while the app is shut: the notification sounds and shows
-  the text. **Reply** sends; **❤️** sends a heart; both clear it, and the other phone shows *Seen*.
-- Tapping a notification opens the app **with the chat open**, both from cold and while the app
-  sits in recents.
+  the text. **Reply** sends; **❤️** sends a heart; **I love you** (1.2) sends that; each clears
+  it, and the message pops up on the other phone.
+- Tapping a notification opens the app and the message pops up by the button, both from cold
+  and while the app sits in recents.
 - With the app open: no notification, just the page's pop.
-- The bell in the chat turns it off and on.
+- The bell in the message box (tap the button) turns it off and on.
+- Holding the button and dragging (1.2): a tiny buzz as the ring opens and as each way is
+  picked.
 - After a restart, a message still arrives without opening the app first.
 - Left an hour with the screen off, a message still arrives. If not, set the app's battery to
-  *Unrestricted* (the chat's **Allow**) and try again.
+  *Unrestricted* (the message box's **Allow**) and try again.
 - Turn Tailscale off, then on: a message arrives within seconds of it coming back.

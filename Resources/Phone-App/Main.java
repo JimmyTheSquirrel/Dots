@@ -66,7 +66,7 @@ import java.util.concurrent.Executors;
  *  - a proper "can't reach it" screen (Tailscale off, Asgard down) that keeps
  *    trying by itself and says what is wrong, instead of Chrome's dinosaur
  *  - message notifications while it is closed (Notify.java); a tap on one
- *    opens the chat
+ *    shows the newest again if nothing is popping up already
  *
  * Built without Gradle or AndroidX (Modules/Server/_phone-app.nix): javac, d8,
  * aapt2. Write plain Android API, nothing from a library.
@@ -108,7 +108,7 @@ public class Main extends Activity {
     private boolean clearHistory; // drop the offline screen from Back once the page is back
     private boolean probing;
     private boolean dead;         // the renderer died: this WebView may only be destroyed
-    private boolean chat;         // opened from a message notification: open the chat once the page is up
+    private boolean chat;         // opened from a message notification: show it once the page is up
     private ConnectivityManager.NetworkCallback net;
 
     private final Runnable slow = new Runnable() {
@@ -206,7 +206,7 @@ public class Main extends Activity {
         pageNotifyChanged();
     }
 
-    /** Turn them on from the chat: Android's own question while it will still
+    /** Turn them on from the message box: Android's own question while it will still
      *  ask, its settings page once it won't (she said no before). */
     private void allowNotifications() {
         if (Build.VERSION.SDK_INT >= 33
@@ -254,7 +254,7 @@ public class Main extends Activity {
         }
     }
 
-    /** Tell the chat to look again (it asks notifyState). */
+    /** Tell the message box to look again (it asks notifyState). */
     private void pageNotifyChanged() {
         if (!shown || offline || dead) return;
         web.evaluateJavascript("window.AsgardMessages&&AsgardMessages.phone&&AsgardMessages.phone()", null);
@@ -391,7 +391,7 @@ public class Main extends Activity {
         }
         @JavascriptInterface public void retry() { ui.post(Main.this::probe); }
         @JavascriptInterface public void openTailscale() { ui.post(Main.this::launchTailscale); }
-        // The chat's bell and its "so messages reach you" line (messages.js).
+        // The message box's bell and its "so messages reach you" line (messages.js).
         @JavascriptInterface public String notifyState() { return Main.this.notifyState(); }
         @JavascriptInterface public void setNotify(boolean on) {
             ui.post(() -> {
@@ -526,7 +526,7 @@ public class Main extends Activity {
         super.onResume();
         Notify.onScreen(this, true);
         Notify.sync(this);          // started (or stopped) to match, now that it may be
-        pageNotifyChanged();        // back from Android's settings: the chat looks again
+        pageNotifyChanged();        // back from Android's settings: the message box looks again
         if (dead) return;
         web.onResume();
         if (Build.VERSION.SDK_INT >= 24) {

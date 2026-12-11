@@ -43,9 +43,9 @@ import java.util.concurrent.Executors;
  * Message notifications (2026-12-11, rock: "do the push notifications").
  *
  * A foreground service that keeps the messages stream open on the app's own
- * address (<url>msg-api/events, the same backend the page's chat uses) and
+ * address (<url>msg-api/events, the same backend the page's messages use) and
  * puts a message from the other person in the notifications while the app
- * isn't on screen, with Reply and a heart right there. No Google, no
+ * isn't on screen, with a heart, I love you and Reply right there. No Google, no
  * Firebase: the phone talks to Asgard over Tailscale and nothing else.
  *
  * What it costs, and why it is still the way (Claude/messages.md):
@@ -56,11 +56,11 @@ import java.util.concurrent.Executors;
  *    one wakes the phone, and every 15 s (what an open page gets) would cost
  *    real battery.
  *  - A phone that puts apps to sleep (Samsung) needs the app "Unrestricted";
- *    the chat in the page offers that (Main.askBackground).
+ *    the page's message box offers that (Main.askBackground).
  *
  * The other person, and who this phone is, come from assets/app.properties
  * (`who`, `them`; Modules/Server/_phone-app.nix). Without them it does nothing.
- * `call` is what the notifications call the other person (the chat's own
+ * `call` is what the notifications call the other person (the page's own
  * name for them: "My Honey ❤️"); `them` stays the name messages are stored
  * under, and is what tells theirs from ours.
  *
@@ -70,8 +70,10 @@ public final class Notify extends Service {
     static final String EXTRA_CHAT = "home.asgard.shell.CHAT";
     private static final String ACTION_REPLY = "home.asgard.shell.REPLY";
     private static final String ACTION_HEART = "home.asgard.shell.HEART";
+    private static final String ACTION_LOVE = "home.asgard.shell.LOVE";
     private static final String KEY_TEXT = "text";
     private static final String HEART = "❤️";
+    private static final String LOVE = "I love you";   // the app's drag left (messages.js WAYS)
 
     private static final String CH_MSG = "messages";
     private static final String CH_LINK = "link";
@@ -126,7 +128,7 @@ public final class Notify extends Service {
         return !p.getProperty("who", "").isEmpty() && !p.getProperty("them", "").isEmpty();
     }
 
-    /** On unless turned off with the bell in the chat. */
+    /** On unless turned off with the bell in the page's message box. */
     static boolean wanted(Context c) {
         return prefs(c).getBoolean("on", true);
     }
@@ -211,6 +213,8 @@ public final class Notify extends Service {
             if (t != null && t.toString().trim().length() > 0) reply(t.toString().trim());
         } else if (ACTION_HEART.equals(a)) {
             reply(HEART);
+        } else if (ACTION_LOVE.equals(a)) {
+            reply(LOVE);
         }
         if (!running) {
             running = true;
@@ -426,13 +430,15 @@ public final class Notify extends Service {
         }
         b.addAction(new Notification.Action.Builder(Icon.createWithResource(this, icon()), "Send " + HEART,
             action(ACTION_HEART, 2, PendingIntent.FLAG_IMMUTABLE)).build());
+        b.addAction(new Notification.Action.Builder(Icon.createWithResource(this, icon()), LOVE,
+            action(ACTION_LOVE, 4, PendingIntent.FLAG_IMMUTABLE)).build());
         RemoteInput input = new RemoteInput.Builder(KEY_TEXT).setLabel("Message " + call).build();
         b.addAction(new Notification.Action.Builder(Icon.createWithResource(this, icon()), "Reply",
             action(ACTION_REPLY, 3, Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0)).addRemoteInput(input).build());
         nm.notify(ID_MSG, b.build());
     }
 
-    // ── what goes out: a reply or a heart from the notification ─────────────
+    // ── what goes out: a reply, a heart or an I love you from the notification
 
     private void reply(final String text) {
         final int upTo;
@@ -442,7 +448,7 @@ public final class Notify extends Service {
             try {
                 JSONObject m = new JSONObject().put("id", newId()).put("by", who).put("text", text);
                 ok = post("send", m);
-                // Replying is reading: the chat's Seen, and this notification gone.
+                // Replying is reading: the count on the button, and this notification, gone.
                 if (ok && upTo > 0) post("read", new JSONObject().put("by", who).put("n", upTo));
             } catch (JSONException e) {
                 ok = false;

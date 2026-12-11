@@ -16,6 +16,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
+    <!-- the little buzz as the messages ring opens and picks (navigator.vibrate,
+         which a WebView ignores without it; no prompt) -->
+    <uses-permission android:name="android.permission.VIBRATE"/>
 
     <!-- Android 11+ hides other apps unless named: the offline screen's
          "Open Tailscale" needs to see this one. -->

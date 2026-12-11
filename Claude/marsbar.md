@@ -164,11 +164,12 @@ what she would like changed or fixed, one thing per entry. The same list as rock
 through `/req-api`), where he copies them into a Claude Code session and takes them off. Tap an
 entry to change its words, × to take it off (Undo). `Claude/requests.md`.
 
-**Messages** (2026-12-11, her request): the round button bottom-left on every tab opens a chat
-with rock: bubbles, hearts that float up when a heart is sent. A message that comes in while
-the app is open pops up by the button; missed ones are a count on it. With the app shut, the
-phone app (1.1) puts it in her notifications.
-The same chat as his (`messages.js` through `/msg-api`). `Claude/messages.md`.
+**Messages** (2026-12-11, her request; made fleeting the same day, rock: the chat was *"too
+formal"*): the round button bottom-left on every tab. **Hold it and drag**: up sends ❤️, left
+*I love you*, right 📖, down closes. **Tap it** to type one. What rock sends pops up by the
+button for a few seconds and floats away, hearts floating up for a heart; there is no history.
+With the app shut, the phone app puts it in her notifications.
+The same as his (`messages.js` through `/msg-api`). `Claude/messages.md`.
 
 ## Shelfarr on her dashboard (added 2026-11-14)
 

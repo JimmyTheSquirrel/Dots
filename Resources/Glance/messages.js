@@ -1,39 +1,44 @@
 // messages.js — little messages between rock and Kit-Kat, on both apps.
 //
 // Kit-Kat's request (2026-12-08): "a lil floating icon in the bottom left of
-// the screen that can be pressed" to send each other little messages, hearts
-// and emoji. They show here while the page is open; in the phone apps they
-// also come as Android notifications while it is shut (2026-12-11:
-// Resources/Phone-App/Notify.java holds this same stream open).
+// the screen that can be pressed" to send each other little messages. The
+// first go was a chat; rock (2026-12-11): too formal. "A little popup where
+// messages are fleeting. Press and hold a lil icon and you can drag up to
+// send a heart, left to send I love you, right to send a book and down to
+// exit." So there is no conversation to scroll back through: a message pops
+// up by the button, stays a few seconds, and floats away.
 //
 //   loadScript("messages.js", { api: "msg-api", who: "Kit-Kat", them: "Rock", call: "My Honey ❤️" })
 //
 // `who` is the name stamped on what this app sends and `them` the other
-// person, as stored; `call` is what the chat calls them on screen (rock,
-// 2026-12-11: "My Honey ❤️" both ways), its emoji the avatar; the backend is Resources/Messages/messages.py behind the app's
-// /msg-api mount (its stream comes down the app's one-connection mux).
+// person, as stored; `call` is what the screen calls them (rock: "My Honey
+// ❤️" both ways). The backend is Resources/Messages/messages.py behind the
+// app's /msg-api mount (its stream comes down the app's one-connection mux).
 //
 // Draws, on <body>:
-//   .ms-fab     the round button bottom-left, with a count of unread ones
-//   .ms-pop     a message that arrives while the chat is shut, for a few
-//               seconds beside the button (tap it to open the chat); a heart
-//               sends hearts floating up from the button
-//   .ms-scrim   the chat: a sheet from the bottom, the messages as bubbles
-//               (yours on the right), a box and Send. Emoji come from the
-//               phone's own keyboard (a row of quick ones was dropped:
-//               rock, 2026-12-11).
-//               Tap one of your own to take it back. In the phone app the
-//               header has a bell (notifications on/off for this phone) and,
-//               when Android is in the way, a line saying what to allow.
+//   .ms-fab   the round button bottom-left, with a count of ones not yet shown
+//             · hold it (or start dragging): .ms-ring, four ways to go —
+//               up ❤️, left "I love you", right 📖, down closes. Let go on one
+//               to send it.
+//             · tap it: .ms-box, a small box to type one, which shuts once
+//               it's sent. In the phone app it also has the notifications
+//               bell, and a line when Android is in the way.
+//   .ms-pop   a message that came in: by the button for a few seconds, then
+//             it floats off. Several come one after another. Tap to skip.
+//   .ms-air   hearts floating up, for a heart or an I love you, on both phones
+//
+// A message counts as read once it has popped up on a phone that's looking,
+// which is what clears the other phone's notification. Ones that came while
+// the app was shut pop up when it next opens (the last five).
+//
+// Sends are optimistic and queued: they go to the server one at a time and
+// wait and retry with no network (every write on the server is idempotent,
+// so a retry that had in fact landed does nothing twice).
 //
 // window.AsgardMessages = { open, phone } is for the phone app: open() from
-// a tapped notification (or window.__asgardOpenChat, set before this loads),
-// phone() to look again at what Android allows (window.AsgardPhone).
-//
-// Sends are optimistic and queued: they show at once, go to the server one
-// at a time, and wait and retry with no network (every write on the server is
-// idempotent, so a retry that had in fact landed does nothing twice).
-// Opening the chat while the page is visible marks everything read.
+// a tapped notification (or window.__asgardOpenChat, set before this loads)
+// shows the newest message again if nothing is popping; phone() looks again
+// at what Android allows (window.AsgardPhone).
 (function () {
   "use strict";
   var D = window.Dash;
@@ -44,11 +49,19 @@
   var API = cfg.api || "msg-api";
   var WHO = (cfg.who || "").slice(0, 20), THEM = (cfg.them || "").slice(0, 20);
   var CALL = cfg.call || THEM;                       // shown, never stored
-  var MARK = (CALL.match(/\p{Extended_Pictographic}\uFE0F?/u) || [(CALL[0] || "?").toUpperCase()])[0];
-  function shown(by) { return by === THEM ? CALL : by; }
   var TEXT_LEN = 1000;
+  var HOLD_MS = 240, DRAG_PX = 12, PICK_PX = 30;     // when a press becomes the ring, and a direction
+  var BACKLOG = 5;                                   // missed ones shown on opening
   var CALM = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+  var LOVE_RE = /^\s*i\s+love\s+(you|u)\b[\s!.❤️♥]*$/i;
   var LOVE = /❤|💕|💖|💗|💓|💞|💘|😘|🥰|😍|💜|🩷|🧡|💛|💚|💙|🤍|🖤/u;
+  // The four ways out of the ring. `send` null: just close.
+  var WAYS = {
+    up: { send: "❤️", face: "❤️", label: "Heart" },
+    left: { send: "I love you", face: "I love you", label: "", love: true },
+    right: { send: "📖", face: "📖", label: "Book" },
+    down: { send: null, face: "", label: "Close" }
+  };
 
   function rid() {
     var a = new Uint8Array(8), s = "";
@@ -56,7 +69,6 @@
     for (var i = 0; i < 8; i++) s += (a[i] % 36).toString(36);
     return s + ("0" + (Date.now() % 1296).toString(36)).slice(-2);
   }
-  function now() { return Math.floor(Date.now() / 1000); }
   function svg(d) {
     return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + "</svg>";
   }
@@ -64,33 +76,22 @@
     chat: svg('<path d="M4.5 5.5h15v10.5h-9l-5 4v-4h-1z"/><path d="M12 13.2l-2.3-2.2a1.4 1.4 0 0 1 2.3-1.6 1.4 1.4 0 0 1 2.3 1.6z" fill="currentColor" stroke-width="1.2"/>'),
     x: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
     send: svg('<path d="M4 12l16-7-6 16-3-7z"/><path d="M11 14l9-9"/>'),
-    back: svg('<path d="M9 14l-4-4 4-4"/><path d="M5 10h9a5 5 0 0 1 0 10h-2"/>'),
     bell: svg('<path d="M6 16.5v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 21a2 2 0 0 0 4 0"/>'),
     bellOff: svg('<path d="M6 16.5v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 21a2 2 0 0 0 4 0"/><path d="M4 3.5l16 17"/>')
   };
-
   // Only emoji (and the joiners that hold them together), three at most: drawn big.
   function bigEmoji(t) {
     if (!/^[\p{Extended_Pictographic}\p{Emoji_Component}‍️\s]+$/u.test(t) || /^[\d#*\s]+$/.test(t)) return false;
     var n = (t.match(/\p{Extended_Pictographic}/gu) || []).length;
     return n > 0 && n <= 3;
   }
-  function hm(ts) {
-    var d = new Date(ts * 1000), h = d.getHours(), m = d.getMinutes();
-    return (h % 12 || 12) + ":" + (m < 10 ? "0" : "") + m + (h < 12 ? " am" : " pm");
-  }
-  function dayLabel(ts) {
-    var d = new Date(ts * 1000), t = new Date();
-    var a = new Date(d.getFullYear(), d.getMonth(), d.getDate()), b = new Date(t.getFullYear(), t.getMonth(), t.getDate());
-    var days = Math.round((b - a) / 86400000);
-    if (days === 0) return "Today";
-    if (days === 1) return "Yesterday";
-    return d.toLocaleDateString(undefined, days < 7 ? { weekday: "long" } : { weekday: "short", day: "numeric", month: "long" });
-  }
+  function loving(t) { return LOVE.test(t) || LOVE_RE.test(t); }
+  function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* not allowed */ } }
 
   // ── state ─────────────────────────────────────────────────────────────────
   var srv = null, queue = [], busy = false, offline = false, delay = 2000, retryT = null;
-  var ui = { open: false, sel: null, lastN: null, popT: null, phone: null, note: "", noteT: null };
+  var ui = { lastN: null, pops: [], popping: null, popT: null, queued: {}, box: false, phone: null, note: "", noteT: null };
+  var G = null;                                      // a press on the button, while it lasts
 
   function current() {
     var s = { msgs: srv ? srv.msgs.slice() : [], read: Object.assign({}, srv ? srv.read : {}) };
@@ -106,14 +107,14 @@
   function take(s) {
     if (!s || !s.msgs) return;
     if (srv && s.sid === srv.sid && s.v < srv.v) return; // older than what we have
+    var fresh = !srv || s.sid !== srv.sid;
     srv = s;
-    var top = topN(s), fresh = [];
-    if (ui.lastN == null) ui.lastN = top;          // the first look: nothing pops
-    else fresh = s.msgs.filter(function (m) { return m.n > ui.lastN && m.by !== WHO; });
-    ui.lastN = Math.max(ui.lastN, top);
-    if (fresh.length) arrived(fresh[fresh.length - 1]);
+    var top = topN(s);
+    if (fresh) unread(current()).slice(-BACKLOG).forEach(queuePop);   // missed while shut
+    else s.msgs.forEach(function (m) { if (m.n > ui.lastN && m.by !== WHO) queuePop(m); });
+    ui.lastN = Math.max(fresh ? 0 : ui.lastN, top);
     paint();
-    markRead();
+    nextPop();
   }
 
   // ── sending: one at a time, retried with no network ──────────────────────
@@ -150,86 +151,192 @@
   function say(text) {
     text = String(text || "").replace(/\r\n?/g, "\n").trim().slice(0, TEXT_LEN);
     if (!text) return;
-    var m = { id: rid(), by: WHO, text: text, at: now(), pending: true };
+    var m = { id: rid(), by: WHO, text: text, at: Math.floor(Date.now() / 1000), pending: true };
     send("send", { id: m.id, by: WHO, text: text }, function (s) {
       if (!s.msgs.some(function (x) { return x.id === m.id; })) s.msgs.push(m);
     });
-    if (LOVE.test(text)) hearts();
+    if (loving(text)) hearts();
   }
-  function markRead() {
-    if (!ui.open || document.hidden || !srv) return;
-    var s = current(), top = topN(s);
-    if (top > +(s.read[WHO] || 0) && unread(s).length) {
-      send("read", { by: WHO, n: top }, function (x) { x.read[WHO] = Math.max(+(x.read[WHO] || 0), top); });
-    }
+  function markRead(n) {
+    var s = current();
+    if (n > +(s.read[WHO] || 0)) send("read", { by: WHO, n: n }, function (x) { x.read[WHO] = Math.max(+(x.read[WHO] || 0), n); });
   }
 
   // ── the parts on the page ─────────────────────────────────────────────────
   var E = {};
   function build() {
     document.documentElement.classList.add("has-ms");
-    var fab = document.createElement("button");
+    var fab = el("button", "ms-fab");
     fab.type = "button";
-    fab.className = "ms-fab";
-    fab.setAttribute("aria-label", "Messages with " + CALL);
     fab.innerHTML = IC.chat + '<i class="ms-badge" hidden></i>';
-    var pop = document.createElement("button");
+    var pop = el("button", "ms-pop");
     pop.type = "button";
-    pop.className = "ms-pop";
     pop.hidden = true;
-    var air = document.createElement("div");
-    air.className = "ms-air";
+    var air = el("div", "ms-air");
     air.setAttribute("aria-hidden", "true");
-    var scrim = document.createElement("div");
-    scrim.className = "ms-scrim";
-    scrim.hidden = true;
-    scrim.innerHTML =
-      '<div class="ms-sheet" role="dialog" aria-modal="true" aria-labelledby="ms-t">' +
-        '<div class="ms-grip" aria-hidden="true"></div>' +
-        '<div class="ms-head"><span class="ms-av" aria-hidden="true">' + esc(MARK) + '</span>' +
-          '<span class="ms-tt"><b id="ms-t">' + esc(CALL) + '</b><small data-ms-sub></small></span>' +
-          '<button type="button" class="ms-x ms-bell" data-ms-bell hidden></button>' +
-          '<button type="button" class="ms-x" data-ms-close aria-label="Close">' + IC.x + '</button></div>' +
-        '<div class="ms-tip" data-ms-tip hidden></div>' +
-        '<div class="ms-list" role="log" aria-live="polite" data-ms-list></div>' +
-        '<form class="ms-compose" data-ms-form>' +
-          '<textarea class="ms-in" rows="1" maxlength="' + TEXT_LEN + '" enterkeyhint="send" autocapitalize="sentences" placeholder="Message ' + esc(CALL) + '" aria-label="Message ' + esc(CALL) + '"></textarea>' +
-          '<button type="submit" class="ms-send" aria-label="Send">' + IC.send + '</button>' +
-        '</form>' +
-      '</div>';
-    document.body.appendChild(air);
-    document.body.appendChild(pop);
-    document.body.appendChild(fab);
-    document.body.appendChild(scrim);
-    E = { fab: fab, badge: fab.querySelector(".ms-badge"), pop: pop, air: air, scrim: scrim, sheet: scrim.firstElementChild,
-      list: scrim.querySelector("[data-ms-list]"), sub: scrim.querySelector("[data-ms-sub]"), form: scrim.querySelector("[data-ms-form]"),
-      input: scrim.querySelector(".ms-in"), bell: scrim.querySelector("[data-ms-bell]"), tip: scrim.querySelector("[data-ms-tip]") };
+    var ring = el("div", "ms-ring");
+    ring.hidden = true;
+    ring.setAttribute("aria-hidden", "true");
+    ring.innerHTML = '<div class="ms-dial">' + Object.keys(WAYS).map(function (k) {
+      var w = WAYS[k];
+      return '<div class="ms-way ms-' + k + (w.love ? " love" : "") + '" data-way="' + k + '">' +
+        '<span class="ms-face">' + (k === "down" ? IC.x : esc(w.face)) + '</span>' +
+        (w.label ? '<small>' + esc(w.label) + '</small>' : '') + '</div>';
+    }).join("") + '<div class="ms-puck">' + IC.chat + '</div></div>';
+    var box = el("div", "ms-box");
+    box.hidden = true;
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-label", "Message " + CALL);
+    box.innerHTML =
+      '<div class="ms-box-top"><span class="ms-hint" data-ms-hint></span>' +
+        '<button type="button" class="ms-x ms-bell" data-ms-bell hidden></button>' +
+        '<button type="button" class="ms-x" data-ms-close aria-label="Close">' + IC.x + '</button></div>' +
+      '<div class="ms-tip" data-ms-tip hidden></div>' +
+      '<form class="ms-compose" data-ms-form>' +
+        '<textarea class="ms-in" rows="1" maxlength="' + TEXT_LEN + '" enterkeyhint="send" autocapitalize="sentences" placeholder="Message ' + esc(CALL) + '" aria-label="Message ' + esc(CALL) + '"></textarea>' +
+        '<button type="submit" class="ms-send" aria-label="Send">' + IC.send + '</button>' +
+      '</form>';
+    var said = el("div", "ms-said");               // read out to a screen reader: "Sent", "From My Honey ❤️: …"
+    said.setAttribute("aria-live", "polite");
+    [air, ring, pop, box, fab, said].forEach(function (x) { document.body.appendChild(x); });
+    E = { fab: fab, badge: fab.querySelector(".ms-badge"), pop: pop, air: air, ring: ring, dial: ring.firstElementChild,
+      puck: ring.querySelector(".ms-puck"), box: box, hint: box.querySelector("[data-ms-hint]"), form: box.querySelector("[data-ms-form]"),
+      input: box.querySelector(".ms-in"), bell: box.querySelector("[data-ms-bell]"), tip: box.querySelector("[data-ms-tip]"), said: said };
 
-    fab.addEventListener("click", function () { openChat(); });
-    pop.addEventListener("click", function () { hidePop(); openChat(); });
-    scrim.addEventListener("click", onClick);
+    fab.addEventListener("pointerdown", press);
+    fab.addEventListener("pointermove", drag);
+    fab.addEventListener("pointerup", function (e) { release(e, false); });
+    fab.addEventListener("pointercancel", function (e) { release(e, true); });
+    fab.addEventListener("lostpointercapture", function (e) { release(e, true); });
+    fab.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+    fab.addEventListener("click", function (e) { if (e.detail === 0) openBox(); });   // Enter / Space
+    pop.addEventListener("click", function () { endPop(true); });
+    box.addEventListener("click", onBoxClick);
     E.form.addEventListener("submit", function (e) { e.preventDefault(); sendBox(); });
     E.input.addEventListener("keydown", function (e) {
       if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendBox(); }
     });
     E.input.addEventListener("input", grow);
-    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && ui.open) closeChat(); });
-    document.addEventListener("visibilitychange", function () { markRead(); if (!document.hidden) phone(); });
-    // Android's back button (the phone app goes back in the page's history)
-    window.addEventListener("popstate", function () { if (ui.open) closeChat(true); });
+    E.input.addEventListener("focus", fit);
+    E.input.addEventListener("blur", fit);
+    document.addEventListener("pointerdown", function (e) {
+      if (ui.box && !E.box.contains(e.target) && !E.fab.contains(e.target)) closeBox();
+    }, true);
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && ui.box) closeBox(); });
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) { nextPop(); phone(); } });
+    window.addEventListener("popstate", function () { if (ui.box) closeBox(true); });
     if (window.visualViewport) visualViewport.addEventListener("resize", fit);
+  }
+  function el(tag, cls) { var x = document.createElement(tag); x.className = cls; return x; }
+
+  // ── hold and drag: the ring ───────────────────────────────────────────────
+  function press(e) {
+    if (G || (e.button && e.button > 0)) return;
+    G = { id: e.pointerId, x: e.clientX, y: e.clientY, ring: false, pick: null, t: setTimeout(openRing, HOLD_MS) };
+    try { E.fab.setPointerCapture(e.pointerId); } catch (x) { /* old browser */ }
+    E.fab.classList.add("press");
+  }
+  function drag(e) {
+    if (!G || e.pointerId !== G.id) return;
+    var dx = e.clientX - G.x, dy = e.clientY - G.y, d = Math.hypot(dx, dy);
+    if (!G.ring && d > DRAG_PX) openRing();
+    if (!G.ring) return;
+    e.preventDefault();
+    var k = Math.min(1, 56 / Math.max(d, 1));     // up to the target's edge, under it
+    E.puck.style.transform = "translate(calc(-50% + " + (dx * k).toFixed(1) + "px), calc(-50% + " + (dy * k).toFixed(1) + "px))";
+    var pick = d < PICK_PX ? null : Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? "left" : "right") : (dy < 0 ? "up" : "down");
+    if (pick !== G.pick) {
+      G.pick = pick;
+      E.ring.querySelectorAll(".ms-way").forEach(function (w) { w.classList.toggle("on", w.getAttribute("data-way") === pick); });
+      E.ring.classList.toggle("picking", !!pick);
+      if (pick) buzz(8);
+    }
+  }
+  function release(e, cancel) {
+    if (!G || e.pointerId !== G.id) return;
+    clearTimeout(G.t);
+    var g = G;
+    G = null;
+    E.fab.classList.remove("press");
+    if (g.ring) closeRing(cancel ? null : g.pick);
+    else if (!cancel) openBox();
+  }
+  function openRing() {
+    if (!G || G.ring) return;
+    clearTimeout(G.t);
+    G.ring = true;
+    if (ui.box) closeBox();
+    // Centred on the button, moved in just enough that all four fit on screen.
+    var r = E.fab.getBoundingClientRect(), R = 96;
+    var cx = Math.min(Math.max(r.left + r.width / 2, R + 70), innerWidth - R - 52);
+    var cy = Math.min(Math.max(r.top + r.height / 2, R + 60), innerHeight - R - 60);
+    E.dial.style.left = cx + "px";
+    E.dial.style.top = cy + "px";
+    E.puck.style.transform = "";
+    E.ring.querySelectorAll(".ms-way.on").forEach(function (w) { w.classList.remove("on"); });
+    E.ring.classList.remove("picking", "going");
+    E.ring.hidden = false;
+    E.fab.classList.add("lifted");
+    void E.ring.offsetWidth;
+    E.ring.classList.add("open");
+    buzz(14);
+  }
+  function closeRing(pick) {
+    var way = pick && WAYS[pick];
+    if (way && way.send) {
+      say(way.send);
+      fly(E.ring.querySelector(".ms-" + pick + " .ms-face"));
+      E.said.textContent = "Sent " + (way.label || way.send) + " to " + CALL;
+      buzz(30);
+    }
+    E.ring.classList.remove("open");
+    E.ring.classList.add("going");
+    E.fab.classList.remove("lifted");
+    setTimeout(function () { if (!G || !G.ring) E.ring.hidden = true; nextPop(); }, CALM ? 0 : 220);
+  }
+  // What was sent lifts off and fades, so it's clear it went.
+  function fly(from) {
+    if (!from || CALM) return;
+    var r = from.getBoundingClientRect(), f = from.cloneNode(true);
+    f.setAttribute("class", "ms-fly" + (from.parentNode.classList.contains("love") ? " love" : ""));   // an <svg> has no settable className
+    f.style.left = (r.left + r.width / 2) + "px";
+    f.style.top = (r.top + r.height / 2) + "px";
+    E.air.appendChild(f);
+    setTimeout(function () { f.remove(); }, 1300);
+  }
+
+  // ── tap: a box to type one ────────────────────────────────────────────────
+  function openBox() {
+    if (ui.box) { closeBox(); return; }
+    ui.box = true;
+    E.box.hidden = false;
+    try { history.pushState({ msOpen: 1 }, "", location.href); } catch (e) { /* sandboxed */ }
+    void E.box.offsetWidth;
+    E.box.classList.add("open");
+    paint();
+    phone();
+    E.input.focus();
+    fit();
+  }
+  function closeBox(fromHistory) {
+    if (!ui.box) return;
+    ui.box = false;
+    E.box.classList.remove("open", "typing");
+    E.box.style.removeProperty("--kb");
+    E.input.blur();
+    setTimeout(function () { if (!ui.box) E.box.hidden = true; }, CALM ? 0 : 200);
+    if (!fromHistory && history.state && history.state.msOpen) { try { history.back(); } catch (e) { /* */ } }
+    placePop();
+  }
+  function onBoxClick(e) {
+    var t = e.target, x;
+    if (t.closest("[data-ms-close]")) { closeBox(); return; }
+    if (t.closest("[data-ms-bell]")) { bell(); return; }
+    if ((x = t.closest("[data-ms-allow]"))) allow(x.getAttribute("data-ms-allow"));
   }
   function grow() {
     E.input.style.height = "auto";
-    E.input.style.height = Math.min(E.input.scrollHeight, 120) + "px";
-  }
-  // Keep the sheet above a phone's keyboard in a browser (in the phone app
-  // the window itself shrinks, and this does nothing).
-  function fit() {
-    if (!ui.open || !window.visualViewport) return;
-    var vv = window.visualViewport, kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
-    E.sheet.style.marginBottom = kb + "px";
-    E.sheet.style.maxHeight = Math.max(240, vv.height - 24) + "px";
+    E.input.style.height = Math.min(E.input.scrollHeight, 96) + "px";
   }
   function sendBox() {
     var t = E.input.value;
@@ -237,78 +344,78 @@
     say(t);
     E.input.value = "";
     grow();
-    E.input.focus();
+    E.said.textContent = "Sent to " + CALL;
+    fly(E.fab.querySelector("svg"));
+    closeBox();
+  }
+  // On a phone, keep the box just above the keyboard. In a browser the
+  // keyboard covers the page (the visual viewport shrinks); in the phone app
+  // the window itself shrinks, so this is 0 and the box sits at the bottom.
+  function fit() {
+    if (!ui.box) return;
+    var coarse = matchMedia("(pointer: coarse)").matches, vv = window.visualViewport;
+    var kb = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
+    E.box.classList.toggle("typing", coarse && document.activeElement === E.input);
+    E.box.style.setProperty("--kb", kb + "px");
+    placePop();
   }
 
-  function onClick(e) {
-    var t = e.target, el;
-    if (t === E.scrim || t.closest("[data-ms-close]")) { closeChat(); return; }
-    if (t.closest("[data-ms-bell]")) { bell(); return; }
-    if ((el = t.closest("[data-ms-allow]"))) { allow(el.getAttribute("data-ms-allow")); return; }
-    if ((el = t.closest("[data-ms-takeback]"))) {
-      var id = el.getAttribute("data-ms-takeback");
-      ui.sel = null;
-      send("remove", { ids: [id] }, function (s) { s.msgs = s.msgs.filter(function (m) { return m.id !== id; }); });
-      return;
-    }
-    if ((el = t.closest(".ms-b.mine[data-id]"))) {
-      var mid = el.getAttribute("data-id");
-      ui.sel = ui.sel === mid ? null : mid;
-      paint();
-      return;
-    }
-    if (ui.sel) { ui.sel = null; paint(); }
+  // ── what comes in: pops that float away ──────────────────────────────────
+  function queuePop(m) {
+    if (ui.queued[m.id]) return;
+    ui.queued[m.id] = 1;
+    ui.pops.push(m);
   }
-
-  function openChat() {
-    if (ui.open) return;
-    ui.open = true;
-    hidePop();
-    E.scrim.hidden = false;
-    document.documentElement.classList.add("ms-locked");
-    try { history.pushState({ msOpen: 1 }, "", location.href); } catch (e) { /* sandboxed */ }
-    void E.scrim.offsetWidth;
-    E.scrim.classList.add("open");
-    paint(true);
-    phone();
-    fit();
-    markRead();
-    if (matchMedia("(hover: hover)").matches) E.input.focus();
-  }
-  function closeChat(fromHistory) {
-    if (!ui.open) return;
-    ui.open = false;
-    ui.sel = null;
-    E.scrim.classList.remove("open");
-    document.documentElement.classList.remove("ms-locked");
-    E.input.blur();
-    setTimeout(function () { if (!ui.open) E.scrim.hidden = true; }, CALM ? 0 : 260);
-    if (!fromHistory && history.state && history.state.msOpen) { try { history.back(); } catch (e) { /* */ } }
+  function nextPop() {
     paint();
-  }
-
-  function arrived(m) {
-    if (LOVE.test(m.text)) hearts();
-    if (ui.open && !document.hidden) return;
-    E.pop.innerHTML = '<b>' + esc(shown(m.by)) + '</b><span class="' + (bigEmoji(m.text) ? "big" : "") + '">' + esc(m.text).replace(/\n/g, "<br>") + '</span>';
-    E.pop.setAttribute("aria-label", "New message from " + shown(m.by) + ": " + m.text + ". Tap to open.");
+    if (ui.popping || !ui.pops.length || document.hidden || (G && G.ring) || !E.pop) return;
+    var m = ui.pops.shift(), text = m.text || "";
+    var big = bigEmoji(text), love = LOVE_RE.test(text);
+    ui.popping = m;
+    E.pop.className = "ms-pop" + (big ? " big" : "") + (love ? " love" : "");
+    E.pop.innerHTML = '<b>' + esc(CALL) + '</b><span>' + esc(text).replace(/\n/g, "<br>") + '</span>';
+    E.pop.setAttribute("aria-label", "From " + CALL + ": " + text + ". Tap to close.");
+    E.said.textContent = "From " + CALL + ": " + text;
     E.pop.hidden = false;
-    E.pop.classList.remove("show");
+    placePop();
     void E.pop.offsetWidth;
     E.pop.classList.add("show");
+    if (loving(text)) hearts();
+    if (m.n && !m.again) markRead(m.n);
+    var ms = big || love ? 4500 : Math.min(12000, 4000 + 55 * text.length);
     clearTimeout(ui.popT);
-    ui.popT = setTimeout(hidePop, 7000);
+    ui.popT = setTimeout(endPop, ms);
+    paint();
   }
-  function hidePop() {
+  function endPop(tapped) {
     clearTimeout(ui.popT);
-    if (!E.pop) return;
+    if (!ui.popping) return;
+    ui.popping = null;
     E.pop.classList.remove("show");
-    setTimeout(function () { if (!E.pop.classList.contains("show")) E.pop.hidden = true; }, 250);
+    E.pop.classList.add("away");
+    setTimeout(function () {
+      if (ui.popping) return;
+      E.pop.hidden = true;
+      E.pop.classList.remove("away");
+      nextPop();
+    }, CALM || tapped === true ? 150 : 650);
   }
-  // Hearts float up from the button (or from the chat when it's open).
+  // Beside the button, or above the box while it's open.
+  function placePop() {
+    if (!E.pop) return;
+    if (ui.box && !E.box.hidden) {
+      var r = E.box.getBoundingClientRect();
+      E.pop.style.bottom = (window.innerHeight - r.top + 10) + "px";
+      E.pop.style.left = r.left + "px";
+    } else {
+      E.pop.style.bottom = "";
+      E.pop.style.left = "";
+    }
+  }
+  // Hearts float up from the button.
   function hearts() {
     if (CALM || !E.air) return;
-    var r = (ui.open ? E.input : E.fab).getBoundingClientRect(), pick = ["❤️", "💕", "💖", "💗", "🩷"];
+    var r = E.fab.getBoundingClientRect(), pick = ["❤️", "💕", "💖", "💗", "🩷"];
     for (var i = 0; i < 12; i++) {
       var h = document.createElement("i");
       h.textContent = pick[i % pick.length];
@@ -323,39 +430,18 @@
   }
 
   // ── painting ──────────────────────────────────────────────────────────────
-  function paint(jump) {
+  function paint() {
     if (!E.fab) return;
-    var s = current(), un = unread(s).length;
-    E.badge.hidden = !un;
-    E.badge.textContent = un > 9 ? "9+" : String(un);
-    E.fab.classList.toggle("unread", !!un);
-    E.fab.setAttribute("aria-label", "Messages with " + CALL + (un ? ", " + un + " new" : ""));
-    if (!ui.open) return;
-
-    E.sub.textContent = offline && queue.length ? "Offline: " + queue.length + " waiting, sent when you're back" : ui.note || "Just the two of you";
-    var nearBottom = E.list.scrollHeight - E.list.scrollTop - E.list.clientHeight < 80;
-    var h = "", day = "";
-    if (!s.msgs.length) {
-      h = '<div class="ms-empty"><span aria-hidden="true">💌</span><b>No messages yet</b>Say hello, or send a heart.</div>';
-    }
-    var theirRead = +(s.read[THEM] || 0), lastMine = null;
-    s.msgs.forEach(function (m) { if (m.by === WHO) lastMine = m; });
-    s.msgs.forEach(function (m) {
-      var d = dayLabel(m.at);
-      if (d !== day) { day = d; h += '<div class="ms-day"><span>' + esc(d) + '</span></div>'; }
-      var mine = m.by === WHO, big = bigEmoji(m.text), sel = mine && ui.sel === m.id;
-      h += '<div class="ms-row' + (mine ? " mine" : "") + '">' +
-        '<div class="ms-b' + (mine ? " mine" : "") + (big ? " big" : "") + (m.pending ? " pending" : "") + (sel ? " sel" : "") + '" data-id="' + esc(m.id) + '"' +
-          (mine ? ' role="button" tabindex="0" aria-label="' + esc("You: " + m.text + ". Tap to take it back.") + '"' : '') + '>' +
-          '<span class="ms-text">' + esc(m.text).replace(/\n/g, "<br>") + '</span>' +
-          '<time>' + (m.pending ? "sending" : hm(m.at)) + '</time></div>' +
-        (sel ? '<button type="button" class="ms-take" data-ms-takeback="' + esc(m.id) + '">' + IC.back + 'Take it back</button>' : '') +
-        (mine && lastMine === m && !m.pending && m.n && m.n <= theirRead ? '<small class="ms-seen">Seen</small>' : '') +
-      '</div>';
-    });
-    if (E.list.innerHTML !== h) {
-      E.list.innerHTML = h;
-      if (jump || nearBottom) E.list.scrollTop = E.list.scrollHeight;
+    var waiting = ui.pops.length, held = offline && queue.length;
+    E.badge.hidden = !waiting;
+    E.badge.textContent = waiting > 9 ? "9+" : String(waiting);
+    E.fab.classList.toggle("unread", !!waiting);
+    E.fab.classList.toggle("waiting", !!held);
+    E.fab.setAttribute("aria-label", "Messages with " + CALL + (waiting ? ", " + waiting + " new" : "") +
+      ". Tap to write one, or hold and drag: up for a heart, left for I love you, right for a book.");
+    if (ui.box) {
+      E.hint.textContent = held ? "Waiting for Asgard. It sends when it's back."
+        : ui.note || "Or hold the button and drag for ❤️, I love you or 📖";
     }
   }
 
@@ -416,10 +502,21 @@
     }
     if (E.tip.innerHTML !== h) E.tip.innerHTML = h;
     E.tip.hidden = !h;
+    placePop();
   }
 
+  // From a tapped notification: whatever is waiting pops up by itself; if
+  // nothing is, show the newest one from them again.
+  function again() {
+    if (!E.fab || ui.popping || ui.pops.length) return;
+    var last = null;
+    current().msgs.forEach(function (m) { if (m.by === THEM) last = m; });
+    if (!last) return;
+    ui.pops.push(Object.assign({}, last, { again: true }));
+    nextPop();
+  }
   window.AsgardMessages = {
-    open: function () { if (E.fab) openChat(); else window.__asgardOpenChat = 1; },
+    open: function () { if (E.fab && srv) again(); else window.__asgardOpenChat = 1; },
     phone: phone
   };
 
@@ -429,8 +526,13 @@
     build();
     paint();
     phone();
-    D.stream(API + "/events", { state: take });
-    if (window.__asgardOpenChat) { window.__asgardOpenChat = 0; openChat(); }
+    D.stream(API + "/events", {
+      state: function (s) {
+        var first = !srv;
+        take(s);
+        if (first && window.__asgardOpenChat) { window.__asgardOpenChat = 0; again(); }
+      }
+    });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();

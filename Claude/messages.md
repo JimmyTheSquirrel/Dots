@@ -10,10 +10,16 @@ and rock's Asgard app (`asgard:8888`), just above the navbar
 
 Her request (2026-12-08): *"a lil floating icon in the bottom left of the screen that can be
 pressed"* to message each other. rock: *"just a msg to show when the app is open so we can msg
-each other stuff, need to be able to send ❤️ emojis and stuff"*. So messages show **while an app
-is open**, and then (rock, the same day: *"do the push notifications"*) the **phone apps** put
-them in Android's notifications while they're shut, with Reply and ❤️ on the notification
-(*Phone notifications*, below). ⚠ **Not yet run on a phone.**
+each other stuff, need to be able to send ❤️ emojis and stuff"*. Then (rock, 2026-12-11: *"do
+the push notifications"*) the **phone apps** put them in Android's notifications while they're
+shut (*Phone notifications*, below). ⚠ **Not yet run on a phone.**
+
+⭐ **Fleeting, not a chat** (rock, 2026-12-11): the first build was a chat sheet with bubbles,
+days, *Seen* and *Take it back*, and rock found it *"too formal"*. He asked for *"a little popup
+where messages are fleeting … press and hold a lil icon and you can drag up to send a heart,
+left to send I love you, right to send a book and down to exit"*. So there is **no history to
+scroll back through** on purpose. Don't add the chat back without asking. (The chat is in git at
+`90d2662` if it's ever wanted.)
 
 ```
 her phone ──► marsbar:1111/msg-api/* ──► tailscale serve ──┐
@@ -27,31 +33,40 @@ rock's phone ──► asgard:8888/msg-api/* ──► asgard-app.py ──┘
 ## What it looks like
 
 - **The button**: round, bottom-left above the navbar (`--ms-bottom`, set in each app's
-  `app.css`), a speech bubble with a heart in it. With unread messages it fills with the accent
-  colour, pulses gently and carries a red count (*9+* past nine).
-- **A message that arrives with the chat shut** pops up beside the button for 7 s with the
-  sender's name. Tap it to open the chat. Only messages that arrive **while the page is open**
-  pop: the first snapshot after loading sets the high-water mark (`ui.lastN`), so old ones
-  never do. Missed ones are counted on the button instead.
-- **Hearts**: a message with a heart in it (❤️ 💕 😘 🥰 😍 and the coloured hearts, `LOVE`) sends
-  a little burst of hearts floating up from the button, on both phones (from the box when the
-  chat is open). None under *reduce motion*.
-- **The chat** is a sheet from the bottom (a dialog on a desktop). Its parts:
-  - The header: **My Honey ❤️** with a heart for the avatar, and *Just the two of you* (or the
-    offline note). Both chats call the other person that (below).
-  - The messages as bubbles: yours on the right in the accent colour, theirs on the left on a
-    tile, each with its time. *Today* / *Yesterday* / a weekday / a date separate the days.
-    A message that is **only emoji (up to three)** is drawn big with no bubble.
-  - **Seen** under your last message once the other person has opened the chat since.
-  - Emoji come from the phone keyboard. A row of twelve quick ones sat above the box at first;
-    rock dropped it the same day ("we can send using our own keyboards").
-  - The box (*Message My Honey ❤️*) and a send button. **Enter sends**,
-    Shift+Enter is a new line, and the box grows to five or so lines.
-- **Tap one of your own messages** for *Take it back*: it goes from both phones.
-- Close with ✕, a tap outside, Esc, or **the phone's back button**. Opening the chat pushes a
-  history entry (`{msOpen: 1}`) and back pops it, so back closes the chat and leaves the view
-  where it was. The apps' own `popstate` → `apply(location.hash)` sees the same hash and
-  changes nothing.
+  `app.css`), a speech bubble with a heart in it. While messages are **waiting to pop up** it
+  fills with the accent colour, pulses gently and carries a red count (*9+* past nine). A dashed
+  amber edge means sends are waiting for Asgard.
+- **Hold it and drag** (`.ms-ring`): after 240 ms held, or as soon as the finger moves 12 px, the
+  screen dims and four targets open round a dashed circle, with a puck that follows the finger:
+  - **up** ❤️ · **left** *I love you* (a pill, in the handwriting font) · **right** 📖 ·
+    **down** ✕, which just closes.
+  - The way the finger has gone furthest picks one once it is 30 px out. The target lights up in
+    the accent and grows, and the phone gives a tiny buzz. Let go to send it. Let go near the
+    middle, or go down, and nothing is sent.
+  - What was sent lifts off the target and fades (`.ms-fly`).
+  - The ring is moved in from the screen's edges so all four fit (`openRing`, R = 96 px: its
+    geometry is px because the clamp is).
+  - These are plain messages (`❤️`, `I love you`, `📖`), so the other side shows them like any
+    other. `WAYS` in `messages.js` is the list. The phone notifications send the same
+    *I love you* (`Notify.LOVE`).
+- **Tap it** (or Enter/Space on a keyboard): a small box (`.ms-box`) opens above the button to
+  type one. **Enter sends**, Shift+Enter is a new line, and it shuts once it's sent. Emoji come
+  from the phone's keyboard. Close with ✕, a tap outside, Esc or the phone's back button (it
+  pushes a history entry, `{msOpen: 1}`). On a phone in a browser it moves up to sit just above
+  the keyboard (`--kb`, from `visualViewport`). In the phone app it holds the notifications bell
+  and Android's tip line (*Phone notifications*, below).
+- **What comes in pops up** beside the button (`.ms-pop`) with the sender's name, then floats up
+  and fades. One at a time: the next waits its turn. A short one stays 4 s, a long one up to
+  12 s, an emoji-only one (drawn big) or an *I love you* (in the handwriting font) 4.5 s. Tap it
+  to skip. While the box is open it pops up above the box.
+- **Read** means popped up on a phone that's looking (the page visible, the ring shut). That is
+  what clears the other phone's count and this phone's notification. A pop shown again
+  (`again()`) doesn't mark anything.
+- **Opening the app** pops up what came while it was shut: the **last five** unread ones. Older
+  ones are just marked read as those pop.
+- **Hearts**: a message with a heart in it (❤️ 💕 😘 🥰 😍 and the coloured hearts, `LOVE`), or
+  an *I love you* (`LOVE_RE`), sends a little burst of hearts floating up from the button, on
+  both phones. None under *reduce motion*, which also turns off the other animations.
 - Each view's end is padded (`html.has-ms #views`, in each `app.css`) so the last card can
   scroll clear of the button. Mid-list, rows scroll under it like any floating button.
 
@@ -60,11 +75,10 @@ The names come from the page: `loadScript("messages.js", { api: "msg-api", who: 
 (`loadLists()`). `who` is stamped on what that app sends, and it is how "mine" and "unread" are
 worked out, so the two apps must use the same two spellings.
 
-`call` is only what the chat **shows** for the other person: the header, its avatar (the name's
-emoji, or its first letter), the box's placeholder and the pop-up by the button. rock asked for
-*My Honey ❤️* both ways (2026-12-11): in the chat, and then in the phone notifications too
-(the APK's own `call`, below). It is never stored or sent, so the backend, the shopping list and
-requests still say *Rock* / *Kit-Kat*.
+`call` is only what the screen **shows** for the other person: the name on a pop, the box's
+placeholder. rock asked for *My Honey ❤️* both ways (2026-12-11), and in the phone notifications
+too (the APK's own `call`, below). It is never stored or sent, so the backend, the shopping list
+and requests still say *Rock* / *Kit-Kat*.
 
 ## The backend
 
@@ -88,10 +102,12 @@ requests still say *Rock* / *Kit-Kat*.
 - `sid` changes when a backup is restored, so an open app takes the restored (older) state
   instead of ignoring it as stale.
 
-The client sends **optimistically**: a message shows at once (faded, *sending*), and the queue
-posts one write at a time. With no network it waits and retries (2 s, doubling to 30 s), and the
-header says *Offline: N waiting, sent when you're back*. A 4xx is dropped (it will never
-succeed). A 5xx or network error is retried.
+The client sends **optimistically** and queues: one write at a time. With no network it waits and
+retries (2 s, doubling to 30 s); the button gets a dashed edge and the box says *Waiting for
+Asgard. It sends when it's back.* A 4xx is dropped (it will never succeed). A 5xx or network
+error is retried.
+
+`remove` (take back) is still in the backend, but nothing in the apps uses it since the chat went.
 
 ## State and backups
 
@@ -104,22 +120,23 @@ install puts the latest back. By hand, on Asgard: `sudo messages-restore` (lists
 ## Phone notifications (the phone apps, 2026-12-11)
 
 **Self-hosted, no Google.** Each phone app runs a foreground service,
-`Resources/Phone-App/Notify.java`, that holds the same stream the chat uses open:
+`Resources/Phone-App/Notify.java`, that holds the same stream the page uses open:
 `<app url>msg-api/events?ping=270`. For Kit-Kat that is `marsbar:1111` (the serve mount); for
 rock, `asgard:8888` (asgard-app.py's proxy). Nothing new is opened to the internet, and it
-works only while Tailscale is on. Reply and ❤️ POST `send` then `read` the way the page does
-(`X-Dash: 1`), so a reply from the notification also shows *Seen* on the other phone.
+works only while Tailscale is on. ❤️, *I love you* (1.2) and Reply POST `send` then `read` the
+way the page does (`X-Dash: 1`), so answering from the notification also counts as reading.
 
 What it shows:
 - A message from **the other person** that this phone hasn't read: `n > read[who]`.
 - One notification for all of them: title the name, the latest message as the text, up to six
-  lines when expanded, and the count. Tapping it opens the app **with the chat open**
-  (`window.AsgardMessages.open()`, or `__asgardOpenChat` when the page is still loading).
+  lines when expanded, and the count. Tapping it opens the app, where the unread ones pop up by
+  themselves. If none is waiting (read on the other phone, say) the newest from them pops up
+  again (`window.AsgardMessages.open()`, or `__asgardOpenChat` when the page is still loading).
 - It **sounds only for something new**. A number higher than the last one it notified is kept
   in the app's prefs. On the very first connection, and when the conversation starts afresh (a
   new `sid`), everything already there counts as old.
 - Gone once read anywhere: a `read` on this phone's name clears it on the next `state`.
-- Opening the app clears it too (the page shows the count). Swiping it away or opening the app
+- Opening the app clears it too (the page pops them up). Swiping it away or opening the app
   keeps it gone until a **new** message comes. Messages taken back update a notification that is
   still showing, quietly.
 - Nothing while the app is on screen: the page pops it itself.
@@ -127,7 +144,7 @@ What it shows:
 Who's who comes from the APK: `my.phoneApps.<name>.who/.them` → `assets/app.properties`, spelt as
 `app.js` gives `messages.js` (*Rock* / *Kit-Kat*). An app with no `who` has no notifications.
 What the notifications **call** the other person is `my.phoneApps.<name>.call` (*My Honey ❤️* on
-both, like the chat; empty means `them`): the title, *Ready for messages from …*, the reply box
+both, like the page; empty means `them`): the title, *Ready for messages from …*, the reply box
 and *Not sent*. `them` still decides whose messages are whose. ⚠ `app.properties` is read as
 **UTF-8** (`load(Reader)`), because plain `Properties.load(InputStream)` is Latin-1 and would
 garble the heart.
@@ -137,18 +154,19 @@ What it costs, as told to rock before it was built:
   in its own channel, **Staying connected**, at the lowest importance. Hold it and turn that
   channel off to hide it; messages still come.
 - A little battery. It is why the phone asks for a ping only every **270 s**: each one wakes the
-  phone. The chat's own stream pings every 15 s. It reconnects 5 s after a drop, backs off to
+  phone. The page's own stream pings every 15 s. It reconnects 5 s after a drop, backs off to
   5 min while Asgard can't be reached, and retries at once when the network changes (Tailscale
   coming back). Two missed pings (10 min) count as a dead connection.
   - The proxy holds such a stream for up to 660 s of quiet (`STREAM_IDLE_ALONE` in
     asgard-app.py). The mux's 75 s would cut every phone off.
   - `?ping=` takes 15 to 600 (`messages.py`).
 - A **Samsung** puts the listener to sleep unless the app's battery setting is *Unrestricted*.
-  The chat asks for it (below).
+  The message box asks for it (below).
 
-**In the chat** (the phone app only; `messages.js` → `phone()`/`paintPhone()`, which asks the
-app's `AsgardPhone.notifyState()` for `{able, on, allowed, unrestricted}`):
-- A **bell** in the header turns notifications on or off **for this phone** (`setNotify`; on by
+**In the message box** (tap the button; the phone app only; `messages.js` →
+`phone()`/`paintPhone()`, which asks the app's `AsgardPhone.notifyState()` for `{able, on,
+allowed, unrestricted}`):
+- A **bell** at the top turns notifications on or off **for this phone** (`setNotify`; on by
   default).
 - When Android has them off: *Android has notifications off for this app…* with **Turn on**.
   That is Android's own question while it will still ask, and the app's notification settings
@@ -157,6 +175,8 @@ app's `AsgardPhone.notifyState()` for `{able, on, allowed, unrestricted}`):
   sleeps…* with **Allow** (Android's own dialog) and **Not now** (remembered in that phone's
   `localStorage`, `ms-bg-later`).
 - The first open of the new build asks for notification permission once (Android 13+).
+- The ring's buzz is `navigator.vibrate`, which a WebView ignores without the `VIBRATE`
+  permission (1.2 has it; no prompt).
 
 The Android parts:
 - Service type **`specialUse`**, chosen over `dataSync` and `remoteMessaging`: `dataSync` may
@@ -176,7 +196,12 @@ Google's libraries in the APK and sends every message through Google. Not used.
 MSG_PORT=19562 MSG_STATE=/tmp/msg.json python3 Resources/Messages/messages.py &
 ```
 
-Add `"/msg-api":19562` to the app server's `APP_PROXY` and symlink `messages.js` into its
+Add `"/msg-api":19562` to the app server's `APP_PROXY` (rock's server needs **all** its mounts:
+the mux answers 400 to a stream it doesn't carry, and then no stream works) and symlink `messages.js` into its
 directory (`Claude/marsbar.md` → *Trying it without Asgard*). Two browser contexts, one per
 app, make a conversation. ⚠ Headless Chromium draws rock's rain on a software renderer, so
 slowly that taps on his app time out. Launch that browser with `--disable-webgl`.
+
+The drag needs real touch pointer events: Playwright's `touchscreen` only taps, so send
+`Input.dispatchTouchEvent` (touchStart / touchMove / touchEnd) through a CDP session on a
+`hasTouch` context.

@@ -1404,37 +1404,93 @@ html.sh-locked, html.sh-locked body { overflow: hidden; }
 }
 @media (prefers-reduced-motion: reduce) { .rq-row { transition: none; } }
 
-/* ── Messages (messages.js): rock ⇄ Kit-Kat, on both apps. The round button
-   sits bottom-left above the navbar (z 25: over the bar, under the apps'
-   own sheets); the chat is a sheet like the shopping one (z 85). Yours are
-   the accent colour on the right, theirs a tile on the left. Claude/messages.md */
-html.ms-locked, html.ms-locked body { overflow: hidden; }
+/* ── Messages (messages.js): rock ⇄ Kit-Kat, on both apps, fleeting. The
+   round button sits bottom-left above the navbar (z 25: over the bar, under
+   the apps' own sheets). Hold it and drag (.ms-ring, z 80): up ❤️, left
+   "I love you", right 📖, down closes. A tap opens .ms-box to type one. What
+   comes in pops up beside the button (.ms-pop) and floats away. The ring's
+   geometry is px because messages.js clamps it in px (R = 96).
+   Claude/messages.md */
 .ms-fab { position: fixed; z-index: 25; left: 1.6rem; bottom: var(--ms-bottom, calc(env(safe-area-inset-bottom) + 9.2rem));
   display: grid; place-items: center; width: 5.4rem; height: 5.4rem; padding: 0; border-radius: 50%; cursor: pointer;
   color: var(--ag-accent); background: var(--ag-pop); border: 1px solid var(--ag-line);
   -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5);
-  box-shadow: 0 0.8rem 2.4rem rgb(0 0 0 / 0.35); -webkit-tap-highlight-color: transparent; transition: transform 0.12s, background-color 0.2s, color 0.2s; }
-.ms-fab svg { width: 2.6rem; height: 2.6rem; }
-.ms-fab:active { transform: scale(0.92); }
+  box-shadow: 0 0.8rem 2.4rem rgb(0 0 0 / 0.35); -webkit-tap-highlight-color: transparent;
+  touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  transition: transform 0.15s var(--ag-ease), opacity 0.15s, background-color 0.2s, color 0.2s; }
+.ms-fab svg { width: 2.6rem; height: 2.6rem; pointer-events: none; }
+.ms-fab.press { transform: scale(0.9); }
+.ms-fab.lifted { transform: scale(0.6); opacity: 0; }
 .ms-fab.unread { color: var(--ag-on-acc); background: var(--ag-accent); border-color: transparent; }
 .ms-fab.unread::after { content: ""; position: absolute; inset: -1px; border-radius: 50%; border: 2px solid var(--ag-accent);
   animation: ag-pulse 1.8s ease-out infinite; pointer-events: none; }
+.ms-fab.waiting { border: 2px dashed var(--ag-warn); }
 .ms-badge { position: absolute; top: -0.4rem; right: -0.4rem; min-width: 2.2rem; height: 2.2rem; padding: 0 0.6rem; border-radius: 1.1rem;
   font: 700 1.2rem/2.2rem system-ui, sans-serif; font-style: normal; text-align: center; color: #fff; background: var(--ag-bad);
   box-shadow: 0 0 0 2px var(--ag-surface); }
 .ms-badge[hidden] { display: none; }
-/* a message that comes in while the chat is shut, beside the button */
-.ms-pop { position: fixed; z-index: 26; left: 8rem; right: 1.6rem; bottom: var(--ms-bottom, calc(env(safe-area-inset-bottom) + 9.2rem));
-  width: fit-content; max-width: 32rem; display: flex; flex-direction: column; align-items: flex-start; gap: 0.2rem; text-align: left;
-  padding: 0.9rem 1.4rem 1rem; border-radius: 1.8rem 1.8rem 1.8rem 0.5rem; cursor: pointer; font-size: 1.4rem; color: var(--ag-text);
-  background: var(--ag-surface); border: 1px solid var(--ag-line); box-shadow: 0 1rem 3rem rgb(0 0 0 / 0.45);
-  opacity: 0; transform: translateX(-1rem) scale(0.96); transform-origin: left bottom; transition: opacity 0.22s, transform 0.25s var(--ag-ease); }
+/* hold and drag: four ways out */
+.ms-ring { position: fixed; inset: 0; z-index: 80; pointer-events: none; background: rgb(0 0 0 / 0);
+  transition: background-color 0.2s; }
+.ms-ring[hidden] { display: none; }
+.ms-ring.open { background: rgb(0 0 0 / 0.66); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+.ms-dial { position: absolute; width: 0; height: 0; }
+.ms-dial::before { content: ""; position: absolute; left: 0; top: 0; width: 192px; height: 192px; border-radius: 50%;
+  border: 2px dashed color-mix(in srgb, var(--ag-accent) 45%, transparent); transform: translate(-50%, -50%) scale(0.5); opacity: 0;
+  transition: transform 0.25s var(--ag-ease), opacity 0.2s; }
+.ms-ring.open .ms-dial::before { transform: translate(-50%, -50%); opacity: 1; }
+.ms-way { position: absolute; z-index: 1; left: 0; top: 0; --x: 0px; --y: 0px; --k: 0.4;
+  display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%;
+  color: var(--ag-text); background: var(--ag-surface); border: 1px solid var(--ag-line); box-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
+  opacity: 0; transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) scale(var(--k));
+  transition: transform 0.22s var(--ag-ease), opacity 0.18s, background-color 0.15s, color 0.15s; }
+.ms-up { --y: -96px; } .ms-down { --y: 96px; } .ms-left { --x: -96px; } .ms-right { --x: 96px; }
+.ms-ring.open .ms-way { --k: 1; opacity: 1; }
+.ms-ring.open .ms-left { transition-delay: 0.03s; } .ms-ring.open .ms-right { transition-delay: 0.06s; } .ms-ring.open .ms-down { transition-delay: 0.09s; }
+.ms-face { font-size: 3rem; line-height: 1; transition: opacity 0.15s; }
+.ms-face svg { width: 24px; height: 24px; display: block; }
+.ms-way small { position: absolute; top: calc(100% + 5px); left: 50%; transform: translateX(-50%); white-space: nowrap;
+  font-size: 1.15rem; font-weight: 600; letter-spacing: 0.04em; color: rgb(255 255 255 / 0.85); text-shadow: 0 1px 4px rgb(0 0 0 / 0.8); transition: opacity 0.12s; }
+.ms-way.love { width: auto; height: 52px; padding: 0 16px; border-radius: 26px; }
+.ms-way.love .ms-face { font: 700 2.2rem/1 "Shop Script", cursive; white-space: nowrap; color: var(--ag-accent); }
+.ms-down { width: 52px; height: 52px; color: var(--ag-text-dim); }
+.ms-ring.picking .ms-way:not(.on) > * { opacity: 0.4; }
+.ms-way.on { --k: 1.2; color: var(--ag-on-acc); background: var(--ag-accent); border-color: transparent;
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--ag-accent) 30%, transparent), 0 10px 30px rgb(0 0 0 / 0.5); }
+.ms-way.love.on .ms-face { color: var(--ag-on-acc); }
+.ms-way.on small { opacity: 0; }     /* the puck sits there by now */
+.ms-down.on { background: var(--ag-tile-hi); color: var(--ag-text); box-shadow: 0 8px 24px rgb(0 0 0 / 0.45); }
+.ms-puck { position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%;
+  color: var(--ag-on-acc); background: var(--ag-accent); box-shadow: 0 8px 24px rgb(0 0 0 / 0.5); transform: translate(-50%, -50%);
+  opacity: 0; transition: opacity 0.15s; }
+.ms-puck svg { width: 26px; height: 26px; }
+.ms-ring.open .ms-puck { opacity: 1; }
+.ms-ring.going .ms-puck { transition: transform 0.2s var(--ag-ease), opacity 0.2s; }
+/* what was sent lifts off */
+.ms-fly { position: fixed; z-index: 91; font-size: 3rem; line-height: 1; white-space: nowrap; pointer-events: none;
+  transform: translate(-50%, -50%); animation: ms-fly 1.2s var(--ag-ease) forwards; }
+.ms-fly.love { font: 700 2.2rem/1 "Shop Script", cursive; color: var(--ag-accent); }
+svg.ms-fly { width: 2.6rem; height: 2.6rem; color: var(--ag-accent); }
+@keyframes ms-fly {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(1.2); }
+  100% { opacity: 0; transform: translate(-50%, calc(-50% - 16rem)) scale(1.6); }
+}
+/* what comes in: beside the button for a few seconds, then it floats off */
+.ms-pop { position: fixed; z-index: 27; left: 8rem; bottom: var(--ms-bottom, calc(env(safe-area-inset-bottom) + 9.2rem));
+  width: fit-content; max-width: min(30rem, calc(100vw - 9.6rem)); display: flex; flex-direction: column; align-items: flex-start; gap: 0.2rem;
+  text-align: left; padding: 0.9rem 1.4rem 1rem; border-radius: 1.8rem 1.8rem 1.8rem 0.5rem; cursor: pointer; font: inherit; font-size: 1.5rem;
+  color: var(--ag-text); background: var(--ag-surface); border: 1px solid var(--ag-line); box-shadow: 0 1rem 3rem rgb(0 0 0 / 0.45);
+  opacity: 0; transform: translateX(-1rem) scale(0.9); transform-origin: left bottom;
+  transition: opacity 0.22s, transform 0.3s var(--ag-ease); -webkit-tap-highlight-color: transparent; }
 .ms-pop[hidden] { display: none; }
 .ms-pop:not(.show) { pointer-events: none; }
 .ms-pop.show { opacity: 1; transform: none; }
+.ms-pop.away { opacity: 0; transform: translateY(-4rem) scale(0.96); transition: opacity 0.6s ease-in, transform 0.65s ease-in; }
 .ms-pop b { font-size: 1.1rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ag-accent); }
-.ms-pop span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; line-height: 1.35; }
-.ms-pop span.big { font-size: 3rem; line-height: 1.15; }
+.ms-pop span { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; line-height: 1.35; }
+.ms-pop.big { padding: 0.6rem 1.2rem 0.8rem; }
+.ms-pop.big span { font-size: 4rem; line-height: 1.1; }
+.ms-pop.love span { font: 700 3rem/1.15 "Shop Script", cursive; color: var(--ag-accent); }
 /* hearts floating up */
 .ms-air { position: fixed; inset: 0; z-index: 90; pointer-events: none; overflow: hidden; }
 .ms-air i { position: absolute; font-style: normal; font-size: 2.4rem; line-height: 1; opacity: 0;
@@ -1444,63 +1500,33 @@ html.ms-locked, html.ms-locked body { overflow: hidden; }
   12% { opacity: 1; transform: translate(-50%, -80%) scale(var(--s, 1)); }
   100% { opacity: 0; transform: translate(calc(-50% + var(--dx, 0px)), -34rem) scale(var(--s, 1)) rotate(-12deg); }
 }
-/* the chat */
-.ms-scrim { position: fixed; inset: 0; z-index: 85; display: flex; align-items: flex-end; justify-content: center;
-  background: rgb(0 0 0 / 0); transition: background-color 0.25s; -webkit-tap-highlight-color: transparent; }
-.ms-scrim[hidden] { display: none; }
-.ms-scrim.open { background: rgb(0 0 0 / 0.55); }
-.ms-sheet { position: relative; display: flex; flex-direction: column; width: 100%; max-width: 640px; height: min(82vh, 720px);
-  max-height: calc(100vh - 24px); font-size: 1.5rem; color: var(--ag-text);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--ag-accent) 8%, var(--ag-surface)), var(--ag-surface) 140px) var(--ag-surface);
-  border: 1px solid var(--ag-line); border-bottom: none; border-radius: 22px 22px 0 0;
-  box-shadow: 0 -24px 60px -24px rgb(0 0 0 / 0.85); transform: translateY(100%); transition: transform 0.3s var(--ag-ease); }
-.ms-scrim.open .ms-sheet { transform: none; }
-.ms-grip { flex: none; width: 42px; height: 5px; margin: 8px auto 0; border-radius: 99px; background: var(--ag-line); }
-.ms-head { flex: none; display: flex; align-items: center; gap: 12px; padding: 8px 10px 12px 16px; border-bottom: 1px solid var(--ag-line-soft); }
-.ms-av { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; font-size: 1.8rem; font-weight: 700;
-  color: var(--ag-on-acc); background: var(--ag-accent); }
-.ms-tt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.ms-tt b { font-size: 1.8rem; font-weight: 700; }
-.ms-tt small { font-size: 1.2rem; color: var(--ag-text-faint); }
-.ms-x { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
+/* tap: a little box to type one */
+.ms-box { position: fixed; z-index: 26; left: 1.6rem; bottom: calc(var(--ms-bottom, calc(env(safe-area-inset-bottom) + 9.2rem)) + 6.4rem);
+  width: min(36rem, calc(100vw - 3.2rem)); display: flex; flex-direction: column; gap: 0.8rem; padding: 0.8rem 0.8rem 0.8rem 1.4rem;
+  border-radius: 2rem 2rem 2rem 0.6rem; font-size: 1.5rem; color: var(--ag-text);
+  background: var(--ag-pop); border: 1px solid var(--ag-line); box-shadow: 0 1.2rem 3.6rem rgb(0 0 0 / 0.5);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5);
+  opacity: 0; transform: translateY(1rem) scale(0.96); transform-origin: left bottom; transition: opacity 0.18s, transform 0.22s var(--ag-ease); }
+.ms-box[hidden] { display: none; }
+.ms-box.open { opacity: 1; transform: none; }
+.ms-box.typing { bottom: calc(var(--kb, 0px) + 1.2rem); }
+.ms-box-top { display: flex; align-items: center; gap: 0.6rem; }
+.ms-hint { flex: 1; min-width: 0; font-size: 1.25rem; line-height: 1.35; color: var(--ag-text-faint); }
+.ms-x { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
   color: var(--ag-text-dim); background: var(--ag-tile); }
-.ms-x svg { width: 20px; height: 20px; }
+.ms-x svg { width: 18px; height: 18px; }
 /* the phone app only (messages.js paintPhone): notifications on/off, and what Android needs */
 .ms-x[hidden], .ms-tip[hidden] { display: none; }
 .ms-bell.on { color: var(--ag-accent); }
-.ms-tip { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 10px 12px 0; padding: 10px 12px;
+.ms-tip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-right: 0.6rem; padding: 10px 12px;
   border-radius: 14px; font-size: 1.3rem; line-height: 1.4; color: var(--ag-text-dim);
   background: color-mix(in srgb, var(--ag-accent) 10%, var(--ag-surface)); border: 1px solid color-mix(in srgb, var(--ag-accent) 35%, transparent); }
 .ms-tip span { flex: 1 1 100%; }
 .ms-tip button { min-height: 36px; padding: 0 14px; border-radius: 99px; cursor: pointer; font: inherit; font-size: 1.3rem; font-weight: 600; }
 .ms-tip-go { border: 0; color: var(--ag-on-acc); background: var(--ag-accent); }
 .ms-tip-later { border: 1px solid var(--ag-line); color: var(--ag-text-dim); background: none; }
-.ms-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 4px; padding: 12px 14px 16px;
-  border-bottom: 1px solid var(--ag-line-soft); }
-.ms-empty { margin: auto; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; color: var(--ag-text-faint); font-size: 1.4rem; }
-.ms-empty span { font-size: 4.4rem; line-height: 1.1; margin-bottom: 6px; }
-.ms-empty b { font-size: 1.6rem; color: var(--ag-text-dim); }
-.ms-day { display: flex; justify-content: center; margin: 10px 0 6px; }
-.ms-day span { padding: 3px 10px; border-radius: 99px; font-size: 1.1rem; font-weight: 600; letter-spacing: 0.04em; color: var(--ag-text-faint); background: var(--ag-tile); }
-.ms-row { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
-.ms-row.mine { align-items: flex-end; }
-.ms-b { position: relative; max-width: 82%; padding: 8px 12px 6px; border-radius: 18px 18px 18px 5px; line-height: 1.38; overflow-wrap: anywhere;
-  background: var(--ag-tile-hi); border: 1px solid var(--ag-line-soft); }
-.ms-b.mine { cursor: pointer; border-radius: 18px 18px 5px 18px; color: var(--ag-on-acc); background: var(--ag-accent); border-color: transparent;
-  -webkit-tap-highlight-color: transparent; }
-.ms-b.pending { opacity: 0.65; }
-.ms-b.sel { box-shadow: 0 0 0 2px var(--ag-surface), 0 0 0 4px var(--ag-accent); }
-.ms-b time { display: block; margin-top: 1px; font-size: 1.05rem; text-align: right; opacity: 0.62; font-variant-numeric: tabular-nums; }
-.ms-b.big { padding: 0 2px; background: none; border-color: transparent; color: var(--ag-text); }
-.ms-b.big .ms-text { font-size: 4.2rem; line-height: 1.15; }
-.ms-b.big time { color: var(--ag-text-faint); opacity: 1; }
-.ms-take { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border-radius: 99px; cursor: pointer;
-  font: inherit; font-size: 1.3rem; font-weight: 600; color: var(--ag-bad); background: color-mix(in srgb, var(--ag-bad) 12%, var(--ag-surface));
-  border: 1px solid color-mix(in srgb, var(--ag-bad) 40%, transparent); }
-.ms-take svg { width: 16px; height: 16px; }
-.ms-seen { font-size: 1.1rem; color: var(--ag-text-faint); margin-right: 4px; }
-.ms-compose { flex: none; display: flex; align-items: flex-end; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
-.ms-in { flex: 1; min-width: 0; min-height: 46px; max-height: 120px; resize: none; padding: 11px 16px; border-radius: 23px;
+.ms-compose { display: flex; align-items: flex-end; gap: 8px; }
+.ms-in { flex: 1; min-width: 0; min-height: 46px; max-height: 96px; resize: none; padding: 11px 16px; border-radius: 23px;
   font: inherit; font-size: max(16px, 1.6rem); line-height: 1.4; color: var(--ag-text); background: var(--ag-well); border: 1px solid var(--ag-line); }
 .ms-in:focus { outline: none; border-color: var(--ag-accent); }
 .ms-in::placeholder { color: var(--ag-text-faint); }
@@ -1508,17 +1534,11 @@ html.ms-locked, html.ms-locked body { overflow: hidden; }
   color: var(--ag-on-acc); background: var(--ag-accent); transition: transform 0.1s; }
 .ms-send svg { width: 22px; height: 22px; }
 .ms-send:active { transform: scale(0.9); }
-@media (min-width: 700px) {
-  .ms-scrim { align-items: center; padding: 28px; }
-  .ms-sheet { max-width: 520px; height: min(80vh, 760px); border-bottom: 1px solid var(--ag-line); border-radius: 20px;
-    transform: translateY(14px) scale(0.98); opacity: 0; transition: transform 0.25s var(--ag-ease), opacity 0.2s; }
-  .ms-scrim.open .ms-sheet { transform: none; opacity: 1; }
-  .ms-grip { display: none; }
-  .ms-head { padding-top: 12px; }
-}
+.ms-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) {
   .ms-fab.unread::after { animation: none; }
-  .ms-sheet, .ms-pop, .ms-scrim { transition: none; }
+  .ms-fab, .ms-pop, .ms-pop.away, .ms-box, .ms-ring, .ms-way, .ms-puck, .ms-dial::before { transition: none; }
+  .ms-ring.open .ms-way { transition-delay: 0s; }
 }
 
 @keyframes ag-blink { 50% { opacity: 0.35; } }
