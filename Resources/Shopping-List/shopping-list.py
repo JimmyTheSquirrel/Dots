@@ -38,6 +38,10 @@ this port.
   POST /staples/delete  {id}
   POST /groups/save     {id?, name}   a group of usuals; one per name
   POST /groups/delete   {id}          its usuals are left with no group
+  POST /aisles/order    {order: ["dairy", "produce", ...]}   the order the list's
+                        aisles are walked in, shared by both phones. Absolute,
+                        so a retry is harmless; [] goes back to the usual order.
+                        Aisles it leaves out keep their usual place after it.
 
 Every POST answers {ok, state} (or {ok: false, error}) and needs `X-Dash: 1`.
 
@@ -436,6 +440,7 @@ def snapshot():
         "recipes": sorted(_state["recipes"], key=lambda r: r["name"].lower()),
         "staples": sorted(_state["staples"], key=lambda r: r["name"].lower()),
         "groups": _state.get("groups", []),
+        "aisles": _state.get("aisles", []),
         "history": [[h["name"], h.get("cat", "other"), h.get("n", 1), h.get("at", 0)] for h in hist[:SENT_HISTORY]],
     }
 
@@ -810,6 +815,25 @@ def op_staple_delete(body):
 GROUP_LEN = 40
 
 
+AISLES_MAX = 40
+
+
+def op_aisles_order(body):
+    """The shop's own walk (Kit-Kat, 2026-12-11). Just ids, in order: the
+    dashboards know their labels, and one they don't know is drawn under Other."""
+    order = body.get("order")
+    if not isinstance(order, list) or len(order) > AISLES_MAX:
+        raise Refused(400, "order must be a list of aisles")
+    out = []
+    for c in order:
+        if not isinstance(c, str) or not CAT_RE.match(c):
+            raise Refused(400, "not an aisle: %r" % (c,))
+        if c not in out:
+            out.append(c)
+    _state["aisles"] = out
+    return {}
+
+
 def op_group_save(body):
     gid, name = clean_id(body.get("id")), clean(body.get("name"), GROUP_LEN)
     if not name:
@@ -855,6 +879,7 @@ OPS = {
     "staples/delete": op_staple_delete,
     "groups/save": op_group_save,
     "groups/delete": op_group_delete,
+    "aisles/order": op_aisles_order,
 }
 
 

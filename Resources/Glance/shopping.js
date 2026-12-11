@@ -68,6 +68,17 @@
   var AISLE = {};
   AISLES.forEach(function (a, i) { AISLE[a[0]] = { i: i, icon: a[1], label: a[2] }; });
   function aisleOf(cat) { return AISLE[cat] ? cat : "other"; }
+  // …or the order of YOUR shop (Kit-Kat, 2026-12-11): the server keeps one
+  // order for both phones (s.aisles, aisles/order). Aisles it doesn't name
+  // keep their usual place after it, so an aisle added here later still shows.
+  function aisleList(s) {
+    var seen = {}, out = [];
+    ((s && s.aisles) || []).forEach(function (c) { if (AISLE[c] && !seen[c]) { seen[c] = 1; out.push(AISLES[AISLE[c].i]); } });
+    AISLES.forEach(function (a) { if (!seen[a[0]]) out.push(a); });
+    return out;
+  }
+  var RANK = {};   // aisle → its place in that order; set on every render
+  function ranks(s) { RANK = {}; aisleList(s).forEach(function (a, i) { RANK[a[0]] = i; }); }
 
   // Which aisle a name belongs in: the aisle it was last filed under (someone
   // may have moved it — that's remembered on the server), then a phrase, then
@@ -361,6 +372,7 @@
     if (!srv) return null;
     var s = { sid: srv.sid, v: srv.v, recipes: srv.recipes, staples: srv.staples || [], history: srv.history,
       groups: (srv.groups || []).map(function (g) { return Object.assign({}, g); }),
+      aisles: (srv.aisles || []).slice(),
       items: srv.items.map(function (i) { return Object.assign({}, i); }) };
     queue.forEach(function (o) { if (o.apply) { try { o.apply(s); } catch (_) { /* a stale change: skip it */ } } });
     return s;
@@ -600,7 +612,10 @@
     next: svg('<path d="M9 6l6 6-6 6"/>', "sh-next"),
     pencil: svg('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>'),
     flag: svg('<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>'),
-    tick: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>')   // a plain tick (I.check is the animated one in .sh-box)
+    tick: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),  // a plain tick (I.check is the animated one in .sh-box)
+    up: svg('<path d="M6 15l6-6 6 6"/>'),
+    down: svg('<path d="M6 9l6 6 6-6"/>'),
+    order: svg('<path d="M7 4v16M3.5 7.5L7 4l3.5 3.5M17 20V4M13.5 16.5L17 20l3.5-3.5"/>')
   };
   var EMOJI = ("🍝 🍛 🍜 🍲 🥘 🫕 🍳 🥗 🌮 🌯 🫔 🥙 🧆 🍕 🍔 🌭 🍟 🥪 🍗 🍖 🥩 🥓 🐟 🍤 🦐 🦀 🍣 🍱 🍙 🥟 🍢 🍚 🥞 🧇 " +
     "🥐 🥯 🍞 🥖 🧀 🥚 🍰 🧁 🍪 🥧 🍩 🍨 🥣 🍎 🍓 🍌 🥦 🥕 🌽 🌶️ 🥑 🍄 🥔 🍠 🎃 🌿 🥡 🍽️").split(" ");
@@ -916,7 +931,7 @@
         '<b>Got everything</b>Clear the trolley when you\'re home.</div>' });
     }
     todo.forEach(function (it) { (groups[aisleOf(it.cat)] = groups[aisleOf(it.cat)] || []).push(it); });
-    AISLES.forEach(function (a) {
+    aisleList(s).forEach(function (a) {
       var g = groups[a[0]];
       if (!g) return;
       g.sort(function (x, y) { return (x.at - y.at) || (x.id < y.id ? -1 : 1); });
@@ -947,8 +962,9 @@
         : '<span class="sh-count">' + (todo.length ? '<b>' + todo.length + '</b> to get' : 'Nothing to get') +
             (got.length ? ' · <b>' + got.length + '</b> in the trolley' : '') +
             (flagged ? ' · <em>' + I.flag + flagged + ' to check</em>' : '') + '</span>') +
-      (s.items.length ? '<button type="button" class="sh-btn ghost sm bad' + (armed ? " armed" : "") + '" data-sh-clearall>' +
-        (armed ? "Tap again to clear" : "Clear list") + '</button>' : ''));
+      (s.items.length ? '<span class="sh-foot-btns"><button type="button" class="sh-btn ghost sm" data-sh-aisles>' + I.order + 'Aisle order</button>' +
+        '<button type="button" class="sh-btn ghost sm bad' + (armed ? " armed" : "") + '" data-sh-clearall>' +
+        (armed ? "Tap again to clear" : "Clear list") + '</button></span>' : ''));
   }
 
   // While typing in the add box: pantry things that match (with their usual
@@ -1134,7 +1150,7 @@
     return '<div class="sh-field"><span class="sh-label">' + esc(label) + (hint ? '<small>' + esc(hint) + '</small>' : '') + '</span>' + html + '</div>';
   }
   function aisleChips(sel) {
-    return AISLES.map(function (a) {
+    return aisleList(current()).map(function (a) {
       return '<button type="button" class="sh-opt' + (sel === a[0] ? " on" : "") + '" data-pick-cat="' + a[0] + '" aria-pressed="' + (sel === a[0]) + '">' +
         '<span aria-hidden="true">' + a[1] + '</span>' + esc(a[2]) + '</button>';
     }).join("");
@@ -1205,6 +1221,7 @@
   //   group   a group of usuals: name, delete
   //   cook    a recipe to shop for: tick what's needed → Add N to the list
   //   recipe  the recipe editor: picture, name, ingredient rows, notes
+  //   aisles  the order the list's aisles go in: ▲ ▼ each, Usual order, Save
   // Editors are drawn ONCE when opened (the other phone's changes can't wipe
   // what's being typed); cook shows live state and is repainted with
   // everything else (paintSheet). Unsaved typing asks before it's thrown away.
@@ -1340,6 +1357,46 @@
     closeSheet(true);
   }
 
+  // ── aisle order: a sheet of the aisles, each with ▲ ▼ ───────────────────
+  // Moves stay in the sheet until Save. The usual order is saved as [] so it
+  // stays "the usual" even if the aisles here change later.
+  function openAisles() {
+    openSheet({ kind: "aisles", icon: "🛒", title: "Aisle order",
+      sub: "The way you walk your shop. The list follows it, on both phones.", body: "",
+      foot: '<button type="button" class="sh-btn ghost" data-aisle-reset>Usual order</button>' +
+        '<button type="button" class="sh-btn go" data-aisle-save>Save</button>' });
+    SH.order = aisleList(current()).map(function (a) { return a[0]; });
+    drawAisles();
+  }
+  function drawAisles(focus) {
+    var o = SH.order, n = o.length, todo = {};
+    (current().items || []).forEach(function (it) { if (!it.done) todo[aisleOf(it.cat)] = (todo[aisleOf(it.cat)] || 0) + 1; });
+    SE.body.innerHTML = '<ol class="sha-list">' + o.map(function (c, i) {
+      var a = AISLE[c];
+      return '<li class="sha-row' + (SH.moved === c ? " moved" : "") + '"><span class="sha-n">' + (i + 1) + '</span>' +
+        '<span class="sha-i" aria-hidden="true">' + a.icon + '</span><span class="sha-t"><b>' + esc(a.label) + '</b>' +
+          (todo[c] ? '<small>' + plural(todo[c], "thing", "things") + ' on the list</small>' : '') + '</span>' +
+        '<button type="button" class="sha-mv" data-aisle-up="' + i + '" aria-label="' + esc("Move " + a.label + " up") + '"' + (i ? '' : ' disabled') + '>' + I.up + '</button>' +
+        '<button type="button" class="sha-mv" data-aisle-down="' + i + '" aria-label="' + esc("Move " + a.label + " down") + '"' + (i < n - 1 ? '' : ' disabled') + '>' + I.down + '</button></li>';
+    }).join("") + '</ol>';
+    var f = focus && SE.body.querySelector(focus);
+    if (f && !f.disabled) f.focus();
+  }
+  function moveAisle(i, by) {
+    var o = SH.order, j = i + by;
+    if (j < 0 || j >= o.length) return;
+    var c = o[i]; o[i] = o[j]; o[j] = c;
+    SH.moved = c;
+    markDirty();
+    drawAisles('[data-aisle-' + (by < 0 ? "up" : "down") + '="' + j + '"]');
+  }
+  function saveAisles() {
+    var usual = AISLES.map(function (a) { return a[0]; }).join(","), order = SH.order.join(",") === usual ? [] : SH.order.slice();
+    closeSheet(true);
+    send("aisles/order", { order: order }, function (st) { st.aisles = order.slice(); });
+    say(order.length ? "Aisle order saved" : "Back to the usual aisle order");
+  }
+
   // ── a doubled-up row: Just one / Get both ────────────────────────────────
   // The biggest single ask — "just one" of the thing.
   function baseOf(q) { var p = parseQty(q || "1"); return p.n == null ? 0 : p.n * ({ kg: 1000, L: 1000 }[p.u] || 1); }
@@ -1389,7 +1446,7 @@
     return U;
   }
   function usualSort(a, b) {
-    return (AISLE[aisleOf(a.cat)].i - AISLE[aisleOf(b.cat)].i) || (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1);
+    return (RANK[aisleOf(a.cat)] - RANK[aisleOf(b.cat)]) || (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1);
   }
   function usualTile(x) {
     var t = '<span class="sht-pic" aria-hidden="true">' + pic(iconFor(x)) + '</span>' +
@@ -1979,6 +2036,8 @@
       refresh();
     } else if (t.closest("[data-sh-clear]")) {
       clear("done");
+    } else if (t.closest("[data-sh-aisles]")) {
+      openAisles();
     } else if (t.closest("[data-sh-clearall]")) {
       if (Date.now() - ui.clearArm < 3000) { ui.clearArm = 0; clear("all"); }
       else { ui.clearArm = Date.now(); setTimeout(refresh, 3050); }
@@ -2033,6 +2092,12 @@
     }
     var it, s = current();
     switch (SH.kind) {
+      case "aisles":
+        if ((el = t.closest("[data-aisle-up]"))) moveAisle(+el.getAttribute("data-aisle-up"), -1);
+        else if ((el = t.closest("[data-aisle-down]"))) moveAisle(+el.getAttribute("data-aisle-down"), 1);
+        else if (t.closest("[data-aisle-reset]")) { SH.order = AISLES.map(function (a) { return a[0]; }); SH.moved = null; markDirty(); drawAisles(); }
+        else if (t.closest("[data-aisle-save]")) saveAisles();
+        return;
       case "item":
         if ((el = t.closest("[data-part-void]"))) {
           voidPart(SH.id, el.getAttribute("data-part-void"));
@@ -2251,6 +2316,7 @@
     queued = false;
     var s = current();
     if (!s) return;
+    ranks(s);
     drawList(s); // first: it builds the card the tabs and the trolley bar live in
     drawTabs(s);
     drawProg(s);

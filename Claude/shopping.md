@@ -64,6 +64,14 @@ rock's browser ──► asgard:9558 (tailnet, CORS) ─────────
   the last meaningful word wins, so *chicken stock* is Pantry and *frozen peas* Frozen).
   **Move an item once (⋯ → Aisle) and that name lives there from then on** — the server
   remembers it per name.
+- **Aisle order** (2026-12-11, Kit-Kat). The list's footer has **⇅ Aisle order**: a sheet
+  of the aisles with ▲ ▼ on each (and how many things each has on the list now),
+  **Usual order** and **Save**. One order for both phones — `POST /aisles/order
+  {order: [...]}` stores `state.aisles`, absolute so a retry is harmless — and the
+  usual order is saved as `[]`, so an aisle added to `AISLES` later still shows (one the
+  saved order doesn't name keeps its usual place after it; `aisleList()`). The pantry's
+  tiles sort by the same order within their groups (`RANK`), and so do the aisle chips
+  in an item's sheet. Drag was left out on purpose: ▲ ▼ can't misfire on a phone.
 - **Tick** = tap the **circle**, and only the circle (rock, 2026-12-11: a tap on the name
   kept ticking things by accident — before, the whole row was the tick). The name is a
   button **only when the thing was asked for more than once**: it drops down its requests

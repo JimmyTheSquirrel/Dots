@@ -822,6 +822,25 @@ button.sh-qty { align-self: center; margin-left: 4px; border: 1px solid transpar
 .sh-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; padding-top: 4px;
   font-size: 1.2rem; color: var(--ag-text-faint); }
 .sh-foot:empty { display: none; }
+.sh-foot-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+
+/* the aisle-order sheet: one row per aisle, ▲ ▼ to move it */
+.sha-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.sha-row { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 4px 6px 4px 10px; border-radius: 14px;
+  background: var(--ag-tile); border: 1px solid var(--ag-line-soft); transition: border-color 0.2s, background-color 0.2s; }
+.sha-row.moved { border-color: color-mix(in srgb, var(--acc) 55%, transparent); background: color-mix(in srgb, var(--acc) 8%, var(--ag-tile)); }
+.sha-n { flex: none; width: 1.6em; text-align: right; font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ag-text-faint); }
+.sha-i { flex: none; font-size: 2rem; line-height: 1; }
+.sha-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.sha-t b { font-size: 1.4rem; font-weight: 600; color: var(--ag-text); overflow-wrap: anywhere; }
+.sha-t small { font-size: 1.1rem; color: var(--acc); }
+.sha-mv { flex: none; display: grid; place-items: center; width: 42px; height: 42px; padding: 0; cursor: pointer; color: var(--ag-text);
+  background: none; border: 1px solid var(--ag-line-soft); border-radius: 12px; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  transition: transform 0.08s, opacity 0.2s, border-color 0.2s; }
+.sha-mv svg { width: 20px; height: 20px; stroke-width: 2.4; }
+.sha-mv:active:not(:disabled) { transform: scale(0.9); }
+.sha-mv:disabled { opacity: 0.25; cursor: default; }
+@media (hover: hover) { .sha-mv:hover:not(:disabled) { border-color: var(--acc); color: var(--acc); } }
 .sh-count b { color: var(--ag-text); font-weight: 600; }
 .sh-count em { display: inline-flex; align-items: center; gap: 3px; font-style: normal; font-weight: 700; color: var(--ag-warn); }
 .sh-count em svg { width: 11px; height: 11px; }
