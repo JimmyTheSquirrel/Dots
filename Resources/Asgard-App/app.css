@@ -395,12 +395,18 @@ details.drop[open] > summary .chev { transform: rotate(90deg); }
 .poster .i { width: 2rem; height: 2rem; }
 .poster.sq { height: 3.6rem; }
 .watch-b { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.1rem; }
-.watch-top { display: flex; justify-content: space-between; gap: 0.8rem; align-items: baseline; }
-.watch-top b { font-size: 1.35rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: clip; min-width: 0; }
-.watch-top b { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 1.6rem), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 1.6rem), transparent); }
-.watch-top span { font-size: 1.05rem; color: var(--mut); white-space: nowrap; flex: none; }
-.watch-top span.warn { color: var(--warn); }
-.watch-s { font-size: 1.15rem; color: var(--mut); white-space: nowrap; overflow: hidden; }
+/* who, on what, and how (direct / transcode / Wolf); then the title and the
+   series, wrapping in full */
+.watch-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.7rem; margin-bottom: 0.4rem; }
+.watch-who { display: inline-flex; align-items: center; gap: 0.4rem; max-width: 100%; padding: 0.25rem 0.9rem 0.25rem 0.6rem; border-radius: 99px;
+  background: color-mix(in srgb, var(--pri) 20%, transparent); color: var(--pri); font-size: 1.2rem; }
+.watch-who .i { flex: none; width: 1.35rem; height: 1.35rem; stroke-width: 2; }
+.watch-who b { font-weight: 600; overflow-wrap: anywhere; }
+.watch-dev { font-size: 1.1rem; color: var(--mut); overflow-wrap: anywhere; }
+.watch-tag { margin-left: auto; font-size: 1.05rem; color: var(--mut); white-space: nowrap; }
+.watch-tag.warn { color: var(--warn); }
+.watch-t { font-size: 1.35rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.watch-s { font-size: 1.15rem; color: var(--mut); line-height: 1.35; overflow-wrap: anywhere; }
 .watch-p { display: flex; align-items: center; gap: 1rem; margin-top: 0.5rem; font-size: 1.05rem; color: var(--mut); white-space: nowrap; }
 .watch-p .bar { flex: 1; }
 .watch.paused .bar > i { background: var(--mut); }

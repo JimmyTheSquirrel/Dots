@@ -387,7 +387,7 @@
       items.push({
         poster: p.poster ? jf() + "/Items/" + encodeURIComponent(p.poster) + "/Images/Primary?fillHeight=150&quality=80" : "",
         icon: "play", title: p.title, tag: how, warn: how === "transcode",
-        line: [p.sub, p.user, p.device].filter(Boolean).join(" · "),
+        who: p.user || "", whoIcon: "user", dev: p.device || "", line: p.sub || "",
         pct: 100 * (p.progress || 0), end: p.paused ? "paused" : p.remaining_s != null ? left(p.remaining_s) + " left" : "", paused: p.paused
       });
     });
@@ -395,18 +395,25 @@
       var mode = (x.video || "").replace("x", "×").replace(/@\s*([\d.]+).*/, " · $1 Hz");
       items.push({
         poster: "", icon: "pad", title: x.app, tag: "Wolf" + (mode ? " · " + mode : ""),
-        line: x.client_label || x.client || "", pct: 100, end: x.started ? upFor(Date.now() / 1000 - x.started) : "", wolf: true
+        who: x.client_label || x.client || "", whoIcon: "phone", dev: "", line: "", pct: 100, end: x.started ? upFor(Date.now() / 1000 - x.started) : "", wolf: true
       });
     });
     return items;
   }
+  // Who is watching leads each row, in a pill of its own (rock, 2026-12-11:
+  // at the end of the line a long series name swallowed it), then what, in
+  // full: the title and the series wrap rather than being cut off.
   function watchCard() {
     var items = watchItems();
     var rows = items.map(function (w) {
       return '<div class="watch' + (w.paused ? " paused" : "") + '"><span class="poster' + (w.wolf ? " sq" : "") + '"' +
         (w.poster ? ' style="background-image:url(\'' + esc(w.poster) + '\')"' : "") + ">" + (w.poster ? "" : ic(w.icon)) + "</span>" +
-        '<div class="watch-b"><div class="watch-top"><b>' + esc(w.title) + '</b><span class="' + (w.warn ? "warn" : "") + '">' + esc(w.tag) + "</span></div>" +
-        '<div class="watch-s">' + esc(w.line) + "</div>" +
+        '<div class="watch-b"><div class="watch-top">' +
+        (w.who ? '<span class="watch-who">' + ic(w.whoIcon) + "<b>" + esc(w.who) + "</b></span>" : "") +
+        (w.dev ? '<span class="watch-dev">on ' + esc(w.dev) + "</span>" : "") +
+        '<span class="watch-tag' + (w.warn ? " warn" : "") + '">' + esc(w.tag) + "</span></div>" +
+        '<b class="watch-t">' + esc(w.title) + "</b>" +
+        (w.line ? '<div class="watch-s">' + esc(w.line) + "</div>" : "") +
         '<div class="watch-p">' + bar(w.pct, w.wolf ? "ter" : "") + "<span>" + esc(w.end) + "</span></div></div></div>";
     }).join("");
     return card(head("play", "Watching", "", items.length ? items.length + " now" : "") +
