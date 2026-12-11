@@ -6,7 +6,7 @@
 **Page:** `Resources/MarsBar-App/` — `index.html`, `app.js`, `app.css`, `garden/` (a sky, a
 frame and a blossom per colour), `icon.svg`, `manifest.webmanifest`
 **Shared with rock's app, loaded unchanged:** `Resources/Glance/{dash.js,lights.js,eclipse.js,
-shopping.js,requests.js,cards.css}` + `Resources/Asgard-App/mux.js`; **hers alone:** `net.js`
+shopping.js,requests.js,messages.js,cards.css}` + `Resources/Asgard-App/mux.js`; **hers alone:** `net.js`
 **Plugs:** `Modules/Server/_plugs.nix` (the one inventory — see Safety)
 **URL:** `http://marsbar:1111/` (tailnet only, her own node)
 **Built:** 2026-09-19 as a Glance · rebuilt as an app 2026-12-10, after four design rounds with
@@ -34,6 +34,7 @@ here, the same as rock's.
 | **Shopping** | the shared list, pantry and recipes | `shopping.js` (`data-who="Kit-Kat"`) |
 | **Eclipse** | `ec-main · ec-tv · ec-wolf · ec-ctl · ec-net · ec-log`, then **Asgard's network** (read-only) | `eclipse.js`, `net.js` |
 | **Requests** | her list of changes for rock | `requests.js` (`data-who="Kit-Kat"`) |
+| **Messages** (the round button bottom-left, on every tab) | little messages, hearts and emoji to and from rock | `messages.js` (`data-who="Kit-Kat"`, `data-them="Rock"`) |
 | **Settings** (the cog) | Headings · Your colours · Home (which lights) · The garden · Clock (12/24 h) · **MarsBar as an app** (in an Android browser only, or inside the app when a newer build is out) · About | `app.js` |
 
 The bar on top: **MarsBar**, a **now-playing chip** while the TV plays (a show is named by its
@@ -49,18 +50,19 @@ her browser ──► marsbar:1111 ──► tailscaled-marsbar (userspace netst
                                    ├── /eclipse-api/* → 127.0.0.1:9554  eclipse-control
                                    ├── /net-api/*     → 127.0.0.1:9555  network-panel
                                    ├── /shop-api/*    → 127.0.0.1:9558  shopping-list
-                                   └── /req-api/*     → 127.0.0.1:9561  requests-list
+                                   ├── /req-api/*     → 127.0.0.1:9561  requests-list
+                                   └── /msg-api/*     → 127.0.0.1:9562  messages
 ```
 
 - **One server for both apps.** `marsbar-app` runs `asgard-app.py` with its own env:
   `APP_PORT=8890`, `APP_HOST=127.0.0.1`, `APP_CLIENTS` loopback only (serve connects from
-  127.0.0.1), `APP_DIR` = her files, `APP_PROXY` = her five mounts, and **no `APP_SERVICES`** —
+  127.0.0.1), `APP_DIR` = her files, `APP_PROXY` = her six mounts, and **no `APP_SERVICES`** —
   so `/app-api/services` answers 404 here and the names of Asgard's containers never reach her
   page. ⚠ **A change to `asgard-app.py` is a change to both dashboards.**
 - **Taps go down the serve mounts** straight to the backends. **Streams go through the app**:
-  `mux.js` (with `data-mounts="/ha /eclipse-api /net-api /shop-api /req-api"`) stands in for
+  `mux.js` (with `data-mounts="/ha /eclipse-api /net-api /shop-api /req-api /msg-api"`) stands in for
   `EventSource`, and the server opens each stream on loopback and carries them all down one
-  connection (`/app-api/mux`). A browser keeps six connections to an origin; five or six
+  connection (`/app-api/mux`). A browser keeps six connections to an origin; six
   streams opened one by one would starve her taps.
 - **`config.json`** is written by `marsbar.nix` from `_plugs.nix`: `links` (Jellyfin,
   Jellyseerr, Shelfarr), `group`, `lights`, `bulbs`, `presets`, `customChannels`,
@@ -145,9 +147,9 @@ asked for the config — a blank app (fixed 2026-12-10, found testing the phone 
   Snow, Sakura, Starry night, Spooky, Ocean, and the living crowns (`theme.js`, `cats.*`,
   `fx.*`, `garden.js`, all deleted). The four gardens are the colour choice now. They are in
   git history (*Retired: the Glance*, below) if she misses one.
-- **Shopping's Edit order** (her own aisle order) — not built yet; it needs `shopping-list.py`
-  and the shared `shopping.js`.
-- **Notifications** — as on rock's app, a page can't send them without a push service.
+- **Notifications** — as on rock's app, a page can't send them without a push service. For
+  messages, the phone app could hold the stream itself (`Claude/messages.md` → *Phone
+  notifications*).
 
 ---
 
@@ -161,6 +163,11 @@ through her `/shop-api` mount), so a tick on either is on the other at once. `Cl
 what she would like changed or fixed, one thing per entry. The same list as rock's (`requests.js`
 through `/req-api`), where he copies them into a Claude Code session and takes them off. Tap an
 entry to change its words, × to take it off (Undo). `Claude/requests.md`.
+
+**Messages** (2026-12-11, her request): the round button bottom-left on every tab opens a chat
+with rock: bubbles, a row of quick emoji, hearts that float up. A message that comes in while
+the app is open pops up by the button; missed ones are a count on it. No phone notifications.
+The same chat as his (`messages.js` through `/msg-api`). `Claude/messages.md`.
 
 ## Shelfarr on her dashboard (added 2026-11-14)
 
@@ -457,7 +464,7 @@ and it must go in the other**, exactly like the Eclipse cards.
 
 ## Testing it without Asgard
 
-The three stdlib backends (network-panel, shopping-list, requests-list) run anywhere;
+The four stdlib backends (network-panel, shopping-list, requests-list, messages) run anywhere;
 ha-bridge and eclipse-control need Asgard (Home Assistant, the Pi), so stand in for those
 with something that sends the same events (shapes in each backend's source; `eclipse.js` reads
 them field by field, and Home's TV card reads `tv`: `{ok, playing: [{title, sub, poster,
@@ -466,18 +473,19 @@ progress, remaining_s, paused, …}]}`).
 ```bash
 W=$(mktemp -d); R=$PWD/Resources
 for f in index.html app.js app.css manifest.webmanifest icon.svg garden; do ln -s $R/MarsBar-App/$f $W/$f; done
-for f in dash.js lights.js eclipse.js net.js shopping.js requests.js cards.css; do ln -s $R/Glance/$f $W/$f; done
+for f in dash.js lights.js eclipse.js net.js shopping.js requests.js messages.js cards.css; do ln -s $R/Glance/$f $W/$f; done
 ln -s $R/Asgard-App/mux.js $W/mux.js
 # config.json and fonts/: copy them out of a build of the module (the linkFarm), or write a
 # config.json by hand. ⚠ Rename the lamps in a test copy — screenshots get passed around.
 
 SHOP_PORT=19558 SHOP_STATE=/tmp/shop.json python3 $R/Shopping-List/shopping-list.py &
 REQ_PORT=19561 REQ_STATE=/tmp/req.json python3 $R/Requests-List/requests-list.py &
+MSG_PORT=19562 MSG_STATE=/tmp/msg.json python3 $R/Messages/messages.py &
 NETPANEL_PORT=19555 NETPANEL_IFACE=eth0 NETPANEL_RESULT=/tmp/latest.json \
   NETPANEL_HISTORY=/tmp/history.jsonl python3 $R/Network-Panel/network-panel.py &
 # + stand-ins for ha-bridge on 19556 and eclipse-control on 19554
 APP_PORT=18890 APP_HOST=127.0.0.1 APP_CLIENTS=127.0.0.0/8 APP_DIR=$W \
-  APP_PROXY='{"/ha":19556,"/eclipse-api":19554,"/net-api":19555,"/shop-api":19558,"/req-api":19561}' \
+  APP_PROXY='{"/ha":19556,"/eclipse-api":19554,"/net-api":19555,"/shop-api":19558,"/req-api":19561,"/msg-api":19562}' \
   python3 $R/Asgard-App/asgard-app.py
 ```
 

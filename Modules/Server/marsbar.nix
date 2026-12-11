@@ -13,7 +13,7 @@
   #   page     Resources/MarsBar-App/               (index.html, app.js, app.css,
   #            garden/, icon)
   #   shared   Resources/Glance/                    (dash.js, lights.js, eclipse.js,
-  #            net.js, shopping.js, requests.js, cards.css — SHARED with rock's
+  #            net.js, shopping.js, requests.js, messages.js, cards.css — SHARED with rock's
   #            app, unchanged) + Resources/Asgard-App/mux.js
   #
   # Lives on its OWN tailnet node (`marsbar`), not on Asgard's. That is the whole
@@ -29,14 +29,15 @@
   #                                      ├── /eclipse-api/* → 127.0.0.1:9554  eclipse-control
   #                                      ├── /net-api/*     → 127.0.0.1:9555  network-panel
   #                                      ├── /shop-api/*    → 127.0.0.1:9558  shopping-list
-  #                                      └── /req-api/*     → 127.0.0.1:9561  requests-list
+  #                                      ├── /req-api/*     → 127.0.0.1:9561  requests-list
+  #                                      └── /msg-api/*     → 127.0.0.1:9562  messages
   #
   # Her taps go straight down those mounts to the backends. Her STREAMS go to
   # the app (/app-api/mux, under `/`), which opens each one on loopback through
   # the same ports (APP_PROXY below) and sends them all down one connection —
-  # a browser keeps six to an origin, and five streams would starve her taps.
+  # a browser keeps six to an origin, and six streams would starve her taps.
   #
-  # Only the app binds loopback-only. The other five are shared with rock's
+  # Only the app binds loopback-only. The other six are shared with rock's
   # app and with tools that call them over the tailnet (`requests` on
   # Sisyphus), so they listen on 0.0.0.0 — kept off the LAN by the firewall
   # (none of their ports is in allowedTCPPorts; only tailscale0 is trusted).
@@ -52,6 +53,7 @@
     netPort = 9555;     # network-panel from Modules/Server/network.nix (Asgard's live throughput)
     shopPort = 9558;    # shopping-list from Modules/Server/shopping.nix (the list you share)
     reqPort = 9561;     # requests-list from Modules/Server/requests.nix (her requests for rock)
+    msgPort = 9562;     # messages from Modules/Server/messages.nix (the little messages to rock)
 
     tsDir = "/run/tailscale-marsbar";
     tsSocket = "${tsDir}/tailscaled.sock";
@@ -131,7 +133,7 @@
     own = [ "index.html" "app.js" "app.css" "manifest.webmanifest" "icon.svg" ]
       ++ lib.concatMap (k: [ "garden/sky-${k}.svg" "garden/frame-${k}.svg" "garden/bloom-${k}.svg" ])
         [ "lavender" "cherry" "lagoon" "moon" ];
-    fromShared = [ "dash.js" "lights.js" "eclipse.js" "net.js" "shopping.js" "requests.js" "cards.css" ];
+    fromShared = [ "dash.js" "lights.js" "eclipse.js" "net.js" "shopping.js" "requests.js" "messages.js" "cards.css" ];
 
     # The heading fonts she can pick (Settings → Headings), and the handwriting
     # of Home's date and the shopping card's headings (cards.css's @font-face
@@ -172,6 +174,7 @@
       "/net-api" = netPort;
       "/shop-api" = shopPort;
       "/req-api" = reqPort;
+      "/msg-api" = msgPort;
     };
   in {
     # Her Android app (phone-apps.nix, in nixosModules.server — which every
@@ -330,6 +333,9 @@
 
         # Her requests list (Modules/Server/requests.nix), the same way.
         ${ts} serve --bg --http=${toString servePort} --set-path=/req-api http://127.0.0.1:${toString reqPort}
+
+        # The little messages to and from rock (Modules/Server/messages.nix).
+        ${ts} serve --bg --http=${toString servePort} --set-path=/msg-api http://127.0.0.1:${toString msgPort}
 
         # HTTP ONLY — deliberately no HTTPS/443 here.
         #

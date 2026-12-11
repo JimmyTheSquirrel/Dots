@@ -1404,6 +1404,121 @@ html.sh-locked, html.sh-locked body { overflow: hidden; }
 }
 @media (prefers-reduced-motion: reduce) { .rq-row { transition: none; } }
 
+/* ── Messages (messages.js): rock ⇄ Kit-Kat, on both apps. The round button
+   sits bottom-left above the navbar (z 25: over the bar, under the apps'
+   own sheets); the chat is a sheet like the shopping one (z 85). Yours are
+   the accent colour on the right, theirs a tile on the left. Claude/messages.md */
+html.ms-locked, html.ms-locked body { overflow: hidden; }
+.ms-fab { position: fixed; z-index: 25; left: 1.6rem; bottom: var(--ms-bottom, calc(env(safe-area-inset-bottom) + 9.2rem));
+  display: grid; place-items: center; width: 5.4rem; height: 5.4rem; padding: 0; border-radius: 50%; cursor: pointer;
+  color: var(--ag-accent); background: var(--ag-pop); border: 1px solid var(--ag-line);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5);
+  box-shadow: 0 0.8rem 2.4rem rgb(0 0 0 / 0.35); -webkit-tap-highlight-color: transparent; transition: transform 0.12s, background-color 0.2s, color 0.2s; }
+.ms-fab svg { width: 2.6rem; height: 2.6rem; }
+.ms-fab:active { transform: scale(0.92); }
+.ms-fab.unread { color: var(--ag-on-acc); background: var(--ag-accent); border-color: transparent; }
+.ms-fab.unread::after { content: ""; position: absolute; inset: -1px; border-radius: 50%; border: 2px solid var(--ag-accent);
+  animation: ag-pulse 1.8s ease-out infinite; pointer-events: none; }
+.ms-badge { position: absolute; top: -0.4rem; right: -0.4rem; min-width: 2.2rem; height: 2.2rem; padding: 0 0.6rem; border-radius: 1.1rem;
+  font: 700 1.2rem/2.2rem system-ui, sans-serif; font-style: normal; text-align: center; color: #fff; background: var(--ag-bad);
+  box-shadow: 0 0 0 2px var(--ag-surface); }
+.ms-badge[hidden] { display: none; }
+/* a message that comes in while the chat is shut, beside the button */
+.ms-pop { position: fixed; z-index: 26; left: 8rem; right: 1.6rem; bottom: var(--ms-bottom, calc(env(safe-area-inset-bottom) + 9.2rem));
+  width: fit-content; max-width: 32rem; display: flex; flex-direction: column; align-items: flex-start; gap: 0.2rem; text-align: left;
+  padding: 0.9rem 1.4rem 1rem; border-radius: 1.8rem 1.8rem 1.8rem 0.5rem; cursor: pointer; font-size: 1.4rem; color: var(--ag-text);
+  background: var(--ag-surface); border: 1px solid var(--ag-line); box-shadow: 0 1rem 3rem rgb(0 0 0 / 0.45);
+  opacity: 0; transform: translateX(-1rem) scale(0.96); transform-origin: left bottom; transition: opacity 0.22s, transform 0.25s var(--ag-ease); }
+.ms-pop[hidden] { display: none; }
+.ms-pop:not(.show) { pointer-events: none; }
+.ms-pop.show { opacity: 1; transform: none; }
+.ms-pop b { font-size: 1.1rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ag-accent); }
+.ms-pop span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; line-height: 1.35; }
+.ms-pop span.big { font-size: 3rem; line-height: 1.15; }
+/* hearts floating up */
+.ms-air { position: fixed; inset: 0; z-index: 90; pointer-events: none; overflow: hidden; }
+.ms-air i { position: absolute; font-style: normal; font-size: 2.4rem; line-height: 1; opacity: 0;
+  transform: translate(-50%, -50%) scale(var(--s, 1)); animation: ms-rise 2.4s ease-out forwards; }
+@keyframes ms-rise {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(calc(var(--s, 1) * 0.4)); }
+  12% { opacity: 1; transform: translate(-50%, -80%) scale(var(--s, 1)); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--dx, 0px)), -34rem) scale(var(--s, 1)) rotate(-12deg); }
+}
+/* the chat */
+.ms-scrim { position: fixed; inset: 0; z-index: 85; display: flex; align-items: flex-end; justify-content: center;
+  background: rgb(0 0 0 / 0); transition: background-color 0.25s; -webkit-tap-highlight-color: transparent; }
+.ms-scrim[hidden] { display: none; }
+.ms-scrim.open { background: rgb(0 0 0 / 0.55); }
+.ms-sheet { position: relative; display: flex; flex-direction: column; width: 100%; max-width: 640px; height: min(82vh, 720px);
+  max-height: calc(100vh - 24px); font-size: 1.5rem; color: var(--ag-text);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ag-accent) 8%, var(--ag-surface)), var(--ag-surface) 140px) var(--ag-surface);
+  border: 1px solid var(--ag-line); border-bottom: none; border-radius: 22px 22px 0 0;
+  box-shadow: 0 -24px 60px -24px rgb(0 0 0 / 0.85); transform: translateY(100%); transition: transform 0.3s var(--ag-ease); }
+.ms-scrim.open .ms-sheet { transform: none; }
+.ms-grip { flex: none; width: 42px; height: 5px; margin: 8px auto 0; border-radius: 99px; background: var(--ag-line); }
+.ms-head { flex: none; display: flex; align-items: center; gap: 12px; padding: 8px 10px 12px 16px; border-bottom: 1px solid var(--ag-line-soft); }
+.ms-av { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; font-size: 1.8rem; font-weight: 700;
+  color: var(--ag-on-acc); background: var(--ag-accent); }
+.ms-tt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.ms-tt b { font-size: 1.8rem; font-weight: 700; }
+.ms-tt small { font-size: 1.2rem; color: var(--ag-text-faint); }
+.ms-x { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
+  color: var(--ag-text-dim); background: var(--ag-tile); }
+.ms-x svg { width: 20px; height: 20px; }
+.ms-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 4px; padding: 12px 14px 16px;
+  border-bottom: 1px solid var(--ag-line-soft); }
+.ms-empty { margin: auto; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; color: var(--ag-text-faint); font-size: 1.4rem; }
+.ms-empty span { font-size: 4.4rem; line-height: 1.1; margin-bottom: 6px; }
+.ms-empty b { font-size: 1.6rem; color: var(--ag-text-dim); }
+.ms-day { display: flex; justify-content: center; margin: 10px 0 6px; }
+.ms-day span { padding: 3px 10px; border-radius: 99px; font-size: 1.1rem; font-weight: 600; letter-spacing: 0.04em; color: var(--ag-text-faint); background: var(--ag-tile); }
+.ms-row { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.ms-row.mine { align-items: flex-end; }
+.ms-b { position: relative; max-width: 82%; padding: 8px 12px 6px; border-radius: 18px 18px 18px 5px; line-height: 1.38; overflow-wrap: anywhere;
+  background: var(--ag-tile-hi); border: 1px solid var(--ag-line-soft); }
+.ms-b.mine { cursor: pointer; border-radius: 18px 18px 5px 18px; color: var(--ag-on-acc); background: var(--ag-accent); border-color: transparent;
+  -webkit-tap-highlight-color: transparent; }
+.ms-b.pending { opacity: 0.65; }
+.ms-b.sel { box-shadow: 0 0 0 2px var(--ag-surface), 0 0 0 4px var(--ag-accent); }
+.ms-b time { display: block; margin-top: 1px; font-size: 1.05rem; text-align: right; opacity: 0.62; font-variant-numeric: tabular-nums; }
+.ms-b.big { padding: 0 2px; background: none; border-color: transparent; color: var(--ag-text); }
+.ms-b.big .ms-text { font-size: 4.2rem; line-height: 1.15; }
+.ms-b.big time { color: var(--ag-text-faint); opacity: 1; }
+.ms-take { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border-radius: 99px; cursor: pointer;
+  font: inherit; font-size: 1.3rem; font-weight: 600; color: var(--ag-bad); background: color-mix(in srgb, var(--ag-bad) 12%, var(--ag-surface));
+  border: 1px solid color-mix(in srgb, var(--ag-bad) 40%, transparent); }
+.ms-take svg { width: 16px; height: 16px; }
+.ms-seen { font-size: 1.1rem; color: var(--ag-text-faint); margin-right: 4px; }
+.ms-quick { flex: none; display: flex; gap: 4px; overflow-x: auto; padding: 8px 12px 2px; scrollbar-width: none; }
+.ms-quick::-webkit-scrollbar { display: none; }
+/* more than fit on a phone: fade the right edge so the row reads as one that scrolls */
+.ms-quick { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 64px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 64px), transparent); padding-right: 40px; }
+.ms-quick button { flex: none; width: 40px; height: 44px; padding: 0; border: 0; border-radius: 12px; cursor: pointer; font-size: 2.4rem; line-height: 1;
+  background: none; transition: transform 0.1s, background-color 0.15s; }
+.ms-quick button:active { transform: scale(1.25); background: var(--ag-tile-hi); }
+.ms-compose { flex: none; display: flex; align-items: flex-end; gap: 8px; padding: 6px 12px calc(10px + env(safe-area-inset-bottom)); }
+.ms-in { flex: 1; min-width: 0; min-height: 46px; max-height: 120px; resize: none; padding: 11px 16px; border-radius: 23px;
+  font: inherit; font-size: max(16px, 1.6rem); line-height: 1.4; color: var(--ag-text); background: var(--ag-well); border: 1px solid var(--ag-line); }
+.ms-in:focus { outline: none; border-color: var(--ag-accent); }
+.ms-in::placeholder { color: var(--ag-text-faint); }
+.ms-send { flex: none; display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
+  color: var(--ag-on-acc); background: var(--ag-accent); transition: transform 0.1s; }
+.ms-send svg { width: 22px; height: 22px; }
+.ms-send:active { transform: scale(0.9); }
+@media (min-width: 700px) {
+  .ms-scrim { align-items: center; padding: 28px; }
+  .ms-sheet { max-width: 520px; height: min(80vh, 760px); border-bottom: 1px solid var(--ag-line); border-radius: 20px;
+    transform: translateY(14px) scale(0.98); opacity: 0; transition: transform 0.25s var(--ag-ease), opacity 0.2s; }
+  .ms-scrim.open .ms-sheet { transform: none; opacity: 1; }
+  .ms-grip { display: none; }
+  .ms-head { padding-top: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ms-fab.unread::after { animation: none; }
+  .ms-sheet, .ms-pop, .ms-scrim { transition: none; }
+}
+
 @keyframes ag-blink { 50% { opacity: 0.35; } }
 @keyframes ag-spin { to { transform: rotate(360deg); } }
 @keyframes ag-pulse { from { opacity: 0.9; transform: scale(1); } to { opacity: 0; transform: scale(1.35); } }

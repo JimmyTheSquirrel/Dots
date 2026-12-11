@@ -11,7 +11,8 @@
   #   page      Resources/Asgard-App/                (index.html, app.js, app.css,
   #             mux.js, rain.js + rain.fs, minecraft.js/.css, pictures, icon)
   #   shared    Resources/Glance/                    (dash.js, lights.js, eclipse.js,
-  #             shopping.js, requests.js, cards.css — SHARED with MarsBar, unchanged)
+  #             shopping.js, requests.js, messages.js, cards.css — SHARED with MarsBar,
+  #             unchanged)
   #
   # One origin for everything: asgard-app.py serves the page and passes each
   # mount below through to its backend on loopback, so the page needs no CORS
@@ -46,6 +47,7 @@
       "/ha" = 9556;          # ha-bridge (home-assistant.nix): lights, plugs, room
       "/shop-api" = 9558;    # shopping-list (shopping.nix)
       "/req-api" = 9561;     # requests-list (requests.nix)
+      "/msg-api" = 9562;     # messages (messages.nix): to and from Kit-Kat
     } // lib.optionalAttrs minecraft {
       "/mc-api" = 9559;      # minecraft-panel (minecraft.nix)
     };
@@ -140,7 +142,7 @@
       "walls/cove.jpg" "walls/autumn.jpg" "walls/jungle.jpg"
       "minecraft.css"
     ] ++ lib.optionals minecraft [ "minecraft.js" ];
-    fromShared = [ "dash.js" "lights.js" "eclipse.js" "shopping.js" "requests.js" "cards.css" ];
+    fromShared = [ "dash.js" "lights.js" "eclipse.js" "shopping.js" "requests.js" "messages.js" "cards.css" ];
     www = pkgs.linkFarm "asgard-app" (
       lib.genAttrs own (n: app + "/${n}")
       // lib.genAttrs fromShared (n: shared + "/${n}")

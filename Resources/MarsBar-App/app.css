@@ -247,6 +247,11 @@ html.in-settings .navbar button[aria-current="page"] { color: var(--mut); }
 
 #views { padding: calc(var(--top) + 6.4rem) 0 calc(var(--bot) + 9.6rem); }
 html { scroll-padding: calc(var(--top) + 6.4rem) 0 calc(var(--bot) + 9.6rem); }
+/* the messages button (messages.js, Glance/cards.css) sits bottom-left above
+   the navbar: the end of every view clears it, so it never sits on a button */
+:root { --ms-bottom: calc(var(--bot) + 9.2rem); }
+html.has-ms #views { padding-bottom: calc(var(--bot) + 16rem); }
+html.has-ms { scroll-padding-bottom: calc(var(--bot) + 16rem); }
 .stack { display: flex; flex-direction: column; gap: 1.2rem; padding: 0.2rem 1.6rem; max-width: 60rem; margin: 0 auto; }
 .stack > div:empty { display: none; }
 

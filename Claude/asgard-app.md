@@ -6,7 +6,7 @@
 `rain.fs`, `minecraft.js` + `minecraft.css`, `walls/{cove,autumn,jungle}.jpg`, `yggdrasil.png`,
 `icon.svg`, `manifest.webmanifest`
 **Shared with MarsBar, loaded unchanged:** `Resources/Glance/{dash.js,lights.js,eclipse.js,
-shopping.js,requests.js,cards.css}` — and **the server itself**: MarsBar runs this same
+shopping.js,requests.js,messages.js,cards.css}` — and **the server itself**: MarsBar runs this same
 `asgard-app.py` as its own unit (`Claude/marsbar.md`)
 **URL:** `http://asgard:8888/` · for rock only (Kit-Kat's dashboard is MarsBar)
 **Built:** 2026-12-10 — designed on a claude.ai design canvas over seven rounds (the last one
@@ -28,6 +28,7 @@ for now") — a page can't send any without a push service, which would be a new
 | **House** | All off · Lounge room (the group switch, each lamp) · Bedroom (each bulb) · Colour and brightness (a bulb picker, nine swatches, brightness, *Mix your own*) · Power (now, today, the 24 h chart, per plug, **Cost outlook**) · Plugs (each opens into V, A, Wi-Fi, today, a year at this draw) · the room sensor | `app.js` writes the markup with `lights.js`'s `data-ha-*` contract; `lights.js` owns every control |
 | **Eclipse** | the whole Eclipse panel, the same as MarsBar's | `eclipse.js` |
 | **Lists → Shopping / Requests** | the shared shopping list; *Kit-Kat's requests* with Copy | `shopping.js` (`data-who="Rock"`), `requests.js` (`data-who="Rock"`, `data-admin`) |
+| **Messages** (the round button bottom-left, on every view) | little messages, hearts and emoji to and from Kit-Kat | `messages.js` (`data-who="Rock"`, `data-them="Kit-Kat"`) |
 | **Settings** | picture (Cove · Autumn · Jungle — each brings its colours), glass, text size S/M/L, **rain on/off**, Home's Watching and Network cards on/off, °C/°F, Mb/s or MB/s, 12/24 h | `app.js`; kept per phone in `localStorage["asgard-app"]` |
 
 The Minecraft drop-down is there **only while a server has `enable = true`**
@@ -59,6 +60,7 @@ detail. ⚠ **It is MarsBar's server too** (unit `marsbar-app`, loopback :8890, 
    | `/ha` | ha-bridge | 9556 |
    | `/shop-api` | shopping-list | 9558 |
    | `/req-api` | requests-list | 9561 |
+   | `/msg-api` | messages | 9562 |
    | `/mc-api` | minecraft-panel (only while a server is enabled) | 9559 |
 
    So no backend needs a CORS entry for the app — `_origins.nix` lists MarsBar's two origins
@@ -171,16 +173,17 @@ each backend's source; `eclipse.js` and `minecraft.js` read them field by field)
 W=$(mktemp -d); R=$PWD/Resources
 for f in index.html app.js app.css mux.js rain.js rain.fs manifest.webmanifest icon.svg \
          yggdrasil.png minecraft.css minecraft.js walls; do ln -s $R/Asgard-App/$f $W/$f; done
-for f in dash.js lights.js eclipse.js shopping.js requests.js cards.css; do ln -s $R/Glance/$f $W/$f; done
+for f in dash.js lights.js eclipse.js shopping.js requests.js messages.js cards.css; do ln -s $R/Glance/$f $W/$f; done
 # config.json: take it from a build of the module, or write one by hand
 
 SHOP_PORT=19558 SHOP_STATE=/tmp/shop.json python3 $R/Shopping-List/shopping-list.py &
 REQ_PORT=19561 REQ_STATE=/tmp/req.json python3 $R/Requests-List/requests-list.py &
+MSG_PORT=19562 MSG_STATE=/tmp/msg.json python3 $R/Messages/messages.py &
 ASGARD_STATS_PORT=19552 LAN_IFACE=eth0 python3 $R/Asgard-Stats/asgard-stats.py &
 NETPANEL_PORT=19555 NETPANEL_IFACE=eth0 NETPANEL_RESULT=/tmp/latest.json \
   NETPANEL_HISTORY=/tmp/history.jsonl python3 $R/Network-Panel/network-panel.py &
 APP_PORT=18888 APP_HOST=127.0.0.1 APP_DIR=$W \
-  APP_PROXY='{"/stats-api":19552,"/net-api":19555,"/shop-api":19558,"/req-api":19561}' \
+  APP_PROXY='{"/stats-api":19552,"/net-api":19555,"/shop-api":19558,"/req-api":19561,"/msg-api":19562}' \
   python3 $R/Asgard-App/asgard-app.py
 ```
 
