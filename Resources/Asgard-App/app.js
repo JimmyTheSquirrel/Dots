@@ -444,10 +444,14 @@
     var v = st.svc;
     if (!v) return card(head("check", "Services", "", "checking") + empty("Asking each service", "clock"));
     var sv = svcLine();
-    // Each opens the service, as Glance's monitor rows did.
+    // Two to a row, each with its logo (services/, named by asgard-app.nix's
+    // `icon`) and a dot on it for up or down. Each opens the service, as
+    // Glance's monitor rows did.
     var chips = v.services.map(function (x) {
-      return '<a class="' + (x.up ? "" : "down") + '" href="' + esc(svcUrl(x.port)) + '" target="_blank" rel="noopener"><i class="dot' + (x.up ? "" : " bad") + '"></i>' + esc(x.title) +
-        (x.up ? "<small>" + x.ms + " ms</small>" : "<small>down</small>") + "</a>";
+      var logo = /^[a-z0-9-]+\.(svg|png)$/.test(x.icon || "") ? '<img src="services/' + x.icon + '" alt="" decoding="async">' : ic("globe");
+      return '<a class="' + (x.up ? "" : "down") + '" href="' + esc(svcUrl(x.port)) + '" target="_blank" rel="noopener">' +
+        '<span class="svc-ic">' + logo + '<i class="dot' + (x.up ? "" : " bad") + '"></i></span>' +
+        '<span class="svc-t"><b>' + esc(x.title) + "</b><small>" + (x.up ? x.ms + " ms" : "down") + "</small></span></a>";
     }).join("");
     var c = v.containers || [], running = c.filter(function (x) { return x.active === "active"; }).length;
     var rows = c.map(function (x) {

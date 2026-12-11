@@ -119,7 +119,7 @@ def probe(s):
         up = code < 500
     except (OSError, http.client.HTTPException):
         code, up = None, False
-    return {"title": s["title"], "tab": s.get("tab", ""), "port": s["port"], "up": up,
+    return {"title": s["title"], "tab": s.get("tab", ""), "icon": s.get("icon", ""), "port": s["port"], "up": up,
             "code": code, "ms": round((time.monotonic() - t0) * 1000)}
 
 

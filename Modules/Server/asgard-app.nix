@@ -55,25 +55,26 @@
     # ── SERVICES — the "13 of 13 up" check and the links under it ───────────
     # One HTTP GET each (anything under 500 is up: a login page's 401, a
     # redirect) every 30 s at most, however many phones are open; each chip
-    # opens the service. Was Glance's monitor list (it had an icon column).
-    # Add a service HERE.
+    # opens the service. Was Glance's monitor list. `icon` is a file in
+    # Resources/Asgard-App/services/ (its README says where each came from).
+    # Add a service HERE, and its icon there.
     services = [
-      { title = "Jellyfin";       port = jellyfinPort; tab = "Media"; }
-      { title = "Jellyseerr";     port = 5055;  tab = "Media"; }
-      { title = "Immich";         port = 2283;  tab = "Media"; }
-      { title = "Audiobookshelf"; port = 13378; tab = "Media"; }
-      { title = "Suwayomi";       port = 4567;  tab = "Media"; }
-      { title = "SABnzbd";        port = sabPort; tab = "Downloads"; }
-      { title = "Prowlarr";       port = 9696;  tab = "Downloads"; }
-      { title = "Sonarr";         port = 8989;  tab = "Arr"; }
-      { title = "Radarr";         port = 7878;  tab = "Arr"; }
-      { title = "Lidarr";         port = 8686;  tab = "Arr"; }
-      { title = "Shelfarr";       port = 5056;  tab = "Arr"; }
-      { title = "FileBrowser";    port = 8081;  tab = "Management"; }
+      { title = "Jellyfin";       port = jellyfinPort; icon = "jellyfin.svg";       tab = "Media"; }
+      { title = "Jellyseerr";     port = 5055;  icon = "jellyseerr.svg";     tab = "Media"; }
+      { title = "Immich";         port = 2283;  icon = "immich.svg";         tab = "Media"; }
+      { title = "Audiobookshelf"; port = 13378; icon = "audiobookshelf.svg"; tab = "Media"; }
+      { title = "Suwayomi";       port = 4567;  icon = "suwayomi.svg";       tab = "Media"; }
+      { title = "SABnzbd";        port = sabPort; icon = "sabnzbd.svg";      tab = "Downloads"; }
+      { title = "Prowlarr";       port = 9696;  icon = "prowlarr.svg";       tab = "Downloads"; }
+      { title = "Sonarr";         port = 8989;  icon = "sonarr.svg";         tab = "Arr"; }
+      { title = "Radarr";         port = 7878;  icon = "radarr.svg";         tab = "Arr"; }
+      { title = "Lidarr";         port = 8686;  icon = "lidarr.svg";         tab = "Arr"; }
+      { title = "Shelfarr";       port = 5056;  icon = "shelfarr.png";       tab = "Arr"; }
+      { title = "FileBrowser";    port = 8081;  icon = "filebrowser.svg";    tab = "Management"; }
       # Answers 302 on / until HA's onboarding is finished, which counts as up.
-      { title = "Home Assistant"; port = haPort; tab = "Management"; }
+      { title = "Home Assistant"; port = haPort; icon = "home-assistant.svg"; tab = "Management"; }
       # ttyd (ttyd.nix): was Glance's Terminal page, an iframe; a link now.
-      { title = "Terminal";       port = 7681;  tab = "Management"; }
+      { title = "Terminal";       port = 7681;  icon = "terminal.svg";       tab = "Management"; }
     ];
 
     # ── Electricity ─────────────────────────────────────────────────────────
@@ -149,6 +150,8 @@
       // lib.genAttrs fromShared (n: shared + "/${n}")
       // {
         "config.json" = appConfig;
+        # The Services card's logos (services/README.md), the folder whole.
+        "services" = app + "/services";
         "icon-192.png" = "${icons}/icon-192.png";
         "icon-512.png" = "${icons}/icon-512.png";
         # The Android app, signed on this machine by phone-apps.nix (a 404

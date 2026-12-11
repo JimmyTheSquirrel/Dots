@@ -23,7 +23,7 @@ for now") — a page can't send any without a push service, which would be a new
 | Tab | What | Drawn by |
 |---|---|---|
 | **Home** | day and time · the Asgard card (CPU, CPU temp, memory, **Room temp** rings; "N of N up"; opens Server) · **Watching** (Jellyfin streams with posters, Wolf streams) · **Network** (live ↓/↑, the last speed test) | `app.js` |
-| **Server → System** | Right now (three big rings, fans) · CPU (the history since the page opened, per-thread bars) · Memory · Drives (the pool, each disk, SMART, asleep/spinning) · **Services** (a chip per service, each a link to it; the podman containers) · **Downloads** (SABnzbd queue, today/week) · **Minecraft** drop-down, last | `app.js`; the drop-down's inside is `minecraft.js` |
+| **Server → System** | Right now (three big rings, fans) · CPU (the history since the page opened, per-thread bars) · Memory · Drives (the pool, each disk, SMART, asleep/spinning) · **Services** (two to a row, each with its logo and an up/down dot on it, a link to the service; the podman containers below) · **Downloads** (SABnzbd queue, today/week) · **Minecraft** drop-down, last | `app.js`; the drop-down's inside is `minecraft.js` |
 | **Server → Network** | Traffic (LAN ↓/↑ since the page opened, Tailscale, latency) · Speed tests (Run now; *Past results*: per-day chart, 7 d / 30 d / All, ↓/↑/ping, each day opens into its runs, Export CSV, Clear) · Tailnet (the Yggdrasil banner, every node) | `app.js` |
 | **House** | All off · Lounge room (the group switch, each lamp) · Bedroom (one switch for both bulbs — the `light.bedroom_lamps` group — then each) · Colour and brightness (a bulb picker, nine swatches, brightness, *Mix your own*) · Power (now, today, the 24 h chart, per plug, **Cost outlook**) · Plugs (each opens into V, A, Wi-Fi, today, a year at this draw) · the room sensor | `app.js` writes the markup with `lights.js`'s `data-ha-*` contract; `lights.js` owns every control |
 | **Eclipse** | the whole Eclipse panel, the same as MarsBar's | `eclipse.js` |
@@ -74,6 +74,18 @@ detail. ⚠ **It is MarsBar's server too** (unit `marsbar-app`, loopback :8890, 
 4. **`/app-api/services`** — probes every entry of the `services` list in `asgard-app.nix`
    (any answer below 500 is up) and lists `podman-*.service`, cached 30 s. With
    `APP_SERVICES` empty (MarsBar) the route answers 404.
+   - Each entry's **`icon`** is a file in `Resources/Asgard-App/services/`, served at
+     `/services/` (the folder is linked whole). They are the **selfh.st** logos the old
+     Glance used (`sh:jellyfin` …), kept in the repo so the card needs no internet;
+     FileBrowser's is from dashboard-icons and Terminal's was drawn here. Sources,
+     commits and licences: that folder's `README.md`. **A new service needs an icon
+     there too**; without one (or with a name that isn't `name.svg`/`name.png`) it
+     gets the globe.
+   - rock (2026-12-11): *"I hate how there's no icon for the services and also that
+     they're stacked all over each other"*. So they're a grid, two to a row, like the
+     containers. ⚠ The tile is sized so **"Audiobookshelf" fits whole on a 360 px
+     phone** (it needs ~92 px at 1.2rem): a bigger logo or more padding breaks it
+     mid-word.
 
 **`asgard-app.nix`** writes `config.json` from `_plugs.nix` (plugs, the group, bulbs, presets,
 the custom channels, the room sensor), the Jellyfin URL, SABnzbd's port, the tariff (`rate`,
@@ -141,7 +153,7 @@ The build, the signing on Asgard and updates: `Claude/phone-apps.md`.
 - **Notifications** ("Tell me when") — see the top.
 - **The admin Glance's extras** — the HUD, the colour picker and skins, the ravens and the
   garden skin, the fun themes; the app's look is its three pictures.
-- **The Terminal page** — ttyd in an iframe; now a chip on Services that opens `:7681`.
+- **The Terminal page** — ttyd in an iframe; now a tile on Services that opens `:7681`.
 - **What no backend can give it yet**: following Sisyphus's wallpaper, starting/stopping
   containers, the LAN device list, HA automations, range chips (1 h / 24 h / 7 d) and a long
   CPU history (asgard-stats keeps 3 minutes; the page keeps 30 while it is open).
