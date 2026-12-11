@@ -7,8 +7,9 @@
   # its dashboard's own address (Resources/Phone-App/Main.java), so the pages
   # still come live from Asgard and a deploy reaches the phone with no new APK.
   #
-  #   source   Resources/Phone-App/        (Main.java, manifest, theme, icon,
-  #                                         the offline screen)
+  #   source   Resources/Phone-App/        (Main.java, Notify.java — the
+  #                                         message notifications — manifest,
+  #                                         theme, icons, the offline screen)
   #   build    Modules/Server/_phone-app.nix  (javac/d8/aapt2, no Gradle)
   #   apps     my.phoneApps.<name>, set by asgard-app.nix and marsbar.nix
   #   here     signs each into /var/lib/phone-apps/<name>.apk, which each
@@ -79,7 +80,14 @@
       type = lib.types.attrsOf (lib.types.submodule {
         options = lib.genAttrs [ "id" "label" "url" "place" "hint" "bg" "accent" "onAccent" ]
           (_: lib.mkOption { type = lib.types.str; })
-          // { icon = lib.mkOption { type = lib.types.path; }; };
+          // {
+            icon = lib.mkOption { type = lib.types.path; };
+            # Message notifications (Resources/Phone-App/Notify.java): who this
+            # phone is and whose messages it shows, spelt as the page's
+            # messages.js has them. Empty: no notifications in this app.
+            who = lib.mkOption { type = lib.types.str; default = ""; };
+            them = lib.mkOption { type = lib.types.str; default = ""; };
+          };
       });
     };
 

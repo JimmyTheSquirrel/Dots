@@ -11,7 +11,9 @@ and rock's Asgard app (`asgard:8888`), just above the navbar
 Her request (2026-12-08): *"a lil floating icon in the bottom left of the screen that can be
 pressed"* to message each other. rock: *"just a msg to show when the app is open so we can msg
 each other stuff, need to be able to send ❤️ emojis and stuff"*. So messages show **while an app
-is open**: no phone notifications yet (see the end).
+is open**, and then (rock, the same day: *"do the push notifications"*) the **phone apps** put
+them in Android's notifications while they're shut, with Reply and ❤️ on the notification
+(*Phone notifications*, below). ⚠ **Not yet run on a phone.**
 
 ```
 her phone ──► marsbar:1111/msg-api/* ──► tailscale serve ──┐
@@ -93,26 +95,69 @@ install puts the latest back. By hand, on Asgard: `sudo messages-restore` (lists
 `sudo messages-restore latest`. Same scheme as the shopping list and requests
 (`Claude/shopping.md`).
 
-## Phone notifications — not built
+## Phone notifications (the phone apps, 2026-12-11)
 
-rock asked (2026-12-11) how hard notifications would be and whether they're a security risk.
-The answer given:
-- Not a risk if they stay self-hosted. The phone app keeps its own connection to Asgard over
-  Tailscale, nothing is opened to the internet, and nothing goes through Google.
-- What it costs:
-  - Android insists on a permanent *connected* notification while it runs. It can be
-    collapsed, not removed.
-  - Some battery.
-  - It works only while Tailscale is on.
-  - On a Samsung the app's battery setting needs *Unrestricted*.
-  - One app update on each phone (bump `code` in `_phone-app.nix`).
-- **Firebase** push avoids the permanent notification but needs Google's libraries in the APK
-  and sends every message through Google.
+**Self-hosted, no Google.** Each phone app runs a foreground service,
+`Resources/Phone-App/Notify.java`, that holds the same stream the chat uses open:
+`<app url>msg-api/events?ping=270`. For Kit-Kat that is `marsbar:1111` (the serve mount); for
+rock, `asgard:8888` (asgard-app.py's proxy). Nothing new is opened to the internet, and it
+works only while Tailscale is on. Reply and ❤️ POST `send` then `read` the way the page does
+(`X-Dash: 1`), so a reply from the notification also shows *Seen* on the other phone.
 
-Built later, it would be a foreground service in `Resources/Phone-App/Main.java`. It needs
-`POST_NOTIFICATIONS`, `FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_REMOTE_MESSAGING` and a boot
-receiver. It would hold `/msg-api/events` open and notify on a `state` with a new `n` from the
-other person. Nothing on the server would change.
+What it shows:
+- A message from **the other person** that this phone hasn't read: `n > read[who]`.
+- One notification for all of them: title the name, the latest message as the text, up to six
+  lines when expanded, and the count. Tapping it opens the app **with the chat open**
+  (`window.AsgardMessages.open()`, or `__asgardOpenChat` when the page is still loading).
+- It **sounds only for something new**. A number higher than the last one it notified is kept
+  in the app's prefs. On the very first connection, and when the conversation starts afresh (a
+  new `sid`), everything already there counts as old.
+- Gone once read anywhere: a `read` on this phone's name clears it on the next `state`.
+- Opening the app clears it too (the page shows the count). Swiping it away or opening the app
+  keeps it gone until a **new** message comes. Messages taken back update a notification that is
+  still showing, quietly.
+- Nothing while the app is on screen: the page pops it itself.
+
+Who's who comes from the APK: `my.phoneApps.<name>.who/.them` → `assets/app.properties`, spelt as
+`app.js` gives `messages.js` (*Rock* / *Kit-Kat*). An app with no `who` has no notifications.
+
+What it costs, as told to rock before it was built:
+- Android insists on a *Ready for messages from …* notification while the listener runs. It sits
+  in its own channel, **Staying connected**, at the lowest importance. Hold it and turn that
+  channel off to hide it; messages still come.
+- A little battery. It is why the phone asks for a ping only every **270 s**: each one wakes the
+  phone. The chat's own stream pings every 15 s. It reconnects 5 s after a drop, backs off to
+  5 min while Asgard can't be reached, and retries at once when the network changes (Tailscale
+  coming back). Two missed pings (10 min) count as a dead connection.
+  - The proxy holds such a stream for up to 660 s of quiet (`STREAM_IDLE_ALONE` in
+    asgard-app.py). The mux's 75 s would cut every phone off.
+  - `?ping=` takes 15 to 600 (`messages.py`).
+- A **Samsung** puts the listener to sleep unless the app's battery setting is *Unrestricted*.
+  The chat asks for it (below).
+
+**In the chat** (the phone app only; `messages.js` → `phone()`/`paintPhone()`, which asks the
+app's `AsgardPhone.notifyState()` for `{able, on, allowed, unrestricted}`):
+- A **bell** in the header turns notifications on or off **for this phone** (`setNotify`; on by
+  default).
+- When Android has them off: *Android has notifications off for this app…* with **Turn on**.
+  That is Android's own question while it will still ask, and the app's notification settings
+  once it won't.
+- When the app isn't exempt from battery optimisation: *So messages reach you while the phone
+  sleeps…* with **Allow** (Android's own dialog) and **Not now** (remembered in that phone's
+  `localStorage`, `ms-bg-later`).
+- The first open of the new build asks for notification permission once (Android 13+).
+
+The Android parts:
+- Service type **`specialUse`**, chosen over `dataSync` and `remoteMessaging`: `dataSync` may
+  not start at boot on Android 15 and is capped at 6 h a day.
+- `Boot.java` starts the listener after a restart and after an update (`MY_PACKAGE_REPLACED`).
+  Opening the app does too.
+- A listener the system killed and can't restart in the foreground stops rather than crash. The
+  next open, boot or update brings it back.
+- See `Claude/phone-apps.md`.
+
+**Firebase** (Google's push) was the other way. It needs no permanent notification, but it puts
+Google's libraries in the APK and sends every message through Google. Not used.
 
 ## Trying it without Asgard
 

@@ -172,6 +172,9 @@
       accent = "#a9c7c1";
       onAccent = "#14302c";
       icon = app + "/icon.svg";
+      # Message notifications: the same spellings as app.js gives messages.js.
+      who = "Rock";
+      them = "Kit-Kat";
     };
 
     systemd.services.asgard-app = {

@@ -2,8 +2,9 @@
 //
 // Kit-Kat's request (2026-12-08): "a lil floating icon in the bottom left of
 // the screen that can be pressed" to send each other little messages, hearts
-// and emoji. Settled 2026-12-11: they show while the app is open, no phone
-// notifications (Claude/messages.md says what those would take).
+// and emoji. They show here while the page is open; in the phone apps they
+// also come as Android notifications while it is shut (2026-12-11:
+// Resources/Phone-App/Notify.java holds this same stream open).
 //
 //   loadScript("messages.js", { api: "msg-api", who: "Kit-Kat", them: "Rock" })
 //
@@ -18,7 +19,13 @@
 //               sends hearts floating up from the button
 //   .ms-scrim   the chat: a sheet from the bottom, the messages as bubbles
 //               (yours on the right), a row of quick emoji, a box and Send.
-//               Tap one of your own to take it back.
+//               Tap one of your own to take it back. In the phone app the
+//               header has a bell (notifications on/off for this phone) and,
+//               when Android is in the way, a line saying what to allow.
+//
+// window.AsgardMessages = { open, phone } is for the phone app: open() from
+// a tapped notification (or window.__asgardOpenChat, set before this loads),
+// phone() to look again at what Android allows (window.AsgardPhone).
 //
 // Sends are optimistic and queued: they show at once, go to the server one
 // at a time, and wait and retry with no network (every write on the server is
@@ -52,7 +59,9 @@
     chat: svg('<path d="M4.5 5.5h15v10.5h-9l-5 4v-4h-1z"/><path d="M12 13.2l-2.3-2.2a1.4 1.4 0 0 1 2.3-1.6 1.4 1.4 0 0 1 2.3 1.6z" fill="currentColor" stroke-width="1.2"/>'),
     x: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
     send: svg('<path d="M4 12l16-7-6 16-3-7z"/><path d="M11 14l9-9"/>'),
-    back: svg('<path d="M9 14l-4-4 4-4"/><path d="M5 10h9a5 5 0 0 1 0 10h-2"/>')
+    back: svg('<path d="M9 14l-4-4 4-4"/><path d="M5 10h9a5 5 0 0 1 0 10h-2"/>'),
+    bell: svg('<path d="M6 16.5v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 21a2 2 0 0 0 4 0"/>'),
+    bellOff: svg('<path d="M6 16.5v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 21a2 2 0 0 0 4 0"/><path d="M4 3.5l16 17"/>')
   };
 
   // Only emoji (and the joiners that hold them together), three at most: drawn big.
@@ -76,7 +85,7 @@
 
   // ── state ─────────────────────────────────────────────────────────────────
   var srv = null, queue = [], busy = false, offline = false, delay = 2000, retryT = null;
-  var ui = { open: false, sel: null, lastN: null, popT: null };
+  var ui = { open: false, sel: null, lastN: null, popT: null, phone: null, note: "", noteT: null };
 
   function current() {
     var s = { msgs: srv ? srv.msgs.slice() : [], read: Object.assign({}, srv ? srv.read : {}) };
@@ -174,7 +183,9 @@
         '<div class="ms-grip" aria-hidden="true"></div>' +
         '<div class="ms-head"><span class="ms-av" aria-hidden="true">' + esc((THEM[0] || "?").toUpperCase()) + '</span>' +
           '<span class="ms-tt"><b id="ms-t">' + esc(THEM) + '</b><small data-ms-sub></small></span>' +
+          '<button type="button" class="ms-x ms-bell" data-ms-bell hidden></button>' +
           '<button type="button" class="ms-x" data-ms-close aria-label="Close">' + IC.x + '</button></div>' +
+        '<div class="ms-tip" data-ms-tip hidden></div>' +
         '<div class="ms-list" role="log" aria-live="polite" data-ms-list></div>' +
         '<div class="ms-quick" role="group" aria-label="Send an emoji">' + QUICK.map(function (q) {
           return '<button type="button" data-ms-quick="' + q + '" aria-label="Send ' + q + '">' + q + '</button>';
@@ -190,7 +201,7 @@
     document.body.appendChild(scrim);
     E = { fab: fab, badge: fab.querySelector(".ms-badge"), pop: pop, air: air, scrim: scrim, sheet: scrim.firstElementChild,
       list: scrim.querySelector("[data-ms-list]"), sub: scrim.querySelector("[data-ms-sub]"), form: scrim.querySelector("[data-ms-form]"),
-      input: scrim.querySelector(".ms-in") };
+      input: scrim.querySelector(".ms-in"), bell: scrim.querySelector("[data-ms-bell]"), tip: scrim.querySelector("[data-ms-tip]") };
 
     fab.addEventListener("click", function () { openChat(); });
     pop.addEventListener("click", function () { hidePop(); openChat(); });
@@ -201,7 +212,7 @@
     });
     E.input.addEventListener("input", grow);
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && ui.open) closeChat(); });
-    document.addEventListener("visibilitychange", markRead);
+    document.addEventListener("visibilitychange", function () { markRead(); if (!document.hidden) phone(); });
     // Android's back button (the phone app goes back in the page's history)
     window.addEventListener("popstate", function () { if (ui.open) closeChat(true); });
     if (window.visualViewport) visualViewport.addEventListener("resize", fit);
@@ -230,6 +241,8 @@
   function onClick(e) {
     var t = e.target, el;
     if (t === E.scrim || t.closest("[data-ms-close]")) { closeChat(); return; }
+    if (t.closest("[data-ms-bell]")) { bell(); return; }
+    if ((el = t.closest("[data-ms-allow]"))) { allow(el.getAttribute("data-ms-allow")); return; }
     if ((el = t.closest("[data-ms-quick]"))) { say(el.getAttribute("data-ms-quick")); return; }
     if ((el = t.closest("[data-ms-takeback]"))) {
       var id = el.getAttribute("data-ms-takeback");
@@ -256,6 +269,7 @@
     void E.scrim.offsetWidth;
     E.scrim.classList.add("open");
     paint(true);
+    phone();
     fit();
     markRead();
     if (matchMedia("(hover: hover)").matches) E.input.focus();
@@ -317,7 +331,7 @@
     E.fab.setAttribute("aria-label", "Messages with " + THEM + (un ? ", " + un + " new" : ""));
     if (!ui.open) return;
 
-    E.sub.textContent = offline && queue.length ? "Offline: " + queue.length + " waiting, sent when you're back" : "Just the two of you";
+    E.sub.textContent = offline && queue.length ? "Offline: " + queue.length + " waiting, sent when you're back" : ui.note || "Just the two of you";
     var nearBottom = E.list.scrollHeight - E.list.scrollTop - E.list.clientHeight < 80;
     var h = "", day = "";
     if (!s.msgs.length) {
@@ -344,12 +358,78 @@
     }
   }
 
+  // ── the phone app: notifications while it is shut ─────────────────────────
+  // Only in the Android app (Resources/Phone-App), which answers notifyState()
+  // with { able, on, allowed, unrestricted }: built for messages, the bell on,
+  // Android letting it notify, and out of battery optimisation.
+  function phone() {
+    var P = window.AsgardPhone;
+    if (!P || !P.notifyState) return;
+    try { ui.phone = JSON.parse(P.notifyState()) || null; } catch (e) { ui.phone = null; }
+    paintPhone();
+  }
+  function bell() {
+    var p = ui.phone;
+    if (!p || !window.AsgardPhone) return;
+    var on = !p.on;
+    window.AsgardPhone.setNotify(on);
+    p.on = on;
+    note(on ? "Notifications on for this phone" : "Notifications off for this phone");
+    paintPhone();
+  }
+  function allow(what) {
+    var P = window.AsgardPhone;
+    if (!P) return;
+    if (what === "later") { try { localStorage.setItem("ms-bg-later", "1"); } catch (e) { /* private */ } paintPhone(); return; }
+    if (what === "notify") P.allowNotify();
+    else P.allowBackground();
+  }
+  function note(t) {
+    ui.note = t;
+    clearTimeout(ui.noteT);
+    ui.noteT = setTimeout(function () { ui.note = ""; paint(); }, 2600);
+    paint();
+  }
+  function paintPhone() {
+    var p = ui.phone;
+    if (!E.bell) return;
+    var able = !!(p && p.able);
+    E.bell.hidden = !able;
+    if (able) {
+      var lit = p.on && p.allowed;
+      E.bell.innerHTML = lit ? IC.bell : IC.bellOff;
+      E.bell.classList.toggle("on", lit);
+      E.bell.setAttribute("aria-pressed", p.on ? "true" : "false");
+      E.bell.setAttribute("aria-label", p.on ? "Notifications on. Tap to turn them off." : "Notifications off. Tap to turn them on.");
+    }
+    var later = false;
+    try { later = localStorage.getItem("ms-bg-later") === "1"; } catch (e) { /* private */ }
+    var h = "";
+    if (able && p.on && !p.allowed) {
+      h = '<span>Android has notifications off for this app, so messages only show while it\'s open.</span>' +
+        '<button type="button" class="ms-tip-go" data-ms-allow="notify">Turn on</button>';
+    } else if (able && p.on && !p.unrestricted && !later) {
+      h = '<span>So messages reach you while the phone sleeps, let this app run in the background.</span>' +
+        '<button type="button" class="ms-tip-go" data-ms-allow="background">Allow</button>' +
+        '<button type="button" class="ms-tip-later" data-ms-allow="later">Not now</button>';
+    }
+    if (E.tip.innerHTML !== h) E.tip.innerHTML = h;
+    E.tip.hidden = !h;
+  }
+
+  window.AsgardMessages = {
+    open: function () { if (E.fab) openChat(); else window.__asgardOpenChat = 1; },
+    phone: phone
+  };
+
   // ── start ─────────────────────────────────────────────────────────────────
   function boot() {
     if (!WHO || !THEM) return;
     build();
     paint();
+    phone();
     D.stream(API + "/events", { state: take });
+    if (window.__asgardOpenChat) { window.__asgardOpenChat = 0; openChat(); }
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();

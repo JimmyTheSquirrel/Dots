@@ -1,7 +1,8 @@
 # The phone apps — Asgard and MarsBar as real Android apps
 
-**Source:** `Resources/Phone-App/` — `Main.java` (the whole app), `AndroidManifest.xml`,
-`res/` (theme, adaptive icon), `offline.html`, `icon-fg.py`, `signing-cert.pem`
+**Source:** `Resources/Phone-App/` — `Main.java` (the app), `Notify.java` + `Boot.java` (message
+notifications), `AndroidManifest.xml`, `res/` (theme, adaptive icon, the notification icon),
+`offline.html`, `icon-fg.py`, `signing-cert.pem`
 **Build:** `Modules/Server/_phone-app.nix` (javac → d8 → aapt2 → zipalign; no Gradle, no AndroidX)
 **Sign + serve:** `Modules/Server/phone-apps.nix` — unit `phone-apps` on Asgard signs each into
 `/var/lib/phone-apps/<name>.apk`; `asgard-app.nix` and `marsbar.nix` declare their app
@@ -12,6 +13,10 @@ her phone and it's not just a web link … one for each"
 **Status:** ⚠ **not yet installed on a phone.** Built, signed and verified here (`aapt2 dump
 badging`, `apksigner verify`), the download and the Settings card tested in Chromium; the app
 itself has never run on Android — this session had no emulator (no KVM).
+**Version 1.1 (code 2, 2026-12-11):** message notifications. A foreground service holds the
+messages stream open and posts what the other person sends, with Reply and ❤️ on the
+notification. Untested on a phone too. The whole design is in `Claude/messages.md` → *Phone
+notifications*.
 
 | App | For | Package id | Opens | Download |
 |---|---|---|---|---|
@@ -66,6 +71,20 @@ with `phoneApp.code` in `config.json`. Download, tap the notification, *Update*;
 - Back walks the page's own history, then leaves.
 - No clipboard bridge: the requests list's Copy uses its `execCommand` fallback (the pages are
   http, so not a secure context), which WebView supports inside a tap.
+- **Message notifications** (`Notify.java`, 1.1). On the first open of an app with a `who` it
+  asks for notification permission (Android 13+) and starts the listener. Each resume re-syncs
+  it, marks the app *on screen* (no notifications while it is) and clears the message
+  notification. A tap on one arrives as an intent with `EXTRA_CHAT`: `onCreate` or
+  `onNewIntent`, then once the page has loaded it runs `AsgardMessages.open()`.
+  - The bridge also answers the chat: `notifyState()` (JSON `{able, on, allowed,
+    unrestricted}`), `setNotify(on)`, `allowNotify()` (Android's question, or its settings once
+    it won't ask) and `allowBackground()` (the *Unrestricted* dialog).
+  - `Boot.java` starts the listener after a restart or an update.
+  - Permissions: `POST_NOTIFICATIONS`, `FOREGROUND_SERVICE(_SPECIAL_USE)`,
+    `RECEIVE_BOOT_COMPLETED`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`. Service type
+    `specialUse` with its `PROPERTY_SPECIAL_USE_FGS_SUBTYPE`.
+  - The notification icon is found **by name** (`getIdentifier("ic_note", "drawable", …)`):
+    there is no `R` class, since the dex is shared by both package ids.
 
 **Cleartext:** `usesCleartextTraffic="true"` — the dashboards are http on the tailnet (HTTPS on
 marsbar was tried and reverted, `Claude/marsbar.md`), and WebView reads only that app-wide
@@ -79,11 +98,14 @@ find marsbar* — which is at least an honest answer.
 
 `_phone-app.nix`, inside the Nix sandbox, nothing fetched but the SDK:
 
-1. `javac -source 8 -target 8 -bootclasspath android.jar:core-lambda-stubs.jar` — the stubs
-   because android.jar has no `LambdaMetafactory`; `-Xlint:all -Werror`. Then `d8 --min-api 26`
-   → one `classes.dex` (20 KB), shared by both apps.
+1. `javac -source 8 -target 8 -bootclasspath android.jar:core-lambda-stubs.jar` on every
+   `*.java` — the stubs because android.jar has no `LambdaMetafactory`; `-Xlint:all -Werror`,
+   so a **deprecated call fails the build** (and so does an `androidx`-only method:
+   `Notification.Builder.setSilent` is NotificationCompat's, not the framework's). Then
+   `d8 --min-api 26` → one `classes.dex` (39 KB), shared by both apps.
 2. Per app: the manifest and theme with the id, label and colour filled in; `assets/` holds
-   `app.properties` (url, place, bg, code), `offline.html` (place, hint, colours), `icon.svg`.
+   `app.properties` (url, place, bg, accent, who, them, code), `offline.html` (place, hint,
+   colours), `icon.svg`.
 3. The **adaptive icon**: `icon-fg.py` draws the app's `icon.svg` 77 dp wide in the middle of
    the 108 dp layer (a launcher's mask shows about the middle 72 dp, so the icon's own square
    edge never shows), rendered per density by `rsvg-convert`; the background layer is the
@@ -132,8 +154,9 @@ read a secret, so the signing happens on Asgard:
 - **A new app:** set `my.phoneApps.<name>` (fields in `_phone-app.nix` → `build`), add the
   `<name>.apk` symlink and `phoneApp` to that dashboard's `config.json`, and copy `phoneCard()`.
   ⚠ **Never change a package id** — a new id is a new app beside the old one.
-- `Main.java` must stay plain Android API (no AndroidX: there is no Gradle to fetch it), and
-  Java 8 language level.
+- The Java must stay plain Android API (no AndroidX: there is no Gradle to fetch it), and
+  Java 8 language level. A new `.java` file in `Resources/Phone-App` is compiled with no change
+  to the build.
 
 ## Testing it without a phone
 
@@ -143,7 +166,8 @@ nix-build -E 'let pkgs = import <nixpkgs> { config.allowUnfree = true; };
   p = import ./Modules/Server/_phone-app.nix { inherit pkgs; inherit (pkgs) lib; };
   in p.build { name = "asgard"; id = "home.asgard.app"; label = "Asgard";
     url = "http://asgard:8888/"; place = "Asgard"; hint = "Check Tailscale is on."; bg = "#0e1719";
-    accent = "#a9c7c1"; onAccent = "#14302c"; icon = ./Resources/Asgard-App/icon.svg; }'
+    accent = "#a9c7c1"; onAccent = "#14302c"; icon = ./Resources/Asgard-App/icon.svg;
+    who = "Rock"; them = "Kit-Kat"; }'
 aapt2 dump badging result                       # id, version, SDK levels, label
 apksigner sign --key key.pk8 --cert Resources/Phone-App/signing-cert.pem \
   --v1-signing-enabled false --out signed.apk result   # with a throwaway key
@@ -159,3 +183,17 @@ browser. Checked 2026-12-10 this way, all eight card cases and both downloads.
 change recolour the bars; the keyboard doesn't cover the shopping box; Jellyfin opens in the
 browser; Tailscale off → the offline screen, and turning it back on brings the page back by
 itself; the requests list's Copy works.
+
+**Then the notifications (1.1):**
+- The first open asks to allow notifications. The *Ready for messages from …* notification
+  appears and can be hidden through its channel.
+- A message from the other phone while the app is shut: the notification sounds and shows
+  the text. **Reply** sends; **❤️** sends a heart; both clear it, and the other phone shows *Seen*.
+- Tapping a notification opens the app **with the chat open**, both from cold and while the app
+  sits in recents.
+- With the app open: no notification, just the page's pop.
+- The bell in the chat turns it off and on.
+- After a restart, a message still arrives without opening the app first.
+- Left an hour with the screen off, a message still arrives. If not, set the app's battery to
+  *Unrestricted* (the chat's **Allow**) and try again.
+- Turn Tailscale off, then on: a message arrives within seconds of it coming back.

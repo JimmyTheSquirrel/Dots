@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.DownloadManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.net.ConnectivityManager;
@@ -14,6 +15,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -61,6 +63,8 @@ import java.util.concurrent.Executors;
  *  - the bars take the page's colour, which follows the theme she or rock picks
  *  - a proper "can't reach it" screen (Tailscale off, Asgard down) that keeps
  *    trying by itself and says what is wrong, instead of Chrome's dinosaur
+ *  - message notifications while it is closed (Notify.java); a tap on one
+ *    opens the chat
  *
  * Built without Gradle or AndroidX (Modules/Server/_phone-app.nix): javac, d8,
  * aapt2. Write plain Android API, nothing from a library.
@@ -71,6 +75,7 @@ public class Main extends Activity {
     private static final long SLOW_MS = 1200;      // show "Connecting to …" after this
     private static final long GIVE_UP_MS = 25000;  // a load that hasn't drawn by now has failed
     private static final long RETRY_MS = 8000;     // the offline screen tries again this often
+    private static final int ASK_NOTIFY = 1;
 
     // Tells the page it is in the app (and which build), so Settings can offer
     // a newer one: "AsgardPhoneApp/<versionCode>".
@@ -101,6 +106,7 @@ public class Main extends Activity {
     private boolean clearHistory; // drop the offline screen from Back once the page is back
     private boolean probing;
     private boolean dead;         // the renderer died: this WebView may only be destroyed
+    private boolean chat;         // opened from a message notification: open the chat once the page is up
     private ConnectivityManager.NetworkCallback net;
 
     private final Runnable slow = new Runnable() {
@@ -164,7 +170,97 @@ public class Main extends Activity {
             }
         });
 
+        chat = getIntent().getBooleanExtra(Notify.EXTRA_CHAT, false);
         load();
+        firstRun();
+    }
+
+    /** From a message notification while the app was already open somewhere. */
+    @Override protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        setIntent(i);
+        if (i.getBooleanExtra(Notify.EXTRA_CHAT, false)) {
+            chat = true;
+            if (shown && !offline && !failed) openChat();
+        }
+    }
+
+    // ── message notifications (Notify.java) ──────────────────────────────────
+
+    /** The first open of an app that can get messages: ask Android once. */
+    private void firstRun() {
+        if (!Notify.configured(this)) return;
+        if (Build.VERSION.SDK_INT >= 33 && !Notify.prefs(this).getBoolean("asked", false)
+                && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+            Notify.prefs(this).edit().putBoolean("asked", true).apply();
+            requestPermissions(new String[] { "android.permission.POST_NOTIFICATIONS" }, ASK_NOTIFY);
+        }
+    }
+
+    @Override public void onRequestPermissionsResult(int req, String[] perms, int[] results) {
+        super.onRequestPermissionsResult(req, perms, results);
+        if (req != ASK_NOTIFY) return;
+        Notify.sync(this);
+        pageNotifyChanged();
+    }
+
+    /** Turn them on from the chat: Android's own question while it will still
+     *  ask, its settings page once it won't (she said no before). */
+    private void allowNotifications() {
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED
+                && (!Notify.prefs(this).getBoolean("asked", false) || shouldShowRequestPermissionRationale("android.permission.POST_NOTIFICATIONS"))) {
+            Notify.prefs(this).edit().putBoolean("asked", true).apply();
+            requestPermissions(new String[] { "android.permission.POST_NOTIFICATIONS" }, ASK_NOTIFY);
+            return;
+        }
+        settings(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+    }
+
+    /** "Unrestricted": the one thing that keeps a Samsung from putting the listener to sleep. */
+    private void allowBackground() {
+        if (Notify.unrestricted(this)) return;
+        settings(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
+    }
+
+    private void settings(Intent i) {
+        try {
+            startActivity(i);
+        } catch (ActivityNotFoundException e) {
+            settingsFallback();
+        }
+    }
+
+    private void settingsFallback() {
+        try {
+            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, "Open this app's page in Android's Settings", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private String notifyState() {
+        try {
+            return new JSONObject()
+                .put("able", Notify.configured(this))
+                .put("on", Notify.wanted(this))
+                .put("allowed", Notify.allowed(this))
+                .put("unrestricted", Notify.unrestricted(this))
+                .toString();
+        } catch (org.json.JSONException e) {
+            return "{}";
+        }
+    }
+
+    /** Tell the chat to look again (it asks notifyState). */
+    private void pageNotifyChanged() {
+        if (!shown || offline || dead) return;
+        web.evaluateJavascript("window.AsgardMessages&&AsgardMessages.phone&&AsgardMessages.phone()", null);
+    }
+
+    private void openChat() {
+        chat = false;
+        web.evaluateJavascript("window.AsgardMessages?AsgardMessages.open():(window.__asgardOpenChat=1)", null);
     }
 
     /** The page reaches under the status and navigation bars' colour, never under the bars. */
@@ -293,6 +389,18 @@ public class Main extends Activity {
         }
         @JavascriptInterface public void retry() { ui.post(Main.this::probe); }
         @JavascriptInterface public void openTailscale() { ui.post(Main.this::launchTailscale); }
+        // The chat's bell and its "so messages reach you" line (messages.js).
+        @JavascriptInterface public String notifyState() { return Main.this.notifyState(); }
+        @JavascriptInterface public void setNotify(boolean on) {
+            ui.post(() -> {
+                Notify.setWanted(Main.this, on);
+                Notify.sync(Main.this);
+                if (on && !Notify.allowed(Main.this)) allowNotifications();
+                pageNotifyChanged();
+            });
+        }
+        @JavascriptInterface public void allowNotify() { ui.post(Main.this::allowNotifications); }
+        @JavascriptInterface public void allowBackground() { ui.post(Main.this::allowBackground); }
     }
 
     private boolean ours(Uri u) {
@@ -335,6 +443,7 @@ public class Main extends Activity {
                 v.clearHistory();
             }
             v.evaluateJavascript(HOOK, null);
+            if (chat) openChat();
         }
 
         @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
@@ -413,6 +522,9 @@ public class Main extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        Notify.onScreen(this, true);
+        Notify.sync(this);          // started (or stopped) to match, now that it may be
+        pageNotifyChanged();        // back from Android's settings: the chat looks again
         if (dead) return;
         web.onResume();
         if (Build.VERSION.SDK_INT >= 24) {
@@ -427,6 +539,7 @@ public class Main extends Activity {
     }
 
     @Override protected void onPause() {
+        Notify.onScreen(this, false);
         if (!dead) web.onPause();
         ui.removeCallbacks(retry);
         if (net != null) {

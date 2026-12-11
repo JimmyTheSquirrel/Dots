@@ -6,7 +6,7 @@
 # put the version in their config.json so Settings can offer a newer build.
 # Full write-up: Claude/phone-apps.md.
 #
-# No Gradle, no AndroidX: the app is one Java file, so the whole build is
+# No Gradle, no AndroidX: the app is a few plain Java files, so the whole build is
 #   javac → d8 (classes.dex, shared by every app)
 #   aapt2 compile + link (manifest, theme, icon, assets — per app)
 #   zip the dex in → zipalign
@@ -25,8 +25,8 @@
 # ══════════════════════════════════════════════════════════════════════════════
 { pkgs, lib }:
 let
-  version = "1.0";
-  code = 1;
+  version = "1.1";   # 1.1: message notifications (Notify.java)
+  code = 2;
   minSdk = 26;    # Android 8
   targetSdk = 35; # Android 15
 
@@ -50,7 +50,7 @@ let
     mkdir classes $out
     javac -source 8 -target 8 -encoding UTF-8 -Xlint:all,-options -Werror \
       -bootclasspath ${androidJar}:${buildTools}/core-lambda-stubs.jar \
-      -d classes ${src}/Main.java
+      -d classes ${src}/*.java
     ${buildTools}/d8 --release --min-api ${toString minSdk} --lib ${androidJar} \
       --output $out $(find classes -name '*.class')
   '';
@@ -67,13 +67,19 @@ let
   #   bg     the window and bars before the page says otherwise (its theme-color)
   #   accent, onAccent  the offline screen's button
   #   icon   a square SVG with a viewBox, art inside its middle 80%
-  build = { name, id, label, url, place, hint, bg, accent, onAccent, icon }:
+  # and two that may be left out:
+  #   who, them  message notifications (Notify.java): this phone's name and
+  #          the other person's, spelt as messages.js has them. Empty: none.
+  build = { name, id, label, url, place, hint, bg, accent, onAccent, icon, who ? "", them ? "" }:
     pkgs.runCommand "${name}-unsigned.apk" {
       nativeBuildInputs = [ jdk pkgs.librsvg pkgs.python3 pkgs.zip ];
       props = ''
         url=${url}
         place=${place}
         bg=${bg}
+        accent=${accent}
+        who=${who}
+        them=${them}
         code=${toString code}
       '';
       passAsFile = [ "props" ];

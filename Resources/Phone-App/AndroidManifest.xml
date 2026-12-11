@@ -7,6 +7,16 @@
     <!-- to notice Tailscale (or Wi-Fi) coming back and try again at once -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
 
+    <!-- Message notifications (Notify.java, Claude/messages.md): a foreground
+         service holds the messages stream open, started again after a restart
+         or an update. POST_NOTIFICATIONS is asked for on the first open
+         (Android 13+); the battery one lets the chat offer "Unrestricted". -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
+
     <!-- Android 11+ hides other apps unless named: the offline screen's
          "Open Tailscale" needs to see this one. -->
     <queries>
@@ -35,5 +45,26 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+
+        <!-- specialUse, not dataSync: dataSync may not start at boot on
+             Android 15 and is capped at six hours a day. The subtype says why,
+             for anyone reading the APK; it is never in a store. -->
+        <service
+            android:name="home.asgard.shell.Notify"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Holds a connection to a self-hosted server on the owner's own network so messages arrive as notifications, without Google's push service."/>
+        </service>
+
+        <receiver
+            android:name="home.asgard.shell.Boot"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

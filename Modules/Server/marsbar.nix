@@ -191,6 +191,9 @@
       accent = "#ca99f5";
       onAccent = "#24152f";
       icon = page + "/icon.svg";
+      # Message notifications: the same spellings as app.js gives messages.js.
+      who = "Kit-Kat";
+      them = "Rock";
     };
 
     # ── The app ─────────────────────────────────────────────────────────────

@@ -74,6 +74,10 @@ CLIENTS = [ipaddress.ip_network(n.strip()) for n in os.environ.get(
     "APP_CLIENTS", "100.64.0.0/10,fd7a:115c:a1e0::/48,127.0.0.0/8,::1/128").split(",") if n.strip()]
 SERVICES_TTL = 30.0
 STREAM_IDLE = 75   # s; every backend stream sends something at least every 15 s
+# A stream proxied on its own rather than down the mux: the phone app's
+# messages stream, which asks for a ping only every 270 s (a ping wakes a
+# sleeping phone). A dead backend still ends it at once by closing.
+STREAM_IDLE_ALONE = 660
 MUX_MAX = 8        # streams one mux may carry
 MUX_PING = 15      # s; a comment down the mux when nothing else has gone
 
@@ -382,7 +386,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         try:
             if streaming and up.sock is not None:
-                up.sock.settimeout(STREAM_IDLE)
+                up.sock.settimeout(STREAM_IDLE_ALONE)
             while True:
                 chunk = resp.read1(1 << 15)
                 if not chunk:

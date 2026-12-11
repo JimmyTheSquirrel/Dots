@@ -4,8 +4,9 @@ messages — little messages between rock and Kit-Kat, on both dashboards.
 
 Kit-Kat asked for it on 2026-12-08 ("a lil messaging system for Asgard and
 MarsBar to send lil messages"): a floating button bottom-left on both apps,
-a chat behind it, hearts and emoji. Messages show while an app is open;
-there are no phone notifications (yet; see Claude/messages.md).
+a chat behind it, hearts and emoji. Messages show while an app is open,
+and the phone apps hold this stream open themselves to put a message in the
+notifications (Resources/Phone-App/Notify.java, Claude/messages.md).
 
 One small process holds the conversation in memory, writes it to one JSON
 file on every change, and pushes the whole thing to every open dashboard the
@@ -16,7 +17,9 @@ port.
 
   GET  /events      Server-Sent Events: `state` (everything) on connect and
                     after every change, `ping` every 15 s so a half-open
-                    stream can be noticed and reopened
+                    stream can be noticed and reopened.
+                    `?ping=N` (15 to 600) pings every N s instead: the phone
+                    apps ask for 270, since a ping wakes a sleeping phone
   GET  /state       the same snapshot, once
 
   POST /send        {id, by, text}   one message; `id` is the client's own
@@ -60,7 +63,7 @@ import socketserver
 import threading
 import time
 import unicodedata
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 PORT = int(os.environ.get("MSG_PORT", "9562"))
 STATE = os.environ.get("MSG_STATE") or os.path.join(
@@ -78,6 +81,7 @@ TEXT_LEN = 1000
 WHO_LEN = 20
 BODY_MAX = 64 * 1024
 PING_SECONDS = 15
+PING_MIN, PING_MAX = 15, 600   # what ?ping= may ask for
 
 ID_RE = re.compile(r"^[a-z0-9]{6,16}$")
 
@@ -235,7 +239,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def events(self):
+    def events(self, ping=PING_SECONDS):
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream; charset=utf-8")
         self.send_header("Cache-Control", "no-cache")
@@ -253,7 +257,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             send("state", snap)
             while True:
                 with _lock:
-                    moved = _lock.wait_for(lambda: _state["v"] != seen, timeout=PING_SECONDS)
+                    moved = _lock.wait_for(lambda: _state["v"] != seen, timeout=ping)
                     if moved:
                         snap, seen = snapshot(), _state["v"]
                 if moved:
@@ -264,9 +268,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             pass
 
     def do_GET(self):
-        path = urlsplit(self.path).path.rstrip("/")
+        url = urlsplit(self.path)
+        path = url.path.rstrip("/")
         if path == "/events":
-            self.events()
+            try:
+                ping = int(parse_qs(url.query).get("ping", [PING_SECONDS])[0])
+            except ValueError:
+                ping = PING_SECONDS
+            self.events(min(PING_MAX, max(PING_MIN, ping)))
         elif path in ("", "/state"):
             with _lock:
                 snap = snapshot()

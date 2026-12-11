@@ -1465,6 +1465,16 @@ html.ms-locked, html.ms-locked body { overflow: hidden; }
 .ms-x { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
   color: var(--ag-text-dim); background: var(--ag-tile); }
 .ms-x svg { width: 20px; height: 20px; }
+/* the phone app only (messages.js paintPhone): notifications on/off, and what Android needs */
+.ms-x[hidden], .ms-tip[hidden] { display: none; }
+.ms-bell.on { color: var(--ag-accent); }
+.ms-tip { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 10px 12px 0; padding: 10px 12px;
+  border-radius: 14px; font-size: 1.3rem; line-height: 1.4; color: var(--ag-text-dim);
+  background: color-mix(in srgb, var(--ag-accent) 10%, var(--ag-surface)); border: 1px solid color-mix(in srgb, var(--ag-accent) 35%, transparent); }
+.ms-tip span { flex: 1 1 100%; }
+.ms-tip button { min-height: 36px; padding: 0 14px; border-radius: 99px; cursor: pointer; font: inherit; font-size: 1.3rem; font-weight: 600; }
+.ms-tip-go { border: 0; color: var(--ag-on-acc); background: var(--ag-accent); }
+.ms-tip-later { border: 1px solid var(--ag-line); color: var(--ag-text-dim); background: none; }
 .ms-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 4px; padding: 12px 14px 16px;
   border-bottom: 1px solid var(--ag-line-soft); }
 .ms-empty { margin: auto; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; color: var(--ag-text-faint); font-size: 1.4rem; }
