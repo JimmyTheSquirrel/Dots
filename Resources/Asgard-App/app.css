@@ -214,6 +214,9 @@ html.has-ms { scroll-padding-bottom: calc(var(--bot) + 16rem); }
 html { scroll-padding: calc(var(--top) + 6.4rem) 0 calc(var(--bot) + 9.6rem); }
 .stack { display: flex; flex-direction: column; gap: 1rem; padding: 0.2rem 1.4rem; max-width: 60rem; margin: 0 auto; }
 .stack > div:empty { display: none; }
+/* Home's extras (Settings → Home page) sit in boxes of their own under #home */
+#v-home > .stack:empty { display: none; }
+#v-home > .stack + .stack { margin-top: 0.6rem; }
 #srv-system, #srv-network, #lists-shopping, #lists-requests { display: flex; flex-direction: column; gap: 1rem; }
 
 /* ── page titles ──────────────────────────────────────────────────────────── */
@@ -540,6 +543,8 @@ details.drop[open] > summary .chev { transform: rotate(90deg); }
 .lrow .ti { color: var(--mut); transition: background 0.3s, color 0.3s; }
 .lrow[data-on] .ti { color: var(--lc, var(--pri)); background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--lc, var(--pri)) 33%, transparent), color-mix(in srgb, var(--lc, var(--pri)) 6%, transparent) 70%); }
 .lrow.offline .row-t { color: var(--mut); }
+/* Home's Lights: the icon and name are one button that opens House */
+.hl-go { display: flex; align-items: center; gap: 1.1rem; flex: 1; min-width: 0; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
 .swatches { display: flex; justify-content: space-between; gap: 0.2rem; margin: 1.4rem 0; }
 .swatch {
   appearance: none; border: 0; background: none; padding: 0; cursor: pointer;

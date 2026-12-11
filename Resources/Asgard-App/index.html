@@ -53,7 +53,10 @@
 </header>
 
 <main id="views">
-  <section class="view" id="v-home" data-view="home"><div class="stack" id="home"></div></section>
+  <!-- #home is redrawn on every reading; the extras turned on in Settings →
+       Home page go below it: Lights in a box of their own (app.js →
+       buildHomeLights says why), then the rest. -->
+  <section class="view" id="v-home" data-view="home"><div class="stack" id="home"></div><div class="stack" id="home-lights"></div><div class="stack" id="home-more"></div></section>
 
   <section class="view" id="v-server" data-view="server" hidden>
     <div class="stack">

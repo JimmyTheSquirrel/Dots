@@ -56,7 +56,10 @@
 
   // ── settings, per phone ────────────────────────────────────────────────────
   var KEY = "asgard-app";
-  var DEF = { theme: "cove", glass: 0.55, text: "m", rain: true, temp: "c", speed: "mbit", clock: "12", watching: true, network: true };
+  // watching … tailnet: what Home shows (Settings → Home page). Past Network,
+  // all off: Home stays as rock likes it until he turns one on (2026-12-11).
+  var DEF = { theme: "cove", glass: 0.55, text: "m", rain: true, temp: "c", speed: "mbit", clock: "12", watching: true, network: true,
+    lights: false, services: false, downloads: false, drives: false, power: false, tailnet: false };
   var P = (function () {
     var s = {}, o = {};
     try { s = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { s = {}; }
@@ -314,6 +317,64 @@
     if (P.watching) out += watchCard();
     if (P.network) out += netCard();
     D.paint($("home"), out);
+
+    // The extras turned on in Settings → Home page, under the rest, in that
+    // order: Lights in a box of their own (buildHomeLights), then these.
+    var more = "";
+    if (P.services) more += svcCard(true);
+    if (P.downloads && s) more += dlCard(s.downloads);
+    if (P.drives && s) more += drivesCard(s);
+    if (P.power && CFG) more += powerCard("home-power");
+    if (P.tailnet) more += tsCard();
+    D.paint($("home-more"), more);
+    updateHomeLights();
+  }
+
+  // ── Home's Lights (Settings → Home page) ──────────────────────────────────
+  // Built once, and again only when the setting changes: lights.js flips a
+  // switch the moment it is tapped, before Home Assistant answers, and a
+  // repaint from st.ha (every second, for the network) would flick it back.
+  // updateHomeLights() keeps the words beside them; syncSwitches() the
+  // switches. A name opens House.
+  function haState(e) { var v = st.ha[e]; return v === undefined ? "unknown" : v; }
+  function buildHomeLights() {
+    var box = $("home-lights"), C = CFG;
+    if (!box) return;
+    if (!P.lights || !C) { box.innerHTML = ""; return; }
+    var row = function (key, icon, name, label, entity, members) {
+      return '<div class="lrow" data-hl="' + key + '"><button type="button" class="hl-go" data-go="house" aria-label="' + esc(name) + '. Open House">' +
+        '<span class="ti">' + ic(icon) + '</span><span class="row-b"><span class="row-t">' + esc(name) + '</span><span class="row-s" data-hl-line="' + key + '"></span></span></button>' +
+        '<button type="button" class="sw" role="switch" aria-checked="' + isOn(entity) + '" aria-label="' + esc(label) + '" data-ha-entity="' + entity +
+        '" data-ha-state="' + haState(entity) + '" data-ha-toggle' + (members ? ' data-ha-members="' + members.join(" ") + '"' : "") + "><span></span></button></div>";
+    };
+    var rows = row("grp", "home2", "Lounge room", "All lounge room lights", C.group.entity, C.group.members);
+    if (C.bedGroup) rows += row("bed", "bulb", "Bedroom", C.bulbs.length === 2 ? "Both bedroom lamps" : "All bedroom lamps", C.bedGroup.entity, C.bedGroup.members);
+    else C.bulbs.forEach(function (b, i) { rows += row("b" + i, "bulb", b.name, b.name, b.entity); });
+    box.innerHTML = card('<div class="head"><span class="head-l">' + ic("bulb") + "<b>Lights</b></span>" +
+      '<button type="button" class="btn glass sm" data-act="alloff">' + ic("power") + "All off</button></div>" +
+      '<div style="margin-top:.6rem">' + rows + "</div>", ' style="padding-bottom:.6rem"');
+    updateHomeLights();
+  }
+  function updateHomeLights() {
+    var C = CFG, H = st.ha;
+    if (!C || !P.lights || !q("[data-hl]")) return;
+    var lights = C.plugs.filter(function (p) { return p.light; }), nOn = 0, w = 0, bOn = 0, glow = "";
+    lights.forEach(function (p) { if (isOn(p.entity)) { nOn++; w += num(H[p.power]) || 0; } });
+    var gRow = q('[data-hl="grp"]');
+    setText(q('[data-hl-line="grp"]'), H[C.group.entity] === undefined ? "connecting" : nOn + " of " + lights.length + " on" + (nOn ? " · " + Math.round(w) + " W" : ""));
+    setFlag(gRow, "data-on", nOn > 0);
+    if (gRow && gRow.style.getPropertyValue("--lc") !== LAMP_C[0]) gRow.style.setProperty("--lc", LAMP_C[0]);
+    C.bulbs.forEach(function (b, i) {
+      var v = H[b.entity], on = v === "on";
+      if (on) { bOn++; glow = glow || presetCss(H[b.preset]); }
+      var r = q('[data-hl="b' + i + '"]');
+      setFlag(r, "data-on", on);
+      setText(q('[data-hl-line="b' + i + '"]'), v === undefined ? "connecting" : v === "unavailable" ? "off at the lamp" : on ? "on" : "off");
+    });
+    var bRow = q('[data-hl="bed"]');
+    setText(q('[data-hl-line="bed"]'), H[C.bulbs[0] && C.bulbs[0].entity] === undefined ? "connecting" : bOn + " of " + C.bulbs.length + " on");
+    setFlag(bRow, "data-on", bOn > 0);
+    if (bRow && glow && bRow.style.getPropertyValue("--lc") !== glow) bRow.style.setProperty("--lc", glow);
   }
 
   // A service on Asgard, by the name this page was opened with.
@@ -418,6 +479,11 @@
       '<div class="legend"><span><i style="background:var(--sec)"></i>apps <b>' + gib(apps) + '</b></span><span><i style="background:var(--sec);opacity:.45"></i>cache <b>' + gib(cache) +
       '</b></span><span><i style="background:var(--track)"></i>free <b>' + gib(free) + " GiB</b></span><span>swap " + (m.swap_used ? gib(m.swap_used) + " GiB" : "0 B") + "</span></div>");
 
+    D.paint($("srv-system"), now + cpuCard + memCard + drivesCard(s) + svcCard() + dlCard(s.downloads));
+  }
+
+  // The pool and each drive (System, and Home when it is turned on there).
+  function drivesCard(s) {
     var disks = s.disks || [], failing = disks.filter(function (d) { return d.healthy === false; }).length;
     var pool = s.pool || {};
     var poolPct = pool.size ? 100 * pool.used / pool.size : 0;
@@ -432,15 +498,14 @@
         (d.model ? "<small>" + esc(d.model) + "</small>" : "") + "</span><span>" + (d.mounted === false ? "not mounted" : Math.round(pct) + "%") + "</span></div>" +
         bar(pct, pct > 90 ? "bad" : pct > 80 ? "warn" : "") + '<div class="drive-sub"><span>' + bits.join(" · ") + '</span><span class="st ' + state[1] + '">' + state[0] + "</span></div></div></div>";
     }).join("");
-    var drv = card(head("drive", "Drives", "", failing ? failing + " failing" : "SMART ok", failing ? "bad" : "") +
+    return card(head("drive", "Drives", "", failing ? failing + " failing" : "SMART ok", failing ? "bad" : "") +
       (pool.size ? '<div class="pool"><div><span>Pool · ' + esc(pool.fstype || "mergerfs") + "</span><b>" + D.tb(pool.used) + " of " + D.tb(pool.size) + " · " +
         Math.round(poolPct) + "%</b></div>" + bar(poolPct, poolPct > 90 ? "bad" : "", true) + "</div>" : "") + drows +
       (s.smart_at ? '<span class="note" style="margin-top:.2rem">SMART read ' + ago(s.smart_at * 1000) + "</span>" : ""));
-
-    D.paint($("srv-system"), now + cpuCard + memCard + drv + svcCard() + dlCard(s.downloads));
   }
 
-  function svcCard() {
+  // On Home (`home`), the logos only: the containers stay on System.
+  function svcCard(home) {
     var v = st.svc;
     if (!v) return card(head("check", "Services", "", "checking") + empty("Asking each service", "clock"));
     var sv = svcLine();
@@ -460,7 +525,7 @@
         "</b><small>" + esc(on ? x.sub : bad ? "failed" : "stopped") + "</small></span></div>";
     }).join("");
     return card(head("check", "Services", "", sv.text, sv.cls) + '<div class="svc">' + chips + "</div>" +
-      (c.length ? '<div class="hr"></div>' + head("box", "Containers", "", running + " of " + c.length + " running") + '<div class="ctr">' + rows + "</div>" : ""));
+      (c.length && !home ? '<div class="hr"></div>' + head("box", "Containers", "", running + " of " + c.length + " running") + '<div class="ctr">' + rows + "</div>" : ""));
   }
 
   function dlCard(d) {
@@ -778,7 +843,9 @@
   }
 
   function powerSeries(entity) { return st.power && st.power.series ? st.power.series[entity] || null : null; }
-  function powerCard() {
+  // `key` names the chart's gradient: Home's copy needs its own, since a
+  // gradient inside the hidden House view doesn't paint.
+  function powerCard(key) {
     var C = CFG, H = st.ha, tot = 0, today = 0, any = false, max = 1;
     C.plugs.forEach(function (p) {
       var w = num(H[p.power]), e = num(H[p.energy]);
@@ -807,7 +874,7 @@
       '<div class="pw-now"><span><b>' + (any ? Math.round(tot) : "–") + '</b><span class="mut">W now</span></span><span>' + today.toFixed(2) + " kWh today<small>" +
       money(today * C.rate) + " so far at " + (C.rate * 100).toFixed(1) + "c a kWh</small></span></div>" +
       '<span class="note">machines ' + Math.round(mach) + " W · lights " + Math.round(lamps) + " W</span>" +
-      (sum && sum.length > 1 ? chart("power", [{ vals: sum, max: D.nice(peak * 1.05), color: "var(--ter)", fill: 0.3 }], 40, "All plugs, the last 24 hours") +
+      (sum && sum.length > 1 ? chart(key || "power", [{ vals: sum, max: D.nice(peak * 1.05), color: "var(--ter)", fill: 0.3 }], 40, "All plugs, the last 24 hours") +
         '<div class="axis" style="margin-bottom:.8rem"><span>24 h ago</span><span>peak ' + Math.round(peak) + " W</span><span>now</span></div>" : '<div style="height:.6rem"></div>') + rows +
       costBlock(any ? tot : null));
   }
@@ -895,6 +962,17 @@
   }
 
   // ══ SETTINGS ══════════════════════════════════════════════════════════════
+  // Home page: [setting, name, what it shows]. HOME_MORE are off until turned
+  // on, and sit on Home in this order (renderHome, buildHomeLights).
+  var HOME_MAIN = [["watching", "Watching", "Jellyfin and Wolf streams"], ["network", "Network and speed test", ""]];
+  var HOME_MORE = [
+    ["lights", "Lights", "the lounge room and the bedroom"],
+    ["services", "Services", "each one's logo; a tap opens it"],
+    ["downloads", "Downloads", "what SABnzbd is fetching"],
+    ["drives", "Drives", "the pool, and each drive's health"],
+    ["power", "Power", "what the plugs draw, and what it costs"],
+    ["tailnet", "Tailnet", "every device on Tailscale"]
+  ];
   function renderSettings() {
     var top = '<div class="ptitle"><div class="ptitle-row"><h2>SETTINGS</h2><button type="button" class="btn glass sm" data-act="done">' + ic("back") +
       'Done</button></div><p>For this phone</p></div>';
@@ -911,9 +989,14 @@
       '<div class="set-row"><span>Text size</span><div>' + seg("text", [["s", "S"], ["m", "M"], ["l", "L"]], P.text, true) + "</div></div>");
     var rain = card('<div class="row last" style="padding:.2rem 0"><span class="ti" style="color:var(--pri)">' + ic("cloud") + '</span><span class="row-b"><span class="row-t">Rain on the glass</span>' +
       '<span class="row-s">your Rainglass shader, behind the cards</span></span>' + sw("Rain on the glass", P.rain, ' data-pref="rain"') + "</div>", ' style="padding:1.1rem 1.5rem"');
+    var hrow = function (x, last) {
+      return '<div class="row' + (last ? " last" : "") + '"><span class="row-b"><span class="row-t">' + x[1] + "</span>" + (x[2] ? '<span class="row-s">' + x[2] + "</span>" : "") +
+        "</span>" + sw(x[1], P[x[0]], ' data-pref="' + x[0] + '"') + "</div>";
+    };
     var home = card(head("home", "Home page") +
-      '<div class="row"><span class="row-b"><span class="row-t">Watching</span><span class="row-s">Jellyfin and Wolf streams</span></span>' + sw("Watching", P.watching, ' data-pref="watching"') + "</div>" +
-      '<div class="row last"><span class="row-b"><span class="row-t">Network and speed test</span></span>' + sw("Network and speed test", P.network, ' data-pref="network"') + "</div>");
+      HOME_MAIN.map(function (x, i) { return hrow(x, i === HOME_MAIN.length - 1); }).join("") +
+      '<span class="note" style="margin-top:.4rem">More you can add. Each sits under the rest, in this order.</span>' +
+      HOME_MORE.map(function (x, i) { return hrow(x, i === HOME_MORE.length - 1); }).join(""));
     var units = card(head("type", "Units") +
       '<div class="set-row" style="padding-top:1rem"><span>Temperature</span><div>' + seg("temp", [["c", "°C"], ["f", "°F"]], P.temp, true) + "</div></div>" +
       '<div class="set-row"><span>Speeds</span><div>' + seg("speed", [["mbit", "Mb/s"], ["mbyte", "MB/s"]], P.speed, true) + "</div></div>" +
@@ -1028,6 +1111,7 @@
       P[k] = !P[k]; save();
       t.setAttribute("aria-checked", String(P[k]));
       if (k === "rain") applyLook();
+      if (k === "lights") buildHomeLights();
       soon("settings");
       return;
     }
@@ -1121,8 +1205,8 @@
     if (document.hidden) return;
     var v = st.settings ? "settings" : st.view;
     if (v === "home" || (v === "server" && st.server === "system")) poll("svc", "app-api/services", 60000, function () { soon(); });
-    if (v === "server" && st.server === "network") poll("ts", "ts-api/status", 60000, function () { soon(); });
-    if (v === "house") poll("power", "ha/history", 300000, function () { soon(); });
+    if ((v === "server" && st.server === "network") || (v === "home" && P.tailnet)) poll("ts", "ts-api/status", 60000, function () { soon(); });
+    if (v === "house" || (v === "home" && P.power)) poll("power", "ha/history", 300000, function () { soon(); });
     soon("top");
   }
 
@@ -1131,6 +1215,7 @@
   function start(cfg) {
     CFG = cfg;
     buildHouse();
+    buildHomeLights();
     loadScript("eclipse.js", { api: "eclipse-api", jellyfin: jf() });
     if (cfg.minecraft) {
       loadScript("minecraft.js", { api: "mc-api" });
