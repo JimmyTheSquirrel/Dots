@@ -246,6 +246,10 @@ Rectangle {
         // property is not reliably in charge of it.
         readonly property bool ready: wall.status === Image.Ready || wall.status === Image.Error
         onReadyChanged: if (ready) { scene.refresh(); fadeIn.start(); }
+        // With the picture loaded synchronously `ready` can already be true
+        // when bindings settle, and then onReadyChanged never fires — the
+        // clock would stay at chrome 0. Start the fade here in that case.
+        Component.onCompleted: if (ready && !fadeIn.running && chrome === 0) { scene.refresh(); fadeIn.start(); }
         NumberAnimation {
             id: fadeIn
             target: stage
@@ -287,7 +291,16 @@ Rectangle {
                 source: Defaults.greeterWall
                 fillMode: Image.PreserveAspectCrop
                 sourceSize: Qt.size(root.width * root.dpr, root.height * root.dpr)
-                asynchronous: true
+                // Loaded SYNCHRONOUSLY, on purpose. Asynchronous, the first
+                // frames went out with `stage` still hidden (it waits for this),
+                // which is the window's own near-black: Plymouth's picture →
+                // near-black → the wallpaper snapping in. Synchronous, the
+                // window's first frame already has the picture. It is a JPEG
+                // no bigger than 3840x2160 (greeter-wall.sh shrinks it), so
+                // the wait is a few tens of milliseconds, before anything
+                // is shown — and Xorg's `-background none` keeps the splash's
+                // last frame up meanwhile (Modules/Boot/sddm.nix).
+                asynchronous: false
                 cache: false
                 onStatusChanged: {
                     if (status === Image.Error && source != Qt.resolvedUrl("wallpaper.jpg")) {

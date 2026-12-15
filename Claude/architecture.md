@@ -120,9 +120,26 @@ then remove the symlink.
 real framebuffer: the initrd GPU modules come from `my.plymouth.initrdGpuModules`
 (default `[ "amdgpu" ]`; Elektra sets the four nvidia modules in its host file,
 because that option is declared here and `nvidia.nix` must stay importable without
-plymouth). Theme `spinner`; kernel params `quiet splash loglevel=3
-rd.udev.log_level=3`. NixOS ships `bgrt`, `spinner`, `fade-in`, `solar`, `tribar`;
-for more, add `pkgs.adi1090x-plymouth-themes` to `boot.plymouth.themePackages`.
+plymouth). Theme `spinner`, unless **`my.plymouth.picture`** is set: then a small
+script theme of ours (`picture`) fills every screen with that picture and breathes
+three dots under it. **Sisyphus sets it to the Rainglass GRUB background**, so GRUB
+and the splash are the same picture (2026-12-15, the black-flash pass). ⚠ Plymouth's
+script plugin stacks monitors **centred on one canvas**, not side by side, so one
+sprite covers both. Kernel params `quiet splash loglevel=3 rd.udev.log_level=3
+vt.global_cursor_default=0` (no blinking console cursor in the gaps; getty's
+`/etc/issue` turns it back on for a Ctrl+Alt+F2 login).
+
+**Plymouth → SDDM** is a hand-over now (`Modules/Boot/sddm.nix`): SDDM can't talk to
+Plymouth, so NixOS used to quit it (clearing the screen) before X started. Copied
+from NixOS's GDM module: the display manager *conflicts* with `plymouth-quit`, runs
+`plymouth deactivate` before and `plymouth quit --retain-splash` after it starts, and
+SDDM's Xorg (`-background none`) keeps the splash's last frame up until the greeter
+maps. `plymouth-quit` is out of multi-user.target's wants, or a `switch` would stop
+the display manager to start it. ⚠ Not yet seen on hardware; on Elektra (NVIDIA) the
+X driver may not keep the frame, which is no worse than before.
+
+NixOS ships `bgrt`, `spinner`, `fade-in`, `solar`, `tribar`; for more, add
+`pkgs.adi1090x-plymouth-themes` to `boot.plymouth.themePackages`.
 
 ## wrapper-modules (niri)
 

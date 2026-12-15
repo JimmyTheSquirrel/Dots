@@ -471,8 +471,15 @@ same squared, geometric shapes.
   it fades in (the desktop behind was most likely raining too). Presets and
   `rainglass set` don't reach it: it is a different program. Lightning follows
   `my.rainglass.lightning`.
-- **Wallpaper**: read once when it locks. If skwd says nothing within 1.5 s it
-  comes in over a dark gradient, still raining.
+- **Wallpaper**: read once, **before it locks** (2026-12-15). The pictures are
+  found and decoded off screen first (`preload`, into Qt's pixmap cache) and the
+  lock is taken once they are (`takeLock`), so the lock's first frame is already
+  the wallpaper. It used to lock at once and sit near-black until skwd answered
+  and the picture decoded, the black flash on Mod+L. ⚠ **A 1 s timer takes the
+  lock regardless**: the screen is locked within 1 s of `rainlock`, and a picture
+  not ready by then comes in late, over a dark gradient, still raining. The
+  surface and the preload must ask for the same url, size and fill mode
+  (`wallUrl`/`wallSize`/`wallFill`), or the cache misses.
 - **Keys**: type; Enter checks; Esc clears; Backspace (Ctrl+Backspace clears).
   Nothing typed is ever drawn, only a dot per character.
 - **Wrong password**: the dots turn red, shake, and fade; the line flashes red.
@@ -500,6 +507,7 @@ only ever authenticates.
 | What happens | Exit | Then |
 |---|---|---|
 | Right password | 0 | `lock.locked = false`, **then** quit. Done |
+| skwd or the decode is slow | | The lock is taken at 1 s anyway (`takeLock` on a timer); the picture follows when it can |
 | The compositor refuses the lock (another locker holds it) | 3 | `SuccessExitStatus=3`: the screen is locked anyway. Done |
 | It crashes while locked | anything else | niri keeps the session **locked and blank**, and takes a new lock client over a dead one ("replacing existing dead lock"). `Restart=on-failure`, 250 ms: the rain lock is back |
 | It keeps crashing (4 starts in 30 s) | | The unit fails; `OnFailure=rainlock-fallback.service` runs `noctalia msg session lock`, noctalia's own lock screen |
@@ -582,6 +590,15 @@ the same code with the Quickshell parts cut away.
 - Tab cycles accounts when there is more than one (the label says so only then);
   F2 or a click cycles the session when there is more than one; SLEEP · RESTART
   · OFF sit bottom-right, each drawn only if SDDM says it can do it.
+
+**No black at either end** (2026-12-15). The wallpaper `Image` is
+**synchronous**, so the window's first frame has the picture (it used to show
+the window's `#06080b` until an asynchronous load finished, then snap in);
+`greeter-wall.sh` shrinks the copy to fit 3840x2160 to keep that quick. Before
+it, Xorg's `-background none` keeps Plymouth's last frame (`Modules/Boot/sddm.nix`);
+after it, niri's `wallpaper-bridge` shows the same copy until skwd is up
+(`Claude/niri.md` → Startup Sequence). The one black left is the hand-over itself:
+X stops and niri takes the screen on its own VT, which an X11 greeter can't avoid.
 
 ### The wallpaper, and why it needs a copy
 
