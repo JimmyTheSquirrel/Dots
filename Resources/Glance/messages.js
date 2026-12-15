@@ -703,8 +703,9 @@
 
   // ── the phone app: notifications while it is shut ─────────────────────────
   // Only in the Android app (Resources/Phone-App), which answers notifyState()
-  // with { able, on, allowed, unrestricted }: built for messages, the bell on,
-  // Android letting it notify, and out of battery optimisation.
+  // with { able, on, allowed, unrestricted, link }: built for messages, the bell
+  // on, Android letting it notify, out of battery optimisation, and its "Ready
+  // for messages" notification still showing (1.4 on; Kit-Kat didn't want it).
   function phone() {
     var P = window.AsgardPhone;
     if (!P || !P.notifyState) return;
@@ -723,7 +724,12 @@
   function allow(what) {
     var P = window.AsgardPhone;
     if (!P) return;
-    if (what === "later") { try { localStorage.setItem("ms-bg-later", "1"); } catch (e) { /* private */ } paintPhone(); return; }
+    if (what === "later" || what === "keep") {
+      try { localStorage.setItem(what === "later" ? "ms-bg-later" : "ms-link-keep", "1"); } catch (e) { /* private */ }
+      paintPhone();
+      return;
+    }
+    if (what === "link") { if (P.hideLink) P.hideLink(); return; }
     if (what === "notify") P.allowNotify();
     else P.allowBackground();
   }
@@ -745,8 +751,11 @@
       E.bell.setAttribute("aria-pressed", p.on ? "true" : "false");
       E.bell.setAttribute("aria-label", p.on ? "Notifications on. Tap to turn them off." : "Notifications off. Tap to turn them on.");
     }
-    var later = false;
-    try { later = localStorage.getItem("ms-bg-later") === "1"; } catch (e) { /* private */ }
+    var later = false, keep = false;
+    try {
+      later = localStorage.getItem("ms-bg-later") === "1";
+      keep = localStorage.getItem("ms-link-keep") === "1";
+    } catch (e) { /* private */ }
     var h = "";
     if (able && p.on && !p.allowed) {
       h = '<span>Android has notifications off for this app, so messages only show while it\'s open.</span>' +
@@ -755,6 +764,10 @@
       h = '<span>So messages reach you while the phone sleeps, let this app run in the background.</span>' +
         '<button type="button" class="ms-tip-go" data-ms-allow="background">Allow</button>' +
         '<button type="button" class="ms-tip-later" data-ms-allow="later">Not now</button>';
+    } else if (able && p.on && p.allowed && p.link && !keep) {
+      h = '<span>The \u201cReady for messages\u201d notification can go: switch it off and messages still come through.</span>' +
+        '<button type="button" class="ms-tip-go" data-ms-allow="link">Hide it</button>' +
+        '<button type="button" class="ms-tip-later" data-ms-allow="keep">Keep it</button>';
     }
     if (E.tip.innerHTML !== h) E.tip.innerHTML = h;
     E.tip.hidden = !h;

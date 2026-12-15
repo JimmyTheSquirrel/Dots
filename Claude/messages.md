@@ -206,8 +206,18 @@ garble the heart.
 
 What it costs, as told to rock before it was built:
 - Android insists on a *Ready for messages from …* notification while the listener runs. It sits
-  in its own channel, **Staying connected**, at the lowest importance. Hold it and turn that
-  channel off to hide it; messages still come.
+  in its own channel, **Staying connected**, and that channel switched off hides it for good;
+  messages still come.
+  - **1.4 (2026-12-16, Kit-Kat: it was "permanent"):** a **tap on it opens that one switch**
+    (Android's page for the channel), the message box offers **Hide it** (below), and it is
+    posted **once per run** of the listener. Before, every app open and every tap of Reply or ❤️
+    started the service again and re-posted it, so a swipe never stuck. A start while it is
+    already in the foreground needs no second `startForeground`; Android only asks one that
+    isn't. `setOngoing(true)` is gone, so Android 13 lets it be swiped too.
+  - ⚠ **No app can start it hidden.** Android raises a foreground service's channel to LOW the
+    first time it posts, whether the app made it MIN (it was) or NONE, unless the **user** has
+    set the channel's importance since. So it has to be her switch; don't try a new channel at
+    NONE to dodge it.
 - A little battery. It is why the phone asks for a ping only every **270 s**: each one wakes the
   phone. The page's own stream pings every 15 s. It reconnects 5 s after a drop, backs off to
   5 min while Asgard can't be reached, and retries at once when the network changes (Tailscale
@@ -220,7 +230,7 @@ What it costs, as told to rock before it was built:
 
 **In the message box** (tap the button; the phone app only; `messages.js` →
 `phone()`/`paintPhone()`, which asks the app's `AsgardPhone.notifyState()` for `{able, on,
-allowed, unrestricted}`):
+allowed, unrestricted, link}`):
 - A **bell** at the top turns notifications on or off **for this phone** (`setNotify`; on by
   default).
 - When Android has them off: *Android has notifications off for this app…* with **Turn on**.
@@ -229,6 +239,11 @@ allowed, unrestricted}`):
 - When the app isn't exempt from battery optimisation: *So messages reach you while the phone
   sleeps…* with **Allow** (Android's own dialog) and **Not now** (remembered in that phone's
   `localStorage`, `ms-bg-later`).
+- While *Ready for messages* still shows (`link`, 1.4: the listener runs and the channel isn't
+  off): *The "Ready for messages" notification can go…* with **Hide it** (`hideLink()`: the
+  channel's page in Android's Settings) and **Keep it** (`ms-link-keep`). Back from Settings
+  with it off, the app's `onResume` has the box look again and the line goes. It comes after
+  the two above: notifications that work matter more than a quiet shade.
 - The first open of the new build asks for notification permission once (Android 13+).
 - The ring's buzz is `navigator.vibrate`, which a WebView ignores without the `VIBRATE`
   permission (1.2 has it; no prompt).

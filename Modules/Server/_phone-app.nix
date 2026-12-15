@@ -25,8 +25,8 @@
 # ══════════════════════════════════════════════════════════════════════════════
 { pkgs, lib }:
 let
-  version = "1.3";   # 1.1: message notifications (Notify.java). 1.2: I love you on them, and vibration. 1.3: no status bar
-  code = 4;
+  version = "1.4";   # 1.1: message notifications (Notify.java). 1.2: I love you on them, and vibration. 1.3: no status bar. 1.4: "Ready for messages" hides (a tap, "Hide it", a swipe that sticks)
+  code = 5;
   minSdk = 26;    # Android 8
   targetSdk = 35; # Android 15
 

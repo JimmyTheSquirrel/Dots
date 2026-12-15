@@ -23,6 +23,10 @@ buzz when the messages ring opens and picks (a WebView ignores `navigator.vibrat
 **Version 1.3 (code 4, 2026-12-11):** **no status bar** (rock: "make sure the app doesn't show
 our top bars from our phones … all the 5g and everything"). The page runs up to the top edge,
 under the camera, and keeps its own top bar clear of it (*No status bar*, below).
+**Version 1.4 (code 5, 2026-12-16):** the *Ready for messages* notification **hides** (Kit-Kat
+found it permanent). A tap on it opens the switch that turns it off, the message box offers
+**Hide it**, and a swipe now stays gone because it is no longer re-posted on every open.
+`Claude/messages.md` → *Phone notifications*.
 
 | App | For | Package id | Opens | Download |
 |---|---|---|---|---|
@@ -209,6 +213,10 @@ itself; the requests list's Copy works.
 **Then the notifications (1.1):**
 - The first open asks to allow notifications. The *Ready for messages from …* notification
   appears and can be hidden through its channel.
+- **1.4:** tapping *Ready for messages* opens one switch; turning it off hides it, and a message
+  still notifies. The message box's **Hide it** opens the same page, and its line goes when
+  you come back with it off. A swipe (Android 13+) stays gone after reopening the app and
+  after tapping Reply on a message.
 - A message from the other phone while the app is shut: the notification sounds and shows
   the text. **Reply** sends; **❤️** sends a heart; **I love you** (1.2) sends that; each clears
   it, and the message pops up on the other phone.
