@@ -484,8 +484,55 @@ same squared, geometric shapes.
 - **Visualizer**: cava (`pipewire`, the default sink's monitor), 48 mirrored
   bars, **only while something plays**. Not running otherwise. If cava exits,
   it is retried every 3 s, and the row stays hidden until it sends something.
-- **Unlock** is instant: PAM says yes, the lock is handed back, the program
-  exits.
+- **Unlock**: PAM says yes, the clock and dots fade (260 ms), and the bare
+  rain dissolves into the desktop (below).
+
+### Arriving and leaving: the dissolve (2026-12-15)
+
+rock: the lock "feels like it's jumping around". Two things did it. Locking
+cut straight from the desktop to the lock, whose **first frame was dark**
+(`surf.color`) because the wallpaper was still decoding, and the picture then
+popped in. Unlocking cut straight from the bare rain to the whole desktop, bar
+and windows at once.
+
+Neither can be fixed inside the lock: while a session lock is up, niri draws
+nothing of the session, and a lock surface cannot be see-through to it. So
+both ends are **niri's own `do-screen-transition`**: it freezes what is on
+screen into a picture, draws it **on top of everything, the lock included**
+(it is pushed before the lock surface in niri's `render_inner`), and fades it
+out linearly over 500 ms after a delay. Checked in niri 26.04's source
+(`src/niri.rs`, `src/ui/screen_transition.rs`).
+
+| Step | What happens |
+|---|---|
+| start | the lock is **not** taken yet. `rainglass-sources` names each monitor's picture and a hidden `Image` per monitor (`preload`) decodes it into Qt's pixmap cache |
+| pictures ready (or `Lock.armMaxMs`, 900 ms) | `niri msg action do-screen-transition --delay-ms 250` freezes the desktop, **then** the lock is taken |
+| lock taken | the lock surfaces' `Image`s hit the cache, so their first frame is already the rain over the picture, under the frozen desktop |
+| +250 ms | the frozen desktop fades away over the lock (500 ms) |
+| +400 ms | the clock and dots fade in (900 ms) and rise 10 px |
+| right password | the clock and dots fade out (260 ms) |
+| then | `do-screen-transition --delay-ms 0` freezes the bare rain, the lock is given back, the program exits; the frozen rain fades away over the desktop (500 ms) |
+
+- ⚠ The preload `Image` and the surface's `Image` must ask for **exactly**
+  the same thing — `urlOf`, `fillFor`, `sizeFor`, and `cache: true` on both —
+  because those are Qt's pixmap-cache key. Any difference is a miss, a fresh
+  decode, and the dark first frame is back.
+- ⛔ Bounded, both ways. `armDeadline` (900 ms) arms whatever the pictures are
+  doing and `lockGuard` (150 ms) takes the lock whatever `niri msg` is doing,
+  so Mod+L always locks, at worst about a second late. On the way out,
+  `releaseGuard` (250 ms) gives the lock back whatever `niri msg` is doing.
+- The command lives in `lock.js` (`transition`, `inDelayMs`, `armMaxMs`),
+  built from `programs.niri.package`. On another compositor it just fails
+  and the lock carries on without the dissolve.
+- The idle lock arrives through noctalia's 2 s dim, so its dissolve starts
+  from the dimmed desktop.
+
+Checked headless (sway 1.12, two outputs, software GL, quickshell 0.3.0, a
+script standing in for `niri msg` that logs when it is called): the freeze was
+asked for 0.32 s after start with both pictures decoded, the first screenshot
+of the lock already had the picture, the clock rose in after; the right
+password logged `--delay-ms 0` and then exited 0; a second lock while one was
+up exited 3. niri's side, the dissolve itself, can only be seen on Sisyphus.
 
 ### PAM
 
@@ -499,7 +546,7 @@ only ever authenticates.
 
 | What happens | Exit | Then |
 |---|---|---|
-| Right password | 0 | `lock.locked = false`, **then** quit. Done |
+| Right password | 0 | the dissolve is asked for, then `lock.locked = false`, **then** quit. Done |
 | The compositor refuses the lock (another locker holds it) | 3 | `SuccessExitStatus=3`: the screen is locked anyway. Done |
 | It crashes while locked | anything else | niri keeps the session **locked and blank**, and takes a new lock client over a dead one ("replacing existing dead lock"). `Restart=on-failure`, 250 ms: the rain lock is back |
 | It keeps crashing (4 starts in 30 s) | | The unit fails; `OnFailure=rainlock-fallback.service` runs `noctalia msg session lock`, noctalia's own lock screen |

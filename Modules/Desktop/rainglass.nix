@@ -168,6 +168,15 @@
       var cavaCmd = [ "${pkgs.cava}/bin/cava", "-p", "${cavaConf}" ];
       // noctalia's UI font, installed by Modules/Desktop/noctalia.nix.
       var textFont = "42dot Sans";
+      // Arriving and leaving: niri's own crossfade, which draws over the lock
+      // (lock.qml, "arriving"). `--delay-ms` is appended per use.
+      var transition = [ "${lib.getExe' config.programs.niri.package "niri"}", "msg", "action", "do-screen-transition" ];
+      // How long niri holds the frozen desktop before fading it, so the lock's
+      // first frame is up underneath it: niri's own default.
+      var inDelayMs = 250;
+      // The longest the lock waits for the wallpapers before taking the lock
+      // without them. Mod+L must always lock promptly.
+      var armMaxMs = 900;
     '';
 
     # The lock's own Quickshell directory. Same shader and defaults as the

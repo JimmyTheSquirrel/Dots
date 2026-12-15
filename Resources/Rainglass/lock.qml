@@ -11,9 +11,21 @@
 // compositor shows nothing but these surfaces — which is why it draws the
 // wallpaper and the rain itself instead of letting rainglass show through.
 //
+// Arriving and leaving (2026-12-15): the desktop DISSOLVES into the lock and
+// the lock dissolves back into the desktop. Neither is something a lock client
+// can draw — while locked, niri shows nothing of the session — so both are
+// niri's own `do-screen-transition`: it freezes what is on screen as a picture,
+// draws it ON TOP of everything (the lock included) and fades it out over
+// 500 ms. On the way in, that picture is the desktop, taken just before the lock
+// is; on the way out, it is the lock, taken just before the lock is given back.
+// The wallpapers are read and decoded BEFORE the lock is taken, so the lock's
+// first frame is already the rain over the picture: until 2026-12-15 it was a
+// dark frame the picture popped into a moment later, which was the jump.
+//
 // Safety, in order:
-//   - the lock is taken the moment this starts (`locked: true`), and given back
-//     only on a PAM success, by setting `locked = false` BEFORE quitting;
+//   - the lock is taken within `Lock.armMaxMs` of this starting, whatever the
+//     wallpapers are doing (`armDeadline`), and given back only on a PAM
+//     success, by setting `locked = false` BEFORE quitting;
 //   - if this dies while locked, niri keeps the screens locked (blank) and
 //     rainlock.service starts it again, which takes the lock back over;
 //   - if it keeps dying, the service gives up and its OnFailure runs noctalia's
@@ -46,9 +58,10 @@ ShellRoot {
     property int heldDots: 0       // the dots of the password that failed, shaken then let go
     property string note: ""       // a PAM message worth showing (tries left, an error)
 
-    // The fade out, shorter than the 700 ms in: coming back to work should not be
-    // made to wait on an animation the way arriving at the lock can be.
-    readonly property int fadeOutMs: 320
+    // The clock and dots fading out on the way back, shorter than the 900 ms in:
+    // coming back to work should not be made to wait on an animation the way
+    // arriving at the lock can be. niri's 500 ms crossfade follows it.
+    readonly property int fadeOutMs: 260
 
     function submit() {
         if (busy || unlocking || typed === "") return;
@@ -60,17 +73,22 @@ ShellRoot {
         }
     }
 
-    // Let the clock, date and dots fade away before handing the screen back, so
-    // the last frame the lock shows is the bare wallpaper under the rain — the
-    // same picture the desktop is already showing, which is what keeps the join
-    // off black. The rain itself never fades; see `stage` below.
+    // Let the clock, date and dots fade away, leaving the bare wallpaper under
+    // the rain, then have niri freeze that frame and crossfade it into the
+    // desktop as the lock is given back: the windows and the bar fade in over
+    // the rain rather than appearing all at once. The rain itself never fades;
+    // see `stage` below.
     //
-    // ⚠️ The lock is still HELD while it fades. Releasing it first would let the
-    // compositor tear the surfaces down mid-fade, so there would be nothing left
-    // to watch. `leave()` is what finally gives it back.
-    // ⚠️ The TIMER is the authority, not the animation's onFinished: a stalled or
-    // never-started fade must not be able to strand the session locked. Every
-    // path out of `unlock()` therefore ends at `leave()` within `interval`.
+    // ⚠️ The lock is still HELD while the clock fades. Releasing it first would
+    // let the compositor tear the surfaces down mid-fade, so there would be
+    // nothing left to watch. `leave()` is what finally gives it back.
+    // ⚠️ TIMERS are the authority, not the animation's onFinished or niri's
+    // answer: a stalled fade or a `niri msg` that never returns must not be
+    // able to strand the session locked. Every path out of `unlock()` ends at
+    // `leave()` within leaveTimer + releaseGuard.
+    property bool handingOff: false
+    property bool left: false
+
     function unlock() {
         if (unlocking) return;
         unlocking = true;
@@ -78,7 +96,18 @@ ShellRoot {
         leaveTimer.start();
     }
 
+    function handOff() {
+        if (handingOff) return;
+        handingOff = true;
+        // Freeze this frame (the bare rain) over everything; it fades out over
+        // the desktop from the moment the lock is gone.
+        transitionOut.running = true;
+        releaseGuard.start();
+    }
+
     function leave() {
+        if (left) return;
+        left = true;
         // Give the lock back first: quitting while locked leaves the screens
         // blank and locked, which is the point of a session lock.
         lock.locked = false;
@@ -87,9 +116,75 @@ ShellRoot {
 
     Timer {
         id: leaveTimer
-        interval: root.fadeOutMs + 60   // the fade, plus a frame or two
+        interval: root.fadeOutMs + 40   // the fade, plus a frame or two
         repeat: false
+        onTriggered: root.handOff()
+    }
+    Process {
+        id: transitionOut
+        command: Lock.transition.concat(["--delay-ms", "0"])
+        // Not niri, or niri said no: give the lock back all the same.
+        onExited: root.leave()
+    }
+    Timer {
+        id: releaseGuard
+        interval: 250
         onTriggered: root.leave()
+    }
+
+    // ── arriving ──────────────────────────────────────────────────────────────
+    // The lock is not taken the moment this starts. First every monitor's
+    // wallpaper is read and decoded into Qt's pixmap cache (`preload`, below),
+    // so the lock surfaces' first frame is already the rain over the picture.
+    // Then niri freezes the desktop (`transitionIn`, held for Lock.inDelayMs so
+    // the lock's first frame is up underneath), the lock is taken, and the
+    // frozen desktop fades away over it. The clock follows a beat later.
+    //
+    // ⛔ Bounded: `armDeadline` arms whatever the pictures are doing, and
+    // `lockGuard` takes the lock whatever `niri msg` is doing. Mod+L must
+    // always lock, a little late at worst, never not at all.
+    property bool armed: false
+    property bool lockTaken: false
+    property bool reveal: false     // the clock and dots may fade in
+
+    function arm() {
+        if (armed) return;
+        armed = true;
+        armDeadline.stop();
+        transitionIn.running = true;
+        lockGuard.start();
+    }
+
+    function takeLock() {
+        if (lockTaken) return;
+        lockTaken = true;
+        lockGuard.stop();
+        lock.locked = true;
+        revealTimer.start();
+    }
+
+    Timer {
+        id: armDeadline
+        interval: Lock.armMaxMs
+        running: true
+        onTriggered: root.arm()
+    }
+    Process {
+        id: transitionIn
+        command: Lock.transition.concat(["--delay-ms", String(Lock.inDelayMs)])
+        onExited: root.takeLock()
+    }
+    Timer {
+        id: lockGuard
+        interval: 150
+        onTriggered: root.takeLock()
+    }
+    // As niri's crossfade gets going, not before: the clock rises out of the
+    // rain once the desktop is mostly gone.
+    Timer {
+        id: revealTimer
+        interval: Lock.inDelayMs + 150
+        onTriggered: root.reveal = true
     }
 
     PamContext {
@@ -132,12 +227,14 @@ ShellRoot {
     // ── the lock itself ──────────────────────────────────────────────────────
     WlSessionLock {
         id: lock
-        locked: true
+        // Taken by takeLock() once the pictures are ready (see "arriving"),
+        // and never later than Lock.armMaxMs + 150 ms after this starts.
+        locked: false
 
         // Locked → unlocked without us asking: the compositor refused the lock
         // (another locker holds it) or ended it. Nothing to guard; leave.
         onLockedChanged: {
-            if (!locked && !root.unlocking) {
+            if (!locked && root.lockTaken && !root.unlocking) {
                 console.warn("rainlock: the compositor refused or ended the lock");
                 Qt.exit(3);
             }
@@ -177,7 +274,14 @@ ShellRoot {
                 //
                 // Only the chrome — the clock, the date, the dots, the player —
                 // fades, and `chrome` is what drives it.
+                //
+                // The one exception is a picture that was NOT decoded in time
+                // (armDeadline locked without it): then the stage comes up from
+                // surf.color rather than popping in. With the pictures preloaded,
+                // `ready` is already true when the surface is made, and a
+                // Behavior never animates a property's first value.
                 opacity: ready ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: 450; easing.type: Easing.OutQuad } }
                 property real chrome: 0
 
                 // Both are explicit `target`/`property` animations rather than a
@@ -186,13 +290,20 @@ ShellRoot {
                 // the same property is not reliably in charge of it.
                 readonly property bool ready: wall.status === Image.Ready || wall.status === Image.Error
                                               || (root.sourcesDone && !surf.src)
-                onReadyChanged: if (ready && !root.leaving) { scene.refresh(); fadeIn.start(); }
+                onReadyChanged: if (ready) scene.refresh()
+                // The clock waits for the picture AND for niri's crossfade to be
+                // under way (root.reveal), whichever comes last.
+                readonly property bool wantChrome: ready && root.reveal && !root.leaving
+                onWantChromeChanged: if (wantChrome) { fadeOut.stop(); fadeIn.start(); }
+                // A preloaded picture is Ready before this item exists, so
+                // neither handler above ever sees it change.
+                Component.onCompleted: if (ready) scene.refresh()
                 NumberAnimation {
                     id: fadeIn
                     target: stage
                     property: "chrome"
                     to: 1
-                    duration: 700
+                    duration: 900
                     easing.type: Easing.OutCubic
                 }
                 NumberAnimation {
@@ -231,22 +342,18 @@ ShellRoot {
                             GradientStop { position: 1.0; color: "#07090d" }
                         }
                     }
+                    // ⚠ source, fillMode and sourceSize must stay EXACTLY what
+                    // `preload` asks for (root.urlOf/fillFor/sizeFor): together
+                    // they are Qt's pixmap-cache key, and any difference is a
+                    // miss — a fresh decode, and the dark frame is back.
                     Image {
                         id: wall
                         anchors.fill: parent
-                        source: surf.src ? "file://" + surf.src.image.split("/").map(encodeURIComponent).join("/") : ""
-                        fillMode: {
-                            switch (surf.src ? surf.src.fill : "fill") {
-                            case "fit": return Image.PreserveAspectFit;
-                            case "stretch": return Image.Stretch;
-                            case "center": return Image.Pad;
-                            case "tile": return Image.Tile;
-                            default: return Image.PreserveAspectCrop;
-                            }
-                        }
-                        sourceSize: Qt.size(surf.width * surf.dpr, surf.height * surf.dpr)
+                        source: surf.src ? root.urlOf(surf.src.image) : ""
+                        fillMode: root.fillFor(surf.src ? surf.src.fill : "fill")
+                        sourceSize: root.sizeFor(surf.screen)
                         asynchronous: true
-                        cache: false
+                        cache: true
                         onStatusChanged: if (status === Image.Ready) scene.refresh()
                     }
                 }
@@ -334,6 +441,8 @@ ShellRoot {
                 anchors.verticalCenterOffset: -40 * surf.s
                 spacing: 18 * surf.s
                 opacity: stage.chrome
+                // It rises a few pixels as it fades in, and sinks as it goes.
+                transform: Translate { y: (1 - stage.chrome) * 10 * surf.s }
 
                 layer.enabled: true
                 layer.effect: MultiEffect {
@@ -400,6 +509,7 @@ ShellRoot {
                 width: 240 * surf.s
                 height: 30 * surf.s
                 opacity: stage.chrome
+                transform: Translate { y: (1 - stage.chrome) * 10 * surf.s }
 
                 property real shake: 0
                 Connections {
@@ -741,10 +851,63 @@ ShellRoot {
             }
         }
         stderr: SplitParser { onRead: line => console.warn(line) }
-        onExited: root.sourcesDone = true
+        // The output may still be on its way when the process exits; give it
+        // a moment, or `preload` would arm on an empty list.
+        onExited: sourcesLate.start()
     }
-    // skwd slow to answer: come in over the dark gradient rather than wait.
+    Timer { id: sourcesLate; interval: 150; onTriggered: root.sourcesDone = true }
+    // skwd slow to answer: arm without the pictures rather than wait (armDeadline
+    // will have locked by now anyway; this only ends the wait for `ready`).
     Timer { interval: 1500; running: true; onTriggered: root.sourcesDone = true }
+
+    // ── the pictures, decoded before the lock is taken ───────────────────────
+    // One hidden Image per monitor asking for exactly what that monitor's lock
+    // surface will ask for, with cache on: when the surface is made, its Image
+    // finds the decoded picture in Qt's pixmap cache and is Ready at once, so
+    // the first frame the lock commits already has the wallpaper in it.
+    function urlOf(path) {
+        return "file://" + path.split("/").map(encodeURIComponent).join("/");
+    }
+    function fillFor(name) {
+        switch (name) {
+        case "fit": return Image.PreserveAspectFit;
+        case "stretch": return Image.Stretch;
+        case "center": return Image.Pad;
+        case "tile": return Image.Tile;
+        default: return Image.PreserveAspectCrop;
+        }
+    }
+    function sizeFor(screen) {
+        if (!screen) return Qt.size(0, 0);
+        const d = screen.devicePixelRatio || 1;
+        return Qt.size(Math.round(screen.width * d), Math.round(screen.height * d));
+    }
+
+    Variants {
+        id: preload
+        model: Quickshell.screens
+        Image {
+            required property var modelData
+            readonly property var src: root.sources[modelData.name] || null
+            source: src ? root.urlOf(src.image) : ""
+            fillMode: root.fillFor(src ? src.fill : "fill")
+            sourceSize: root.sizeFor(modelData)
+            asynchronous: true
+            cache: true
+            visible: false
+            // Settled = nothing more to wait for on this monitor.
+            readonly property bool settled: src === null || status === Image.Ready || status === Image.Error
+        }
+    }
+
+    // Arm as soon as every monitor's picture is decoded (or has none).
+    readonly property bool picturesReady: {
+        if (!sourcesDone) return false;
+        const all = preload.instances;
+        for (let i = 0; i < all.length; i++) if (!all[i].settled) return false;
+        return true;
+    }
+    onPicturesReadyChanged: if (picturesReady) arm()
 
     // ── what is playing ──────────────────────────────────────────────────────
     // The player playing now, else one paused on a track. skwd-music is skwd's
