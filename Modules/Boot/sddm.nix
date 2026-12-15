@@ -121,6 +121,41 @@
       # Puts the theme under /run/current-system/sw/share/sddm/themes, which is
       # where SDDM's ThemeDir points.
       environment.systemPackages = [ theme ];
+
+      # ── Plymouth → greeter with no black in between ───────────────────────
+      # SDDM does not talk to Plymouth, so NixOS orders it AFTER
+      # plymouth-quit.service (sddm.nix in nixpkgs, copied from upstream's
+      # unit): Plymouth quits and clears the screen, the console shows for a
+      # moment, and only then does X start. That is the black between the
+      # splash and the greeter.
+      #
+      # GDM's NixOS module solves the same thing, and this copies it: the
+      # display manager CONFLICTS with plymouth-quit (so it is never run), and
+      # instead Plymouth is told to `deactivate` (stop drawing, let go of the
+      # display) just before SDDM starts and to `quit --retain-splash` (exit
+      # WITHOUT clearing the screen) once it has. SDDM starts Xorg with
+      # `-background none` (XorgDisplayServer.cpp), which keeps whatever is on
+      # the screen as the root window until the greeter maps — so the splash's
+      # last frame stays up until the greeter covers it.
+      #
+      # ⚠ plymouth-quit is taken out of multi-user.target's wants as GDM does:
+      # with the Conflicts in place, a `switch` that starts multi-user.target
+      # would otherwise start plymouth-quit and STOP the display manager —
+      # the whole graphical session — to do it.
+      #
+      # onFailure: if the display manager dies, Plymouth must not sit on the
+      # screen forever. All three commands are `-` (failure ignored): with no
+      # plymouthd running (a `switch`, a restart of SDDM) they have nothing to
+      # talk to, and that must not stop SDDM starting.
+      systemd.services = lib.mkIf config.boot.plymouth.enable {
+        display-manager = {
+          conflicts = [ "plymouth-quit.service" ];
+          onFailure = [ "plymouth-quit.service" ];
+          serviceConfig.ExecStartPre = [ "-${config.boot.plymouth.package}/bin/plymouth deactivate" ];
+          serviceConfig.ExecStartPost = [ "-${config.boot.plymouth.package}/bin/plymouth quit --retain-splash" ];
+        };
+        plymouth-quit.wantedBy = lib.mkForce [ ];
+      };
     };
   };
 }

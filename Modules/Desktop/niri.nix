@@ -675,6 +675,45 @@ in {
     lib,
     ...
   }: let
+    # ── wallpaper-bridge: a picture for the session's first second ──────────
+    # The login used to go greeter (the wallpaper, raining) → black → niri's
+    # bare background with only noctalia's bar on it → skwd's wallpaper pops
+    # in → the rain builds. skwd-walld is a user unit on
+    # graphical-session.target, so its first frame lands well after niri's.
+    #
+    # This puts the SAME picture the greeter was just showing up first thing:
+    # /var/lib/rainglass-greeter/wallpaper.jpg (Modules/Desktop/rainglass.nix's
+    # greeterDir; written by rainglass-greeter-wall, readable by anyone) on the
+    # Background layer with swaybg. skwd's surface comes up later on the same
+    # layer and the NEWEST surface in a layer draws on top, so it covers this
+    # without any rule; once niri lists it, this waits a moment for skwd to
+    # have painted and exits, taking swaybg with it. 30 s at most either way.
+    #
+    # ⚠ Not the old `wallpaper-restore` (deleted 2026-09-15, see the NOTE
+    # further down this file): that one lived for the whole session and
+    # painted the overview backdrop through a `^wallpaper$` layer-rule. There
+    # is no such rule now, and this one is gone a few seconds after login.
+    #
+    # The package is shared with Apollo and with any niri host without
+    # rainglass: there the picture is not there and this exits at once.
+    # spawn-at-startup gets no full PATH, hence every store path spelled out.
+    wallpaperBridge = pkgs.writeShellScript "wallpaper-bridge" ''
+      pic=/var/lib/rainglass-greeter/wallpaper.jpg
+      [ -r "$pic" ] || exit 0
+      ${lib.getExe pkgs.swaybg} -m fill -i "$pic" &
+      bg=$!
+      trap 'kill "$bg" 2>/dev/null' EXIT
+      for _ in $(${pkgs.coreutils}/bin/seq 60); do
+        if ${lib.getExe pkgs.niri} msg --json layers 2>/dev/null \
+          | ${lib.getExe pkgs.jq} -e 'any(.[]; .namespace == "skwd-paper" or .namespace == "skwd-wall-vk")' >/dev/null; then
+          # Listed is not yet drawn: give skwd time to load and show its picture.
+          ${pkgs.coreutils}/bin/sleep 3
+          exit 0
+        fi
+        ${pkgs.coreutils}/bin/sleep 0.5
+      done
+    '';
+
     # GLSL shared by the window-open and window-close shaders below: value
     # noise, fBm over it, and a domain-warped fBm. Both animations used to carry
     # an identical copy of all four functions; interpolating one copy keeps them
@@ -747,6 +786,9 @@ in {
         # command (Modules/Apps/spicetify.nix is not on the ISO), and niri just
         # logs it. Harmless.
         spawn-at-startup = [
+          # The greeter's picture, until skwd's own is up (wallpaperBridge).
+          # First, so the session's first frames are the wallpaper, not black.
+          "${wallpaperBridge}"
           # Launch shell/bar first for instant visual feedback
           "noctalia"
           # D-Bus environment setup runs in background (& at end)
@@ -780,6 +822,12 @@ in {
         input.touchpad.tap = _: {};
 
         # Layout
+        # What niri draws where no layer-shell surface covers an output: the
+        # session's very first frames, before wallpaperBridge or skwd is up.
+        # The greeter's and Rainlock's own near-black, instead of niri's
+        # default grey, so that moment reads as the screen dimming rather
+        # than a flash. The wallpaper covers it the rest of the time.
+        layout.background-color = "#06080b";
         layout.gaps = 4;
         layout.center-focused-column = "never";
         layout.focus-ring.width = 0; # Disable focus ring (using border instead)

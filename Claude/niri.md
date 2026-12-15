@@ -529,6 +529,15 @@ IPC actions used by keybinds:
 
 ## Startup Sequence
 
+0. **`wallpaper-bridge`** (2026-12-15) puts the greeter's copy of the wallpaper
+   (`/var/lib/rainglass-greeter/wallpaper.jpg`) up with swaybg on the Background
+   layer, so the session's first frames are the picture the greeter just showed,
+   not black. skwd's surface, newer on the same layer, covers it; once `niri msg
+   layers` lists `skwd-paper`/`skwd-wall-vk` it waits 3 s and exits (30 s at most).
+   No such file (Apollo, Elektra) → it exits at once. ⚠ Not the old
+   `wallpaper-restore`: no layer-rule, gone seconds after login.
+   `layout.background-color` is `#06080b` (the greeter's near-black) for the
+   frames before even that.
 1. Noctalia shell launches first (instant visual feedback)
 2. D-Bus environment setup runs in background (`sh -c '... &'`)
 3. Stale Spotify singleton locks cleared (`~/.cache/spotify/SingletonLock`, `SingletonSocket`) — cause Spotify to silently exit if not cleaned

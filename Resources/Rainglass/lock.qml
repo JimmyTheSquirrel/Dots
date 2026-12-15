@@ -12,8 +12,9 @@
 // wallpaper and the rain itself instead of letting rainglass show through.
 //
 // Safety, in order:
-//   - the lock is taken the moment this starts (`locked: true`), and given back
-//     only on a PAM success, by setting `locked = false` BEFORE quitting;
+//   - the lock is taken within 1 s of starting, as soon as the wallpaper is
+//     loaded (see `takeLock`), and given back only on a PAM success, by
+//     setting `locked = false` BEFORE quitting;
 //   - if this dies while locked, niri keeps the screens locked (blank) and
 //     rainlock.service starts it again, which takes the lock back over;
 //   - if it keeps dying, the service gives up and its OnFailure runs noctalia's
@@ -132,7 +133,8 @@ ShellRoot {
     // ── the lock itself ──────────────────────────────────────────────────────
     WlSessionLock {
         id: lock
-        locked: true
+        // Taken by takeLock(), not here — see "when to take the lock" below.
+        locked: false
 
         // Locked → unlocked without us asking: the compositor refused the lock
         // (another locker holds it) or ended it. Nothing to guard; leave.
@@ -234,19 +236,16 @@ ShellRoot {
                     Image {
                         id: wall
                         anchors.fill: parent
-                        source: surf.src ? "file://" + surf.src.image.split("/").map(encodeURIComponent).join("/") : ""
-                        fillMode: {
-                            switch (surf.src ? surf.src.fill : "fill") {
-                            case "fit": return Image.PreserveAspectFit;
-                            case "stretch": return Image.Stretch;
-                            case "center": return Image.Pad;
-                            case "tile": return Image.Tile;
-                            default: return Image.PreserveAspectCrop;
-                            }
-                        }
-                        sourceSize: Qt.size(surf.width * surf.dpr, surf.height * surf.dpr)
+                        source: root.wallUrl(surf.src)
+                        fillMode: root.wallFill(surf.src)
+                        sourceSize: root.wallSize(surf.screen)
                         asynchronous: true
-                        cache: false
+                        // cache: true is what makes the preload count: the same
+                        // url, size and fill mode as `preload` below is a cache
+                        // hit, which Qt hands back Ready at once even with
+                        // asynchronous on — so the surface's first frame has the
+                        // picture. (A miss still loads in the background.)
+                        cache: true
                         onStatusChanged: if (status === Image.Ready) scene.refresh()
                     }
                 }
@@ -724,6 +723,74 @@ ShellRoot {
                 root.flash = root.flashEnvelope(root.flashT);
                 if (root.flashT > 1.6) { root.flashT = -1; root.flash = 0; }
             }
+        }
+    }
+
+    // ── the picture each surface will show ───────────────────────────────────
+    // One place for the url, fill mode and size, because the preload below and
+    // each surface's Image must ask for EXACTLY the same thing — Qt's pixmap
+    // cache keys on all three, and a near miss is a second decode.
+    function wallUrl(src) {
+        return src ? "file://" + src.image.split("/").map(encodeURIComponent).join("/") : "";
+    }
+    function wallFill(src) {
+        switch (src ? src.fill : "fill") {
+        case "fit": return Image.PreserveAspectFit;
+        case "stretch": return Image.Stretch;
+        case "center": return Image.Pad;
+        case "tile": return Image.Tile;
+        default: return Image.PreserveAspectCrop;
+        }
+    }
+    // By the screen rather than the surface: a lock surface can be 0x0 until
+    // the compositor configures it, and that would be a different cache key.
+    function wallSize(screen) {
+        return screen ? Qt.size(screen.width * screen.devicePixelRatio, screen.height * screen.devicePixelRatio)
+                      : Qt.size(0, 0);
+    }
+
+    // ── when to take the lock ────────────────────────────────────────────────
+    // The lock used to be taken the moment this started. From that instant
+    // niri shows nothing but lock surfaces, and ours stayed near-black until
+    // rainglass-sources answered (up to 1.5 s) and the wallpaper decoded —
+    // the black flash on Mod+L and on idle. Now the pictures are found and
+    // decoded FIRST, off screen, and the lock is taken once they are, so the
+    // lock's first frame is already the wallpaper under the rain.
+    //
+    // ⚠ The 1 s timer is the authority: however slow skwd or the decode is,
+    // the screen is locked within 1 s of `rainlock`. A surface whose picture
+    // was not ready by then just comes in late, as it always did.
+    property bool lockTaken: false
+    function takeLock() {
+        if (lockTaken || unlocking) return;
+        lockTaken = true;
+        lock.locked = true;
+    }
+    Timer { interval: 1000; running: true; onTriggered: root.takeLock() }
+
+    readonly property bool primed: {
+        if (!sourcesDone) return false;
+        for (let i = 0; i < preload.instances.length; i++)
+            if (!preload.instances[i].settled) return false;
+        return true;
+    }
+    onPrimedChanged: if (primed) takeLock()
+
+    // Never shown: these exist to put each monitor's picture into Qt's pixmap
+    // cache before there is a lock surface to show it on.
+    Variants {
+        id: preload
+        model: Quickshell.screens
+        Image {
+            required property var modelData
+            readonly property var src: root.sources[modelData.name] || null
+            readonly property bool settled: !src || status === Image.Ready || status === Image.Error
+            visible: false
+            source: root.wallUrl(src)
+            fillMode: root.wallFill(src)
+            sourceSize: root.wallSize(modelData)
+            asynchronous: true
+            cache: true
         }
     }
 
