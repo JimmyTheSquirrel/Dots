@@ -717,6 +717,11 @@ textarea.sh-in { min-height: 0; resize: vertical; line-height: 1.45; }
 .sh-sec-i { font-size: 1.5rem; letter-spacing: 0; filter: saturate(0.85); }
 .sh-sec b { font-weight: 600; letter-spacing: 0.02em; color: var(--ag-text-faint); }
 .sh-sec::after { content: ""; flex: 1; min-width: 12px; height: 1px; background: linear-gradient(to right, color-mix(in srgb, var(--acc) 30%, transparent), transparent); }
+/* ⇅ at an aisle's end: put its things in your order */
+.sh-sec-mv { order: 2; flex: none; display: grid; place-items: center; width: 40px; height: 36px; margin: -9px -4px -7px 0; padding: 0; cursor: pointer;
+  color: var(--ag-text-faint); background: none; border: 1px solid transparent; border-radius: 10px; -webkit-tap-highlight-color: transparent; }
+.sh-sec-mv svg { width: 16px; height: 16px; }
+@media (hover: hover) { .sh-sec-mv:hover { color: var(--acc); border-color: var(--ag-line-soft); } }
 .sh-got { margin-top: 8px; padding-top: 12px; border-top: 1px dashed var(--ag-line-soft); }
 .sh-got::after { display: none; }
 .sh-got-t { display: inline-flex; align-items: center; gap: 8px; flex: 1; padding: 0; font: inherit; letter-spacing: inherit; text-transform: inherit;
@@ -838,6 +843,21 @@ button.sh-qty { align-self: center; margin-left: 4px; border: 1px solid transpar
   background: none; border: 1px solid var(--ag-line-soft); border-radius: 12px; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
   transition: transform 0.08s, opacity 0.2s, border-color 0.2s; }
 .sha-mv svg { width: 20px; height: 20px; stroke-width: 2.4; }
+/* …and a grip to drag it by (shopping.js orderHtml: every put-in-order sheet) */
+.sha-row { padding-left: 2px; }
+.sha-grip { flex: none; display: grid; place-items: center; width: 36px; height: 44px; margin-right: -6px; cursor: grab; color: var(--ag-text-faint);
+  touch-action: none; -webkit-user-select: none; user-select: none; }
+.sha-grip svg { width: 18px; height: 18px; fill: currentColor; stroke: none; }
+.sha-i .sh-art { width: 2.4rem; height: 2.4rem; display: block; }
+.sha-list.dragging { cursor: grabbing; }
+.sha-row.drag { position: relative; z-index: 1; border-color: var(--acc); background: color-mix(in srgb, var(--acc) 14%, var(--ag-tile));
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.35); transform: scale(1.02); }
+.sha-row.drag .sha-grip { color: var(--acc); }
+/* the aisle-order sheet's shop: its name, Delete; or a line about the usual order */
+.sha-shop { display: flex; align-items: center; gap: 8px; }
+.sha-shop .sh-in { flex: 1; min-width: 0; }
+.sha-hint { margin: -6px 2px 0; font-size: 1.2rem; line-height: 1.45; color: var(--ag-text-faint); }
+.sh-opt i { white-space: nowrap; }
 .sha-mv:active:not(:disabled) { transform: scale(0.9); }
 .sha-mv:disabled { opacity: 0.25; cursor: default; }
 @media (hover: hover) { .sha-mv:hover:not(:disabled) { border-color: var(--acc); color: var(--acc); } }

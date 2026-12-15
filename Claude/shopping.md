@@ -71,7 +71,28 @@ rock's browser ──► asgard:9558 (tailnet, CORS) ─────────
   usual order is saved as `[]`, so an aisle added to `AISLES` later still shows (one the
   saved order doesn't name keeps its usual place after it; `aisleList()`). The pantry's
   tiles sort by the same order within their groups (`RANK`), and so do the aisle chips
-  in an item's sheet. Drag was left out on purpose: ▲ ▼ can't misfire on a phone.
+  in an item's sheet.
+- **Shops: one aisle order each** (2026-12-16, Kit-Kat: *"save new aisle presets"*; rock:
+  both this and the next). The sheet (its footer button now says the shop in use, *⇅ Coles*)
+  opens with chips: **Usual order** (fixed) · each shop · **+ New shop**. A shop has a name
+  (*Woolies, Coles…*, ≤ 30) and its order; **Save and use** puts it in use on both phones,
+  picking the usual one goes back to it, and a shop can be deleted (twice to confirm).
+  Moving anything on the usual order starts a new shop from it (named *My shop* if left
+  blank). State: `shops: [{id, name, order}]`, `shop` (the one in use) — and `aisles` is
+  always that shop's order (or `[]`), so a page from before shops still draws the right
+  one, and its `aisles/order` changes the shop in use. A saved order from before shops
+  became a shop called **My shop**, in use, on the first start.
+- **Within an aisle, her order** (same day). **⇅** at the end of an aisle's heading (two
+  or more things in it) opens them in a sheet to put in the order she picks them up; it's
+  **remembered by name** (`spots: {key(name): n}`, `spots/set {names}`, the last 400), so
+  milk goes back to its place the next time it's on the list. Unplaced things come after,
+  oldest first, as before. One order for every shop. The places are relative to each
+  other: ordering *milk, eggs* doesn't move *bread* if it was placed in another go.
+- **Putting things in order** is the same sheet each time (`orderHtml()`): every row has
+  a **grip to drag** and **▲ ▼** to nudge one step (✋ the ▲ ▼ were the only way until
+  2026-12-16 — drag was left out then because it could misfire; the grip is its own
+  `touch-action: none` target, so a scroll elsewhere in the sheet never moves a row). The
+  pointer is captured on the list, which stays put while its rows move under the finger.
 - **Tick** = tap the **circle**, and only the circle (rock, 2026-12-11: a tap on the name
   kept ticking things by accident — before, the whole row was the tick). The name is a
   button **only when the thing was asked for more than once**: it drops down its requests
@@ -183,6 +204,10 @@ in the .py — ⚠ their metric tables must agree)
 - **Edit** → tiles become buttons with a pencil (tap one → its sheet), each group header
   gets **Rename** (the group sheet: name, who's in it, *Delete group* — its things stay,
   with no group, and Undo brings both back), and **+ New group** / **+ Add to the pantry**.
+  Any group of two or more gets **⇅ Order** too (2026-12-16, Kit-Kat: *"edit the order of
+  items in the pantry"*): the put-in-order sheet, saved as each thing's `pos`
+  (`staples/order {ids}`). Things with a place come first, the rest after by aisle and name
+  (`usualSort`); a save of a pantry thing keeps its place.
 - **The pantry sheet:** picture + name (the picture follows the name until one is picked),
   **Usual amount** (the Amount control), **Group** chips with *+ New group* inline, Aisle,
   **Delete · Save**. Saving a name that's already there updates that one (one per name,
@@ -338,7 +363,8 @@ person's newer ones.
 - stdlib Python, one process, one lock. `GET /events` (SSE — `state` with everything on
   connect and after every change, `ping` every 15 s), `GET /state`, and POSTs:
   `items/{add,toggle,edit,remove,unpart,clear,restore}`, `recipes/{save,delete}`,
-  `staples/{save,delete}` (the usuals), `groups/{save,delete}`. Every POST answers
+  `staples/{save,delete,order}` (the usuals), `groups/{save,delete}`, `aisles/order`,
+  `shops/{save,use,delete}`, `spots/set`. Every POST answers
   `{ok, state}`. Full contract in the file's header.
 - **All or nothing:** a request refused halfway (a batch that would overfill the list) or
   one that can't be written to disk leaves memory exactly as it was.
@@ -346,7 +372,7 @@ person's newer ones.
   DynamicUser), written to a temp file, fsynced and renamed on every change — a crash
   mid-write can't leave half a file. An unreadable file is kept as `state.json.broken-<t>`
   and the service starts empty (without re-seeding — the deleted starters would come back).
-- **Limits:** 300 items, 200 recipes, 60 ingredients a recipe, 30 groups, 12 parts an
+- **Limits:** 300 items, 200 recipes, 60 ingredients a recipe, 30 groups, 12 shops, 12 parts an
   item, 400 remembered names (160 sent to the page), names 80 chars, group names 40,
   quantities 24, bodies 64 KB.
 - **Typos don't haunt the suggestions:** an item removed within two minutes of being added
