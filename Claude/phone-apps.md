@@ -223,9 +223,9 @@ itself; the requests list's Copy works.
 - Tapping a notification opens the app and the message pops up by the button, both from cold
   and while the app sits in recents.
 - With the app open: no notification, just the page's pop.
-- The bell in the message box (tap the button) turns it off and on.
-- Holding the button and dragging (1.2): a tiny buzz as the ring opens and as each way is
-  picked.
+- The bell in the message box (tap the bar) turns it off and on.
+- Holding the bar and dragging (1.2): a tiny buzz as the half-circle opens and as each part
+  is picked.
 - After a restart, a message still arrives without opening the app first.
 - Left an hour with the screen off, a message still arrives. If not, set the app's battery to
   *Unrestricted* (the message box's **Allow**) and try again.

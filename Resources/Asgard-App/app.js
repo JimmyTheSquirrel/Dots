@@ -1190,8 +1190,7 @@
     // as the admin Glance used, so the history reads the same.
     loadScript("shopping.js", { api: "shop-api", who: "Rock" });
     loadScript("requests.js", { api: "req-api", who: "Rock", admin: true });
-    // the little messages to and from Kit-Kat: a bar in the top bar (hers is
-    // the round button bottom-left)
+    // the little messages to and from Kit-Kat: a bar in the top bar (hers too)
     loadScript("messages.js", { api: "msg-api", who: "Rock", them: "Kit-Kat", call: "My Honey ❤️", into: "tb-msg" });
   }
 

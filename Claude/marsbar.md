@@ -34,11 +34,12 @@ here, the same as rock's.
 | **Shopping** | the shared list, pantry and recipes | `shopping.js` (`data-who="Kit-Kat"`) |
 | **Eclipse** | `ec-main · ec-tv · ec-wolf · ec-ctl · ec-net · ec-log`, then **Asgard's network** (read-only) | `eclipse.js`, `net.js` |
 | **Requests** | her list of changes for rock | `requests.js` (`data-who="Kit-Kat"`) |
-| **Messages** (the round button bottom-left, on every tab) | little messages, hearts and emoji to and from rock | `messages.js` (`data-who="Kit-Kat"`, `data-them="Rock"`) |
+| **Messages** (a bar in the **top bar**, on every tab; 2026-12-16, in place of what's on the TV) | little messages, hearts and emoji to and from rock: hold the bar for the half-circle, tap it for the box | `messages.js` (`data-who="Kit-Kat"`, `data-them="Rock"`, `data-into="tb-msg"`) |
 | **Settings** (the cog) | Headings · Your colours · Home (which lights) · The garden · Clock (12/24 h) · **MarsBar as an app** (in an Android browser only, or inside the app when a newer build is out) · About | `app.js` |
 
-The bar on top: **MarsBar**, a **now-playing chip** while the TV plays (a show is named by its
-series; tap it for Eclipse), the cog, the clock. Tabs are `#home`, `#lights`, …; Settings is
+The bar on top: **MarsBar**, the **messages bar** (*My Honey ❤️*), the cog, the clock. The
+messages bar took the place of a now-playing chip on 2026-12-16 (rock: the round button was to
+go into the top bar, hers as well as his); what's on the TV is Home's *On the TV* card. Tabs are `#home`, `#lights`, …; Settings is
 pushed as its own history entry, so *Back* leaves it.
 
 ## How it is built
@@ -172,10 +173,11 @@ through `/req-api`), where he copies them into a Claude Code session and takes t
 entry to change its words, × to take it off (Undo). `Claude/requests.md`.
 
 **Messages** (2026-12-11, her request; made fleeting the same day, rock: the chat was *"too
-formal"*): the round button bottom-left on every tab. **Hold it and drag**: up sends ❤️, left
-*I love you*, right *Boop!*; let go anywhere else and it closes. **Tap it** for the last two days and to type one.
-What rock sends pops up by the button for a few seconds and floats away, hearts floating up for
-a heart, the button wobbling for a boop. Two days is all the history there is.
+formal"*): a bar in the top bar on every tab (her round button bottom-left moved up there on
+2026-12-16, like rock's). **Hold it and drag**: a half-circle hangs under the bar, down-left
+*I love you*, down ❤️, down-right *Boop!*; let go anywhere else and it closes. **Tap it** for
+the last two days and to type one. What rock sends pops up under the bar for a few seconds and
+floats away, hearts floating up for a heart, the bar wobbling for a boop. Two days is all the history there is.
 With the app shut, the phone app puts it in her notifications.
 The same as his (`messages.js` through `/msg-api`). `Claude/messages.md`.
 

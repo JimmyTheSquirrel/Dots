@@ -4,8 +4,8 @@
 `Modules/Server/messages.nix` · **:9562**, tailnet only
 **Client:** `Resources/Glance/messages.js` (one script, BOTH apps) · styles in
 `Resources/Glance/cards.css` (`.ms-*`, tokens)
-**Where:** a round button **bottom-left on every view** of her MarsBar app (`marsbar:1111`),
-just above the navbar, and **a bar in the top bar** of rock's Asgard app (`asgard:8888`)
+**Where:** **a bar in the top bar**, on every view, of both apps: her MarsBar (`marsbar:1111`)
+and rock's Asgard app (`asgard:8888`). Holding it opens a half-circle under the bar.
 **Built:** 2026-12-11
 
 Her request (2026-12-08): *"a lil floating icon in the bottom left of the screen that can be
@@ -34,42 +34,43 @@ rock's phone ──► asgard:8888/msg-api/* ──► asgard-app.py ──┘
 
 ## What it looks like
 
-- **In rock's app it is a bar in the top bar** (2026-12-16, his request: *"move the chat to
+- **A bar in the top bar of both apps** (2026-12-16). rock asked first (*"move the chat to
   the top of the screen in the top bar, replacing the what's-watching thing … selecting I love
-  you is too hard"*; he picked *the same ring, from the top*). `loadScript(…, { into: "tb-msg" })`
-  fills `#tb-msg` in his `index.html` with `.ms-bar`: the chat icon and *My Honey ❤️*, filled
-  in the accent with a count while messages wait. `html` gets `.ms-top`, and then:
-  - **hold and drag** opens the same ring, centred under the bar (its heart clear of it);
-  - **a tap** drops the box down from the bar (it stays there with the keyboard up);
-  - **pops** come out under the bar, centred, and float back up into it;
-  - **hearts** rise from the bottom of the screen, not from the button.
-  The bar's top edge sits ~35 px from the screen's, so **a way picks at half the room the
-  finger has that way** when that's under 30 px (at least 14: `reach()`). That also fixed the
-  real trouble in the corner: *I love you* meant dragging to 13 px from the left edge, and now
-  it's 21. What's playing left the top bar for it; Home's *Watching* card has it.
-  Everything below about the button holds for the bar.
-- **The button**: round, bottom-left above the navbar (`--ms-bottom`, set in each app's
-  `app.css`), a speech bubble with a heart in it. While messages are **waiting to pop up** it
-  fills with the accent colour, pulses gently and carries a red count (*9+* past nine). A dashed
-  amber edge means sends are waiting for Asgard.
-- **Hold it and drag** (`.ms-ring`): after 240 ms held, or as soon as the finger moves 12 px, the
-  screen dims and three targets open round a dashed circle, with a puck that follows the finger:
-  - **up** ❤️ · **left** *I love you* · **right** *Boop!* (both pills, in the handwriting font).
-  - **Letting go on nothing closes it** (rock, 2026-12-16: "it should just auto close when you
-    let go if nothing has been selected"). It always did; the fourth target, **down ✕ Close**,
-    made it look as if you had to pick that, so it went. Down is now just empty.
-  - The way the finger has gone furthest picks one once it is 30 px out (less towards a near
-    edge of the screen: `reach()`, above). The target lights up in
-    the accent and grows, and the phone gives a tiny buzz. Let go to send it. Let go near the
-    middle, or down, and nothing is sent: the ring fades and that's all.
-  - What was sent lifts off the target and fades (`.ms-fly`).
-  - The ring is moved in from the screen's edges so all three fit (`openRing`, R = 96 px: its
-    geometry is px because the clamp is).
+  you is too hard"*), and on seeing her round button still in the corner: *"i wanted to remove
+  that and place it on the top bar"*, and yes, hers too. `loadScript(…, { into: "tb-msg" })`
+  fills `#tb-msg` in each app's `index.html` with `.ms-fab.ms-bar`: the chat icon (a speech
+  bubble with a heart) and *My Honey ❤️*. It took the place of what's playing in his top bar
+  and what's on the TV in hers; Home's *Watching* / *On the TV* cards still have those. While
+  messages are **waiting to pop up** it fills with the accent colour, pulses gently and
+  carries a red count (*9+* past nine). A dashed amber edge means sends are waiting for Asgard.
+  ⚠ With no `into`, or no such element, the script draws nothing: **there is no corner button
+  any more.**
+- **Hold it and drag** (`.ms-ring`; rock, 2026-12-16: *"the selection is in a semi circle like
+  design to pick what we send after holding that down"*): after 240 ms held, or as soon as the
+  finger moves 12 px, the page dims, the bar lights up in the accent (its header is lifted over
+  the dim, `.ms-over`), and **a half-circle hangs under the top bar** in three parts
+  (`.ms-fan`):
+  - **down-left** *I love you* · **down** ❤️ · **down-right** *Boop!* (the words in the
+    handwriting font).
+  - It goes by **the direction of the drag** from where the finger went down (`wayOf()`, with
+    the angle bands in `WAYS`: right 0–64°, down 64–116°, left 116–180°, and a slide along the
+    bar counts too, up to 40° above level). Once the finger is 30 px out (less towards a near
+    edge of the screen: `reach()`), that part fills with the accent and steps out, and the
+    phone gives a tiny buzz. Let go to send it.
+  - **Up, or not far enough, is nothing, and letting go there closes it** (rock, 2026-12-16:
+    "it should just auto close when you let go if nothing has been selected").
+  - What was sent lifts off and fades (`.ms-fly`).
+  - `fan()` draws it each time it opens: SVG ring segments (corners rounded by a stroke of
+    their own colour, tinted with the accent), as wide as the phone allows (a 168 px radius
+    at most), centred under the finger and moved in to fit. Its geometry is px for that reason.
+  - Before this it was a full ring round the button (up ❤️, left, right, and once a fourth,
+    down ✕ Close, with a puck following the finger): in git at `f9dae70`. From her corner,
+    *I love you* meant dragging to 13 px from the screen's left edge.
   - These are plain messages (`❤️`, `I love you`, `Boop!`), so the other side shows them like
     any other. `WAYS` in `messages.js` is the list. The phone notifications send the same
     *I love you* (`Notify.LOVE`). A typed *boop* counts too (`BOOP_RE`).
-- **Tap it** (or Enter/Space on a keyboard): a box (`.ms-box`) opens above the button with **the
-  last two days** (`.ms-log`, `KEEP_S`) and a line to type one:
+- **Tap it** (or Enter/Space on a keyboard): a box (`.ms-box`) drops down from the bar with
+  **the last two days** (`.ms-log`, `KEEP_S`) and a line to type one:
   - Theirs on the left on a tile, yours on the right in the accent, each with its time; *Today* /
     *Yesterday* where the day changes. Only emoji (up to three) is drawn big with no bubble;
     *I love you* and *Boop!* in the handwriting font. It scrolls, and opens at the newest.
@@ -78,26 +79,25 @@ rock's phone ──► asgard:8888/msg-api/* ──► asgard-app.py ──┘
   - While it's open, what comes in **goes straight into the list** (and counts as read) instead
     of popping up. Hearts and boops still do their thing.
   - Close with ✕, a tap outside, Esc or the phone's back button (it pushes a history entry,
-    `{msOpen: 1}`). On a phone in a browser it moves down to sit just above the keyboard
-    (`.typing`, `--kb` from `visualViewport`). In the phone app it holds the notifications bell
-    and Android's tip line (*Phone notifications*, below).
+    `{msOpen: 1}`). It hangs from the top, so the keyboard never covers it. In the phone app it
+    holds the notifications bell and Android's tip line (*Phone notifications*, below).
   - ⚠ Focus is fiddly here, and both traps were hit: the box moves as the line gains or loses
-    focus, so (1) the button cancels `touchend`, or the browser's mouse events after a tap land
-    on the box (now over the button) and drop the focus, and (2) the box's buttons cancel
+    focus, so (1) the bar cancels `touchend`, or the browser's mouse events after a tap land
+    on the box (now over the bar) and drop the focus, and (2) the box's buttons cancel
     `mousedown`, or the line's blur moves the box out from under the finger and the tap on ✕ is
     lost. The blur's re-fit also waits 200 ms.
-- **What comes in pops up** beside the button (`.ms-pop`) with the sender's name, then floats up
-  and fades. One at a time: the next waits its turn. A short one stays 4 s, a long one up to
+- **What comes in pops up** under the bar, centred (`.ms-pop`), with the sender's name, then
+  floats back up into it and fades. One at a time: the next waits its turn. A short one stays 4 s, a long one up to
   12 s, an emoji-only one (drawn big), an *I love you* or a *Boop!* (in the handwriting font)
   4.5 s. Tap it to skip.
 - **Read** means popped up, or shown in the open box, on a phone that's looking (the page
-  visible, the ring shut). That is what clears the other phone's count and this phone's
+  visible, the half-circle shut). That is what clears the other phone's count and this phone's
   notification.
 - **Opening the app** pops up what came while it was shut: the **last five** unread ones. Older
   ones are just marked read as those pop.
 - **Hearts**: a message with a heart in it (❤️ 💕 😘 🥰 😍 and the coloured hearts, `LOVE`), or
-  an *I love you* (`LOVE_RE`), sends a little burst of hearts floating up from the button, on
-  both phones. A **boop** squishes and wobbles the other phone's button (`.booped`) and buzzes
+  an *I love you* (`LOVE_RE`), sends a little burst of hearts floating up from the bottom of the screen, on
+  both phones. A **boop** squishes and wobbles the other phone's bar (`.booped`) and buzzes
   it. None of it under *reduce motion*, which also turns off the other animations (the buzz
   stays).
 - **The secret heart count** (Kit-Kat's request, 2026-12-16; rock: *both of you together*):
@@ -111,18 +111,16 @@ rock's phone ──► asgard:8888/msg-api/* ──► asgard-app.py ──┘
     💔, and not the faces (😘 🥰 😍) or a plain *I love you*, which still float hearts up but
     don't count.
   - Each phone goes off **once** per milestone (`localStorage["ms-cheer"]`), a moment after
-    the heart that got there, once nothing is popping up and the ring is shut (`milestone()`,
+    the heart that got there, once nothing is popping up and the half-circle is shut (`milestone()`,
     `cheer()` in `messages.js`). One that's over two days old when a phone first sees it (a
     fresh install) is only noted. Under *reduce motion* the note shows without the fireworks.
   - It started counting on 2026-12-16 from the hearts still kept then (two days' worth), and
     forgetting a message doesn't take its heart off. To peek, on Asgard:
     `sudo grep -o '"hearts":[0-9]*' /var/lib/private/messages/state.json` (it's a surprise, so don't show it
     in the apps).
-- Each view's end is padded (`html.has-ms #views`, in each `app.css`) so the last card can
-  scroll clear of the button. Mid-list, rows scroll under it like any floating button.
 
 The names come from the page: `loadScript("messages.js", { api: "msg-api", who: "Kit-Kat", them:
-"Rock", call: "My Honey ❤️" })` in MarsBar's `app.js`, the other way round in rock's
+"Rock", call: "My Honey ❤️", into: "tb-msg" })` in MarsBar's `app.js`, the other way round in rock's
 (`loadLists()`). `who` is stamped on what that app sends, and it is how "mine" and "unread" are
 worked out, so the two apps must use the same two spellings.
 
@@ -159,7 +157,7 @@ and requests still say *Rock* / *Kit-Kat*.
   instead of ignoring it as stale.
 
 The client sends **optimistically** and queues: one write at a time. With no network it waits and
-retries (2 s, doubling to 30 s); the button gets a dashed edge and the box says *Waiting for
+retries (2 s, doubling to 30 s); the bar gets a dashed edge and the box says *Waiting for
 Asgard. It sends when it's back.* A 4xx is dropped (it will never succeed). A 5xx or network
 error is retried.
 
@@ -230,7 +228,7 @@ What it costs, as told to rock before it was built:
 - A **Samsung** puts the listener to sleep unless the app's battery setting is *Unrestricted*.
   The message box asks for it (below).
 
-**In the message box** (tap the button; the phone app only; `messages.js` →
+**In the message box** (tap the bar; the phone app only; `messages.js` →
 `phone()`/`paintPhone()`, which asks the app's `AsgardPhone.notifyState()` for `{able, on,
 allowed, unrestricted, link}`):
 - A **bell** at the top turns notifications on or off **for this phone** (`setNotify`; on by
@@ -247,7 +245,7 @@ allowed, unrestricted, link}`):
   with it off, the app's `onResume` has the box look again and the line goes. It comes after
   the two above: notifications that work matter more than a quiet shade.
 - The first open of the new build asks for notification permission once (Android 13+).
-- The ring's buzz is `navigator.vibrate`, which a WebView ignores without the `VIBRATE`
+- The half-circle's buzz is `navigator.vibrate`, which a WebView ignores without the `VIBRATE`
   permission (1.2 has it; no prompt).
 
 The Android parts:

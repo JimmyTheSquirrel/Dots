@@ -146,7 +146,7 @@ html.rain-on .rain { opacity: 1; }
 .tb-dot { width: 0.7rem; height: 0.7rem; border-radius: 50%; background: var(--mut); transition: background 0.3s; }
 html[data-link="live"] .tb-dot.ok { background: var(--ok); box-shadow: 0 0 0.8rem var(--ok); }
 html[data-link="reconnecting"] .tb-dot, .tb-dot.bad { background: var(--bad); box-shadow: 0 0 0.8rem var(--bad); }
-/* the messages bar (messages.js `into`, styled in cards.css .ms-bar) */
+/* the messages bar (messages.js `into`, styled in cards.css .ms-fab) */
 .tb-msg { flex: 0 1 auto; min-width: 0; display: flex; }
 .tb-msg[hidden] { display: none; }
 .tb-end { display: flex; align-items: center; gap: 0.4rem; flex: none; }
@@ -188,12 +188,6 @@ html.in-settings .navbar button[aria-current="page"] .nb-pill { background: none
 html.in-settings .navbar button[aria-current="page"] { color: var(--mut); }
 
 #views { padding: calc(var(--top) + 6.4rem) 0 calc(var(--bot) + 9.6rem); }
-/* the messages button (messages.js, Glance/cards.css) lives in the top bar
-   here (.ms-top). Were the bar's slot ever missing it would sit bottom-left
-   above the navbar, and then the end of every view clears it */
-:root { --ms-bottom: calc(var(--bot) + 9.2rem); }
-html.has-ms:not(.ms-top) #views { padding-bottom: calc(var(--bot) + 16rem); }
-html.has-ms:not(.ms-top) { scroll-padding-bottom: calc(var(--bot) + 16rem); }
 /* anything scrolled into view (focus, a tap on a half-hidden control) stops clear of the two bars */
 html { scroll-padding: calc(var(--top) + 6.4rem) 0 calc(var(--bot) + 9.6rem); }
 .stack { display: flex; flex-direction: column; gap: 1rem; padding: 0.2rem 1.4rem; max-width: 60rem; margin: 0 auto; }

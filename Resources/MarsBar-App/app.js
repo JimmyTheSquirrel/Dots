@@ -135,23 +135,10 @@
   }
 
   // ── the top bar ───────────────────────────────────────────────────────────
-  // What the TV is playing, from Jellyfin through eclipse-control; a tap opens
-  // Eclipse. A show is named by the show, not the episode.
-  function playing() {
-    var p = st.tv && st.tv.ok && (st.tv.playing || [])[0];
-    if (!p) return null;
-    var show = p.sub && / · S\d/.test(p.sub) ? p.sub.split(" · ")[0] : p.title;
-    return { name: show || p.title, paused: !!p.paused };
-  }
+  // The clock. The middle is the messages bar (messages.js), which took the
+  // place of what's on the TV: Home's On the TV card has that.
   function renderTop() {
     setText($("tb-clock"), hm(new Date()).toUpperCase());
-    var p = playing(), el = $("tb-now");
-    el.hidden = !p;
-    if (p) {
-      D.paint(el, ic(p.paused ? "pause" : "play") + "<span>" + esc(p.name) + '</span><span class="tb-viz"><i></i><i></i><i></i><i></i><i></i></span>');
-      el.classList.toggle("paused", p.paused);
-      el.setAttribute("aria-label", p.name + (p.paused ? ", paused" : "") + " on the TV. Open Eclipse");
-    }
   }
 
   // ══ HOME ══════════════════════════════════════════════════════════════════
@@ -631,15 +618,14 @@
     // what she adds is stamped Kit-Kat, as it always was on MarsBar
     loadScript("shopping.js", { api: "shop-api", who: "Kit-Kat" });
     loadScript("requests.js", { api: "req-api", who: "Kit-Kat" });
-    // the little messages to and from rock: the round button bottom-left
-    loadScript("messages.js", { api: "msg-api", who: "Kit-Kat", them: "Rock", call: "My Honey ❤️" });
+    // the little messages to and from rock: a bar in the top bar, like his
+    loadScript("messages.js", { api: "msg-api", who: "Kit-Kat", them: "Rock", call: "My Honey ❤️", into: "tb-msg" });
     soon();
   }
 
   applyLook();
   apply(location.hash || "#home");
-  // Home's On the TV and the top bar's now-playing, from the same stream as
-  // the Eclipse tab (mux.js carries both down one connection).
+  // Home's On the TV, from the same stream as the Eclipse tab (mux.js carries both down one connection).
   D.stream("eclipse-api/events", { tv: function (d) { st.tv = d; soon("tv"); } });
 
   fetch("config.json", { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then(start).catch(function () {
