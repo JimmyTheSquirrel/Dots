@@ -8,6 +8,8 @@
 // exit." Then: "short tap still lets us send a small message which does have
 // short history (2 days?)". So a message pops up by the button, stays a few
 // seconds and floats away, and the box behind a tap keeps two days of them.
+// (2026-12-16, rock: letting go on nothing closes it, so "down to exit" lost
+// its own target.)
 //
 //   loadScript("messages.js", { api: "msg-api", who: "Kit-Kat", them: "Rock", call: "My Honey ❤️" })
 //
@@ -18,9 +20,10 @@
 //
 // Draws, on <body>:
 //   .ms-fab   the round button bottom-left, with a count of ones not yet shown
-//             · hold it (or start dragging): .ms-ring, four ways to go —
-//               up ❤️, left "I love you", right "Boop!", down closes. Let go
-//               on one to send it.
+//             · hold it (or start dragging): .ms-ring, three ways to go —
+//               up ❤️, left "I love you", right "Boop!". Let go on one to
+//               send it; let go anywhere else and the ring just closes (rock,
+//               2026-12-16: there used to be a fourth, Close, below).
 //             · tap it: .ms-box, the last two days of messages (.ms-log) and a
 //               line to type one. In the phone app it also has the
 //               notifications bell, and a line when Android is in the way.
@@ -76,12 +79,12 @@
   var LOVE_RE = /^\s*i\s+love\s+(you|u)\b[\s!.❤️♥]*$/i;
   var LOVE = /❤|💕|💖|💗|💓|💞|💘|😘|🥰|😍|💜|🩷|🧡|💛|💚|💙|🤍|🖤/u;
   var BOOP_RE = /^\s*boo+p\b[\s!.👉]*$/i;
-  // The four ways out of the ring. `send` null: just close.
+  // The three ways out of the ring. Down, or not far enough, is nothing:
+  // letting go there closes it.
   var WAYS = {
     up: { send: "❤️", face: "❤️", label: "Heart" },
     left: { send: "I love you", face: "I love you", label: "", word: true },
-    right: { send: "Boop!", face: "Boop!", label: "", word: true },
-    down: { send: null, face: "", label: "Close" }
+    right: { send: "Boop!", face: "Boop!", label: "", word: true }
   };
 
   function rid() {
@@ -226,7 +229,7 @@
     ring.innerHTML = '<div class="ms-dial">' + Object.keys(WAYS).map(function (k) {
       var w = WAYS[k];
       return '<div class="ms-way ms-' + k + (w.word ? " word" : "") + '" data-way="' + k + '">' +
-        '<span class="ms-face">' + (k === "down" ? IC.x : esc(w.face)) + '</span>' +
+        '<span class="ms-face">' + esc(w.face) + '</span>' +
         (w.label ? '<small>' + esc(w.label) + '</small>' : '') + '</div>';
     }).join("") + '<div class="ms-puck">' + IC.chat + '</div></div>';
     var box = el("div", "ms-box");
@@ -305,10 +308,7 @@
     G = { id: e.pointerId, x: e.clientX, y: e.clientY, ring: false, pick: null, t: setTimeout(openRing, HOLD_MS) };
     // A direction picks at PICK_PX out, or at half the room the finger has
     // that way when that's less: from the top bar, up is only ~35 px of screen.
-    G.need = {
-      up: reach(e.clientY), down: reach(innerHeight - e.clientY),
-      left: reach(e.clientX), right: reach(innerWidth - e.clientX)
-    };
+    G.need = { up: reach(e.clientY), left: reach(e.clientX), right: reach(innerWidth - e.clientX) };
     try { E.fab.setPointerCapture(e.pointerId); } catch (x) { /* old browser */ }
     E.fab.classList.add("press");
   }
@@ -322,7 +322,7 @@
     var k = Math.min(1, 56 / Math.max(d, 1));     // up to the target's edge, under it
     E.puck.style.transform = "translate(calc(-50% + " + (dx * k).toFixed(1) + "px), calc(-50% + " + (dy * k).toFixed(1) + "px))";
     var way = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? "left" : "right") : (dy < 0 ? "up" : "down");
-    var pick = d >= G.need[way] ? way : null;
+    var pick = WAYS[way] && d >= G.need[way] ? way : null;
     if (pick !== G.pick) {
       G.pick = pick;
       E.ring.querySelectorAll(".ms-way").forEach(function (w) { w.classList.toggle("on", w.getAttribute("data-way") === pick); });

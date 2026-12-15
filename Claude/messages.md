@@ -53,15 +53,17 @@ rock's phone ──► asgard:8888/msg-api/* ──► asgard-app.py ──┘
   fills with the accent colour, pulses gently and carries a red count (*9+* past nine). A dashed
   amber edge means sends are waiting for Asgard.
 - **Hold it and drag** (`.ms-ring`): after 240 ms held, or as soon as the finger moves 12 px, the
-  screen dims and four targets open round a dashed circle, with a puck that follows the finger:
-  - **up** ❤️ · **left** *I love you* · **right** *Boop!* (both pills, in the handwriting font)
-    · **down** ✕, which just closes.
+  screen dims and three targets open round a dashed circle, with a puck that follows the finger:
+  - **up** ❤️ · **left** *I love you* · **right** *Boop!* (both pills, in the handwriting font).
+  - **Letting go on nothing closes it** (rock, 2026-12-16: "it should just auto close when you
+    let go if nothing has been selected"). It always did; the fourth target, **down ✕ Close**,
+    made it look as if you had to pick that, so it went. Down is now just empty.
   - The way the finger has gone furthest picks one once it is 30 px out (less towards a near
     edge of the screen: `reach()`, above). The target lights up in
     the accent and grows, and the phone gives a tiny buzz. Let go to send it. Let go near the
-    middle, or go down, and nothing is sent.
+    middle, or down, and nothing is sent: the ring fades and that's all.
   - What was sent lifts off the target and fades (`.ms-fly`).
-  - The ring is moved in from the screen's edges so all four fit (`openRing`, R = 96 px: its
+  - The ring is moved in from the screen's edges so all three fit (`openRing`, R = 96 px: its
     geometry is px because the clamp is).
   - These are plain messages (`❤️`, `I love you`, `Boop!`), so the other side shows them like
     any other. `WAYS` in `messages.js` is the list. The phone notifications send the same

@@ -1447,7 +1447,7 @@ html.sh-locked, html.sh-locked body { overflow: hidden; }
 /* ── Messages (messages.js): rock ⇄ Kit-Kat, on both apps, fleeting. The
    round button sits bottom-left above the navbar (z 25: over the bar, under
    the apps' own sheets). Hold it and drag (.ms-ring, z 80): up ❤️, left
-   "I love you", right "Boop!", down closes. A tap opens .ms-box: the last two
+   "I love you", right "Boop!"; let go anywhere else and it closes. A tap opens .ms-box: the last two
    days (.ms-log) and a line to type one. What comes in pops up beside the
    button (.ms-pop) and floats away. The ring's
    geometry is px because messages.js clamps it in px (R = 96).
@@ -1512,22 +1512,20 @@ html.sh-locked, html.sh-locked body { overflow: hidden; }
   color: var(--ag-text); background: var(--ag-surface); border: 1px solid var(--ag-line); box-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
   opacity: 0; transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) scale(var(--k));
   transition: transform 0.22s var(--ag-ease), opacity 0.18s, background-color 0.15s, color 0.15s; }
-.ms-up { --y: -96px; } .ms-down { --y: 96px; } .ms-left { --x: -96px; } .ms-right { --x: 96px; }
+.ms-up { --y: -96px; } .ms-left { --x: -96px; } .ms-right { --x: 96px; }
 .ms-ring.open .ms-way { --k: 1; opacity: 1; }
-.ms-ring.open .ms-left { transition-delay: 0.03s; } .ms-ring.open .ms-right { transition-delay: 0.06s; } .ms-ring.open .ms-down { transition-delay: 0.09s; }
+.ms-ring.open .ms-left { transition-delay: 0.03s; } .ms-ring.open .ms-right { transition-delay: 0.06s; }
 .ms-face { font-size: 3rem; line-height: 1; transition: opacity 0.15s; }
 .ms-face svg { width: 24px; height: 24px; display: block; }
 .ms-way small { position: absolute; top: calc(100% + 5px); left: 50%; transform: translateX(-50%); white-space: nowrap;
   font-size: 1.15rem; font-weight: 600; letter-spacing: 0.04em; color: rgb(255 255 255 / 0.85); text-shadow: 0 1px 4px rgb(0 0 0 / 0.8); transition: opacity 0.12s; }
 .ms-way.word { width: auto; height: 52px; padding: 0 16px; border-radius: 26px; }
 .ms-way.word .ms-face { font: 700 2.2rem/1 "Shop Script", cursive; white-space: nowrap; color: var(--ag-accent); }
-.ms-down { width: 52px; height: 52px; color: var(--ag-text-dim); }
 .ms-ring.picking .ms-way:not(.on) > * { opacity: 0.4; }
 .ms-way.on { --k: 1.2; color: var(--ag-on-acc); background: var(--ag-accent); border-color: transparent;
   box-shadow: 0 0 0 6px color-mix(in srgb, var(--ag-accent) 30%, transparent), 0 10px 30px rgb(0 0 0 / 0.5); }
 .ms-way.word.on .ms-face { color: var(--ag-on-acc); }
 .ms-way.on small { opacity: 0; }     /* the puck sits there by now */
-.ms-down.on { background: var(--ag-tile-hi); color: var(--ag-text); box-shadow: 0 8px 24px rgb(0 0 0 / 0.45); }
 .ms-puck { position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%;
   color: var(--ag-on-acc); background: var(--ag-accent); box-shadow: 0 8px 24px rgb(0 0 0 / 0.5); transform: translate(-50%, -50%);
   opacity: 0; transition: opacity 0.15s; }

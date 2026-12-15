@@ -173,7 +173,7 @@ entry to change its words, × to take it off (Undo). `Claude/requests.md`.
 
 **Messages** (2026-12-11, her request; made fleeting the same day, rock: the chat was *"too
 formal"*): the round button bottom-left on every tab. **Hold it and drag**: up sends ❤️, left
-*I love you*, right *Boop!*, down closes. **Tap it** for the last two days and to type one.
+*I love you*, right *Boop!*; let go anywhere else and it closes. **Tap it** for the last two days and to type one.
 What rock sends pops up by the button for a few seconds and floats away, hearts floating up for
 a heart, the button wobbling for a boop. Two days is all the history there is.
 With the app shut, the phone app puts it in her notifications.
