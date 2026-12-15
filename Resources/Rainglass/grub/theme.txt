@@ -2,114 +2,96 @@
 # Rainglass: the GRUB menu
 # ============================================================================
 # The boot menu in the same clothes as Rainlock and the greeter: the rain over
-# the wallpaper, the name in Anurati, everything else in letter-spaced Orbitron
-# Light.
+# the wallpaper, the name in Anurati, everything else in Orbitron Light.
+#
+# The LAYOUT is vinceliuice/grub2-themes' (the "Tela" family, config/
+# theme-1080p.txt): a centred list with an icon per entry, a rounded highlight
+# behind the selected one, the countdown under it and the key hints at the
+# foot. Rebased onto it 2026-12-15 so the menu stands on a proven theme; what
+# is ours is the picture, the title and the type. Modules/Boot/grub.nix copies
+# its icons/, select_*.png and info.png from a pinned commit.
 #
 # ⛔ GRUB has no shaders and cannot animate anything — a gfxmenu theme is a
 # static picture with text laid over it. So background.png is ONE FRAME of the
 # real shader, rendered by Resources/Rainglass/grub-still.sh and committed; it
 # does not follow the desktop's wallpaper, and re-running that script is what
-# changes it. Everything the lock screen does that moves — the drift, the
-# drops running, the clock — has no equivalent here and is not faked.
+# changes it.
 #
-# ⛔ GRUB cannot letter-space text either, so the tracking that makes Rainlock's
-# type look the way it does is typed in as real spaces. That is also why the
-# menu ENTRIES are not spaced: their text comes from grub.cfg, not from here.
+# ⛔ GRUB cannot letter-space text either, so the tracking on the title and
+# the countdown is typed in as real spaces. The menu ENTRIES are not spaced:
+# their text comes from grub.cfg, not from here.
 #
-# Positions are percentages so the theme does not care what gfxmode GRUB picks.
 # Modules/Boot/grub.nix builds the fonts with grub-mkfont and names them, so
 # the names below are exactly the ones it passes to -n.
 # ============================================================================
 
 title-text: ""
 desktop-image: "background.png"
-# The frame is 2560x1080. On a shorter or narrower mode, crop rather than
-# squash: a stretched raindrop reads as a smear.
+# The frame is 2560x1080 and grub.nix asks for 2560x1080. On a smaller mode,
+# crop rather than squash: a stretched raindrop reads as a smear.
 desktop-image-scale-method: "crop"
 desktop-image-h-align: "center"
 desktop-image-v-align: "center"
+desktop-color: "#1b2229"
 
 terminal-font: "Rainglass Mono Regular 16"   # DejaVu Sans Mono: GRUB's console needs a real monospace
-terminal-left: "4%"
-terminal-top: "6%"
-terminal-width: "92%"
-terminal-height: "88%"
+terminal-left: "0"
+terminal-top: "0"
+terminal-width: "100%"
+terminal-height: "100%"
 terminal-border: "0"
 
 # ── the name, where Rainlock puts the day ───────────────────────────────────
 + label {
-    id = "__title__"
-    left = 0
-    top = 22%
-    width = 100%
-    height = 90
-    align = "center"
-    font = "Rainglass Head Regular 64"
-    color = "#ececec"
-    text = "S I S Y P H U S"
+  left = 0
+  top = 20%
+  width = 100%
+  height = 90
+  align = "center"
+  font = "Rainglass Head Regular 64"
+  color = "#ececec"
+  text = "S I S Y P H U S"
 }
 
-+ label {
-    left = 0
-    top = 34%
-    width = 100%
-    height = 28
-    align = "center"
-    font = "Rainglass Regular 16"
-    color = "#bdbdbd"
-    text = "C H O O S E   A   S Y S T E M"
-}
-
-# ── the menu ────────────────────────────────────────────────────────────────
-# No icons: the entries are words, as the dots on Rainlock's line are dots.
+# ── the menu (grub2-themes' boot_menu, in our type) ─────────────────────────
+# A fixed width, centred: the highlight is only as wide as the list, not a
+# bar across half the screen. 640 fits "Windows Boot Manager (on /dev/…)".
 + boot_menu {
-    left = 25%
-    top = 42%
-    width = 50%
-    height = 40%
-    item_font = "Rainglass Regular 20"
-    item_color = "#9aa3ad"
-    selected_item_font = "Rainglass Regular 20"
-    selected_item_color = "#f2f2f2"
-    item_height = 34
-    item_padding = 0
-    item_spacing = 6
-    item_icon_space = 0
-    icon_width = 0
-    icon_height = 0
-    scrollbar = true
-    scrollbar_width = 4
-    # Only the selected row gets anything behind it, and only a wash of light
-    # on the glass. A `*_pixmap_style` wants a nine-slice set, but GRUB is
-    # happy with the centre tile alone (as qylock's yorha theme does) and a
-    # flat wash has no edges to slice.
-    selected_item_pixmap_style = "selected_*.png"
+  left = 50%-320
+  top = 36%
+  width = 640
+  height = 40%
+  item_font = "Rainglass Regular 20"
+  item_color = "#b7c0c9"
+  selected_item_font = "Rainglass Regular 20"
+  selected_item_color = "#ffffff"
+  icon_width = 32
+  icon_height = 32
+  item_icon_space = 20
+  item_height = 40
+  item_padding = 5
+  item_spacing = 10
+  scrollbar = false
+  selected_item_pixmap_style = "select_*.png"
 }
 
-# ── the countdown, on the line the password sits on ─────────────────────────
-+ progress_bar {
-    id = "__timeout__"
-    left = 35%
-    top = 86%
-    width = 30%
-    height = 14
-    show_text = true
-    align = "center"
-    font = "Rainglass Regular 16"
-    text_color = "#bdbdbd"
-    fg_color = "#e2e2e2"
-    bg_color = "#2a3440"
-    border_color = "#4a5664"
-    text = "@TIMEOUT_NOTIFICATION_SHORT@"
-}
-
+# ── the countdown ───────────────────────────────────────────────────────────
 + label {
-    left = 0
-    top = 93%
-    width = 100%
-    height = 24
-    align = "center"
-    font = "Rainglass Regular 16"
-    color = "#7f8891"
-    text = "E   E D I T      C   C O N S O L E"
+  left = 0
+  top = 82%
+  width = 100%
+  align = "center"
+  id = "__timeout__"
+  text = "B O O T I N G   I N   %d"
+  color = "#bdbdbd"
+  font = "Rainglass Regular 16"
+}
+
+# ── grub2-themes' key hints: Enter boot · E edit · C console ────────────────
++ image {
+  top = 100%-50
+  left = 50%-240
+  width = 480
+  height = 42
+  file = "info.png"
 }
