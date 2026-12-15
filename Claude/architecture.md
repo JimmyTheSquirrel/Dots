@@ -129,14 +129,12 @@ sprite covers both. Kernel params `quiet splash loglevel=3 rd.udev.log_level=3
 vt.global_cursor_default=0` (no blinking console cursor in the gaps; getty's
 `/etc/issue` turns it back on for a Ctrl+Alt+F2 login).
 
-**Plymouth → SDDM** is a hand-over now (`Modules/Boot/sddm.nix`): SDDM can't talk to
-Plymouth, so NixOS used to quit it (clearing the screen) before X started. Copied
-from NixOS's GDM module: the display manager *conflicts* with `plymouth-quit`, runs
-`plymouth deactivate` before and `plymouth quit --retain-splash` after it starts, and
-SDDM's Xorg (`-background none`) keeps the splash's last frame up until the greeter
-maps. `plymouth-quit` is out of multi-user.target's wants, or a `switch` would stop
-the display manager to start it. ⚠ Not yet seen on hardware; on Elektra (NVIDIA) the
-X driver may not keep the frame, which is no worse than before.
+**Plymouth → SDDM is NOT handed over** (`Modules/Boot/sddm.nix`). ⛔ 2026-12-15 tried
+NixOS's GDM approach (the display manager conflicting with `plymouth-quit`, `plymouth
+deactivate` before SDDM, `quit --retain-splash` after, Xorg's `-background none` keeping
+the frame): on Sisyphus it gave a **black screen with no greeter and no working password
+field** and rock had to boot an older generation. It was taken out the same day; NixOS's
+own ordering (SDDM after `plymouth-quit`) stands, with a short black between the two.
 
 NixOS ships `bgrt`, `spinner`, `fade-in`, `solar`, `tribar`; for more, add
 `pkgs.adi1090x-plymouth-themes` to `boot.plymouth.themePackages`.
