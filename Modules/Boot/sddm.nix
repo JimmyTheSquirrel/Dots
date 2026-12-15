@@ -22,7 +22,19 @@
   flake.nixosModules.sddm = { config, pkgs, lib, ... }: let
     themeName = config.my.sddm.theme;
 
-    theme = pkgs.runCommand "qylock-sddm-${themeName}" { } (''
+    # "rainglass" is not a qylock theme: it is Rainglass's own greeter, built by
+    # Modules/Desktop/rainglass.nix out of the same shader, defaults and fonts
+    # as the lock screen, so the screen you log in at and the screen you unlock
+    # at are the same screen. It is built there, not here, because every piece
+    # of it belongs to Rainglass — this module only puts it on SDDM's theme path.
+    #
+    # The `if` is what keeps this lazy: a host that does not import rainglass
+    # has no my.rainglass to read, and never evaluates this branch.
+    theme = if themeName == "rainglass"
+            then config.my.rainglass.greeter.theme
+            else qylockTheme;
+
+    qylockTheme = pkgs.runCommand "qylock-sddm-${themeName}" { } (''
       mkdir -p $out/share/sddm/themes
       cp -r ${inputs.qylock}/themes/${themeName} $out/share/sddm/themes/${themeName}
       # `cp -r` from the store carries the source's read-only mode onto the copied
@@ -44,26 +56,47 @@
     '');
   in {
     options.my.sddm.theme = lib.mkOption {
-      type = lib.types.enum [ "nier-automata" "women-umbrella" ];
+      type = lib.types.enum [ "nier-automata" "women-umbrella" "rainglass" ];
       description = ''
-        Which qylock theme the SDDM greeter shows. Only this one theme is built
-        into the system. To offer another, add its directory name (under
-        qylock's themes/) to the enum, after checking whether it needs a font
-        dropped into its font/ directory the way nier-automata does.
+        Which theme the SDDM greeter shows. Only this one theme is built into
+        the system.
+
+        "rainglass" is ours: the rain on the glass over the wallpaper, in the
+        same type as the lock screen (Modules/Desktop/rainglass.nix builds it,
+        and my.rainglass.greeter.enable has to be on). The others are qylock's.
+        To offer another of those, add its directory name (under qylock's
+        themes/) to the enum, after checking whether it needs a font dropped
+        into its font/ directory the way nier-automata does.
       '';
     };
 
     config = {
+      # my.rainglass is only declared on a host that imports rainglass, and
+      # greeter.enable is what builds the theme at all. lib.optionals keeps the
+      # read lazy, so this never looks at my.rainglass on a host without it.
+      assertions = lib.optionals (themeName == "rainglass") [{
+        assertion = config.my.rainglass.greeter.enable;
+        message = ''
+          my.sddm.theme = "rainglass" needs my.rainglass.greeter.enable = true:
+          the theme is built by Modules/Desktop/rainglass.nix, and without it
+          SDDM would fall back to its built-in embedded greeter.
+        '';
+      }];
+
       services.displayManager.sddm = {
         enable = true;
         theme = themeName;
 
         # extraPackages contributes lib/qt-6/qml to the greeter's QML import path.
-        # qt5compat is load-bearing: both themes' Main.qml import
-        # Qt5Compat.GraphicalEffects (and Qt.labs.folderlistmodel), and without it
-        # SDDM logs `module "Qt5Compat.GraphicalEffects" is not installed` and
-        # silently falls back to its built-in embedded theme — which looks like
-        # "the theme didn't apply" rather than an error.
+        # qt5compat is load-bearing for the two qylock themes: their Main.qml
+        # import Qt5Compat.GraphicalEffects (and Qt.labs.folderlistmodel), and
+        # without it SDDM logs `module "Qt5Compat.GraphicalEffects" is not
+        # installed` and silently falls back to its built-in embedded theme —
+        # which looks like "the theme didn't apply" rather than an error.
+        #
+        # The rainglass greeter needs none of them: QtQuick.Effects and
+        # QtQuick.Shapes both ship inside qtdeclarative, which SDDM already has.
+        # They stay listed because the option is one value for every theme.
         extraPackages = [
           theme
           pkgs.qt6.qt5compat

@@ -27,6 +27,11 @@ seam it will use.
 | `rainglass.sh` | The `rainglass` CLI |
 | `preview.html` | The look-dev page: WebGL copy of the shader with sliders |
 | `lock.qml` | Rainlock, the lock screen: its own Quickshell program, same shader |
+| `greeter/Main.qml` | The SDDM greeter: the same look at the login screen, in plain Qt Quick |
+| `greeter-wall.sh` | Keeps a world-readable copy of the wallpaper for the greeter |
+| `grub/still.qml` | Renders one frame of the rain, for the GRUB background |
+| `grub/theme.txt` | The GRUB gfxmenu theme |
+| `grub-still.sh` | Runs `grub/still.qml` under headless sway. **By hand, never in a rebuild** |
 
 The Nix module builds a store directory holding `shell.qml`, `rain.frag.qsb`
 and a generated `defaults.js` (from `my.rainglass`), and runs it as
@@ -343,6 +348,9 @@ also the **rain** preset.
 | `drift.desktopOnly` | true | hold still on a monitor whose workspace has windows on it |
 | `lock.enable` | true | Rainlock for the idle lock and the session menu's Lock |
 | `lock.idleSeconds` | 270 | lock after this long idle (screens go off at 300) |
+| `greeter.enable` | **false** | build the SDDM greeter theme and keep the wallpaper copy. Sisyphus sets it; `my.sddm.theme = "rainglass"` is what puts it on screen |
+| `greeter.wallpaper` | null | a picture baked into the theme, for a machine that has never had a session behind the greeter |
+| `greeter.output` | null | whose monitor's wallpaper the greeter shows (Sisyphus: `DP-2`); null takes whichever skwd names first |
 
 **Presets never change `dropSize` or `lightning`**: those are taste, not
 weather. The other presets (drizzle, downpour, storm) are fixed numbers in
@@ -538,6 +546,140 @@ two a second at these sizes, so check animations by state, not by timing.
   mouse, or press Esc first.
 - Before-suspend locking is still noctalia's lock screen.
 - No fingerprint, no "Caps Lock is on" hint.
+
+## The greeter: the same screen to log in at (2026-12-11)
+
+`my.sddm.theme = "rainglass"` + `my.rainglass.greeter.enable = true` makes the
+SDDM login screen the rain over the wallpaper, with Rainlock's day name in
+Anurati, its Orbitron Light clock between two thin rules, and its dots-on-a-line
+password. Sisyphus is on it; Elektra keeps `women-umbrella`.
+
+The theme is built by `Modules/Desktop/rainglass.nix`, not by
+`Modules/Boot/sddm.nix`, because every piece of it is Rainglass's: the same
+compiled `rain.frag.qsb`, the same generated `defaults.js`, the same two font
+files. `sddm.nix` only reads `my.rainglass.greeter.theme` and puts it on SDDM's
+theme path, and asserts that `greeter.enable` is on — without it SDDM falls
+back to its built-in embedded greeter, which looks like "the theme didn't
+apply" rather than an error.
+
+**Why it is a port of `lock.qml` and not the same file.** Rainlock is a
+Quickshell program: it holds an `ext-session-lock`, talks to PAM itself and
+reads MPRIS. The greeter is SDDM's own Qt Quick app, which hands the theme a
+`sddm` object, a `userModel` and a `sessionModel` and nothing else. Everything
+*visible* is plain Qt Quick in both, so the wallpaper, the `ShaderEffectSource`
+→ `ShaderEffect` plumbing, the drift maths, the clock and the password line are
+the same code with the Quickshell parts cut away.
+
+- ⛔ **Never import Quickshell anything into the greeter.** It is not a
+  layer-shell client, and an unresolved import drops SDDM to its embedded theme
+  silently.
+- It needs no extra Qt packages: `QtQuick.Effects` (MultiEffect) and
+  `QtQuick.Shapes` both live inside `qtdeclarative`, which SDDM already has.
+  `qt5compat` in `sddm.nix`'s `extraPackages` is there for the two qylock
+  themes, not for this one.
+- The drift runs here too, but `drift.desktopOnly` does not apply — there are
+  no windows to hold it still for.
+- Tab cycles accounts when there is more than one (the label says so only then);
+  F2 or a click cycles the session when there is more than one; SLEEP · RESTART
+  · OFF sit bottom-right, each drawn only if SDDM says it can do it.
+
+### The wallpaper, and why it needs a copy
+
+⚠ **The greeter runs as the `sddm` user and `/home/rock` is `0700`**, so it
+cannot read skwd's picture where skwd keeps it. So:
+
+- `rainglass-greeter-wall.service` (a user service) runs `greeter-wall.sh`,
+  which asks `rainglass-sources` for the primary monitor's picture — the same
+  answer the desktop's rain is drawn over, so a video or a Wallpaper Engine
+  wallpaper arrives as the same still frame — re-encodes it to JPEG and drops
+  it at **`/var/lib/rainglass-greeter/wallpaper.jpg`**, 0644, by rename.
+- `rainglass-greeter-wall.path` fires it whenever skwd writes
+  `~/.cache/skwd-wall-v2/last-wallpaper.json`, which is the one file that
+  changes for every kind of wallpaper. The service is also wanted by
+  `graphical-session.target` so the first copy happens at login.
+- A path unit rather than another `skwd-helm watch`: rainglass itself has to
+  watch because it redraws; this only has to copy a file.
+- The directory is `0755` and owned by the user (`systemd.tmpfiles.rules`) —
+  the user writes it, the `sddm` user reads it. Nothing secret is in it; it is
+  the picture anyone looking at the screen can see.
+- `my.rainglass.greeter.wallpaper` bakes a fallback into the theme for a
+  machine that has never had a session behind the greeter (a fresh install).
+  Left null, the greeter rains over the dark gradient instead, which is what
+  the shader draws with no picture at all.
+- `my.rainglass.greeter.output` picks whose monitor's wallpaper it is — every
+  screen of the greeter draws the same one picture. Sisyphus names `DP-2`.
+
+### Checking it
+
+The greeter is plain Qt Quick with every SDDM object guarded by
+`typeof x !== "undefined"`, so it renders standalone. Under the headless sway
+recipe (see *Checking it works*), point `defaults.js`'s `greeterWall` at any
+JPEG, run `qml -I <qtdeclarative>/lib/qt-6/qml Main.qml`, and `grim` the output.
+The accounts, the session and the power row are the only things that do not
+appear, because there is no SDDM to ask.
+
+## The GRUB menu (2026-12-11)
+
+`my.grub.theme = "rainglass"` dresses the boot menu to match: the rain, the
+machine's name in Anurati, letter-spaced Orbitron Light for everything else.
+
+⛔ **GRUB has no shaders and cannot animate anything.** A gfxmenu theme is a
+static picture with text laid over it. So:
+
+- The background is **one frame** of the real shader over a real wallpaper,
+  rendered by `grub-still.sh` and **committed** as
+  `Resources/Rainglass/grub/background.png`. It is a committed asset on purpose:
+  rendering needs a compositor and a GL stack, and a fresh install must not.
+- It therefore **does not follow the desktop's wallpaper**. Re-run
+  `Resources/Rainglass/grub-still.sh` (no arguments takes whatever skwd has on
+  the primary monitor) and commit the PNG.
+- ⛔ GRUB cannot letter-space either, so the tracking is typed into `theme.txt`
+  as real spaces. That is why the menu **entries** are not spaced — their text
+  comes from `grub.cfg`, not from the theme.
+
+The shade behind the menu is **not** in the committed frame; `grub.nix`
+composites it at build time with ImageMagick. That keeps the committed frame a
+pure render (re-rendering can never lose the shade) and lets it be retuned
+without a GPU. It is the same radial shade Rainlock puts behind its clock, and
+it is needed for the same reason: GRUB draws text with no shadow of any kind,
+and the middle of the picture is bright surf.
+
+⚠ **`grub-mkfont -n` sets the FAMILY, not the name `theme.txt` asks for.**
+grub-mkfont stores the font's NAME as `"<family> Regular <size>"`, and the theme
+parser looks a font up by that exact NAME (`grub_font_get`), falling back to
+GRUB's built-in font — silently — when it does not match. So the families are
+bare (`-n "Rainglass"`) and `theme.txt` spells out `"Rainglass Regular 16"`.
+
+### Rendering the still
+
+`grub-still.sh [wallpaper] [width] [height] [seed]`, by hand, from a
+workstation — like `Resources/ESPHome/flash.sh`, never part of a rebuild.
+`KEEP=1` leaves its work directory behind.
+
+It renders under its **own headless sway**, not on the live session: a window
+flashing up on rock's desktop is a side effect it does not need, and Qt's
+`offscreen` platform gives Qt Quick **no GL context at all**, so `ShaderEffect`
+draws nothing there (tried first, 2026-12-11). Everything is software rendered;
+one frame at 2560x1080 takes a few seconds.
+
+Two traps it already works around, both of which cost a run:
+
+- ⛔⛔ **`Qt.application.arguments` is the WHOLE command line** — the `qml`
+  binary, its own `-I <path>`, the `.qml` file, the `--`, and only then ours.
+  Reading it by a fixed index quietly picks up Qt's arguments instead. On
+  2026-12-11 that made the output name `still.qml`, and `saveToFile` **truncated
+  the script itself to zero bytes** before returning false; an earlier run of
+  the same bug, with different arguments, **overwrote the wallpaper it was
+  pointed at**. `still.qml` now takes everything after the `--` and nothing
+  before it. If a Qt Quick app here ever needs arguments again, do the same.
+- Sway's default border makes the tiled window a few pixels smaller than the
+  output (2556x1053 instead of 2560x1080), so the sway config turns borders and
+  gaps off.
+
+`console.warn` from `qml` prints nothing in this setup whatever
+`QT_LOGGING_RULES` says, so `still.qml` reports through its **exit code**:
+0 wrote the frame, 1 `grabToImage` gave nothing back, 2 `saveToFile` refused
+the name.
 
 ## Not done yet
 

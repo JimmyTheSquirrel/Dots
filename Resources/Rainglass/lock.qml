@@ -41,9 +41,14 @@ ShellRoot {
     property string typed: ""
     property bool busy: false
     property bool unlocking: false
+    property bool leaving: false   // the password took: every surface fades out together
     property int fails: 0          // each wrong password bumps it, which shakes the dots
     property int heldDots: 0       // the dots of the password that failed, shaken then let go
     property string note: ""       // a PAM message worth showing (tries left, an error)
+
+    // The fade out, shorter than the 700 ms in: coming back to work should not be
+    // made to wait on an animation the way arriving at the lock can be.
+    readonly property int fadeOutMs: 320
 
     function submit() {
         if (busy || unlocking || typed === "") return;
@@ -55,12 +60,36 @@ ShellRoot {
         }
     }
 
+    // Let the clock, date and dots fade away before handing the screen back, so
+    // the last frame the lock shows is the bare wallpaper under the rain — the
+    // same picture the desktop is already showing, which is what keeps the join
+    // off black. The rain itself never fades; see `stage` below.
+    //
+    // ⚠️ The lock is still HELD while it fades. Releasing it first would let the
+    // compositor tear the surfaces down mid-fade, so there would be nothing left
+    // to watch. `leave()` is what finally gives it back.
+    // ⚠️ The TIMER is the authority, not the animation's onFinished: a stalled or
+    // never-started fade must not be able to strand the session locked. Every
+    // path out of `unlock()` therefore ends at `leave()` within `interval`.
     function unlock() {
+        if (unlocking) return;
         unlocking = true;
+        leaving = true;
+        leaveTimer.start();
+    }
+
+    function leave() {
         // Give the lock back first: quitting while locked leaves the screens
         // blank and locked, which is the point of a session lock.
         lock.locked = false;
         Qt.quit();
+    }
+
+    Timer {
+        id: leaveTimer
+        interval: root.fadeOutMs + 60   // the fade, plus a frame or two
+        repeat: false
+        onTriggered: root.leave()
     }
 
     PamContext {
@@ -133,17 +162,56 @@ ShellRoot {
             Item {
                 id: stage
                 anchors.fill: parent
-                opacity: 0
-                // In from the dark once the picture is ready (or known missing).
+                // ⭐ THE RAIN DOES NOT FADE. The lock arrives already raining over
+                // the wallpaper, because wallpaper + rain is exactly what the
+                // desktop behind it is already showing — so both ends of the lock
+                // are a wallpaper-to-wallpaper join and never pass through black.
+                //
+                // ⚠️ Fading `stage` is what caused that black, and it is not
+                // obvious why: `hideSource: true` on the ShaderEffectSource below
+                // means `scene` (the gradient and the wallpaper) is NEVER drawn
+                // directly — it exists only as a texture the shader samples. The
+                // ShaderEffect is therefore the one and only visible layer, so
+                // dimming it does not reveal the wallpaper, it reveals
+                // `surf.color` (#06080b). Do not re-add an opacity fade here.
+                //
+                // Only the chrome — the clock, the date, the dots, the player —
+                // fades, and `chrome` is what drives it.
+                opacity: ready ? 1 : 0
+                property real chrome: 0
+
+                // Both are explicit `target`/`property` animations rather than a
+                // `NumberAnimation on chrome` value source: a value source OWNS
+                // the property it is written on, so a second animation driving
+                // the same property is not reliably in charge of it.
                 readonly property bool ready: wall.status === Image.Ready || wall.status === Image.Error
                                               || (root.sourcesDone && !surf.src)
-                onReadyChanged: if (ready) { scene.refresh(); fadeIn.start(); }
-                NumberAnimation on opacity {
+                onReadyChanged: if (ready && !root.leaving) { scene.refresh(); fadeIn.start(); }
+                NumberAnimation {
                     id: fadeIn
-                    running: false
+                    target: stage
+                    property: "chrome"
                     to: 1
                     duration: 700
                     easing.type: Easing.OutCubic
+                }
+                NumberAnimation {
+                    id: fadeOut
+                    target: stage
+                    property: "chrome"
+                    to: 0
+                    duration: root.fadeOutMs
+                    easing.type: Easing.InCubic
+                }
+
+                // Driven from root, not by an id: this surface is instantiated
+                // once per monitor, so `stage` is not reachable from `unlock()` —
+                // and every monitor has to fade at the same moment anyway.
+                Connections {
+                    target: root
+                    function onLeavingChanged() {
+                        if (root.leaving) { fadeIn.stop(); fadeOut.start(); }
+                    }
                 }
 
                 // What the glass sits in front of: the wallpaper, fitted like
@@ -265,7 +333,7 @@ ShellRoot {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.verticalCenterOffset: -40 * surf.s
                 spacing: 18 * surf.s
-                opacity: stage.opacity
+                opacity: stage.chrome
 
                 layer.enabled: true
                 layer.effect: MultiEffect {
@@ -331,7 +399,7 @@ ShellRoot {
                 anchors.topMargin: 64 * surf.s
                 width: 240 * surf.s
                 height: 30 * surf.s
-                opacity: stage.opacity
+                opacity: stage.chrome
 
                 property real shake: 0
                 Connections {
@@ -430,7 +498,7 @@ ShellRoot {
                 anchors.bottomMargin: 56 * surf.s
                 width: Math.max(card.width, 420 * surf.s)
                 height: card.height + bars.height + 18 * surf.s
-                opacity: root.player ? stage.opacity : 0
+                opacity: root.player ? stage.chrome : 0
                 visible: opacity > 0
                 Behavior on opacity { NumberAnimation { duration: 400 } }
 

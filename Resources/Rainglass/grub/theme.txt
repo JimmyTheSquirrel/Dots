@@ -1,0 +1,115 @@
+# ============================================================================
+# Rainglass: the GRUB menu
+# ============================================================================
+# The boot menu in the same clothes as Rainlock and the greeter: the rain over
+# the wallpaper, the name in Anurati, everything else in letter-spaced Orbitron
+# Light.
+#
+# ⛔ GRUB has no shaders and cannot animate anything — a gfxmenu theme is a
+# static picture with text laid over it. So background.png is ONE FRAME of the
+# real shader, rendered by Resources/Rainglass/grub-still.sh and committed; it
+# does not follow the desktop's wallpaper, and re-running that script is what
+# changes it. Everything the lock screen does that moves — the drift, the
+# drops running, the clock — has no equivalent here and is not faked.
+#
+# ⛔ GRUB cannot letter-space text either, so the tracking that makes Rainlock's
+# type look the way it does is typed in as real spaces. That is also why the
+# menu ENTRIES are not spaced: their text comes from grub.cfg, not from here.
+#
+# Positions are percentages so the theme does not care what gfxmode GRUB picks.
+# Modules/Boot/grub.nix builds the fonts with grub-mkfont and names them, so
+# the names below are exactly the ones it passes to -n.
+# ============================================================================
+
+title-text: ""
+desktop-image: "background.png"
+# The frame is 2560x1080. On a shorter or narrower mode, crop rather than
+# squash: a stretched raindrop reads as a smear.
+desktop-image-scale-method: "crop"
+desktop-image-h-align: "center"
+desktop-image-v-align: "center"
+
+terminal-font: "Rainglass Mono Regular 16"   # DejaVu Sans Mono: GRUB's console needs a real monospace
+terminal-left: "4%"
+terminal-top: "6%"
+terminal-width: "92%"
+terminal-height: "88%"
+terminal-border: "0"
+
+# ── the name, where Rainlock puts the day ───────────────────────────────────
++ label {
+    id = "__title__"
+    left = 0
+    top = 22%
+    width = 100%
+    height = 90
+    align = "center"
+    font = "Rainglass Head Regular 64"
+    color = "#ececec"
+    text = "S I S Y P H U S"
+}
+
++ label {
+    left = 0
+    top = 34%
+    width = 100%
+    height = 28
+    align = "center"
+    font = "Rainglass Regular 16"
+    color = "#bdbdbd"
+    text = "C H O O S E   A   S Y S T E M"
+}
+
+# ── the menu ────────────────────────────────────────────────────────────────
+# No icons: the entries are words, as the dots on Rainlock's line are dots.
++ boot_menu {
+    left = 25%
+    top = 42%
+    width = 50%
+    height = 40%
+    item_font = "Rainglass Regular 20"
+    item_color = "#9aa3ad"
+    selected_item_font = "Rainglass Regular 20"
+    selected_item_color = "#f2f2f2"
+    item_height = 34
+    item_padding = 0
+    item_spacing = 6
+    item_icon_space = 0
+    icon_width = 0
+    icon_height = 0
+    scrollbar = true
+    scrollbar_width = 4
+    # Only the selected row gets anything behind it, and only a wash of light
+    # on the glass. A `*_pixmap_style` wants a nine-slice set, but GRUB is
+    # happy with the centre tile alone (as qylock's yorha theme does) and a
+    # flat wash has no edges to slice.
+    selected_item_pixmap_style = "selected_*.png"
+}
+
+# ── the countdown, on the line the password sits on ─────────────────────────
++ progress_bar {
+    id = "__timeout__"
+    left = 35%
+    top = 86%
+    width = 30%
+    height = 14
+    show_text = true
+    align = "center"
+    font = "Rainglass Regular 16"
+    text_color = "#bdbdbd"
+    fg_color = "#e2e2e2"
+    bg_color = "#2a3440"
+    border_color = "#4a5664"
+    text = "@TIMEOUT_NOTIFICATION_SHORT@"
+}
+
++ label {
+    left = 0
+    top = 93%
+    width = 100%
+    height = 24
+    align = "center"
+    font = "Rainglass Regular 16"
+    color = "#7f8891"
+    text = "E   E D I T      C   C O N S O L E"
+}

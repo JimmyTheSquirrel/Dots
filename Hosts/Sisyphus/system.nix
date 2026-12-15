@@ -59,8 +59,23 @@
       # self.nixosModules.odysseus
 
       {
-        # NieR: Automata greeter, with FOT-Rodin patched in (Modules/Boot/sddm.nix).
-        my.sddm.theme = "nier-automata";
+        # The greeter is Rainglass: the rain on the glass, over the wallpaper,
+        # in the same type as Rainlock, so logging in and unlocking look the
+        # same (Modules/Desktop/rainglass.nix builds the theme; sddm.nix puts
+        # it on SDDM's theme path). The NieR: Automata greeter it replaced is
+        # still one line away: my.sddm.theme = "nier-automata".
+        my.sddm.theme = "rainglass";
+        # The boot menu too: one still frame of the same rain, with the
+        # same type over it (Modules/Boot/grub.nix). ⛔ It does NOT follow the
+        # wallpaper — re-run Resources/Rainglass/grub-still.sh to change it.
+        my.grub.theme = "rainglass";
+
+        my.rainglass.greeter = {
+          enable = true;
+          # DP-2 is the primary, so the greeter shows what is on that one on
+          # both monitors rather than whichever output skwd happens to name first.
+          output = "DP-2";
+        };
 
         # ── The HP 330 combo is DEAD TO THIS MACHINE ──────────────────────────
         # `03f0:6341` is an HP 330 Wireless Mouse and Keyboard Combo receiver.

@@ -28,9 +28,9 @@
 # in over skwd-paper and away again with no visible seam.
 #
 # Drift (my.rainglass.drift, 2026-12-08): the view through the glass wanders
-# very slowly on its own, and because the glass itself does not move — the
+# very slowly on its own, and because the glass itself does not move â the
 # wallpaper slides, the rain outside slides less, the drops and the
-# condensation stay nailed to the monitor — the window gets depth rather than a
+# condensation stay nailed to the monitor â the window gets depth rather than a
 # sliding picture. It holds still on a monitor whose workspace has windows on
 # it, which niri's event stream says. It replaced a mouse-following parallax the
 # same day, which read as sloppy; Claude/rainglass.md has why and what it took.
@@ -58,11 +58,18 @@
 # ============================================================================
 { inputs, ... }:
 {
-  flake.nixosModules.rainglass = { pkgs, lib, config, ... }:
+  flake.nixosModules.rainglass = { pkgs, lib, config, activeUser, ... }:
   let
     cfg = config.my.rainglass;
     src = ../../Resources/Rainglass;
     skwd = inputs.skwd-wall-v2.packages.${pkgs.stdenv.hostPlatform.system};
+
+    # Where the greeter's copy of the wallpaper lives. The SDDM greeter runs as
+    # the `sddm` user and /home/<user> is 0700, so it cannot read the picture
+    # where skwd keeps it; a user path unit drops a world-readable JPEG here on
+    # every wallpaper change (greeterWall below). Named once, because the
+    # script, the tmpfiles rule and defaults.js all have to agree on it.
+    greeterDir = "/var/lib/rainglass-greeter";
 
     sources = pkgs.writeShellApplication {
       name = "rainglass-sources";
@@ -95,6 +102,10 @@
       var niriEvents = [ "${lib.getExe' config.programs.niri.package "niri"}", "msg", "--json", "event-stream" ];
       var helm = "${skwd.deck}/bin/skwd-helm";
       var sourcesCmd = "${lib.getExe sources}";
+      // Where the greeter looks for the desktop's current wallpaper. Only the
+      // greeter reads this: shell.qml and lock.qml ask skwd directly, because
+      // they run as the user and can.
+      var greeterWall = "file://${greeterDir}/wallpaper.jpg";
     '';
 
     # The directory Quickshell runs: `qs --path <this>`. The CLI and the service
@@ -116,7 +127,7 @@
         (builtins.readFile "${src}/rainglass.sh");
     };
 
-    # ── Rainlock ────────────────────────────────────────────────────────────
+    # ââ Rainlock ââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââ
     # The visualizer's bar count, here once: cava's config and lock.qml's row.
     bars = 48;
 
@@ -181,6 +192,44 @@
       text = ''exec systemctl --user start rainlock.service'';
     };
 
+    # ── the greeter ─────────────────────────────────────────────────────────────
+    # The SDDM theme: the same shader, the same defaults.js and the same fonts
+    # as Rainlock, with Resources/Rainglass/greeter/Main.qml in place of
+    # lock.qml. Modules/Boot/sddm.nix picks it up through
+    # my.rainglass.greeter.theme when my.sddm.theme = "rainglass" — it is built
+    # here because everything in it belongs to Rainglass, and because that is
+    # what keeps the login screen and the lock screen from drifting apart.
+    greeterTheme = pkgs.runCommand "rainglass-sddm-greeter" { } (''
+      t=$out/share/sddm/themes/rainglass
+      mkdir -p $t/fonts
+      cp ${src}/greeter/Main.qml $t/Main.qml
+      cp ${src}/greeter/metadata.desktop $t/metadata.desktop
+      cp ${src}/greeter/theme.conf $t/theme.conf
+      cp ${shell}/rain.frag.qsb $t/rain.frag.qsb
+      cp ${defaults} $t/defaults.js
+      # Loaded by path, as Rainlock loads them, so the greeter depends on
+      # nothing fontconfig knows — and SDDM's own user has no fontconfig cache.
+      cp ${../../Resources/Fonts/Anurati-Regular.otf} $t/fonts/Anurati.otf
+      cp "${pkgs.orbitron}/share/fonts/opentype/Orbitron Light.otf" $t/fonts/Orbitron-Light.otf
+    '' + lib.optionalString (cfg.greeter.wallpaper != null) ''
+      # The fallback picture, for a greeter that has never had a session behind
+      # it to copy one from (a fresh install). Re-encoded so the greeter's Qt
+      # needs no plugin beyond JPEG.
+      ${lib.getExe pkgs.ffmpeg-headless} -nostdin -loglevel error \
+        -i ${cfg.greeter.wallpaper} -frames:v 1 -update 1 -q:v 3 $t/wallpaper.jpg
+    '');
+
+    # Copies the desktop's current wallpaper into greeterDir. Run once when the
+    # session comes up and again whenever skwd changes the wallpaper.
+    greeterWall = pkgs.writeShellApplication {
+      name = "rainglass-greeter-wall";
+      runtimeInputs = [ sources pkgs.jq pkgs.ffmpeg-headless pkgs.coreutils ];
+      text = builtins.replaceStrings
+        [ "@dir@" "@output@" ]
+        [ greeterDir (toString cfg.greeter.output) ]
+        (builtins.readFile "${src}/greeter-wall.sh");
+    };
+
     fraction = desc: default: lib.mkOption {
       type = lib.types.numbers.between 0.0 1.0;
       inherit default;
@@ -231,7 +280,7 @@
         '';
       };
 
-      # ── drift ─────────────────────────────────────────────────────────────
+      # ââ drift âââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââ
       # The view through the glass wanders slowly on its own. The glass does
       # not move: the wallpaper slides, the rain outside slides less, the drops
       # and the condensation stay put, and that difference is the whole effect.
@@ -311,6 +360,55 @@
           '';
         };
       };
+
+      greeter = {
+        enable = lib.mkOption {
+          type = lib.types.bool;
+          default = false;
+          description = ''
+            Build the SDDM greeter theme with the rain on it, and keep a
+            world-readable copy of the wallpaper for it to draw. Setting
+            `my.sddm.theme = "rainglass"` is what actually puts it on the login
+            screen; this only has to be on for that theme to exist.
+          '';
+        };
+
+        wallpaper = lib.mkOption {
+          type = lib.types.nullOr lib.types.path;
+          default = null;
+          example = lib.literalExpression "./Resources/Rainglass/greeter-fallback.jpg";
+          description = ''
+            A picture baked into the theme, shown only before the greeter has
+            ever had a session behind it to copy a wallpaper from  14 in practice
+            the first boot of a fresh install, and nothing after that. Left
+            null the greeter rains over its dark gradient instead, which is
+            what the shader draws with no picture at all.
+          '';
+        };
+
+        output = lib.mkOption {
+          type = lib.types.nullOr lib.types.str;
+          default = null;
+          example = "DP-2";
+          description = ''
+            Which monitor's wallpaper the greeter shows. Every screen of the
+            greeter draws the same one picture, so on a two-monitor desk this
+            picks whose. Null takes whichever output skwd names first.
+          '';
+        };
+
+        theme = lib.mkOption {
+          type = lib.types.package;
+          readOnly = true;
+          internal = true;
+          default = greeterTheme;
+          description = ''
+            The built theme, for Modules/Boot/sddm.nix to put on SDDM's theme
+            path. Read-only: the theme is made of Rainglass's own shader,
+            defaults and fonts, so it is built here and nowhere else.
+          '';
+        };
+      };
     };
 
     config = lib.mkMerge [ {
@@ -342,7 +440,7 @@
 
       # lock.qml's PamContext asks for this service by name: NixOS's ordinary
       # password check (pam_unix). A service of its own rather than `login`, so
-      # what the login stack grows (lastlog, systemd sessions, …) never
+      # what the login stack grows (lastlog, systemd sessions, â¦) never
       # reaches the lock. The lock only authenticates; it opens no session.
       security.pam.services.rainlock = { };
 
@@ -388,6 +486,48 @@
         timeout = cfg.lock.idleSeconds;
         action = "command";
         command = lib.getExe rainlock;
+      };
+    })
+
+    (lib.mkIf cfg.greeter.enable {
+      # The theme itself goes on SDDM's theme path through
+      # Modules/Boot/sddm.nix (my.sddm.theme = "rainglass"), which reads
+      # my.rainglass.greeter.theme. All this half does is keep the picture there.
+      environment.systemPackages = [ greeterWall ];
+
+      # Owned by the user, because a user service writes it; 0755 because the
+      # `sddm` user reads it. Nothing secret is in it  14 it is the same picture
+      # anyone looking at the screen can see.
+      systemd.tmpfiles.rules = [
+        "d ${greeterDir} 0755 ${activeUser} users -"
+      ];
+
+      # Once when the session comes up, so a wallpaper set before this existed
+      # still reaches the greeter, and again on every change (the .path below).
+      systemd.user.services.rainglass-greeter-wall = {
+        description = "Copy the wallpaper where the SDDM greeter can read it";
+        wantedBy = [ "graphical-session.target" ];
+        partOf = [ "graphical-session.target" ];
+        after = [ "graphical-session.target" "skwd-walld.service" ];
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = lib.getExe greeterWall;
+        };
+      };
+
+      # skwd writes last-wallpaper.json after it applies one, which is the one
+      # file that changes for every kind of wallpaper (static, video, Wallpaper
+      # Engine). PathChanged, not PathExists: this fires on each write, and the
+      # service above covers the first copy.
+      #
+      # A path unit is cheap where `skwd-helm watch` would be another
+      # process for the session to carry; rainglass itself already watches, and
+      # it has to, because it redraws. This only has to copy a file.
+      systemd.user.paths.rainglass-greeter-wall = {
+        description = "Watch for the wallpaper changing, for the SDDM greeter";
+        wantedBy = [ "graphical-session.target" ];
+        partOf = [ "graphical-session.target" ];
+        pathConfig.PathChanged = "%h/.cache/skwd-wall-v2/last-wallpaper.json";
       };
     })
     ];

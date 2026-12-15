@@ -1,5 +1,53 @@
 { ... }: {
   flake.nixosModules.grub = { pkgs, lib, config, ... }: let
+    # Ã¢ÂÂÃ¢ÂÂ the Rainglass boot menu Ã¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂ
+    # The boot menu in the same clothes as Rainlock and the SDDM greeter.
+    #
+    # Ã¢ÂÂ GRUB has no shaders and cannot animate: a gfxmenu theme is a static
+    # picture with text over it. The rain here is ONE FRAME, rendered by
+    # Resources/Rainglass/grub-still.sh and committed as background.png. It is
+    # a committed asset and not built here on purpose Ã¢ÂÂ rendering needs a
+    # compositor and a GL stack, and a fresh install must not.
+    #
+    # The fonts are the lock screen's, turned into GRUB's own .pf2 format.
+    # Their names have to match what theme.txt asks for exactly, and the rule
+    # for that is not obvious â see the note on grub-mkfont -n below.
+    rainglass-grub-theme = pkgs.runCommand "rainglass-grub-theme" {
+      nativeBuildInputs = [ pkgs.grub2 pkgs.imagemagick ];
+    } ''
+      mkdir -p $out
+      cp ${../../Resources/Rainglass/grub/theme.txt} $out/theme.txt
+      # The committed frame is a pure render — grub-still.sh writes exactly what
+      # the shader drew. The shade behind the menu is added here instead, so
+      # re-rendering the frame can never lose it, and so it can be retuned
+      # without a GPU. It is the same radial shade Rainlock puts behind its
+      # clock (lock.qml's Shape/RadialGradient): GRUB draws its text with no
+      # shadow of any kind, and the middle of this picture is bright surf.
+      magick ${../../Resources/Rainglass/grub/background.png} \
+        \( -size 2560x1080 -define gradient:center=1280,560 \
+           -define gradient:radii=1250,700 \
+           radial-gradient:"#000000A0"-"#00000000" \) \
+        -composite $out/background.png
+
+      head=${../../Resources/Fonts/Anurati-Regular.otf}
+      body="${pkgs.orbitron}/share/fonts/opentype/Orbitron Light.otf"
+      mono="${pkgs.dejavu_fonts}/share/fonts/truetype/DejaVuSansMono.ttf"
+
+      # â  -n sets the FAMILY, not the name theme.txt asks for: grub-mkfont
+      # stores NAME as "<family> Regular <size>", and the theme parser looks a
+      # font up by that exact NAME (grub_font_get), silently falling back to
+      # GRUB's built-in one when it does not match. So the families are bare
+      # here and theme.txt spells out "Rainglass Regular 16" and friends.
+      grub-mkfont -s 64 -n "Rainglass Head" -o $out/head-64.pf2 "$head"
+      grub-mkfont -s 16 -n "Rainglass"      -o $out/body-16.pf2 "$body"
+      grub-mkfont -s 20 -n "Rainglass"      -o $out/body-20.pf2 "$body"
+      grub-mkfont -s 16 -n "Rainglass Mono" -o $out/mono-16.pf2 "$mono"
+
+      # The wash of light behind the selected entry. One centre tile is all a
+      # `*_pixmap_style` needs when the fill is flat, and GRUB scales it.
+      magick -size 32x32 "xc:rgba(255,255,255,0.10)" PNG32:$out/selected_c.png
+    '';
+
     yorha-grub-theme = pkgs.stdenvNoCC.mkDerivation {
       name = "yorha-grub-theme";
       src = pkgs.fetchFromGitHub {
@@ -9,7 +57,7 @@
         # until upstream pushes: the next fetch on a fresh install (or after a
         # GC) then gets different content, fails the hash check, and the system
         # will not build. This is the commit master pointed at when the hash
-        # below was taken — verified by hashing a `git archive` of it.
+        # below was taken ÃÂ¢ÃÂÃÂ verified by hashing a `git archive` of it.
         rev = "4d9cd37baf56c4f5510cc4ff61be278f11077c81";
         sha256 = "sha256-XVzYDwJM7Q9DvdF4ZOqayjiYpasUeMhAWWcXtnhJ0WQ=";
       };
@@ -19,7 +67,7 @@
       '';
     };
 
-    # Root filesystem UUID — fileSystems."/" in Hosts/Sisyphus/_hardware.nix.
+    # Root filesystem UUID ÃÂ¢ÃÂÃÂ fileSystems."/" in Hosts/Sisyphus/_hardware.nix.
     # Change both together.
     rootFsUuid = "ee6c7638-4daf-4f37-aa05-bd6068c113f1";
 
@@ -60,7 +108,7 @@ ENTRY
       generate_entry "sisyphus" "Sisyphus (Niri)"
       # Sisyphus is the only local boot profile now. Elektra (KDE) and Odysseus
       # (Hyprland) used to have entries here as well; both are retired, and
-      # Elektra (her machine, once Kit-Kat — what the old Elektra's slot became) is separate hardware with its own
+      # Elektra (her machine, once Kit-Kat ÃÂ¢ÃÂÃÂ what the old Elektra's slot became) is separate hardware with its own
       # GRUB (Modules/Boot/grub-celeste.nix). An entry for a profile nothing
       # builds any more would only advertise a stale generation.
 
@@ -68,38 +116,53 @@ ENTRY
     '';
 
   in {
-    boot.loader.systemd-boot.enable = lib.mkForce false;
-
-    boot.loader.efi = {
-      canTouchEfiVariables = true;
-      efiSysMountPoint = "/boot";
-    };
-
-    boot.loader.grub = {
-      enable = true;
-      efiSupport = true;
-      device = "nodev";
-      useOSProber = true;
-      configurationLimit = 10;
-      theme = yorha-grub-theme;
-
-      # Include the generated profile entries
-      extraConfig = ''
-        if [ -f /boot/grub/custom-profiles.cfg ]; then
-          source /boot/grub/custom-profiles.cfg
-        fi
+    options.my.grub.theme = lib.mkOption {
+      type = lib.types.enum [ "yorha" "rainglass" ];
+      default = "yorha";
+      description = ''
+        Which theme the GRUB menu wears. "rainglass" is the rain on the glass,
+        matching the lock screen and the SDDM greeter; its background is a
+        still frame committed to the repo, so changing the desktop wallpaper
+        does not change it Ã¢ÂÂ re-run Resources/Rainglass/grub-still.sh for that.
+        "yorha" is the NieR: Automata theme this machine booted with before.
       '';
     };
 
-    # Generate profile entries on system activation
-    system.activationScripts.generateGrubProfiles = lib.stringAfter [ "etc" ] ''
-      ${generateProfileEntries}
-    '';
+    config = {
+      boot.loader.systemd-boot.enable = lib.mkForce false;
 
-    # No `environment.systemPackages = [ pkgs.os-prober ]`: with useOSProber on,
-    # nixpkgs' grub module puts os-prober (and busybox) on install-grub's own
-    # PATH, so a copy in the system profile changed nothing.
+      boot.loader.efi = {
+        canTouchEfiVariables = true;
+        efiSysMountPoint = "/boot";
+      };
 
-    boot.supportedFilesystems = [ "ntfs" ];
+      boot.loader.grub = {
+        enable = true;
+        efiSupport = true;
+        device = "nodev";
+        useOSProber = true;
+        configurationLimit = 10;
+        theme = if config.my.grub.theme == "rainglass"
+                then rainglass-grub-theme else yorha-grub-theme;
+
+        # Include the generated profile entries
+        extraConfig = ''
+          if [ -f /boot/grub/custom-profiles.cfg ]; then
+            source /boot/grub/custom-profiles.cfg
+          fi
+        '';
+      };
+
+      # Generate profile entries on system activation
+      system.activationScripts.generateGrubProfiles = lib.stringAfter [ "etc" ] ''
+        ${generateProfileEntries}
+      '';
+
+      # No `environment.systemPackages = [ pkgs.os-prober ]`: with useOSProber on,
+      # nixpkgs' grub module puts os-prober (and busybox) on install-grub's own
+      # PATH, so a copy in the system profile changed nothing.
+
+      boot.supportedFilesystems = [ "ntfs" ];
+    };
   };
 }
