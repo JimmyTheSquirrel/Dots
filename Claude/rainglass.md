@@ -461,14 +461,23 @@ same squared, geometric shapes.
 
 ### What it does
 
-- **Drift**: the same slow wander as the desktop, on every monitor, from
-  `my.rainglass.drift` (off if `drift.enable` is). No spring and no window
-  check: a lock has no windows, and the wander starts at the middle of its
-  swing (sin 0) as the lock fades in from dark, so it eases out from centre by
-  itself. Until 2026-12-08 this followed the mouse (exactly, since a session
-  lock holds the pointer); it changed with the desktop's.
+- **Drift**: **exactly the desktop's**, so locking and unlocking never jump the
+  picture (2026-12-15, rock: "the img is jumping"). Before locking it reads
+  `rainglass status`, which now carries each monitor's spring (`springs`), the
+  rain clock (`sim`, with `at`) and `waveOn`; it starts every monitor from there
+  and runs the desktop's own spring toward the same target: the wander where the
+  desktop shows it, the middle where the desktop holds still (windows open on
+  that monitor, rain off, drift off). Both programs run the wander on the **wall
+  clock** (`driftT = Date.now() / 1000`), so they agree on the swing at every
+  moment, and the desktop, still running underneath, is in the same place when
+  the lock lets go. With rainglass not running the lock holds still, as the
+  desktop does. It used to start its own wander from the middle at sin 0 while
+  the desktop kept swinging: a jump in, and another out. Checked headless: the
+  two springs agree to within the sampling gap, and the drops start on the
+  desktop's clock.
 - **Rain**: `my.rainglass`'s values, always raining, already on the glass when
-  it fades in (the desktop behind was most likely raining too). Presets and
+  it fades in (the desktop behind was most likely raining too), on the desktop's
+  rain clock, so the drops on the glass carry straight on. Presets and
   `rainglass set` don't reach it: it is a different program. Lightning follows
   `my.rainglass.lightning`.
 - **Wallpaper**: read once, **before it locks** (2026-12-15). The pictures are
