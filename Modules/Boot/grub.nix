@@ -12,6 +12,25 @@
     # The fonts are the lock screen's, turned into GRUB's own .pf2 format.
     # Their names have to match what theme.txt asks for exactly, and the rule
     # for that is not obvious â see the note on grub-mkfont -n below.
+    #
+    # The layout under it is vinceliuice/grub2-themes ("Tela" — Vimix, Stylish
+    # and WhiteSur are the same layout with another picture): its white icons,
+    # the rounded highlight behind the selected entry and the key-hint footer.
+    # Rebased onto it 2026-12-15 — rock's call — so the menu stands on a theme
+    # thousands of machines boot, and only the picture and the type are ours.
+    #
+    # Only those few files are taken. NOT the upstream flake (it imports its
+    # own nixpkgs master) and NOT its install.sh (it edits /etc/default/grub);
+    # the 1080p assets are what its own "ultrawide" (2560x1080) variant uses.
+    # Pinned to a commit for the same reason yorha is, below. The hash was taken
+    # from a `git archive` of that commit, as yorha's was.
+    grub2-themes = pkgs.fetchFromGitHub {
+      owner = "vinceliuice";
+      repo = "grub2-themes";
+      rev = "4c5a77125b93f833edc9bf7b14a899faa8ac79c6"; # 2026-09-01
+      hash = "sha256-H4IIqM+fmq9t3ZPHGs9kiuoQzau9AhCGQBSfClqQ/44=";
+    };
+
     rainglass-grub-theme = pkgs.runCommand "rainglass-grub-theme" {
       nativeBuildInputs = [ pkgs.grub2 pkgs.imagemagick ];
     } ''
@@ -29,11 +48,19 @@
            radial-gradient:"#000000A0"-"#00000000" \) \
         -composite $out/background.png
 
+      # From grub2-themes: icons/<class>.png (GRUB picks one by each entry's
+      # --class: nixos, submenu, windows, efi …), the highlight's three slices
+      # and the footer. None of its .pf2 fonts — NixOS's install-grub loads
+      # EVERY .pf2 in the theme folder at boot, and the type here is ours.
+      cp -r ${grub2-themes}/assets/assets-white/icons-1080p $out/icons
+      cp ${grub2-themes}/assets/assets-select/select-1080p/select_*.png $out/
+      cp ${grub2-themes}/assets/info-1080p.png $out/info.png
+
       head=${../../Resources/Fonts/Anurati-Regular.otf}
       body="${pkgs.orbitron}/share/fonts/opentype/Orbitron Light.otf"
       mono="${pkgs.dejavu_fonts}/share/fonts/truetype/DejaVuSansMono.ttf"
 
-      # â  -n sets the FAMILY, not the name theme.txt asks for: grub-mkfont
+      # ⚠ -n sets the FAMILY, not the name theme.txt asks for: grub-mkfont
       # stores NAME as "<family> Regular <size>", and the theme parser looks a
       # font up by that exact NAME (grub_font_get), silently falling back to
       # GRUB's built-in one when it does not match. So the families are bare
@@ -42,10 +69,6 @@
       grub-mkfont -s 16 -n "Rainglass"      -o $out/body-16.pf2 "$body"
       grub-mkfont -s 20 -n "Rainglass"      -o $out/body-20.pf2 "$body"
       grub-mkfont -s 16 -n "Rainglass Mono" -o $out/mono-16.pf2 "$mono"
-
-      # The wash of light behind the selected entry. One centre tile is all a
-      # `*_pixmap_style` needs when the fill is flat, and GRUB scales it.
-      magick -size 32x32 "xc:rgba(255,255,255,0.10)" PNG32:$out/selected_c.png
     '';
 
     yorha-grub-theme = pkgs.stdenvNoCC.mkDerivation {
@@ -78,7 +101,9 @@
 
       # Create empty file if no profiles exist yet
       echo "# Auto-generated NixOS profile entries" > "$OUTPUT_FILE"
-      echo 'submenu "NixOS - System Select" {' >> "$OUTPUT_FILE"
+      # --class: the theme picks an entry's icon by it (icons/<class>.png),
+      # and an entry with none gets no icon at all.
+      echo 'submenu "NixOS - System Select" --class submenu {' >> "$OUTPUT_FILE"
 
       generate_entry() {
         local profile_name="$1"
@@ -96,7 +121,7 @@
           fi
 
           cat >> "$OUTPUT_FILE" << ENTRY
-  menuentry "$display_name" {
+  menuentry "$display_name" --class nixos {
     search --set=nixos --fs-uuid ${rootFsUuid}
     linux (\$nixos)$real_path/kernel init=$real_path/init $params
     initrd (\$nixos)$real_path/initrd
@@ -144,6 +169,12 @@ ENTRY
         configurationLimit = 10;
         theme = if config.my.grub.theme == "rainglass"
                 then rainglass-grub-theme else yorha-grub-theme;
+        # Rainglass only: ask for DP-2's own mode. "auto" leaves the pick to the firmware,
+        # which may hand GRUB a smaller one; then the 2560x1080 picture is
+        # cropped and everything sits larger. ",auto" is the fallback if the
+        # firmware's GOP does not offer it.
+        gfxmodeEfi = if config.my.grub.theme == "rainglass"
+                     then "2560x1080,auto" else "auto";
 
         # Include the generated profile entries
         extraConfig = ''

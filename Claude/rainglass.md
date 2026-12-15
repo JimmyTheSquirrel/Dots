@@ -623,6 +623,26 @@ appear, because there is no SDDM to ask.
 `my.grub.theme = "rainglass"` dresses the boot menu to match: the rain, the
 machine's name in Anurati, letter-spaced Orbitron Light for everything else.
 
+**Rebased on grub2-themes (2026-12-15).** The first build was laid out from
+scratch (entries hugging the left of a wide grey bar, no icons, a flat
+countdown block) and read as home-made. The layout is now
+**vinceliuice/grub2-themes**' — the "Tela" family; Vimix, Stylish and WhiteSur
+are the same `theme.txt` with another picture — so only the picture, the title
+and the type are ours. `grub.nix` pins that repo to a commit and copies **just**
+its white icons (`icons/<class>.png`, picked by each entry's `--class`), the
+three highlight slices (`select_*.png`) and the key-hint footer (`info.png`).
+Not its flake (it imports its own nixpkgs master), not its `install.sh` (it
+edits `/etc/default/grub`), and **not its `.pf2` fonts** — install-grub loads
+every `.pf2` in the theme folder at boot. The 1080p assets are the ones its own
+ultrawide variant uses. The profile entries `grub.nix` writes carry
+`--class nixos` / `--class submenu` so *System Select* gets icons too; an entry
+with no class gets none.
+
+`gfxmodeEfi` is `"2560x1080,auto"` while this theme is on: `auto` lets the
+firmware pick a mode, possibly a smaller one, which crops the picture and
+enlarges everything. ⚠ Previews were booted in QEMU at **1920x1080** — its
+VBE would not offer 2560x1080 — so the real panel is still to be seen.
+
 ⛔ **GRUB has no shaders and cannot animate anything.** A gfxmenu theme is a
 static picture with text laid over it. So:
 
