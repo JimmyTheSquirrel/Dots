@@ -100,9 +100,15 @@ Each takes its API from `data-api` on its script tag (`ha`, `eclipse-api`, `net-
 
 ### The look — *Night garden*
 
-- **Four colours, each a garden of its own** (Settings → Your colours): **Lavender** (hers,
-  `#ca99f5` with the vine's green — the default), **Cherry blossom**, **Lagoon**,
-  **Moonlight**. A pick is one class on `<html>` (`g-lavender` …) setting `--h` (the hue
+- **Five colours, each a garden of its own** (Settings → Your colours): **Lavender** (hers,
+  `#ca99f5` with the vine's green — the default), **Cherry blossom**, **Cotton candy**,
+  **Lagoon**, **Moonlight**. *Cotton candy* (`#ffadd2` + `#9fd0ff`, pink and sky blue) came
+  back from her old colour picker on 2026-12-16 (her request: *"bring back the pink and blue
+  colour scheme from the previous MarsBar"*). Its pictures are Cherry blossom's with the
+  leaves and vines turned sky blue and the stars blue-white: every garden is the same drawing
+  recoloured, leaves in the `--ter` hue and blossoms in the `--pri` hue, so a new one is a
+  colour swap of an existing set (don't hand-draw one) plus a `.g-<name>` block, a `THEMES`
+  entry in `app.js` and its name in `marsbar.nix`'s garden list. A pick is one class on `<html>` (`g-lavender` …) setting `--h` (the hue
   everything else is derived from), `--pri`, `--sec`, `--ter`, `--ok`, and its three pictures
   in `garden/`. ⚠ **A new colour in `app.css` is written against those**, never a literal —
   except a lamp swatch, which shows what the lamp will look like.
@@ -145,7 +151,8 @@ asked for the config — a blank app (fixed 2026-12-10, found testing the phone 
 - **Play/pause on the TV card.** eclipse-control has no verb for it; it needs one first.
 - **Her old colour picker and the fun themes** — eighteen two-tones and *Your own*, **Cats**,
   Snow, Sakura, Starry night, Spooky, Ocean, and the living crowns (`theme.js`, `cats.*`,
-  `fx.*`, `garden.js`, all deleted). The four gardens are the colour choice now. They are in
+  `fx.*`, `garden.js`, all deleted). The gardens are the colour choice now (Cotton candy came
+  back as one). They are in
   git history (*Retired: the Glance*, below) if she misses one.
 - **Notifications** — as on rock's app, a page can't send them without a push service. For
   messages, the phone app could hold the stream itself (`Claude/messages.md` → *Phone

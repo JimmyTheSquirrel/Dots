@@ -50,6 +50,7 @@
   var THEMES = [
     { k: "lavender", name: "Lavender", sub: "your own, with the vine's green", a: "#ca99f5", b: "#8fd6b0", base: "#121014" },
     { k: "cherry", name: "Cherry blossom", sub: "pink and new leaves", a: "#ffa6c9", b: "#b5e6a0", base: "#141012" },
+    { k: "cotton", name: "Cotton candy", sub: "pink and sky blue", a: "#ffadd2", b: "#9fd0ff", base: "#131014" },
     { k: "lagoon", name: "Lagoon", sub: "aqua and lilac", a: "#7ee0e6", b: "#c8a8ff", base: "#101414" },
     { k: "moon", name: "Moonlight", sub: "silver blue and lilac", a: "#b9d4ff", b: "#d8b8ff", base: "#101214" }
   ];

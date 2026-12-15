@@ -133,7 +133,7 @@
     # `no-cache`, so a deploy is never hidden behind a cached copy.
     own = [ "index.html" "app.js" "app.css" "manifest.webmanifest" "icon.svg" ]
       ++ lib.concatMap (k: [ "garden/sky-${k}.svg" "garden/frame-${k}.svg" "garden/bloom-${k}.svg" ])
-        [ "lavender" "cherry" "lagoon" "moon" ];
+        [ "lavender" "cherry" "cotton" "lagoon" "moon" ];
     fromShared = [ "dash.js" "lights.js" "eclipse.js" "net.js" "shopping.js" "requests.js" "messages.js" "cards.css" ];
 
     # The heading fonts she can pick (Settings → Headings), and the handwriting

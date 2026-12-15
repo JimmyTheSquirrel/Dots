@@ -3,8 +3,8 @@
    garden" design (Round 4 on the design canvas): glass cards over a night sky,
    a vine along the top behind them, fireflies and a butterfly over it all.
 
-   Every colour comes from her pick (.g-lavender / .g-cherry / .g-lagoon /
-   .g-moon on <html>): --pri primary, --onpri text on it, --pc/--onpc its
+   Every colour comes from her pick (.g-lavender / .g-cherry / .g-cotton /
+   .g-lagoon / .g-moon on <html>): --pri primary, --onpri text on it, --pc/--onpc its
    container, --sec/--ter the other two, --fg/--mut text, --ok/--warn/--bad
    status, --h the hue the glass is tinted with. Each brings its own sky, vine
    and blossom (garden/).
@@ -23,7 +23,7 @@
 @font-face { font-family: "Quicksand"; src: url("fonts/quicksand-bold.ttf") format("truetype"); font-weight: 700; font-display: swap; }
 @font-face { font-family: "Fraunces"; src: url("fonts/fraunces-semibold.ttf") format("truetype"); font-weight: 600; font-display: swap; }
 
-/* ── her four colours, each with its own garden ───────────────────────────── */
+/* ── her five colours, each with its own garden ───────────────────────────── */
 .g-lavender {
   --h: 272; --pri: #ca99f5; --ter: #8fd6b0; --sec: hsl(302 75% 84%); --ok: hsl(150 50% 68%);
   --sky: url("garden/sky-lavender.svg"); --frame: url("garden/frame-lavender.svg"); --bloom: url("garden/bloom-lavender.svg");
@@ -31,6 +31,13 @@
 .g-cherry {
   --h: 336; --pri: #ffa6c9; --ter: #b5e6a0; --sec: hsl(6 75% 84%); --ok: hsl(102 50% 68%);
   --sky: url("garden/sky-cherry.svg"); --frame: url("garden/frame-cherry.svg"); --bloom: url("garden/bloom-cherry.svg");
+}
+/* Cotton candy, pink and sky blue: her pick from the old colour picker,
+   back on 2026-12-16 ("bring back the pink and blue"). Cherry blossom's
+   garden with the leaves gone sky blue (garden/*-cotton.svg) */
+.g-cotton {
+  --h: 333; --pri: #ffadd2; --ter: #9fd0ff; --sec: hsl(3 75% 84%); --ok: hsl(209 50% 68%);
+  --sky: url("garden/sky-cotton.svg"); --frame: url("garden/frame-cotton.svg"); --bloom: url("garden/bloom-cotton.svg");
 }
 .g-lagoon {
   --h: 183; --pri: #7ee0e6; --ter: #c8a8ff; --sec: hsl(213 75% 84%); --ok: hsl(262 50% 68%);
