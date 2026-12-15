@@ -1,0 +1,105 @@
+# ============================================================================
+# Contents page: the GRUB menu
+# ============================================================================
+# "Menu, new: Contents page" on the "Boot looks" page, picked 2026-12-15 with
+# the constellation splash. Black and left-aligned like the contents page of a
+# book: the name large in Anurati, a hairline, the entries large in Orbitron
+# Light, the countdown at the foot. No picture, so nothing here can go stale
+# when the wallpaper changes (the rain theme in ../theme.txt is a still frame).
+#
+# Laid out at 2560x1080 — Modules/Boot/grub.nix asks GRUB for that mode first.
+# Positions are percentages, sizes are pixels, so on a smaller mode the column
+# stays where it is and keeps its size.
+#
+# ⛔ What rendering it in real GRUB taught (Claude/architecture.md → GRUB themes):
+#  - GRUB cannot letter-space, so the tracking is typed in as spaces. Anurati
+#    without it reads SKYPHUS.
+#  - The countdown is a LABEL with id __timeout__: GRUB fills `%d` with the
+#    seconds and hides it the moment a key stops the count. Its
+#    @TIMEOUT_NOTIFICATION_*@ texts are only substituted in a progress_bar.
+#  - Font names are "<family> Regular <size>"; grub.nix passes the family to
+#    grub-mkfont -n.
+#  - The selection is a 3 px bar left of the entry, nothing behind it:
+#    sel_w.png is the bar, sel_c.png is empty, and GRUB is content with those
+#    two of the nine.
+# ============================================================================
+
+title-text: ""
+desktop-color: "#05070a"
+
+terminal-font: "Rainglass Mono Regular 16"
+terminal-left: "4%"
+terminal-top: "6%"
+terminal-width: "92%"
+terminal-height: "88%"
+terminal-border: "0"
+
++ label {
+    left = 8%
+    top = 15%
+    width = 50%
+    height = 60
+    font = "Rainglass Head Regular 44"
+    color = "#e9edf0"
+    text = "S I S Y P H U S"
+}
+
++ image {
+    left = 8%
+    top = 15%+84
+    width = 760
+    height = 2
+    file = "rule.png"
+}
+
++ label {
+    left = 8%
+    top = 15%+104
+    width = 50%
+    height = 26
+    font = "Rainglass Regular 18"
+    color = "#6d777f"
+    text = "S E L E C T   A   S Y S T E M"
+}
+
+# The bar sits in the 16 px of padding left of the text, so the entries line
+# up with the name above them.
++ boot_menu {
+    left = 8%-16
+    top = 38%
+    width = 900
+    height = 400
+    item_font = "Rainglass Regular 30"
+    item_color = "#454e56"
+    selected_item_font = "Rainglass Regular 30"
+    selected_item_color = "#f2f4f6"
+    item_height = 58
+    item_padding = 16
+    item_spacing = 8
+    item_icon_space = 0
+    icon_width = 0
+    icon_height = 0
+    scrollbar = false
+    selected_item_pixmap_style = "sel_*.png"
+}
+
++ label {
+    id = "__timeout__"
+    left = 8%
+    top = 86%
+    width = 600
+    height = 26
+    font = "Rainglass Regular 18"
+    color = "#8d979f"
+    text = "B O O T I N G   I N   %d"
+}
+
++ label {
+    left = 8%
+    top = 86%+36
+    width = 900
+    height = 26
+    font = "Rainglass Regular 18"
+    color = "#4f5961"
+    text = "E   E D I T       C   C O N S O L E"
+}

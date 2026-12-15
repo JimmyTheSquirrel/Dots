@@ -743,6 +743,12 @@ appear, because there is no SDDM to ask.
 
 ## The GRUB menu (2026-12-11)
 
+> **Not what Sisyphus boots since 2026-12-15.** rock picked the black
+> *contents page* (`my.grub.theme = "contents"`) to follow the new
+> constellation splash; both are in `Claude/architecture.md` → GRUB themes /
+> Plymouth. This theme stays one word away, and everything below still holds
+> for it.
+
 `my.grub.theme = "rainglass"` dresses the boot menu to match: the rain, the
 machine's name in Anurati, letter-spaced Orbitron Light for everything else.
 

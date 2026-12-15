@@ -65,10 +65,12 @@
         # it on SDDM's theme path). The NieR: Automata greeter it replaced is
         # still one line away: my.sddm.theme = "nier-automata".
         my.sddm.theme = "rainglass";
-        # The boot menu too: one still frame of the same rain, with the
-        # same type over it (Modules/Boot/grub.nix). ⛔ It does NOT follow the
-        # wallpaper — re-run Resources/Rainglass/grub-still.sh to change it.
-        my.grub.theme = "rainglass";
+        # The boot: the constellation splash, then the menu as a contents
+        # page, both on black in the lock screen's type (rock picked the pair
+        # on the "Boot looks" page, 2026-12-15). The rain-frame menu that came
+        # before is still one word away: my.grub.theme = "rainglass".
+        my.plymouth.theme = "constellation";
+        my.grub.theme = "contents";
 
         my.rainglass.greeter = {
           enable = true;
