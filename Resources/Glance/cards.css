@@ -1364,6 +1364,7 @@ html.sh-locked, html.sh-locked body { overflow: hidden; }
 .rq-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .rq.admin .rq-text { font-size: 1.35rem; }
 .rq.admin .rq-row > .sh-x { width: 38px; height: 38px; }
+.rq.admin .rq-row > .sh-x + .sh-x { margin-left: -4px; }   /* the pencil and the × sit together */
 .rq-row.on { border-color: color-mix(in srgb, var(--acc) 40%, transparent); background: color-mix(in srgb, var(--acc) 6%, var(--ag-tile)); }
 .rq-row.lit { border-color: color-mix(in srgb, var(--acc) 70%, transparent); background: color-mix(in srgb, var(--acc) 13%, var(--ag-tile)); }
 .rq-bar:empty { display: none; }
