@@ -250,16 +250,35 @@ in the .py — ⚠ their metric tables must agree)
   washed in **the colour of its food** (`FOOD_HUE` by the recipe's picture — tomato-red
   bolognese, corn-yellow tacos; a hash of the name for anything unlisted; the HUD ignores
   it and stays in the viewer's colours), its ingredients as a **strip of pictures** (+N for
-  the rest), and **✓ n** when n of them are on the list already.
+  the rest), and a **🛒 n** badge: **how many times the recipe itself is on the list**
+  (2026-12-16, rock: one recipe added made the tiles "all over the place"). It used to
+  count the recipe's ingredients that were on the list from anywhere, so adding a
+  bolognese lit up every recipe with garlic or spaghetti in it. Now each add of a recipe
+  is one **cook**: `items/add` carries `recipe` + a `cook` id, and every request (`part`)
+  it makes is tagged with both. The tile counts the distinct cooks still on the list,
+  ticked into the trolley or not, until the list is cleared (`cooks()`). Requests from
+  before the tags know only the recipe's name, so for those the most on any one thing
+  stands in. The cook sheet says *On the list once / twice* at the top. **Undo** on
+  *Added N things for …* now takes the whole add back, the new rows **and** the second
+  requests it put on things already there, so the count goes back down.
 - **Tap a recipe → its cook sheet:** every ingredient ticked to start; untick what's in the
   cupboard → **Add N to the list** (or *All / None*). Anything already on the list is
   marked *⚑ On the list — this adds to it* (left to you: 300mL twice may really mean
-  600mL). They land in their aisles tagged with the recipe's name. **Edit** opens the editor.
+  600mL). They land in their aisles tagged with the recipe's name. **Edit recipe** opens the
+  editor. The header's *added N times so far* is the lifetime count (`used`), which a
+  retried add no longer bumps twice.
 - **"Usually have" (2026-11-25)** — spices, sauces, oil: part of the recipe, but in the
   cupboard for years. In the editor every ingredient has a **tick** ("Ticked ones go on the
   list. Untick what you always have"); unticked ones grey out with *🫙 Usually have — not
   added*. On the cook sheet they sit in their own **Usually have — not added** section,
   **unticked** — tap one if you've run out this time. *All / None* only touch the rest.
+  - **Edit on that section** (2026-12-16, rock: "an edit for that section to add or remove
+    things"). The heading is always there now, with *Nothing yet* under it when it's empty.
+    Edit turns the sheet into two lists, **Bought with it** and **Usually have**, with a
+    **Have it** / **Buy it** button on each row to move it across. **Save** writes the
+    recipe (`skip` flags, everything else as it was) and the sheet goes back to shopping,
+    ticked to match. **Cancel** drops it, and closing with changes asks first. The draft is
+    `SH.have` (`haveBody`/`haveSave`); the full editor's ticks still do the same.
   Stored as `skip: true` on the ingredient (only when set — the server drops anything
   else, and recipes from before read as they did).
 - **The recipe editor** (rock: "legit just a text box" → rebuilt 2026-11-24): picture +

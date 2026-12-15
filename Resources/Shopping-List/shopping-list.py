@@ -15,7 +15,7 @@ this port.
                         stream can be noticed and reopened
   GET  /state           the same snapshot, once
 
-  POST /items/add       {items: [{id?, name, qty?, cat?, from?}], by?, recipe?}
+  POST /items/add       {items: [{id?, name, qty?, cat?, from?}], by?, recipe?, cook?}
                         A name already on the list is MERGED, not duplicated:
                         quantities add up ("2" + "3" → "5", 600mL + 1L → 1.6L,
                         "" counts as one); one already ticked is put back on
@@ -23,7 +23,9 @@ this port.
                         item's `parts` ({id, from, qty, by}), and two or more
                         make it "doubled up" (`settled` false) — flagged on the
                         dashboards for the shopper to decide. `recipe` (an id)
-                        counts a cook.
+                        counts a cook, and tags each part it makes with the
+                        recipe and `cook` (one id per add of it), which is how
+                        a recipe's tile counts how many times it's on the list.
   POST /items/toggle    {id, done}
   POST /items/edit      {id, name?, qty?, cat?, settled?}   setting qty settles a flag
   POST /items/remove    {ids: [...]}
@@ -513,8 +515,13 @@ def _seen(cid):
 def part_from(e):
     if not isinstance(e, dict):
         return None
-    return {"id": clean_id(e.get("id")) or new_id(), "from": clean(e.get("from"), FROM_LEN),
-            "qty": clean(e.get("qty"), QTY_LEN), "by": clean(e.get("by"), WHO_LEN)}
+    p = {"id": clean_id(e.get("id")) or new_id(), "from": clean(e.get("from"), FROM_LEN),
+         "qty": clean(e.get("qty"), QTY_LEN), "by": clean(e.get("by"), WHO_LEN)}
+    for f in ("recipe", "cook"):  # which recipe, and which add of it (op_add)
+        v = clean_id(e.get(f))
+        if v:
+            p[f] = v
+    return p
 
 
 def find(item_id):
@@ -550,6 +557,12 @@ def op_add(body):
     if not isinstance(entries, list) or not entries:
         raise Refused(400, "nothing to add")
     by, now, added, merged = who(body), int(time.time()), [], []
+    # A recipe's add: each part it makes says which recipe and which add of it,
+    # so the recipe's tile can count how many times it's on the list (the
+    # distinct `cook`s), not how many of its ingredients happen to be.
+    rid = clean_id(body.get("recipe"))
+    rec = next((r for r in _state["recipes"] if r["id"] == rid), None) if rid else None
+    cook = (clean_id(body.get("cook")) or new_id()) if rec else ""
     for e in entries[:MAX_BATCH]:
         if not isinstance(e, dict):
             continue
@@ -562,6 +575,8 @@ def op_add(body):
         qty, cat, frm = clean(e.get("qty"), QTY_LEN), clean_cat(e.get("cat")), clean(e.get("from"), FROM_LEN)
         pid = cid or new_id()
         part = {"id": pid, "from": frm, "qty": qty, "by": by}
+        if rec:
+            part.update(recipe=rid, cook=cook)
         k = key(name)
         same = [it for it in _state["items"] if key(it["name"]) == k]
         live = next((it for it in same if not it.get("done")), None)
@@ -602,11 +617,9 @@ def op_add(body):
         _state["items"].append(it)
         added.append(it["id"])
         remember(name, cat)
-    rid = clean_id(body.get("recipe"))
-    for r in _state["recipes"]:
-        if r["id"] == rid:
-            r["used"] = r.get("used", 0) + 1
-            r["last"] = now
+    if rec and (added or merged):
+        rec["used"] = rec.get("used", 0) + 1
+        rec["last"] = now
     return {"added": added, "merged": merged}
 
 

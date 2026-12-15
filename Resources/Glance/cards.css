@@ -1065,7 +1065,7 @@ button.sh-qty { align-self: center; margin-left: 4px; border: 1px solid transpar
 .shc-strip i { margin-left: 5px; font-style: normal; font-size: 1.1rem; font-weight: 700; color: var(--ag-text-faint); }
 .shc-on { position: absolute; top: 10px; right: 10px; display: flex; align-items: center; gap: 3px; padding: 2px 8px 2px 6px; font-size: 1.1rem; font-weight: 800;
   color: var(--ag-on-acc); background: var(--acc); border-radius: 999px; box-shadow: 0 4px 12px -4px var(--acc); }
-.shc-on svg { width: 12px; height: 12px; stroke-width: 3; }
+.shc-on svg { width: 14px; height: 14px; stroke-width: 2.4; }
 
 /* ── Pantry tiles: the picture with a round + in the corner, the name and its
    usual amount under them (a phone's two columns are too narrow to put the
@@ -1197,6 +1197,21 @@ button.sh-qty { align-self: center; margin-left: 4px; border: 1px solid transpar
 .sh-have-h::after { content: ""; flex: 1; height: 1px; background: var(--ag-line); }
 .shx-check.have:not(.on) .shx-t b { text-decoration: none; }
 .shx-check.have:not(.on) { opacity: 0.75; border-style: dashed; }
+/* The cook sheet's Edit for "usually have": a button at the heading's end
+   (after the rule — ::after is a flex item, so `order` moves it), and in edit
+   mode a Have it / Buy it on each row in place of the tick. */
+.sh-have-edit { order: 2; display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 4px 12px; font: inherit; font-size: 1.15rem; font-weight: 700;
+  letter-spacing: 0; text-transform: none; color: var(--ag-text-dim); background: none; border: 1px solid var(--ag-line); border-radius: 999px; cursor: pointer;
+  -webkit-tap-highlight-color: transparent; }
+.sh-have-edit svg { width: 14px; height: 14px; }
+.sh-have-h::after { order: 1; }
+.sh-have-none { margin: 4px 2px 0; font-size: 1.2rem; line-height: 1.45; color: var(--ag-text-faint); }
+.sh-have-row { padding-left: 12px; }
+.sh-have-row.have { opacity: 1; }                                       /* being edited: readable, only dashed */
+.sh-have-row:not(.on) :is(.shx-pic, .shx-t b) { opacity: 0.75; }
+.sh-have-mv { flex: none; gap: 5px; }
+.sh-have-mv svg { width: 14px; height: 14px; }
+.sh-have-mv span { font-size: 1.3rem; line-height: 1; }
 
 /* ── Option chips — units, aisles, groups, the pantry's filters. One look. */
 .sh-opts { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -1306,6 +1321,10 @@ html.sh-locked, html.sh-locked body { overflow: hidden; }
 .sh-paste .sh-btn { align-self: flex-end; }
 /* who asked for what: a row's drop-down and its sheet */
 .sh-lede { margin: 0; font-size: 1.35rem; line-height: 1.5; color: var(--ag-text-dim); }
+/* A recipe that's on the list already (its cook sheet): how many times. */
+.sh-on-already { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; padding: 8px 12px; font-size: 1.3rem; font-weight: 600; line-height: 1.4;
+  color: var(--ag-text); background: color-mix(in srgb, var(--acc) 14%, transparent); border: 1px solid color-mix(in srgb, var(--acc) 35%, transparent); border-radius: 12px; }
+.sh-on-already svg { flex: none; width: 18px; height: 18px; color: var(--acc); }
 .sh-parts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .sh-parts li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; font-size: 1.35rem;
   color: var(--ag-text-dim); background: var(--ag-tile); border: 1px solid var(--ag-line-soft); }

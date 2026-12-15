@@ -444,7 +444,15 @@
       if (on) { dup.push(on.id); asks.push({ item: on.id, part: e.id, name: on.name }); } else fresh.push(e.id);
     });
     var body = { items: entries, by: WHO };
-    if (extra.recipe) body.recipe = extra.recipe;
+    // A recipe's add is one "cook": every request it makes carries the recipe
+    // and this id, so its tile counts adds of it, not ingredients (cooks()).
+    var cook = extra.recipe ? rid() : "";
+    if (extra.recipe) { body.recipe = extra.recipe; body.cook = cook; }
+    function part(e) {
+      var p = { id: e.id, from: e.from, qty: e.qty, by: WHO };
+      if (cook) { p.recipe = extra.recipe; p.cook = cook; }
+      return p;
+    }
     send("items/add", body, function (st) {
       entries.forEach(function (e) {
         if (byId(st, e.id)) return;
@@ -453,7 +461,7 @@
           var ps = live.parts && live.parts.length ? live.parts.slice()
             : [{ id: live.id, from: live.from || "", qty: live.qty || "", by: live.by || "" }];
           if (ps.some(function (p) { return p.id === e.id; })) return;
-          ps.push({ id: e.id, from: e.from, qty: e.qty, by: WHO });
+          ps.push(part(e));
           live.parts = ps.slice(-12);
           var q = addUp(live.qty || "", e.qty);
           if (q != null) live.qty = q;
@@ -463,9 +471,12 @@
         var k = key(e.name);
         for (var i = 0; i < st.items.length; i++) {
           var it = st.items[i];
-          if (it.done && key(it.name) === k) { it.done = false; it.qty = e.qty; delete it.doneAt; return; }
+          if (it.done && key(it.name) === k) {
+            it.done = false; it.qty = e.qty; it.parts = [part(e)]; it.settled = false; delete it.doneAt;
+            return;
+          }
         }
-        st.items.push({ id: e.id, name: e.name, qty: e.qty, cat: e.cat, done: false, at: t, from: e.from, by: WHO });
+        st.items.push({ id: e.id, name: e.name, qty: e.qty, cat: e.cat, done: false, at: t, from: e.from, by: WHO, parts: [part(e)] });
       });
     }, function (j) { flash(j.merged); });
     flash(dup);
@@ -619,6 +630,7 @@
     up: svg('<path d="M6 15l6-6 6 6"/>'),
     down: svg('<path d="M6 9l6 6 6-6"/>'),
     order: svg('<path d="M7 4v16M3.5 7.5L7 4l3.5 3.5M17 20V4M13.5 16.5L17 20l3.5-3.5"/>'),
+    cart: svg('<path d="M3 4h2.5l2.2 10.5h10.6L20.5 7H7"/><circle cx="9.5" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/>'),
     grip: svg('<circle cx="9" cy="6" r="1.3"/><circle cx="15" cy="6" r="1.3"/><circle cx="9" cy="12" r="1.3"/><circle cx="15" cy="12" r="1.3"/><circle cx="9" cy="18" r="1.3"/><circle cx="15" cy="18" r="1.3"/>')
   };
   var EMOJI = ("🍝 🍛 🍜 🍲 🥘 🫕 🍳 🥗 🌮 🌯 🫔 🥙 🧆 🍕 🍔 🌭 🍟 🥪 🍗 🍖 🥩 🥓 🐟 🍤 🦐 🦀 🍣 🍱 🍙 🥟 🍢 🍚 🥞 🧇 " +
@@ -864,6 +876,7 @@
   // and nobody has decided yet what's really needed (see the server's op_add).
   function isFlagged(it) { return !it.done && !it.settled && (it.parts || []).length >= 2; }
   function times(n) { return n === 2 ? "twice" : n + " times"; }
+  function onceOr(n) { return n === 1 ? "once" : times(n); }
   function flagLabel(it) {
     var ps = it.parts || [], recipes = ps.filter(function (p) { return p.from; }).length;
     return recipes === ps.length ? plural(ps.length, "recipe", "recipes") + " — check" : "Added " + times(ps.length) + " — check";
@@ -1154,6 +1167,22 @@
   // ── small shared bits ────────────────────────────────────────────────────
   function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
   function recipe(s, id) { for (var i = 0; i < s.recipes.length; i++) if (s.recipes[i].id === id) return s.recipes[i]; return null; }
+  // How many times a recipe is on the list: its adds ("cooks") that still
+  // have something there, ticked or not, until the list is cleared. Requests
+  // from before cooks were tagged know only the recipe's name, one per add
+  // on each thing, so the most on any one thing stands in for them.
+  function cooks(s, r) {
+    var seen = {}, n = 0, old = 0;
+    s.items.forEach(function (it) {
+      var o = 0;
+      (it.parts || []).forEach(function (p) {
+        if (p.cook) { if (p.recipe === r.id && !seen[p.cook]) { seen[p.cook] = 1; n++; } }
+        else if (p.from && p.from === r.name) o++;
+      });
+      if (o > old) old = o;
+    });
+    return n + old;
+  }
   function usual(s, id) { for (var i = 0; i < s.staples.length; i++) if (s.staples[i].id === id) return s.staples[i]; return null; }
   function group(s, id) { for (var i = 0; i < s.groups.length; i++) if (s.groups[i].id === id) return s.groups[i]; return null; }
   function clean(v) { return String(v || "").replace(/\s+/g, " ").trim(); }
@@ -1851,20 +1880,19 @@
     return R;
   }
   function recipeTile(s, r) {
-    var icon = r.icon || "🍽️", have = 0, pics = [];
+    var icon = r.icon || "🍽️", have = cooks(s, r), pics = [];
     r.ingredients.filter(function (g) { return !g.skip; }).concat(r.ingredients.filter(function (g) { return g.skip; })).forEach(function (g) {
-      if (!g.skip && onList(s, g.name)) have++;
       var p = iconFor(g);
       if (pics.indexOf(p) < 0) pics.push(p);
     });
     var more = r.ingredients.length - Math.min(5, pics.length);
     return '<button type="button" class="shc" data-r-open="' + r.id + '" style="--fh:' + foodHue(icon, r.name) + '" ' +
-      'aria-label="' + esc(r.name + " — " + plural(r.ingredients.length, "ingredient", "ingredients") + (have ? ", " + have + " on the list" : "")) + '">' +
+      'aria-label="' + esc(r.name + " — " + plural(r.ingredients.length, "ingredient", "ingredients") + (have ? ", on the list " + onceOr(have) : "")) + '">' +
       '<span class="shc-big" aria-hidden="true">' + esc(icon) + '</span>' +
       '<span class="shc-plate" aria-hidden="true">' + esc(icon) + '</span>' +
       '<b>' + esc(r.name) + '</b>' +
       '<span class="shc-strip" aria-hidden="true">' + pics.slice(0, 5).map(pic).join("") + (more > 0 ? '<i>+' + more + '</i>' : '') + '</span>' +
-      (have ? '<span class="shc-on" aria-hidden="true">' + I.tick + have + '</span>' : '') + '</button>';
+      (have ? '<span class="shc-on" aria-hidden="true">' + I.cart + have + '</span>' : '') + '</button>';
   }
   function drawRecipes(s) {
     var C = recipeShell();
@@ -1981,11 +2009,12 @@
     var off = {};
     r.ingredients.forEach(function (g, i) { if (g.skip) off[i] = true; }); // usually have: unticked to start
     openSheet({ kind: "cook", id: id, off: off, icon: r.icon || "🍽️", title: r.name,
-      sub: plural(r.ingredients.length, "ingredient", "ingredients") + (r.used ? " · shopped for " + times(r.used).replace("twice", "2 times") : ""),
+      sub: plural(r.ingredients.length, "ingredient", "ingredients") + (r.used ? " · added " + onceOr(r.used) + " so far" : ""),
       body: "", foot: "" });
     paintSheet(s);
   }
   function cookBody(s, r) {
+    if (SH.have) return haveBody(r);
     function row(g, i) {
       var on = !SH.off[i], have = onList(s, g.name);
       // Only the circle ticks, as on the list.
@@ -2000,16 +2029,91 @@
     }
     var main = "", kept = "";
     r.ingredients.forEach(function (g, i) { if (g.skip) kept += row(g, i); else main += row(g, i); });
-    return '<p class="sh-lede">Untick anything that\'s already in the cupboard.</p>' +
+    var n = cooks(s, r);
+    // The "usually have" heading is always there, with its Edit, so there's
+    // a way in even before anything has been put in it.
+    var keptH = '<div class="sh-have-h"><span aria-hidden="true">🫙</span>Usually have — not added' +
+      '<button type="button" class="sh-have-edit" data-have-edit aria-label="Edit what you usually have for this recipe">' + I.pencil + 'Edit</button></div>';
+    return (n ? '<p class="sh-on-already">' + I.cart + '<span>On the list ' + onceOr(n) + ' — adding it again adds to it.</span></p>' : '') +
+      '<p class="sh-lede">Untick anything that\'s already in the cupboard.</p>' +
       (main ? '<div class="shx-list" role="list">' + main + '</div>' : '') +
-      (kept ? '<div class="sh-have-h"><span aria-hidden="true">🫙</span>Usually have — not added</div><div class="shx-list" role="list">' + kept + '</div>' : '') +
+      keptH + (kept ? '<div class="shx-list" role="list">' + kept + '</div>'
+        : '<p class="sh-have-none">Nothing yet. Edit to pick what you always have in, like spices or oil.</p>') +
       (r.note ? '<div class="sh-note">' + noteHtml(r.note) + '</div>' : '');
   }
+  // Editing "usually have" from the cook sheet (rock, 2026-12-16: "an edit
+  // for that section"): every ingredient in one of two lists, a button on
+  // each to move it across. SH.have is the draft, {index: true} for usually
+  // have; nothing is saved until Save, and closing with changes asks first.
+  function haveBody(r) {
+    var d = SH.have;
+    function row(g, i) {
+      var skip = !!d[i];
+      return '<div class="shx-check sh-have-row' + (skip ? " have" : " on") + '" role="listitem">' +
+        '<span class="shx-pic sm" aria-hidden="true">' + pic(iconFor(g)) + '</span>' +
+        '<span class="shx-t"><b>' + esc(g.name) + '</b>' + (g.qty ? '<small>' + esc(g.qty) + '</small>' : '') + '</span>' +
+        '<button type="button" class="sh-btn ghost sm sh-have-mv" data-have-flip="' + i + '" aria-label="' +
+          esc(skip ? g.name + ": usually have it. Tap to buy it with the recipe" : g.name + ": bought with the recipe. Tap if you usually have it") + '">' +
+          (skip ? I.plus + 'Buy it' : '<span aria-hidden="true">🫙</span>Have it') + '</button></div>';
+    }
+    var main = "", kept = "";
+    r.ingredients.forEach(function (g, i) { if (d[i]) kept += row(g, i); else main += row(g, i); });
+    return '<p class="sh-lede">Move what you always have in to <b>Usually have</b>. Those stay off the list, unless you tick one when you\'ve run out.</p>' +
+      '<div class="sh-have-h"><span aria-hidden="true">🛒</span>Bought with it</div>' +
+      (main ? '<div class="shx-list" role="list">' + main + '</div>' : '<p class="sh-have-none">Nothing. It\'s all in Usually have.</p>') +
+      '<div class="sh-have-h"><span aria-hidden="true">🫙</span>Usually have — not added</div>' +
+      (kept ? '<div class="shx-list" role="list">' + kept + '</div>' : '<p class="sh-have-none">Nothing yet. Tap Have it on anything you always have in.</p>');
+  }
+  function haveChanged(r) {
+    return r.ingredients.some(function (g, i) { return !!g.skip !== !!SH.have[i]; });
+  }
+  function haveStart(r) {
+    SH.have = {};
+    r.ingredients.forEach(function (g, i) { if (g.skip) SH.have[i] = true; });
+    SE.body.scrollTop = 0;
+    refresh();
+  }
+  function haveEnd() {
+    SH.have = null;
+    SH.dirty = false;
+    SE.body.scrollTop = 0;
+    refresh();
+  }
+  function haveSave(r) {
+    if (!haveChanged(r)) { haveEnd(); return; }
+    var rec = { id: r.id, name: r.name, icon: r.icon || "🍽️", note: r.note || "",
+      ingredients: r.ingredients.map(function (g, i) {
+        var o = { name: g.name, qty: g.qty || "", cat: g.cat || categorise(g.name) };
+        if (SH.have[i]) o.skip = true;
+        return o;
+      }) };
+    if (r.used) rec.used = r.used;
+    var n = rec.ingredients.filter(function (g) { return g.skip; }).length;
+    saveRecipe(rec);
+    // What's ticked to buy this time starts again from the new "usually have".
+    SH.off = {};
+    rec.ingredients.forEach(function (g, i) { if (g.skip) SH.off[i] = true; });
+    haveEnd();
+    say(n ? "Saved. Usually have: " + plural(n, "thing", "things") : "Saved. Everything gets bought with it");
+  }
   function cookFoot(r) {
+    if (SH.have) {
+      return '<button type="button" class="sh-btn ghost" data-have-cancel>Cancel</button>' +
+        '<button type="button" class="sh-btn go" data-have-save>' + (haveChanged(r) ? "Save" : "Done") + '</button>';
+    }
     var n = r.ingredients.filter(function (g, i) { return !SH.off[i]; }).length;
-    return '<button type="button" class="sh-btn ghost" data-cook-edit>' + I.pencil + 'Edit</button>' +
+    return '<button type="button" class="sh-btn ghost" data-cook-edit>' + I.pencil + 'Edit recipe</button>' +
       '<button type="button" class="sh-btn ghost" data-cook-all>' + (mainOn(r) ? "None" : "All") + '</button>' +
       '<button type="button" class="sh-btn go" data-cook-add' + (n ? "" : " disabled") + '>' + (n ? "Add " + n + " to the list" : "Nothing ticked") + '</button>';
+  }
+
+  // Undo a recipe's add: what it put on the list comes off, and what it added
+  // to (a second request on something already there) loses that request — so
+  // the recipe's count goes back down too.
+  function uncook(res, name) {
+    res.asks.forEach(function (a) { voidPart(a.item, a.part, true); });
+    if (res.fresh.length) remove(res.fresh, "Took " + name + " back off");
+    else say("Took " + name + " back off");
   }
 
   // A recipe's note, with its links tappable (where the recipe came from).
@@ -2441,6 +2545,20 @@
           var allOn = mainOn(r);
           r.ingredients.forEach(function (g, j) { if (!g.skip) { if (allOn) SH.off[j] = true; else delete SH.off[j]; } });
           refresh();
+        } else if (t.closest("[data-have-edit]")) {
+          haveStart(r);
+        } else if ((el = t.closest("[data-have-flip]"))) {
+          var hi = +el.getAttribute("data-have-flip");
+          if (SH.have) {
+            if (SH.have[hi]) delete SH.have[hi]; else SH.have[hi] = true;
+            SH.dirty = haveChanged(r);
+            refresh();
+            buzz();
+          }
+        } else if (t.closest("[data-have-cancel]")) {
+          haveEnd();
+        } else if (t.closest("[data-have-save]")) {
+          haveSave(r);
         } else if (t.closest("[data-cook-edit]")) {
           closeSheet(true);
           openRecipeEditor(r.id);
@@ -2452,7 +2570,7 @@
           closeSheet(true);
           say("Added " + plural(pick.length, "thing", "things") + " for " + r.name +
             (res.dup.length ? " · " + res.dup.length + " already on the list — ⚑ to check" : ""),
-            res.fresh.length ? { undo: function () { remove(res.fresh, "Took them back off"); } } : {});
+            { undo: function () { uncook(res, r.name); } });
           buzz();
         }
         return;
