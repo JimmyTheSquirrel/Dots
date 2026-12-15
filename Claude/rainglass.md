@@ -730,8 +730,8 @@ the same code with the Quickshell parts cut away.
 **synchronous**, so the window's first frame has the picture (it used to show
 the window's `#06080b` until an asynchronous load finished, then snap in);
 `greeter-wall.sh` shrinks the copy to fit 3840x2160 to keep that quick. Before
-it, Xorg's `-background none` keeps Plymouth's last frame (`Modules/Boot/sddm.nix`);
-after it, niri's `wallpaper-bridge` shows the same copy until skwd is up
+it there is a short black (the Plymouth hand-off was tried and broke the login, see
+`Claude/architecture.md` → Plymouth); after it, niri's `wallpaper-bridge` shows the same copy until skwd is up
 (`Claude/niri.md` → Startup Sequence). The one black left is the hand-over itself:
 X stops and niri takes the screen on its own VT, which an X11 greeter can't avoid.
 

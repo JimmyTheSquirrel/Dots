@@ -217,15 +217,16 @@ commented block in `Hosts/Sisyphus/system.nix` points the picture straight at
 Plymouth's script plugin stacks monitors **centred on one canvas**, not side by
 side, so one sprite covers both.
 
-**Plymouth → SDDM** is a hand-over now (`Modules/Boot/sddm.nix`), whatever the
-theme: SDDM can't talk to Plymouth, so NixOS used to quit it (clearing the screen)
-before X started. Copied from NixOS's GDM module: the display manager *conflicts*
-with `plymouth-quit`, runs `plymouth deactivate` before and `plymouth quit
---retain-splash` after it starts, and SDDM's Xorg (`-background none`) keeps the
-splash's last frame up until the greeter (or, on Sisyphus, the autologin's black
-veil) maps. `plymouth-quit` is out of multi-user.target's wants, or a `switch`
-would stop the display manager to start it. ⚠ Not yet seen on hardware; on Elektra
-(NVIDIA) the X driver may not keep the frame, which is no worse than before.
+**Plymouth → SDDM is NOT handed over** (`Modules/Boot/sddm.nix`). ⛔ 2026-12-15 tried
+NixOS's GDM approach (the display manager conflicting with `plymouth-quit`, `plymouth
+deactivate` before SDDM, `quit --retain-splash` after, Xorg's `-background none` keeping
+the frame): on Sisyphus it gave a **black screen with no greeter and no working password
+field** and rock had to boot an older generation. It was taken out the same day; NixOS's
+own ordering (SDDM after `plymouth-quit`) stands, with a short black between the two.
+⛔⛔ Main kept the hand-off by mistake: this revert lived only on
+`claude/sddm-handoff-revert`, the 2026-12-16 merge brought the hand-off back with
+everything else, and Sisyphus booted to the same black screen again on 2026-12-18
+(GRUB and the splash fine, then nothing). Don't bring it back.
 
 ### Seeing a theme without rebooting
 
