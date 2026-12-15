@@ -39,6 +39,13 @@ the same request can arrive twice. A send carries the client's id and does
 nothing if that id is already here or was removed (`gone`); read only ever
 moves forward; remove names ids.
 
+A secret count (Kit-Kat, 2026-12-16): every message either of them sends with
+a heart in it (HEART_RE) adds one to `hearts`, kept on disk and never sent
+out. At 10, 20, 50, 100, 200, 500, 1000, … (`milestone()`) `cheer` becomes
+{m, at}, which IS in the snapshot, and both apps set off fireworks and "100
+hearts" once. The count outlives the two days: forgetting a message doesn't
+take its heart away.
+
 Each message gets `n`, a number that only goes up, so "read up to n" means
 the same thing on both phones whatever has been removed or forgotten since.
 Messages older than KEEP_SECONDS are forgotten (on start, on every send and
@@ -92,6 +99,9 @@ PING_SECONDS = 15
 PING_MIN, PING_MAX = 15, 600   # what ?ping= may ask for
 
 ID_RE = re.compile(r"^[a-z0-9]{6,16}$")
+# A heart, any colour. One per message however many it holds, so a row of
+# them is one heart sent. Faces (😘 🥰 😍) are love but not hearts.
+HEART_RE = re.compile("[❤♥❣💓💕-💟🖤🤍🤎🧡🩵-🩷]")   # 💔 (U+1F494) left out on purpose
 
 _lock = threading.Condition()
 _state = {}
@@ -127,7 +137,17 @@ def new_id():
 
 # ── state ───────────────────────────────────────────────────────────────────
 def empty():
-    return {"sid": new_id(), "v": 0, "next": 1, "msgs": [], "read": {}, "gone": []}
+    return {"sid": new_id(), "v": 0, "next": 1, "msgs": [], "read": {}, "gone": [],
+            "hearts": 0, "cheer": {"m": 0, "at": 0}}
+
+
+def milestone(count):
+    """The last of 10, 20, 50, 100, 200, 500, 1000, 2000, … at or below count; 0 below 10."""
+    best, m = 0, 10
+    while m <= count:
+        best = m
+        m = m * 5 // 2 if str(m)[0] == "2" else m * 2
+    return best
 
 
 def load():
@@ -142,6 +162,9 @@ def load():
         st.setdefault("read", {})
         st.setdefault("gone", [])
         st.setdefault("next", 1 + max([m.get("n", 0) for m in st["msgs"]] or [0]))
+        # The count started 2026-12-16 with the hearts still kept (two days' worth).
+        st.setdefault("hearts", sum(1 for m in st["msgs"] if HEART_RE.search(m.get("text") or "")))
+        st.setdefault("cheer", {"m": 0, "at": 0})
         _state = st
         if forget_old():
             save()
@@ -193,7 +216,9 @@ def sweeper():
 
 
 def snapshot():
-    return {"sid": _state["sid"], "v": _state["v"], "msgs": _state["msgs"], "read": _state["read"]}
+    # `hearts` itself stays on the server: the apps only ever see the last milestone.
+    return {"sid": _state["sid"], "v": _state["v"], "msgs": _state["msgs"], "read": _state["read"],
+            "cheer": _state["cheer"]}
 
 
 def changed():
@@ -219,9 +244,14 @@ def op_send(body):
         raise Refused(400, "from whom?")
     if mid in _state["gone"] or any(m["id"] == mid for m in _state["msgs"]):
         return {}  # a retry of a send that already landed (and maybe was since taken back)
-    n = _state["next"]
+    n, now = _state["next"], int(time.time())
     _state["next"] = n + 1
-    _state["msgs"].append({"id": mid, "n": n, "by": who, "text": text, "at": int(time.time())})
+    _state["msgs"].append({"id": mid, "n": n, "by": who, "text": text, "at": now})
+    if HEART_RE.search(text):
+        _state["hearts"] = int(_state.get("hearts") or 0) + 1
+        m = milestone(_state["hearts"])
+        if m > int(_state["cheer"].get("m") or 0):
+            _state["cheer"] = {"m": m, "at": now}
     del _state["msgs"][:-MAX_MSGS]
     forget_old()
     # Sending is reading: you've seen everything up to your own message.

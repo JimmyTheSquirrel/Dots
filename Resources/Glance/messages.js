@@ -29,6 +29,10 @@
 //             With the box open they go straight into its list instead.
 //   .ms-air   hearts floating up, for a heart or an I love you, on both phones;
 //             a boop squishes the button and buzzes the phone
+//   .ms-cheer fireworks and "100 hearts" when the hearts the two of them have
+//             sent reach a milestone (Kit-Kat, 2026-12-16): messages.py keeps
+//             the count, secret, and hands out only the last milestone
+//             (`cheer`). Each phone sets it off once (localStorage "ms-cheer").
 //
 // A message counts as read once it has popped up, or shown in the open box,
 // on a phone that's looking: that is what clears the other phone's
@@ -56,6 +60,7 @@
   var TEXT_LEN = 1000;
   var HOLD_MS = 240, DRAG_PX = 12, PICK_PX = 30;     // when a press becomes the ring, and a direction
   var BACKLOG = 5;                                   // missed ones shown on opening
+  var CHEER_KEY = "ms-cheer";                        // the last milestone this phone has celebrated
   var KEEP_S = 2 * 86400;                            // the box shows two days; messages.py forgets older ones
   var CALM = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
   var LOVE_RE = /^\s*i\s+love\s+(you|u)\b[\s!.❤️♥]*$/i;
@@ -97,7 +102,8 @@
 
   // ── state ─────────────────────────────────────────────────────────────────
   var srv = null, queue = [], busy = false, offline = false, delay = 2000, retryT = null;
-  var ui = { lastN: null, pops: [], popping: null, popT: null, queued: {}, box: false, logSig: "", phone: null, note: "", noteT: null };
+  var ui = { lastN: null, pops: [], popping: null, popT: null, queued: {}, box: false, logSig: "", phone: null, note: "", noteT: null,
+    cheer: null, cheered: 0, cheering: false };
   var G = null;                                      // a press on the button, while it lasts
 
   function current() {
@@ -126,8 +132,23 @@
     } else {
       news.forEach(queuePop);
     }
+    milestone(s.cheer);
     paint();
     nextPop();
+  }
+  // A milestone this phone hasn't celebrated yet waits until nothing is
+  // popping up, then goes off (nextPop). One that's two days old by now (a
+  // phone that was away, a fresh install) is only noted.
+  function milestone(c) {
+    if (!c || !(c.m > 0)) return;
+    if (!ui.cheered) { try { ui.cheered = +localStorage.getItem(CHEER_KEY) || 0; } catch (e) { /* private */ } }
+    if (c.m <= ui.cheered || (ui.cheer && ui.cheer.m >= c.m)) return;
+    if (c.at && c.at < Date.now() / 1000 - KEEP_S) { cheered(c.m); return; }
+    ui.cheer = { m: c.m, at: c.at };
+  }
+  function cheered(m) {
+    ui.cheered = Math.max(ui.cheered, m);
+    try { localStorage.setItem(CHEER_KEY, String(ui.cheered)); } catch (e) { /* private */ }
   }
 
   // ── sending: one at a time, retried with no network ──────────────────────
@@ -434,7 +455,8 @@
   }
   function nextPop() {
     paint();
-    if (ui.popping || ui.box || !ui.pops.length || document.hidden || (G && G.ring) || !E.pop) return;
+    if (ui.popping || document.hidden || (G && G.ring) || !E.pop) return;
+    if (ui.box || !ui.pops.length) { if (ui.cheer) cheer(); return; }
     var m = ui.pops.shift(), text = m.text || "";
     var big = bigEmoji(text), word = wordy(text);
     ui.popping = m;
@@ -506,6 +528,125 @@
       E.air.appendChild(h);
       setTimeout(function (x) { x.remove(); }.bind(null, h), 2600 + i * 70);
     }
+  }
+
+  // ── the secret count: fireworks at 10, 20, 50, 100 … hearts ───────────────
+  // A moment after the heart that got there (its own hearts float up first),
+  // fireworks over the whole screen and a note in the middle. Tap the note to
+  // close it early. Under reduce motion: the note alone.
+  var CHEER_COLOURS = ["#ff5c8a", "#ff8fb3", "#ffd166", "#ffffff", "#ff3b5c", "#c58bff", "#7fd3ff"];
+  function cheer() {
+    if (ui.cheering || !ui.cheer) return;
+    var c = ui.cheer;
+    ui.cheer = null;
+    ui.cheering = true;
+    cheered(c.m);
+    setTimeout(function () {
+      var note = el("button", "ms-cheer-note");
+      note.type = "button";
+      note.innerHTML = '<b>' + c.m.toLocaleString() + '</b><span>hearts ❤️</span><small>sent between you two</small>';
+      note.setAttribute("aria-label", c.m + " hearts sent between you two. Tap to close.");
+      E.said.textContent = c.m + " hearts sent between you two";
+      var sky = null;
+      if (!CALM) { sky = el("canvas", "ms-cheer"); sky.setAttribute("aria-hidden", "true"); document.body.appendChild(sky); }
+      document.body.appendChild(note);
+      void note.offsetWidth;
+      note.classList.add("show");
+      buzz([40, 80, 40, 80, 120]);
+      var stop = sky ? fireworks(sky) : function () {};
+      var done = false;
+      function finish() {
+        if (done) return;
+        done = true;
+        note.classList.remove("show");
+        note.classList.add("away");
+        if (sky) sky.classList.add("away");
+        stop();
+        setTimeout(function () { stop(true); note.remove(); if (sky) sky.remove(); ui.cheering = false; nextPop(); }, CALM ? 0 : 700);
+      }
+      note.addEventListener("click", finish);
+      setTimeout(finish, CALM ? 4500 : 6500);
+    }, CALM ? 0 : 900);
+  }
+  // Rockets from the bottom that burst into sparks; the last one bursts into
+  // a heart. Returns a function that lets the sparks in the air fade out.
+  function fireworks(cv) {
+    var dpr = Math.min(window.devicePixelRatio || 1, 2), W = innerWidth, H = innerHeight;
+    cv.width = Math.round(W * dpr);
+    cv.height = Math.round(H * dpr);
+    var g = cv.getContext("2d");
+    if (!g) return function () {};
+    g.scale(dpr, dpr);
+    var accent = getComputedStyle(document.documentElement).getPropertyValue("--ag-accent").trim();
+    var colours = accent ? CHEER_COLOURS.concat([accent, accent]) : CHEER_COLOURS;
+    var rockets = [], sparks = [], t0 = performance.now(), last = t0, launched = 0, raf = 0, ending = false;
+    var PLAN = [0, 350, 800, 1150, 1600, 2000, 2500, 3300];   // ms after the start; the last is the heart
+    var unit = Math.min(1.5, Math.min(W, H) / 400);          // the size of a burst: a phone's width, not a desktop's
+    function launch(i) {
+      var heart = i === PLAN.length - 1;
+      var x = heart ? W / 2 : W * (0.18 + Math.random() * 0.64);
+      var top = heart ? H * 0.27 : H * (0.12 + Math.random() * 0.3);   // the heart above the note (top 64%)
+      rockets.push({ x: x, y: H + 10, vy: -Math.sqrt(2 * 900 * (H + 10 - top)), top: top, heart: heart,
+        c: heart ? "#ff4d7d" : colours[(Math.random() * colours.length) | 0] });
+    }
+    function burst(r) {
+      var n = r.heart ? 110 : 64 + ((Math.random() * 28) | 0), c2 = colours[(Math.random() * colours.length) | 0];
+      for (var i = 0; i < n; i++) {
+        var a = (i / n) * Math.PI * 2, vx, vy;
+        if (r.heart) {               // the heart curve, scaled to a speed
+          var hx = 16 * Math.pow(Math.sin(a), 3), hy = -(13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a));
+          vx = hx * 9 * unit; vy = hy * 9 * unit;
+        } else {
+          var sp = (120 + Math.random() * 110) * unit;
+          vx = Math.cos(a) * sp; vy = Math.sin(a) * sp;
+        }
+        sparks.push({ x: r.x, y: r.y, px: r.x, py: r.y, vx: vx, vy: vy, life: 0, max: r.heart ? 1.9 : 1.2 + Math.random() * 0.6,
+          c: r.heart ? (i % 3 ? "#ff4d7d" : "#ffb3c8") : (i % 4 ? r.c : c2), heart: r.heart });
+      }
+    }
+    function frame(now) {
+      var dt = Math.min(0.05, (now - last) / 1000), since = now - t0;
+      last = now;
+      while (!ending && launched < PLAN.length && since >= PLAN[launched]) launch(launched++);
+      g.globalCompositeOperation = "destination-out";       // trails: what was drawn fades
+      g.fillStyle = "rgba(0,0,0,0.2)";
+      g.fillRect(0, 0, W, H);
+      g.globalCompositeOperation = "lighter";
+      rockets = rockets.filter(function (r) {
+        var py = r.y;
+        r.vy += 900 * dt;
+        r.y += r.vy * dt;
+        line(r.x, py, r.x, r.y, r.c, 2.6, 1);
+        if (r.vy >= 0 || r.y <= r.top) { burst(r); return false; }
+        return true;
+      });
+      sparks = sparks.filter(function (p) {
+        p.life += dt;
+        if (p.life >= p.max) return false;
+        var drag = Math.pow(p.heart ? 0.985 : 0.97, dt * 60);   // per 60th of a second, whatever the refresh
+        p.vx *= drag; p.vy = p.vy * drag + (p.heart ? 40 : 120) * dt;
+        p.px = p.x; p.py = p.y;
+        p.x += p.vx * dt; p.y += p.vy * dt;
+        var k = 1 - p.life / p.max;
+        line(p.px, p.py, p.x, p.y, p.c, p.heart ? 3.4 : 3, Math.min(1, 1.6 * k * k));
+        return true;
+      });
+      if (rockets.length || sparks.length || (!ending && launched < PLAN.length)) raf = requestAnimationFrame(frame);
+      else g.clearRect(0, 0, W, H);
+    }
+    function line(x1, y1, x2, y2, c, w, a) {
+      g.globalAlpha = a;
+      g.strokeStyle = c;
+      g.lineWidth = w;
+      g.lineCap = "round";
+      g.beginPath();
+      g.moveTo(x1, y1);
+      g.lineTo(x2 + 0.01, y2);
+      g.stroke();
+      g.globalAlpha = 1;
+    }
+    raf = requestAnimationFrame(frame);
+    return function (kill) { ending = true; if (kill) cancelAnimationFrame(raf); };
   }
 
   // ── painting ──────────────────────────────────────────────────────────────
