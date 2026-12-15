@@ -4,8 +4,8 @@
 `Modules/Server/messages.nix` · **:9562**, tailnet only
 **Client:** `Resources/Glance/messages.js` (one script, BOTH apps) · styles in
 `Resources/Glance/cards.css` (`.ms-*`, tokens)
-**Where:** a round button **bottom-left on every view** of her MarsBar app (`marsbar:1111`)
-and rock's Asgard app (`asgard:8888`), just above the navbar
+**Where:** a round button **bottom-left on every view** of her MarsBar app (`marsbar:1111`),
+just above the navbar, and **a bar in the top bar** of rock's Asgard app (`asgard:8888`)
 **Built:** 2026-12-11
 
 Her request (2026-12-08): *"a lil floating icon in the bottom left of the screen that can be
@@ -34,6 +34,20 @@ rock's phone ──► asgard:8888/msg-api/* ──► asgard-app.py ──┘
 
 ## What it looks like
 
+- **In rock's app it is a bar in the top bar** (2026-12-16, his request: *"move the chat to
+  the top of the screen in the top bar, replacing the what's-watching thing … selecting I love
+  you is too hard"*; he picked *the same ring, from the top*). `loadScript(…, { into: "tb-msg" })`
+  fills `#tb-msg` in his `index.html` with `.ms-bar`: the chat icon and *My Honey ❤️*, filled
+  in the accent with a count while messages wait. `html` gets `.ms-top`, and then:
+  - **hold and drag** opens the same ring, centred under the bar (its heart clear of it);
+  - **a tap** drops the box down from the bar (it stays there with the keyboard up);
+  - **pops** come out under the bar, centred, and float back up into it;
+  - **hearts** rise from the bottom of the screen, not from the button.
+  The bar's top edge sits ~35 px from the screen's, so **a way picks at half the room the
+  finger has that way** when that's under 30 px (at least 14: `reach()`). That also fixed the
+  real trouble in the corner: *I love you* meant dragging to 13 px from the left edge, and now
+  it's 21. What's playing left the top bar for it; Home's *Watching* card has it.
+  Everything below about the button holds for the bar.
 - **The button**: round, bottom-left above the navbar (`--ms-bottom`, set in each app's
   `app.css`), a speech bubble with a heart in it. While messages are **waiting to pop up** it
   fills with the accent colour, pulses gently and carries a red count (*9+* past nine). A dashed
@@ -42,7 +56,8 @@ rock's phone ──► asgard:8888/msg-api/* ──► asgard-app.py ──┘
   screen dims and four targets open round a dashed circle, with a puck that follows the finger:
   - **up** ❤️ · **left** *I love you* · **right** *Boop!* (both pills, in the handwriting font)
     · **down** ✕, which just closes.
-  - The way the finger has gone furthest picks one once it is 30 px out. The target lights up in
+  - The way the finger has gone furthest picks one once it is 30 px out (less towards a near
+    edge of the screen: `reach()`, above). The target lights up in
     the accent and grows, and the phone gives a tiny buzz. Let go to send it. Let go near the
     middle, or go down, and nothing is sent.
   - What was sent lifts off the target and fades (`.ms-fly`).

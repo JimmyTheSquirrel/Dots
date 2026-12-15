@@ -262,23 +262,10 @@
   }
 
   // ── the top bar ───────────────────────────────────────────────────────────
-  function playing() {
-    var s = st.stats && st.stats.streams || [];
-    if (s.length) return { title: s[0].title, paused: s[0].paused };
-    var w = st.wolf && st.wolf.wolf === "up" && st.wolf.sessions || [];
-    if (w.length) return { title: w[0].app, paused: false };
-    return null;
-  }
   function renderTop() {
     var fresh = st.stats && Date.now() - st.statsAt < 15000;
     $("tb-dot").className = "tb-dot" + (fresh ? " ok" : st.statsAt ? " bad" : "");
     $("tb-clock").textContent = hm(new Date()).toUpperCase();
-    var p = playing(), el = $("tb-now");
-    el.hidden = !p;
-    if (p) {
-      D.paint(el, ic(p.paused ? "pause" : "play") + "<span>" + esc(p.title) + '</span><span class="tb-viz"><i></i><i></i><i></i><i></i><i></i></span>');
-      el.classList.toggle("paused", !!p.paused);
-    }
   }
 
   // ══ HOME ══════════════════════════════════════════════════════════════════
@@ -1203,8 +1190,9 @@
     // as the admin Glance used, so the history reads the same.
     loadScript("shopping.js", { api: "shop-api", who: "Rock" });
     loadScript("requests.js", { api: "req-api", who: "Rock", admin: true });
-    // the little messages to and from Kit-Kat: the round button bottom-left
-    loadScript("messages.js", { api: "msg-api", who: "Rock", them: "Kit-Kat", call: "My Honey ❤️" });
+    // the little messages to and from Kit-Kat: a bar in the top bar (hers is
+    // the round button bottom-left)
+    loadScript("messages.js", { api: "msg-api", who: "Rock", them: "Kit-Kat", call: "My Honey ❤️", into: "tb-msg" });
   }
 
   // ── the clock and the slow fetches ────────────────────────────────────────

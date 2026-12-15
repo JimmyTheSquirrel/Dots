@@ -1436,6 +1436,27 @@ html.sh-locked, html.sh-locked body { overflow: hidden; }
   font: 700 1.2rem/2.2rem system-ui, sans-serif; font-style: normal; text-align: center; color: #fff; background: var(--ag-bad);
   box-shadow: 0 0 0 2px var(--ag-surface); }
 .ms-badge[hidden] { display: none; }
+/* in a top bar instead (rock's app: messages.js `into`, html.ms-top): a bar
+   with the other person's name, the box and the pops hanging under it
+   (--ms-under, set by messages.js) */
+.ms-fab.ms-bar { position: relative; z-index: auto; left: auto; bottom: auto; flex: 0 1 auto; width: auto; min-width: 0; height: 3.4rem;
+  display: flex; align-items: center; gap: 0.6rem; padding: 0 1.3rem 0 1rem; border-radius: 1.7rem; border: 0;
+  font: inherit; font-size: 1.25rem; font-weight: 600; color: var(--ag-text); background: rgb(255 255 255 / 0.1);
+  box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.ms-bar svg { flex: none; width: 1.9rem; height: 1.9rem; color: var(--ag-accent); }
+.ms-bar-name { min-width: 0; white-space: nowrap; overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 1.2rem), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 1.2rem), transparent); }
+.ms-fab.ms-bar.unread { color: var(--ag-on-acc); background: var(--ag-accent); }
+.ms-fab.ms-bar.unread svg { color: var(--ag-on-acc); }
+.ms-fab.ms-bar.unread::after { border-radius: inherit; }
+.ms-fab.ms-bar.lifted { transform: scale(0.94); opacity: 0.4; }
+.ms-top .ms-box { top: var(--ms-under, 6.4rem); bottom: auto; left: 0; right: 0; margin: 0 auto; width: min(42rem, calc(100vw - 2rem));
+  border-radius: 2rem; transform: translateY(-1rem) scale(0.96); transform-origin: center top; }
+.ms-top .ms-box.open { transform: none; }
+.ms-top .ms-pop { top: var(--ms-under, 6.4rem); bottom: auto; left: 0; right: 0; margin: 0 auto; max-width: min(34rem, calc(100vw - 3.2rem));
+  align-items: center; text-align: center; border-radius: 1.8rem; transform: translateY(-1.2rem) scale(0.9); transform-origin: center top; }
+.ms-top .ms-pop.show { transform: none; }
+.ms-top .ms-pop.away { transform: translateY(-3rem) scale(0.96); }
 /* hold and drag: four ways out */
 .ms-ring { position: fixed; inset: 0; z-index: 80; pointer-events: none; background: rgb(0 0 0 / 0);
   transition: background-color 0.2s; }

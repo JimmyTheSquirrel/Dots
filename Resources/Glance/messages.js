@@ -43,6 +43,13 @@
 // wait and retry with no network (every write on the server is idempotent,
 // so a retry that had in fact landed does nothing twice).
 //
+// rock's app has it in its TOP BAR instead (rock, 2026-12-16: the corner
+// made "I love you" hard to reach, the finger had to go off the screen's left
+// edge): `into: "tb-msg"` names an element to fill, and the button becomes a
+// bar there (.ms-bar) with the other person's name on it. The same ring opens
+// below it, the box drops down from it and pops come out under it; hearts rise
+// from the bottom of the screen. html gets .ms-top. MarsBar keeps the corner.
+//
 // window.AsgardMessages = { open, phone } is for the phone app: open() from
 // a tapped notification (or window.__asgardOpenChat, set before this loads)
 // opens the box, unless messages are popping up already; phone() looks again
@@ -57,8 +64,11 @@
   var API = cfg.api || "msg-api";
   var WHO = (cfg.who || "").slice(0, 20), THEM = (cfg.them || "").slice(0, 20);
   var CALL = cfg.call || THEM;                       // shown, never stored
+  var INTO = cfg.into ? document.getElementById(cfg.into) : null;   // the top bar's slot, in rock's app
+  var TOP = !!INTO;
   var TEXT_LEN = 1000;
   var HOLD_MS = 240, DRAG_PX = 12, PICK_PX = 30;     // when a press becomes the ring, and a direction
+  var PICK_MIN = 14;                                 // …less towards a near screen edge, down to this
   var BACKLOG = 5;                                   // missed ones shown on opening
   var CHEER_KEY = "ms-cheer";                        // the last milestone this phone has celebrated
   var KEEP_S = 2 * 86400;                            // the box shows two days; messages.py forgets older ones
@@ -201,9 +211,10 @@
   var E = {};
   function build() {
     document.documentElement.classList.add("has-ms");
-    var fab = el("button", "ms-fab");
+    if (TOP) document.documentElement.classList.add("ms-top");
+    var fab = el("button", TOP ? "ms-fab ms-bar" : "ms-fab");
     fab.type = "button";
-    fab.innerHTML = IC.chat + '<i class="ms-badge" hidden></i>';
+    fab.innerHTML = IC.chat + (TOP ? '<span class="ms-bar-name">' + esc(CALL) + '</span>' : '') + '<i class="ms-badge" hidden></i>';
     var pop = el("button", "ms-pop");
     pop.type = "button";
     pop.hidden = true;
@@ -234,7 +245,8 @@
       '</form>';
     var said = el("div", "ms-said");               // read out to a screen reader: "Sent", "From My Honey ❤️: …"
     said.setAttribute("aria-live", "polite");
-    [air, ring, pop, box, fab, said].forEach(function (x) { document.body.appendChild(x); });
+    [air, ring, pop, box, said].concat(TOP ? [] : [fab]).forEach(function (x) { document.body.appendChild(x); });
+    if (TOP) { INTO.appendChild(fab); INTO.hidden = false; }
     E = { fab: fab, badge: fab.querySelector(".ms-badge"), pop: pop, air: air, ring: ring, dial: ring.firstElementChild,
       puck: ring.querySelector(".ms-puck"), box: box, hint: box.querySelector("[data-ms-hint]"), form: box.querySelector("[data-ms-form]"),
       input: box.querySelector(".ms-in"), bell: box.querySelector("[data-ms-bell]"), tip: box.querySelector("[data-ms-tip]"),
@@ -277,6 +289,13 @@
     });
     window.addEventListener("popstate", function () { if (ui.box) closeBox(true); });
     if (window.visualViewport) visualViewport.addEventListener("resize", fit);
+    if (TOP) { under(); window.addEventListener("resize", under); }
+  }
+  // In the top bar: where the box and the pops start, just under the bar.
+  function under() {
+    var r = E.fab.getBoundingClientRect(), bar = E.fab.closest("header") || E.fab;
+    var b = bar.getBoundingClientRect().bottom || r.bottom;
+    document.documentElement.style.setProperty("--ms-under", Math.round(b + 8) + "px");
   }
   function el(tag, cls) { var x = document.createElement(tag); x.className = cls; return x; }
 
@@ -284,9 +303,16 @@
   function press(e) {
     if (G || (e.button && e.button > 0)) return;
     G = { id: e.pointerId, x: e.clientX, y: e.clientY, ring: false, pick: null, t: setTimeout(openRing, HOLD_MS) };
+    // A direction picks at PICK_PX out, or at half the room the finger has
+    // that way when that's less: from the top bar, up is only ~35 px of screen.
+    G.need = {
+      up: reach(e.clientY), down: reach(innerHeight - e.clientY),
+      left: reach(e.clientX), right: reach(innerWidth - e.clientX)
+    };
     try { E.fab.setPointerCapture(e.pointerId); } catch (x) { /* old browser */ }
     E.fab.classList.add("press");
   }
+  function reach(room) { return Math.max(PICK_MIN, Math.min(PICK_PX, room / 2)); }
   function drag(e) {
     if (!G || e.pointerId !== G.id) return;
     var dx = e.clientX - G.x, dy = e.clientY - G.y, d = Math.hypot(dx, dy);
@@ -295,7 +321,8 @@
     e.preventDefault();
     var k = Math.min(1, 56 / Math.max(d, 1));     // up to the target's edge, under it
     E.puck.style.transform = "translate(calc(-50% + " + (dx * k).toFixed(1) + "px), calc(-50% + " + (dy * k).toFixed(1) + "px))";
-    var pick = d < PICK_PX ? null : Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? "left" : "right") : (dy < 0 ? "up" : "down");
+    var way = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? "left" : "right") : (dy < 0 ? "up" : "down");
+    var pick = d >= G.need[way] ? way : null;
     if (pick !== G.pick) {
       G.pick = pick;
       E.ring.querySelectorAll(".ms-way").forEach(function (w) { w.classList.toggle("on", w.getAttribute("data-way") === pick); });
@@ -317,10 +344,11 @@
     clearTimeout(G.t);
     G.ring = true;
     if (ui.box) closeBox();
-    // Centred on the button, moved in just enough that all four fit on screen.
+    // Centred on the button, moved in just enough that all four fit on screen;
+    // from the top bar, below it, with the heart clear of the bar.
     var r = E.fab.getBoundingClientRect(), R = 96;
     var cx = Math.min(Math.max(r.left + r.width / 2, R + 70), innerWidth - R - 52);
-    var cy = Math.min(Math.max(r.top + r.height / 2, R + 60), innerHeight - R - 60);
+    var cy = Math.min(Math.max(TOP ? r.bottom + R + 56 : r.top + r.height / 2, R + 60), innerHeight - R - 60);
     E.dial.style.left = cx + "px";
     E.dial.style.top = cy + "px";
     E.puck.style.transform = "";
@@ -440,6 +468,7 @@
   // the window itself shrinks, so this is 0 and the box sits at the bottom.
   function fit() {
     if (!ui.box) return;
+    if (TOP) { under(); placePop(); return; }   // it hangs from the top bar: the keyboard is never in the way
     var coarse = matchMedia("(pointer: coarse)").matches, vv = window.visualViewport;
     var kb = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
     E.box.classList.toggle("typing", coarse && document.activeElement === E.input);
@@ -491,6 +520,10 @@
   // Beside the button, or above the box while it's open.
   function placePop() {
     if (!E.pop) return;
+    if (TOP) {                                 // under the bar, or under the open box
+      E.pop.style.top = ui.box && !E.box.hidden ? (E.box.getBoundingClientRect().bottom + 10) + "px" : "";
+      return;
+    }
     if (ui.box && !E.box.hidden) {
       var r = E.box.getBoundingClientRect();
       E.pop.style.bottom = (window.innerHeight - r.top + 10) + "px";
@@ -513,14 +546,16 @@
     E.fab.classList.add("booped");
     setTimeout(function () { E.fab.classList.remove("booped"); }, 700);
   }
-  // Hearts float up from the button.
+  // Hearts float up from the button; from the bottom of the screen when the
+  // button is the top bar's (they'd be off the top at once).
   function hearts() {
     if (CALM || !E.air) return;
-    var r = E.fab.getBoundingClientRect(), pick = ["❤️", "💕", "💖", "💗", "🩷"];
+    var r = TOP ? { left: innerWidth / 2 - 60, width: 120, top: innerHeight - 200, height: 0 } : E.fab.getBoundingClientRect();
+    var pick = ["❤️", "💕", "💖", "💗", "🩷"];
     for (var i = 0; i < 12; i++) {
       var h = document.createElement("i");
       h.textContent = pick[i % pick.length];
-      h.style.left = (r.left + r.width / 2 + (Math.random() * 60 - 30)) + "px";
+      h.style.left = (r.left + r.width / 2 + (Math.random() * (TOP ? 160 : 60) - (TOP ? 80 : 30))) + "px";
       h.style.top = (r.top + r.height / 2) + "px";
       h.style.setProperty("--dx", (Math.random() * 120 - 60).toFixed(0) + "px");
       h.style.setProperty("--s", (0.8 + Math.random() * 0.9).toFixed(2));
@@ -661,7 +696,7 @@
       ". Tap for the last two days, or hold and drag: up for a heart, left for I love you, right for a boop.");
     if (ui.box) {
       E.hint.innerHTML = held ? "Waiting for Asgard. It sends when it's back."
-        : ui.note ? esc(ui.note) : "<b>Last two days</b> Hold the button for ❤️, I love you or Boop!";
+        : ui.note ? esc(ui.note) : "<b>Last two days</b> Hold the " + (TOP ? "bar" : "button") + " for ❤️, I love you or Boop!";
       renderLog();
     }
   }
