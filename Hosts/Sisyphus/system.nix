@@ -77,6 +77,13 @@
           output = "DP-2";
         };
 
+        # Boot straight to Rainlock: SDDM logs in on its own, the screen stays
+        # black until the lock is up, and the password dissolves it into a
+        # desktop that is already running (rock, 2026-12-15: the greeter's
+        # hand-over to niri was "just a full black swap"). The greeter above is
+        # still what a logout lands on. Claude/rainglass.md → Booting into the lock.
+        my.rainglass.lock.atBoot = true;
+
         # ── The HP 330 combo is DEAD TO THIS MACHINE ──────────────────────────
         # `03f0:6341` is an HP 330 Wireless Mouse and Keyboard Combo receiver.
         # It is NOT used — rock types on a Corsair Slipstream and points with a

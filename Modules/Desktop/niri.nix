@@ -530,6 +530,17 @@ in {
       # Used in niri spawn-at-startup — needs the sleep for session initialization.
       (writeShellScriptBin "spotify-startup" ''
         LIKED_SONGS="spotify:collection:tracks"
+        # Booting straight into the lock screen (my.rainglass.lock.atBoot)
+        # leaves the login keyring shut until the password is typed there.
+        # Spotify asking for it before then would leave a keyring prompt
+        # waiting on the desktop, so wait for it to open. Only a positive
+        # "locked" waits: after an ordinary login it is open already, and with
+        # no keyring or no login collection the call fails and this goes on.
+        while [ "$(${pkgs.systemd}/bin/busctl --user get-property org.freedesktop.secrets \
+                  /org/freedesktop/secrets/collection/login \
+                  org.freedesktop.Secret.Collection Locked 2>/dev/null)" = "b true" ]; do
+          sleep 1
+        done
         sleep 3  # Wait for desktop/session to fully initialize
         # Once Spotify's CDP port is ready, apply saved matugen colors
         (
@@ -747,6 +758,13 @@ in {
         # command (Modules/Apps/spicetify.nix is not on the ISO), and niri just
         # logs it. Harmless.
         spawn-at-startup = [
+          # Before anything can draw: on a machine that boots straight into its
+          # lock screen (Sisyphus, my.rainglass.lock.atBoot), this holds the
+          # screen black until Rainlock is up, so nothing of the desktop shows
+          # before the password. A bare name like spotify-startup below: where
+          # nothing defines it (Apollo, Sisyphus with atBoot off) niri logs it
+          # and moves on. Claude/rainglass.md -> Booting into the lock.
+          "rainlock-veil"
           # Launch shell/bar first for instant visual feedback
           "noctalia"
           # D-Bus environment setup runs in background (& at end)
@@ -786,6 +804,12 @@ in {
         layout.border.width = 2;
         layout.border.active-color = "#333333";
         layout.border.inactive-color = "#333333";
+        # What shows where nothing else draws. niri's default is a dark grey,
+        # which is what the screen looked like for the moment between niri
+        # starting and the wallpaper arriving; black makes that moment join
+        # the black after Plymouth instead. It is also the colour Rainlock's
+        # boot veil freezes (Claude/rainglass.md -> Booting into the lock).
+        layout.background-color = "#000000";
 
         # Default column width (100% = full monitor width)
         layout.default-column-width.proportion = 1.0;

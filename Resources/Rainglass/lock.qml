@@ -22,6 +22,14 @@
 // first frame is already the rain over the picture: until 2026-12-15 it was a
 // dark frame the picture popped into a moment later, which was the jump.
 //
+// At boot (RAINLOCK_ARRIVE=boot, from rainlock-boot.service, when
+// my.rainglass.lock.atBoot has SDDM log in on its own) there is no desktop to
+// dissolve from yet: niri is holding the screen black (`rainlock-veil`, run
+// first by its spawn-at-startup). So the lock is taken AT ONCE, before the
+// pictures, behind that black; once every monitor is drawn, a second
+// transition freezes the black and fades it away over the lock (`lift`), and
+// the clock rises after it. Unlocking is the same as ever.
+//
 // Safety, in order:
 //   - the lock is taken within `Lock.armMaxMs` of this starting, whatever the
 //     wallpapers are doing (`armDeadline`), and given back only on a PAM
@@ -143,6 +151,7 @@ ShellRoot {
     // ⛔ Bounded: `armDeadline` arms whatever the pictures are doing, and
     // `lockGuard` takes the lock whatever `niri msg` is doing. Mod+L must
     // always lock, a little late at worst, never not at all.
+    readonly property bool atBoot: (Quickshell.env("RAINLOCK_ARRIVE") || "") === "boot"
     property bool armed: false
     property bool lockTaken: false
     property bool reveal: false     // the clock and dots may fade in
@@ -160,13 +169,13 @@ ShellRoot {
         lockTaken = true;
         lockGuard.stop();
         lock.locked = true;
-        revealTimer.start();
+        if (!atBoot) revealTimer.start();
     }
 
     Timer {
         id: armDeadline
         interval: Lock.armMaxMs
-        running: true
+        running: !root.atBoot
         onTriggered: root.arm()
     }
     Process {
@@ -183,8 +192,39 @@ ShellRoot {
     // rain once the desktop is mostly gone.
     Timer {
         id: revealTimer
-        interval: Lock.inDelayMs + 150
+        interval: root.atBoot ? 300 : Lock.inDelayMs + 150
         onTriggered: root.reveal = true
+    }
+
+    // ── arriving at boot ─────────────────────────────────────────────────────
+    // Locked from the first moment (Component.onCompleted, at the bottom),
+    // behind niri's black veil. Once niri says the lock is in place and every
+    // monitor's picture is decoded, give the surfaces a beat to draw it, then
+    // freeze the black and fade it away over them. ⛔ Bounded by
+    // Lock.bootMaxMs: the veil lifts then whatever the pictures are doing.
+    property bool lifted: false
+    readonly property bool bootReady: atBoot && picturesReady && lock.secure
+    onBootReadyChanged: if (bootReady) liftSoon.start()
+
+    function lift() {
+        if (lifted) return;
+        lifted = true;
+        liftSoon.stop();
+        bootDeadline.stop();
+        transitionLift.running = true;
+        revealTimer.start();
+    }
+
+    Timer { id: liftSoon; interval: 150; onTriggered: root.lift() }
+    Timer {
+        id: bootDeadline
+        interval: Lock.bootMaxMs
+        running: root.atBoot
+        onTriggered: root.lift()
+    }
+    Process {
+        id: transitionLift
+        command: Lock.transition.concat(["--delay-ms", "0"])
     }
 
     PamContext {
@@ -281,7 +321,12 @@ ShellRoot {
                 // `ready` is already true when the surface is made, and a
                 // Behavior never animates a property's first value.
                 opacity: ready ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: 450; easing.type: Easing.OutQuad } }
+                // At boot the veil hides the picture arriving, so it simply
+                // appears — unless it came too late for the veil (bootMaxMs).
+                Behavior on opacity {
+                    enabled: !root.atBoot || root.lifted
+                    NumberAnimation { duration: 450; easing.type: Easing.OutQuad }
+                }
                 property real chrome: 0
 
                 // Both are explicit `target`/`property` animations rather than a
@@ -840,25 +885,62 @@ ShellRoot {
     // ── which picture is on each monitor (read once) ─────────────────────────
     property var sources: ({})
     property bool sourcesDone: false
+    property int sourcesTries: 0
     Process {
+        id: sourcesProc
         command: [Defaults.sourcesCmd]
         running: true
         stdout: StdioCollector {
             onStreamFinished: {
-                try { root.sources = JSON.parse(text || "{}"); }
+                let got = {};
+                try { got = JSON.parse(text || "{}") || {}; }
                 catch (e) { console.warn("rainlock: could not read the wallpaper list:", e); }
+                if (root.atBoot && Object.keys(got).length === 0) {
+                    // At boot skwd may not be answering yet: ask again for a
+                    // while, then fall back to the greeter's copy.
+                    if (root.sourcesTries < Lock.bootSourceTries) {
+                        root.sourcesTries += 1;
+                        sourcesLate.stop();
+                        sourcesRetry.start();
+                        return;
+                    }
+                    got = root.fallbackSources();
+                }
+                root.sources = got;
                 root.sourcesDone = true;
             }
         }
         stderr: SplitParser { onRead: line => console.warn(line) }
         // The output may still be on its way when the process exits; give it
         // a moment, or `preload` would arm on an empty list.
-        onExited: sourcesLate.start()
+        onExited: if (!sourcesRetry.running) sourcesLate.start()
     }
-    Timer { id: sourcesLate; interval: 150; onTriggered: root.sourcesDone = true }
+    Timer {
+        id: sourcesLate
+        interval: 150
+        onTriggered: if (!sourcesRetry.running && !sourcesProc.running) root.sourcesDone = true
+    }
+    Timer { id: sourcesRetry; interval: 300; onTriggered: sourcesProc.running = true }
     // skwd slow to answer: arm without the pictures rather than wait (armDeadline
-    // will have locked by now anyway; this only ends the wait for `ready`).
-    Timer { interval: 1500; running: true; onTriggered: root.sourcesDone = true }
+    // will have locked by now anyway; this only ends the wait for `ready`). At
+    // boot the veil hides the wait, so it may run to the retries' end.
+    Timer {
+        interval: root.atBoot ? Lock.bootMaxMs - 500 : 1500
+        running: true
+        onTriggered: {
+            if (root.sourcesDone) return;
+            if (root.atBoot) root.sources = root.fallbackSources();
+            root.sourcesDone = true;
+        }
+    }
+    // Every monitor gets the greeter's copy of the wallpaper (DP-2's), when
+    // there is one: better a picture than the bare rain at boot.
+    function fallbackSources() {
+        const out = {};
+        if (!Lock.bootFallback) return out;
+        for (const sc of Quickshell.screens) out[sc.name] = { image: Lock.bootFallback, fill: "fill" };
+        return out;
+    }
 
     // ── the pictures, decoded before the lock is taken ───────────────────────
     // One hidden Image per monitor asking for exactly what that monitor's lock
@@ -907,7 +989,7 @@ ShellRoot {
         for (let i = 0; i < all.length; i++) if (!all[i].settled) return false;
         return true;
     }
-    onPicturesReadyChanged: if (picturesReady) arm()
+    onPicturesReadyChanged: if (picturesReady && !atBoot) arm()
 
     // ── what is playing ──────────────────────────────────────────────────────
     // The player playing now, else one paused on a track. skwd-music is skwd's
@@ -947,5 +1029,8 @@ ShellRoot {
         }
     }
     Timer { id: cavaRetry; interval: 3000; onTriggered: cava.running = root.playing }
-    Component.onCompleted: cava.running = playing
+    Component.onCompleted: {
+        cava.running = playing;
+        if (atBoot) takeLock();
+    }
 }

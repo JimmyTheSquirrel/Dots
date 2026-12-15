@@ -177,6 +177,14 @@
       // The longest the lock waits for the wallpapers before taking the lock
       // without them. Mod+L must always lock promptly.
       var armMaxMs = 900;
+      // Booting into the lock (my.rainglass.lock.atBoot): skwd may not be
+      // answering yet, so ask it again this many times, 300 ms apart...
+      var bootSourceTries = 8;
+      // ...then draw this instead on every monitor: the greeter's copy of the
+      // wallpaper, or "" for the plain rain when the greeter is off.
+      var bootFallback = "${lib.optionalString cfg.greeter.enable "${greeterDir}/wallpaper.jpg"}";
+      // The longest the black veil waits for the pictures before lifting.
+      var bootMaxMs = ${toString bootMaxMs};
     '';
 
     # The lock's own Quickshell directory. Same shader and defaults as the
@@ -192,6 +200,57 @@
       cp ${../../Resources/Fonts/Anurati-Regular.otf} $out/fonts/Anurati.otf
       cp "${pkgs.orbitron}/share/fonts/opentype/Orbitron Light.otf" $out/fonts/Orbitron-Light.otf
     '';
+
+    # ── booting into the lock (my.rainglass.lock.atBoot) ────────────────────
+    # The black veil: how long niri holds the screen black at session start if
+    # Rainlock never lifts it (a crash loop, a missing unit). Rainlock lifts it
+    # itself within bootMaxMs; this is only the backstop.
+    veilMs = 8000;
+    bootMaxMs = 4000;
+
+    # Was this session started by SDDM's autologin? Exit 0 if so. Both the veil
+    # and rainlock-boot ask, so a session logged into at the greeter (after a
+    # logout), where the password has just been typed, gets neither.
+    autologinCheck = pkgs.writeShellApplication {
+      name = "rainlock-autologin-check";
+      runtimeInputs = [ pkgs.systemd pkgs.coreutils ];
+      text = ''
+        sid=''${XDG_SESSION_ID:-}
+        if [[ -z $sid ]]; then
+          sid=$(loginctl show-user "$(id -u)" -p Display --value 2>/dev/null || true)
+        fi
+        [[ -n $sid ]] || exit 1
+        [[ $(loginctl show-session "$sid" -p Service --value 2>/dev/null) == sddm-autologin ]]
+      '';
+    };
+
+    # niri's spawn-at-startup runs this by bare name, first, before anything
+    # else can draw (Modules/Desktop/niri.nix). It freezes niri's first frame,
+    # which is black (layout.background-color), on every monitor; Rainlock's
+    # boot mode lifts it with a crossfade once the lock is drawn.
+    rainlockVeil = pkgs.writeShellApplication {
+      name = "rainlock-veil";
+      text = ''
+        ${lib.getExe autologinCheck} || exit 0
+        exec ${lib.getExe' config.programs.niri.package "niri"} msg action do-screen-transition --delay-ms ${toString veilMs}
+      '';
+    };
+
+    # rainlock.service and rainlock-boot.service: one program, one way of
+    # failing safe (see the comment on rainlock.service below).
+    lockUnit = {
+      partOf = [ "graphical-session.target" ];
+      after = [ "graphical-session.target" ];
+      onFailure = [ "rainlock-fallback.service" ];
+      startLimitIntervalSec = 30;
+      startLimitBurst = 4;
+      serviceConfig = {
+        ExecStart = "${lib.getExe' pkgs.quickshell "qs"} --path ${lockShell}";
+        Restart = "on-failure";
+        RestartSec = "250ms";
+        SuccessExitStatus = "3";
+      };
+    };
 
     # What noctalia runs (idle, session menu) and what a keybind would run.
     # Starting an active unit is a no-op, so locking twice is harmless.
@@ -360,6 +419,19 @@
             screen stays as the fallback and still locks before suspend.
           '';
         };
+        atBoot = lib.mkOption {
+          type = lib.types.bool;
+          default = false;
+          description = ''
+            Boot straight into the session and land on Rainlock: the lock
+            screen is the login screen. SDDM logs in on its own (autologin),
+            niri starts with the screen held black, Rainlock takes the lock
+            before anything of the desktop shows, and the password dissolves
+            the lock into a desktop that is already up. SDDM's greeter is still
+            what a logout lands on. The lock's PAM service opens the login
+            keyring, since autologin had no password to open it with.
+          '';
+        };
         idleSeconds = lib.mkOption {
           type = lib.types.ints.positive;
           default = 270;
@@ -423,6 +495,11 @@
     config = lib.mkMerge [ {
       environment.systemPackages = [ rainglass ];
 
+      assertions = [ {
+        assertion = cfg.lock.atBoot -> cfg.lock.enable;
+        message = "my.rainglass.lock.atBoot logs in with no password and relies on Rainlock to ask for it, so it needs my.rainglass.lock.enable.";
+      } ];
+
       # Started with the session (atLogin), and by `rainglass` after an `off`.
       # Exits on its own once the glass has dried after `rainglass off`, so
       # Restart stays off: an exit is the normal end, not a crash to recover
@@ -451,7 +528,12 @@
       # password check (pam_unix). A service of its own rather than `login`, so
       # what the login stack grows (lastlog, systemd sessions, â¦) never
       # reaches the lock. The lock only authenticates; it opens no session.
-      security.pam.services.rainlock = { };
+      #
+      # gnome-keyring (on with programs.niri): its auth module, given the
+      # password, opens the login keyring if the daemon is running and it is
+      # shut. Nothing for an ordinary lock, where it is open already; after
+      # an autologin (lock.atBoot) this is what opens it.
+      security.pam.services.rainlock.enableGnomeKeyring = config.services.gnome.gnome-keyring.enable;
 
       # One lock at a time: `systemctl start` on an active unit does nothing.
       #
@@ -465,19 +547,8 @@
       # dying, the start limit gives up, the unit fails, and OnFailure locks
       # with noctalia's own lock screen instead: never a session left blank
       # with nothing to type into for long.
-      systemd.user.services.rainlock = {
+      systemd.user.services.rainlock = lockUnit // {
         description = "Rainlock: the lock screen, with rain on the glass";
-        partOf = [ "graphical-session.target" ];
-        after = [ "graphical-session.target" ];
-        onFailure = [ "rainlock-fallback.service" ];
-        startLimitIntervalSec = 30;
-        startLimitBurst = 4;
-        serviceConfig = {
-          ExecStart = "${lib.getExe' pkgs.quickshell "qs"} --path ${lockShell}";
-          Restart = "on-failure";
-          RestartSec = "250ms";
-          SuccessExitStatus = "3";
-        };
       };
       systemd.user.services.rainlock-fallback = {
         description = "Rainlock kept failing: lock with noctalia's own lock screen";
@@ -495,6 +566,37 @@
         timeout = cfg.lock.idleSeconds;
         action = "command";
         command = lib.getExe rainlock;
+      };
+    })
+
+    # ── booting into the lock ───────────────────────────────────────────────
+    # rock, 2026-12-15: SDDM handing over to niri was "just a full black swap".
+    # The greeter and the session are two programs on two VTs, so no fade can
+    # join them. Instead SDDM logs in on its own and the first thing on screen
+    # is Rainlock, which then dissolves into a desktop that is already up.
+    # Claude/rainglass.md -> Booting into the lock.
+    (lib.mkIf (cfg.lock.enable && cfg.lock.atBoot) {
+      # The first start of SDDM only; a logout lands on the greeter
+      # (services.displayManager.sddm.autoLogin.relogin stays false).
+      services.displayManager.autoLogin = {
+        enable = true;
+        user = activeUser;
+      };
+
+      # On PATH for niri's spawn-at-startup, which runs it by bare name.
+      environment.systemPackages = [ rainlockVeil ];
+
+      # The lock, at the start of an autologin session only. Its own unit so
+      # that it can carry RAINLOCK_ARRIVE (lock.qml: take the lock at once,
+      # lift the veil once drawn) and the autologin check; a later Mod+L
+      # while it is up is refused by niri and exits 3, as any second lock does.
+      systemd.user.services.rainlock-boot = lockUnit // {
+        description = "Rainlock at boot: the lock screen as the login screen";
+        wantedBy = [ "graphical-session.target" ];
+        serviceConfig = lockUnit.serviceConfig // {
+          ExecCondition = lib.getExe autologinCheck;
+          Environment = "RAINLOCK_ARRIVE=boot";
+        };
       };
     })
 
