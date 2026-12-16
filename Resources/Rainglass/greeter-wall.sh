@@ -52,9 +52,15 @@ fi
 # Re-encoded rather than copied: the greeter's Qt may lack a plugin for the
 # source format (WebP, AVIF), and a JPEG keeps the greeter's first paint quick
 # on a 60 MB PNG. `-update 1` so ffmpeg writes one still, not an image sequence.
+# Shrunk to fit 3840x2160 (never enlarged): the greeter now loads this
+# SYNCHRONOUSLY so its first frame has the picture, and the session's first
+# frames show it too (niri's `wallpaper-bridge`), so a huge picture would be a
+# visible wait in both.
 tmp=$(mktemp "$dir/.wall.XXXXXX.jpg")
 trap 'rm -f "$tmp"' EXIT
-if ! ffmpeg -nostdin -loglevel error -y -i "$src" -frames:v 1 -update 1 -q:v 3 "$tmp"; then
+if ! ffmpeg -nostdin -loglevel error -y -i "$src" -frames:v 1 -update 1 \
+    -vf "scale=w='min(iw,3840)':h='min(ih,2160)':force_original_aspect_ratio=decrease" \
+    -q:v 3 "$tmp"; then
   echo "rainglass-greeter-wall: could not re-encode $src" >&2
   exit 0
 fi

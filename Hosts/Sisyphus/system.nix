@@ -58,6 +58,17 @@
       # one line to bring back. Modules/Apps/odysseus.nix has the full story.
       # self.nixosModules.odysseus
 
+      # The other boot look, one change away: the Rainglass GRUB menu and a
+      # splash that is the menu's own picture (the Rainglass still, with its
+      # shade), so GRUB → Plymouth is one picture, not a cut to black. It
+      # replaces the contents page + constellation below: set
+      # my.grub.theme = "rainglass", drop my.plymouth.theme, and uncomment
+      # this (a function module because it reads the built GRUB theme from
+      # config). Modules/Boot/plymouth.nix.
+      # ({ config, ... }: {
+      #   my.plymouth.picture = "${config.boot.loader.grub.theme}/background.png";
+      # })
+
       {
         # The greeter is Rainglass: the rain on the glass, over the wallpaper,
         # in the same type as Rainlock, so logging in and unlocking look the

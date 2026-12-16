@@ -166,6 +166,9 @@
       var pamDir = "/etc/pam.d";
       var bars = ${toString bars};
       var cavaCmd = [ "${pkgs.cava}/bin/cava", "-p", "${cavaConf}" ];
+      // Where the desktop's rain and drift are, read once before locking so
+      // the lock starts exactly there (lock.qml, "drift").
+      var desktopCmd = [ "${lib.getExe rainglass}", "status" ];
       // noctalia's UI font, installed by Modules/Desktop/noctalia.nix.
       var textFont = "42dot Sans";
       // Arriving and leaving: niri's own crossfade, which draws over the lock

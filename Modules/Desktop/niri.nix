@@ -686,6 +686,45 @@ in {
     lib,
     ...
   }: let
+    # ── wallpaper-bridge: a picture for the session's first second ──────────
+    # The login used to go greeter (the wallpaper, raining) → black → niri's
+    # bare background with only noctalia's bar on it → skwd's wallpaper pops
+    # in → the rain builds. skwd-walld is a user unit on
+    # graphical-session.target, so its first frame lands well after niri's.
+    #
+    # This puts the SAME picture the greeter was just showing up first thing:
+    # /var/lib/rainglass-greeter/wallpaper.jpg (Modules/Desktop/rainglass.nix's
+    # greeterDir; written by rainglass-greeter-wall, readable by anyone) on the
+    # Background layer with swaybg. skwd's surface comes up later on the same
+    # layer and the NEWEST surface in a layer draws on top, so it covers this
+    # without any rule; once niri lists it, this waits a moment for skwd to
+    # have painted and exits, taking swaybg with it. 30 s at most either way.
+    #
+    # ⚠ Not the old `wallpaper-restore` (deleted 2026-09-15, see the NOTE
+    # further down this file): that one lived for the whole session and
+    # painted the overview backdrop through a `^wallpaper$` layer-rule. There
+    # is no such rule now, and this one is gone a few seconds after login.
+    #
+    # The package is shared with Apollo and with any niri host without
+    # rainglass: there the picture is not there and this exits at once.
+    # spawn-at-startup gets no full PATH, hence every store path spelled out.
+    wallpaperBridge = pkgs.writeShellScript "wallpaper-bridge" ''
+      pic=/var/lib/rainglass-greeter/wallpaper.jpg
+      [ -r "$pic" ] || exit 0
+      ${lib.getExe pkgs.swaybg} -m fill -i "$pic" &
+      bg=$!
+      trap 'kill "$bg" 2>/dev/null' EXIT
+      for _ in $(${pkgs.coreutils}/bin/seq 60); do
+        if ${lib.getExe pkgs.niri} msg --json layers 2>/dev/null \
+          | ${lib.getExe pkgs.jq} -e 'any(.[]; .namespace == "skwd-paper" or .namespace == "skwd-wall-vk")' >/dev/null; then
+          # Listed is not yet drawn: give skwd time to load and show its picture.
+          ${pkgs.coreutils}/bin/sleep 3
+          exit 0
+        fi
+        ${pkgs.coreutils}/bin/sleep 0.5
+      done
+    '';
+
     # GLSL shared by the window-open and window-close shaders below: value
     # noise, fBm over it, and a domain-warped fBm. Both animations used to carry
     # an identical copy of all four functions; interpolating one copy keeps them
@@ -765,6 +804,10 @@ in {
           # nothing defines it (Apollo, Sisyphus with atBoot off) niri logs it
           # and moves on. Claude/rainglass.md -> Booting into the lock.
           "rainlock-veil"
+          # The greeter's picture, until skwd's own is up (wallpaperBridge).
+          # Right after the veil (which sits over it while there is one), so
+          # the session's first frames are the wallpaper, not black.
+          "${wallpaperBridge}"
           # Launch shell/bar first for instant visual feedback
           "noctalia"
           # D-Bus environment setup runs in background (& at end)
@@ -804,11 +847,14 @@ in {
         layout.border.width = 2;
         layout.border.active-color = "#333333";
         layout.border.inactive-color = "#333333";
-        # What shows where nothing else draws. niri's default is a dark grey,
-        # which is what the screen looked like for the moment between niri
-        # starting and the wallpaper arriving; black makes that moment join
-        # the black after Plymouth instead. It is also the colour Rainlock's
-        # boot veil freezes (Claude/rainglass.md -> Booting into the lock).
+        # What niri draws where no layer-shell surface covers an output: the
+        # session's very first frames, before wallpaperBridge or skwd is up.
+        # niri's default is a dark grey, which read as a flash; black makes
+        # that moment join the black the constellation splash ends on. It is
+        # also the colour Rainlock's boot veil freezes (Claude/rainglass.md ->
+        # Booting into the lock). The wallpaper covers it the rest of the time.
+        # (Main set the greeter's near-black, #06080b, on the same day for the
+        # picture splash; the merge kept black, which is what Sisyphus boots.)
         layout.background-color = "#000000";
 
         # Default column width (100% = full monitor width)

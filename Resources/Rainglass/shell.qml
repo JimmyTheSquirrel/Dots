@@ -92,7 +92,10 @@ ShellRoot {
 
     // Where the wander is right now, -1 to 1 (before each monitor's spring).
     // `driftT` is real seconds, not the rain's speed-scaled clock: a storm
-    // shouldn't swing the view faster.
+    // shouldn't swing the view faster. It is the WALL CLOCK (Unix seconds),
+    // not seconds since this started, so Rainlock — a separate program —
+    // computes the very same wander at the very same moment, and locking or
+    // unlocking never jumps the picture from one swing to another.
     property real driftT: 0
     property real waveX: 0
     property real waveY: 0
@@ -141,7 +144,7 @@ ShellRoot {
 
         // The wander. At its fastest it moves ~3 px a second, so the 60 Hz
         // clock can't show as a stutter even on DP-2's 144 Hz.
-        driftT += dt;
+        driftT = Date.now() / 1000;
         const w = 2 * Math.PI / Math.max(1, driftPeriod);
         waveX = 0.85 * Math.sin(w * driftT);
         waveY = 0.6 * Math.sin(w * driftT / 0.67);
@@ -334,6 +337,7 @@ ShellRoot {
 
     // ── one surface per monitor ──────────────────────────────────────────────
     Variants {
+        id: wins
         model: Quickshell.screens
 
         PanelWindow {
@@ -604,7 +608,22 @@ ShellRoot {
                 // Outputs whose workspace has windows, so the drift holds still
                 // there: the one part of it that depends on niri answering.
                 covered: Object.keys(root.busy).sort(),
-                monitors: root.sources
+                monitors: root.sources,
+                // What Rainlock needs to start exactly where the desktop is, so
+                // the picture does not jump as it locks: the rain's clock, whether
+                // the wander is showing at all, and each monitor's spring
+                // (offset x, y and velocity x, y; see `win` below). Unrounded.
+                sim: root.sim,
+                at: Date.now(),        // when `sim` was read: the answer takes a moment to arrive
+                waveOn: root.waveOn,
+                springs: (() => {
+                    const out = {};
+                    for (let i = 0; i < wins.instances.length; i++) {
+                        const w = wins.instances[i];
+                        out[w.modelData.name] = [w.ox, w.oy, w.vx, w.vy];
+                    }
+                    return out;
+                })()
             });
         }
     }

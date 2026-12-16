@@ -163,10 +163,13 @@ back to 800x600.
 real framebuffer: the initrd GPU modules come from `my.plymouth.initrdGpuModules`
 (default `[ "amdgpu" ]`; Elektra sets the four nvidia modules in its host file,
 because that option is declared here and `nvidia.nix` must stay importable without
-plymouth). Kernel params `quiet splash loglevel=3 rd.udev.log_level=3`.
+plymouth). Kernel params `quiet splash loglevel=3 rd.udev.log_level=3
+vt.global_cursor_default=0` (no blinking console cursor in the gaps; getty's
+`/etc/issue` turns it back on for a Ctrl+Alt+F2 login).
 
-`my.plymouth.theme`: `"spinner"` (Plymouth's own, the default, and Elektra's) or
-`"constellation"` (**Sisyphus, 2026-12-15**). NixOS also ships `bgrt`, `fade-in`,
+`my.plymouth.theme`: `"spinner"` (Plymouth's own, the default, and Elektra's),
+`"constellation"` (**Sisyphus, 2026-12-15**) or `"picture"` (below; the default
+once `my.plymouth.picture` is set). NixOS also ships `bgrt`, `fade-in`,
 `solar`, `tribar`; the 80 adi1090x themes are `pkgs.adi1090x-plymouth-themes`
 (on the *Boot looks* page rock compared ten of them before picking the
 constellation).
@@ -195,6 +198,27 @@ is that page's.
   monitor shows its middle, so the figure is centred on both screens.
 - It has password and message handlers in plain text, though Sisyphus has no
   encrypted disk: a script theme without them leaves a prompt invisible.
+
+### The picture splash
+
+`my.plymouth.picture` set (and `theme` left alone, or `"picture"`): a small script
+theme of ours fills every screen with that picture and breathes three dots under
+it. Pointed at the Rainglass GRUB background, GRUB and the splash are the same
+picture — what Sisyphus booted for a day (2026-12-15, the black-flash pass) before
+the merge put it back on the constellation + contents page; the commented block in
+`Hosts/Sisyphus/system.nix` brings it back with `my.grub.theme = "rainglass"`. ⚠
+Plymouth's script plugin stacks monitors **centred on one canvas**, not side by
+side, so one sprite covers both.
+
+**Plymouth → SDDM** is a hand-over now (`Modules/Boot/sddm.nix`), whatever the
+theme: SDDM can't talk to Plymouth, so NixOS used to quit it (clearing the screen)
+before X started. Copied from NixOS's GDM module: the display manager *conflicts*
+with `plymouth-quit`, runs `plymouth deactivate` before and `plymouth quit
+--retain-splash` after it starts, and SDDM's Xorg (`-background none`) keeps the
+splash's last frame up until the greeter (or, on Sisyphus, the autologin's black
+veil) maps. `plymouth-quit` is out of multi-user.target's wants, or a `switch`
+would stop the display manager to start it. ⚠ Not yet seen on hardware; on Elektra
+(NVIDIA) the X driver may not keep the frame, which is no worse than before.
 
 ### Seeing a theme without rebooting
 

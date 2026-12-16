@@ -462,18 +462,37 @@ same squared, geometric shapes.
 
 ### What it does
 
-- **Drift**: the same slow wander as the desktop, on every monitor, from
-  `my.rainglass.drift` (off if `drift.enable` is). No spring and no window
-  check: a lock has no windows, and the wander starts at the middle of its
-  swing (sin 0) as the lock fades in from dark, so it eases out from centre by
-  itself. Until 2026-12-08 this followed the mouse (exactly, since a session
-  lock holds the pointer); it changed with the desktop's.
+- **Drift**: **exactly the desktop's**, so locking and unlocking never jump the
+  picture (2026-12-15, rock: "the img is jumping"). Before locking it reads
+  `rainglass status`, which now carries each monitor's spring (`springs`), the
+  rain clock (`sim`, with `at`) and `waveOn`; it starts every monitor from there
+  and runs the desktop's own spring toward the same target: the wander where the
+  desktop shows it, the middle where the desktop holds still (windows open on
+  that monitor, rain off, drift off). Both programs run the wander on the **wall
+  clock** (`driftT = Date.now() / 1000`), so they agree on the swing at every
+  moment, and the desktop, still running underneath, is in the same place when
+  the lock lets go. With rainglass not running the lock holds still, as the
+  desktop does. It used to start its own wander from the middle at sin 0 while
+  the desktop kept swinging: a jump in, and another out. Checked headless: the
+  two springs agree to within the sampling gap, and the drops start on the
+  desktop's clock.
 - **Rain**: `my.rainglass`'s values, always raining, already on the glass when
-  it fades in (the desktop behind was most likely raining too). Presets and
+  it fades in (the desktop behind was most likely raining too), on the desktop's
+  rain clock, so the drops on the glass carry straight on. Presets and
   `rainglass set` don't reach it: it is a different program. Lightning follows
   `my.rainglass.lightning`.
-- **Wallpaper**: read once when it locks. If skwd says nothing within 1.5 s it
-  comes in over a dark gradient, still raining.
+- **Wallpaper**: read once, **before it locks** (2026-12-15). The pictures are
+  found and decoded off screen first (`preload`, into Qt's pixmap cache), and
+  the desktop's drift is read (`rainglass status`); once both are in
+  (`picturesReady`) it arms — *Arriving*, below — so the lock's first frame is
+  already the wallpaper, where the desktop had it. It used to lock at once and
+  sit near-black until skwd answered and the picture decoded, the black flash on
+  Mod+L. ⚠ **`armDeadline` arms regardless** after `Lock.armMaxMs` (900 ms), and
+  a picture not ready by then comes in late, over a dark gradient, still
+  raining. The surface and the preload must ask for the same url, size and fill
+  mode (`urlOf`/`sizeFor`/`fillFor`), or the cache misses. (Main and this branch
+  both built a preload on 2026-12-15; the merge kept one — `armDeadline`'s —
+  and folded main's wait for the drift into it.)
 - **Keys**: type; Enter checks; Esc clears; Backspace (Ctrl+Backspace clears).
   Nothing typed is ever drawn, only a dot per character.
 - **Wrong password**: the dots turn red, shake, and fade; the line flashes red.
@@ -554,6 +573,7 @@ has the password, so this is what opens it.
 | What happens | Exit | Then |
 |---|---|---|
 | Right password | 0 | the dissolve is asked for, then `lock.locked = false`, **then** quit. Done |
+| skwd or the decode is slow | | The lock is taken within `Lock.armMaxMs` (900 ms) anyway (`armDeadline`); the picture follows when it can |
 | The compositor refuses the lock (another locker holds it) | 3 | `SuccessExitStatus=3`: the screen is locked anyway. Done |
 | It crashes while locked | anything else | niri keeps the session **locked and blank**, and takes a new lock client over a dead one ("replacing existing dead lock"). `Restart=on-failure`, 250 ms: the rain lock is back |
 | It keeps crashing (4 starts in 30 s) | | The unit fails; `OnFailure=rainlock-fallback.service` runs `noctalia msg session lock`, noctalia's own lock screen |
@@ -706,6 +726,15 @@ the same code with the Quickshell parts cut away.
   F2 or a click cycles the session when there is more than one; SLEEP · RESTART
   · OFF sit bottom-right, each drawn only if SDDM says it can do it.
 
+**No black at either end** (2026-12-15). The wallpaper `Image` is
+**synchronous**, so the window's first frame has the picture (it used to show
+the window's `#06080b` until an asynchronous load finished, then snap in);
+`greeter-wall.sh` shrinks the copy to fit 3840x2160 to keep that quick. Before
+it, Xorg's `-background none` keeps Plymouth's last frame (`Modules/Boot/sddm.nix`);
+after it, niri's `wallpaper-bridge` shows the same copy until skwd is up
+(`Claude/niri.md` → Startup Sequence). The one black left is the hand-over itself:
+X stops and niri takes the screen on its own VT, which an X11 greeter can't avoid.
+
 ### The wallpaper, and why it needs a copy
 
 ⚠ **The greeter runs as the `sddm` user and `/home/rock` is `0700`**, so it
@@ -751,6 +780,26 @@ appear, because there is no SDDM to ask.
 
 `my.grub.theme = "rainglass"` dresses the boot menu to match: the rain, the
 machine's name in Anurati, letter-spaced Orbitron Light for everything else.
+
+**Rebased on grub2-themes (2026-12-15).** The first build was laid out from
+scratch (entries hugging the left of a wide grey bar, no icons, a flat
+countdown block) and read as home-made. The layout is now
+**vinceliuice/grub2-themes**' — the "Tela" family; Vimix, Stylish and WhiteSur
+are the same `theme.txt` with another picture — so only the picture, the title
+and the type are ours. `grub.nix` pins that repo to a commit and copies **just**
+its white icons (`icons/<class>.png`, picked by each entry's `--class`), the
+three highlight slices (`select_*.png`) and the key-hint footer (`info.png`).
+Not its flake (it imports its own nixpkgs master), not its `install.sh` (it
+edits `/etc/default/grub`), and **not its `.pf2` fonts** — install-grub loads
+every `.pf2` in the theme folder at boot. The 1080p assets are the ones its own
+ultrawide variant uses. The profile entries `grub.nix` writes carry
+`--class nixos` / `--class submenu` so *System Select* gets icons too; an entry
+with no class gets none.
+
+`gfxmodeEfi` is `"2560x1080,auto"` while this theme is on: `auto` lets the
+firmware pick a mode, possibly a smaller one, which crops the picture and
+enlarges everything. ⚠ Previews were booted in QEMU at **1920x1080** — its
+VBE would not offer 2560x1080 — so the real panel is still to be seen.
 
 ⛔ **GRUB has no shaders and cannot animate anything.** A gfxmenu theme is a
 static picture with text laid over it. So:

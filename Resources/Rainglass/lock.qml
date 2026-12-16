@@ -165,7 +165,7 @@ ShellRoot {
     }
 
     function takeLock() {
-        if (lockTaken) return;
+        if (lockTaken || unlocking) return;
         lockTaken = true;
         lockGuard.stop();
         lock.locked = true;
@@ -291,9 +291,11 @@ ShellRoot {
 
             // This monitor's share of the drift, as shell.qml's surfaces work
             // it out: y flipped for the shader, and x divided by the width so
-            // both axes travel the same number of pixels.
-            readonly property point shift: Qt.point(root.driftTravel * root.waveX * surf.height / Math.max(1, surf.width),
-                                                    -root.driftTravel * root.waveY)
+            // both axes travel the same number of pixels. `root.springs` holds
+            // where this monitor's view is, the desktop's way (see "drift").
+            readonly property var spring: root.springs[surf.screen ? surf.screen.name : ""] || [0, 0, 0, 0]
+            readonly property point shift: Qt.point(root.driftTravel * spring[0] * surf.height / Math.max(1, surf.width),
+                                                    -root.driftTravel * spring[1])
 
             // ── wallpaper + rain ────────────────────────────────────────────
             Item {
@@ -427,7 +429,7 @@ ShellRoot {
                     property real uFlash: root.flash
                     property real uMix: 0
                     property point uShift: surf.shift
-                    property real uDepth: Defaults.driftDepth
+                    property real uDepth: root.desktop ? root.desktop.driftDepth : Defaults.driftDepth
                 }
 
                 // A soft shade behind the clock so it reads on a bright picture.
@@ -827,14 +829,83 @@ ShellRoot {
     }
 
     // ── drift ────────────────────────────────────────────────────────────────
-    // The same slow wander as the desktop (my.rainglass.drift), every monitor
-    // on one path. It starts at the middle of its swing (sin 0), so the view
-    // eases out from centre with no spring needed; the desktop's spring is
-    // there for its windows, and a lock has none.
-    readonly property real driftTravel: Defaults.drift ? Defaults.driftTravel : 0
-    property real driftT: 0
+    // The lock shows the view EXACTLY where the desktop has it, and moves it
+    // exactly as the desktop would, so neither locking nor unlocking jumps the
+    // picture (rock, 2026-12-15: "the img is jumping").
+    //
+    //   - The wander runs on the wall clock in both programs (shell.qml's
+    //     driftT), so both compute the same swing at the same moment.
+    //   - Each monitor starts from the desktop's own spring state (`rainglass
+    //     status` → springs), and follows the same spring toward the same
+    //     target: the wander where the desktop shows it, the middle where it
+    //     holds still (windows open there, rain off or drying, drift off).
+    //   - With the desktop rain not running there is nothing to match, so the
+    //     lock holds still too: the desktop is showing skwd's picture unmoved.
+    //
+    // Before this the lock started its own wander from the middle at sin 0
+    // and the desktop kept swinging underneath: a jump in, and another out.
+    property var desktop: null          // `rainglass status`, or null
+    property bool desktopDone: false
+    readonly property real driftTravel: desktop ? desktop.driftTravel : Defaults.driftTravel
+    readonly property real driftPeriod: desktop ? desktop.driftPeriod : Defaults.driftPeriod
+    readonly property real driftSettle: desktop ? desktop.driftSettle : Defaults.driftSettle
     property real waveX: 0
     property real waveY: 0
+    // name → [ox, oy, vx, vy], replaced every tick (a new object, so bindings see it).
+    property var springs: ({})
+
+    // Whether the desktop shows the wander on this monitor right now.
+    function wandering(name) {
+        return desktop !== null && desktop.drift && desktop.waveOn >= 1
+            && (!desktop.driftDesktopOnly || (desktop.covered || []).indexOf(name) < 0);
+    }
+
+    Process {
+        command: Lock.desktopCmd
+        running: true
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const d = JSON.parse(text || "{}");
+                    // Not running answers {"raining": false, "running": false}.
+                    if (d && d.springs) {
+                        root.desktop = d;
+                        root.springs = d.springs;
+                        // Carried forward by however long the answer took
+                        // (qs ipc starts a process), so the drops line up.
+                        if (typeof d.sim === "number")
+                            root.sim = d.sim + Math.max(0, (Date.now() - (d.at || Date.now())) / 1000) * (d.speed || 1);
+                    }
+                } catch (e) { console.warn("rainlock: could not read rainglass status:", e); }
+                root.desktopDone = true;
+            }
+        }
+        stderr: SplitParser { onRead: line => console.warn(line) }
+        onExited: root.desktopDone = true
+    }
+
+    // The desktop's spring (shell.qml, win → onTicked), one step for every monitor.
+    function stepSprings(dt) {
+        const k = 5 / Math.max(0.05, driftSettle);
+        const n = Math.max(1, Math.ceil(dt * 480)), h = dt / n;
+        const out = {};
+        for (let s = 0; s < Quickshell.screens.length; s++) {
+            const name = Quickshell.screens[s].name;
+            const on = wandering(name) ? 1 : 0;
+            const tx = waveX * on, ty = waveY * on;
+            let [ox, oy, vx, vy] = springs[name] || [0, 0, 0, 0];
+            if (tx === 0 && ty === 0 && Math.abs(ox) + Math.abs(oy) < 1e-4 && Math.abs(vx) + Math.abs(vy) < 1e-4) {
+                out[name] = [0, 0, 0, 0];
+                continue;
+            }
+            for (let i = 0; i < n; i++) {
+                vx += (k * k * (tx - ox) - 2 * k * vx) * h; ox += vx * h;
+                vy += (k * k * (ty - oy) - 2 * k * vy) * h; oy += vy * h;
+            }
+            out[name] = [ox, oy, vx, vy];
+        }
+        springs = out;
+    }
 
     // ── rain: rock's my.rainglass look, always raining ──────────────────────
     // Already on the glass when the lock fades in: the desktop behind was most
@@ -860,13 +931,13 @@ ShellRoot {
             const now = Date.now();
             const dt = Math.min(0.1, (now - last) / 1000);
             last = now;
-            root.sim += dt * Defaults.speed;
-            if (root.driftTravel !== 0) {
-                root.driftT += dt;
-                const w = 2 * Math.PI / Math.max(1, Defaults.driftPeriod);
-                root.waveX = 0.85 * Math.sin(w * root.driftT);
-                root.waveY = 0.6 * Math.sin(w * root.driftT / 0.67);
-            }
+            root.sim += dt * (root.desktop ? root.desktop.speed : Defaults.speed);
+            // The wall clock, as shell.qml does it, so the two agree.
+            const t = now / 1000;
+            const w = 2 * Math.PI / Math.max(1, root.driftPeriod);
+            root.waveX = 0.85 * Math.sin(w * t);
+            root.waveY = 0.6 * Math.sin(w * t / 0.67);
+            root.stepSprings(dt);
             if (Defaults.lightning) {
                 root.nextFlash -= dt;
                 if (root.nextFlash <= 0) {
@@ -883,6 +954,7 @@ ShellRoot {
     }
 
     // ── which picture is on each monitor (read once) ─────────────────────────
+    // (Also read once before locking: where the desktop's view is — see "drift".)
     property var sources: ({})
     property bool sourcesDone: false
     property int sourcesTries: 0
@@ -982,9 +1054,11 @@ ShellRoot {
         }
     }
 
-    // Arm as soon as every monitor's picture is decoded (or has none).
+    // Arm as soon as every monitor's picture is decoded (or has none), and
+    // the desktop's drift has been read (see "drift"), so the lock's first
+    // frame has the picture where the desktop had it.
     readonly property bool picturesReady: {
-        if (!sourcesDone) return false;
+        if (!sourcesDone || !desktopDone) return false;
         const all = preload.instances;
         for (let i = 0; i < all.length; i++) if (!all[i].settled) return false;
         return true;
