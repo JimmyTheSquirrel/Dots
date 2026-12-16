@@ -213,6 +213,9 @@ itself; the requests list's Copy works.
 **Then the notifications (1.1):**
 - The first open asks to allow notifications. The *Ready for messages from …* notification
   appears and can be hidden through its channel.
+- ⚠ On a build before 1.4 (*Hold this to hide it*), *Ready for messages* comes back on every
+  app open; that was rock's phone on 2026-12-16. Hold it and switch off *Staying connected*,
+  or update to 1.4.
 - **1.4:** tapping *Ready for messages* opens one switch; turning it off hides it, and a message
   still notifies. The message box's **Hide it** opens the same page, and its line goes when
   you come back with it off. A swipe (Android 13+) stays gone after reopening the app and
@@ -224,8 +227,7 @@ itself; the requests list's Copy works.
   and while the app sits in recents.
 - With the app open: no notification, just the page's pop.
 - The bell in the message box (tap the bar) turns it off and on.
-- Holding the bar and dragging (1.2): a tiny buzz as the half-circle opens and as each part
-  is picked.
+- Holding the bar (1.2): a tiny buzz as the circle opens and as each part is picked.
 - After a restart, a message still arrives without opening the app first.
 - Left an hour with the screen off, a message still arrives. If not, set the app's battery to
   *Unrestricted* (the message box's **Allow**) and try again.

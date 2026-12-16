@@ -1446,14 +1446,15 @@ html.sh-locked, html.sh-locked body { overflow: hidden; }
 
 /* ── Messages (messages.js): rock ⇄ Kit-Kat, on both apps, fleeting. A bar
    in each app's top bar (.ms-fab.ms-bar, in the slot messages.js's `into`
-   names) with the other person's name. Hold it and drag: a half-circle hangs
-   under the top bar (.ms-ring, z 80, with the bar's header lifted over the
-   dimmed page by .ms-over) in three parts, down-left "I love you", down ❤️,
-   down-right "Boop!"; let go anywhere else and it closes. A tap drops .ms-box
-   down from the bar: the last two days (.ms-log) and a line to type one.
-   What comes in pops up under the bar (.ms-pop) and floats away.
-   --ms-under (messages.js) is just below the top bar; the half-circle is
-   drawn in px by messages.js fan(), as its size follows the screen's.
+   names) with the other person's name. Hold it: a circle in the middle of
+   the screen (.ms-ring, z 80, with the bar's header lifted over the dimmed
+   page by .ms-over) in four parts, ✕ on top, "I love you" left, "Boop!"
+   right, ❤️ at the bottom; slide onto one and let go, or let go and tap one
+   (.ms-ring.stay takes the taps). A tap on the bar drops .ms-box down from
+   it: the last two days (.ms-log) and a line to type one. What comes in pops
+   up under the bar (.ms-pop) and floats away. --ms-under (messages.js) is
+   just below the top bar; the circle is drawn in px by messages.js circle(),
+   as its size follows the screen's.
    Claude/messages.md */
 .ms-fab { position: relative; flex: 0 1 auto; min-width: 0; height: 3.4rem;
   display: flex; align-items: center; gap: 0.6rem; padding: 0 1.3rem 0 1rem; border-radius: 1.7rem; border: 0; cursor: pointer;
@@ -1466,7 +1467,7 @@ html.sh-locked, html.sh-locked body { overflow: hidden; }
 .ms-fab.snug { width: 3.4rem; padding: 0; justify-content: center; }
 .ms-fab.snug .ms-bar-name { display: none; }
 .ms-fab.press { transform: scale(0.94); }
-/* held: lit, over the dimmed page, with the half-circle hanging from it */
+/* held: lit, over the dimmed page, while the circle is open */
 .ms-fab.lifted, .ms-fab.unread { color: var(--ag-on-acc); background: var(--ag-accent); }
 .ms-fab.lifted { transform: none; }
 .ms-fab.lifted svg, .ms-fab.unread svg { color: var(--ag-on-acc); }
@@ -1484,12 +1485,14 @@ html.sh-locked, html.sh-locked body { overflow: hidden; }
   font: 700 1.15rem/2rem system-ui, sans-serif; font-style: normal; text-align: center; color: #fff; background: var(--ag-bad);
   box-shadow: 0 0 0 2px var(--ag-surface); }
 .ms-badge[hidden] { display: none; }
-/* hold and drag: the half-circle, three parts */
+/* hold the bar: the circle, four parts */
 .ms-ring { position: fixed; inset: 0; z-index: 80; pointer-events: none; background: rgb(0 0 0 / 0);
   transition: background-color 0.2s; }
 .ms-ring[hidden] { display: none; }
+/* let go with nothing picked: it stays, and takes the taps itself */
+.ms-ring.stay { pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; }
 .ms-ring.open { background: rgb(0 0 0 / 0.66); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
-.ms-fan { position: absolute; width: 0; height: 0; opacity: 0; transform: scale(0.5); transform-origin: 0 0;
+.ms-fan { position: absolute; width: 0; height: 0; opacity: 0; transform: scale(0.6); transform-origin: 0 0;
   transition: transform 0.26s var(--ag-ease), opacity 0.16s; }
 .ms-ring.open .ms-fan { opacity: 1; transform: none; }
 .ms-fan-bg { position: absolute; top: 0; overflow: visible; filter: drop-shadow(0 10px 22px rgb(0 0 0 / 0.5)); }
@@ -1497,28 +1500,19 @@ html.sh-locked, html.sh-locked body { overflow: hidden; }
 .ms-wedge { --c: color-mix(in srgb, var(--ag-accent) 16%, var(--ag-surface)); fill: var(--c); stroke: var(--c); stroke-width: 10; stroke-linejoin: round;
   transition: fill 0.15s, stroke 0.15s, opacity 0.15s, transform 0.18s var(--ag-ease); }
 .ms-wedge.on { fill: var(--ag-accent); stroke: var(--ag-accent); transform: translate(var(--nx), var(--ny)); }
-/* its count's way to the next milestone: a thin arc along its outer edge,
-   filling as it opens (--p, 0–100, from messages.js counts()) */
-.ms-gauge { fill: none; stroke-width: 4; stroke-linecap: round; transition: opacity 0.15s, transform 0.18s var(--ag-ease); }
-.ms-gauge-track { stroke: color-mix(in srgb, var(--ag-text) 14%, transparent); }
-.ms-gauge-fill { stroke: var(--ag-accent); stroke-dasharray: 0 100; transition: stroke-dasharray 0.7s var(--ag-ease) 0.12s; }
-.ms-ring.open .ms-gauge-fill { stroke-dasharray: var(--p, 0) 100; }
-.ms-gauge.zero .ms-gauge-fill { display: none; }
-.ms-gauge.on { transform: translate(var(--nx), var(--ny)); }
-.ms-gauge.on .ms-gauge-track { stroke: color-mix(in srgb, var(--ag-on-acc) 22%, transparent); }
-.ms-gauge.on .ms-gauge-fill { stroke: var(--ag-on-acc); }
+/* ✕ on top only closes: no accent, even picked */
+.ms-wedge.close { --c: color-mix(in srgb, var(--ag-text) 9%, var(--ag-surface)); }
+.ms-wedge.close.on { fill: color-mix(in srgb, var(--ag-text) 26%, var(--ag-surface)); stroke: color-mix(in srgb, var(--ag-text) 26%, var(--ag-surface)); }
 .ms-way { position: absolute; z-index: 1; display: grid; place-items: center; pointer-events: none; color: var(--ag-text);
   transform: translate(-50%, -50%); transition: transform 0.18s var(--ag-ease), opacity 0.15s; }
 .ms-way.on { transform: translate(calc(-50% + var(--nx)), calc(-50% + var(--ny))) scale(1.12); }
-.ms-ring.picking .ms-wedge:not(.on), .ms-ring.picking .ms-way:not(.on), .ms-ring.picking .ms-gauge:not(.on) { opacity: 0.5; }
-.ms-face { display: block; font-size: calc(3.2rem * var(--fk, 1) * var(--sk, 1)); line-height: 1.1; transition: color 0.15s; }
-.ms-way.word .ms-face { font: 700 calc(2.1rem * var(--fk, 1) * var(--sk, 1))/1.25 "Shop Script", cursive; white-space: nowrap; color: var(--ag-accent); }
+.ms-ring.picking .ms-wedge:not(.on), .ms-ring.picking .ms-way:not(.on) { opacity: 0.5; }
+.ms-face { display: block; font-size: calc(3.8rem * var(--fk, 1) * var(--sk, 1)); line-height: 1.1; transition: color 0.15s; }
+.ms-way.word .ms-face { font: 700 calc(2.7rem * var(--fk, 1) * var(--sk, 1))/1.25 "Shop Script", cursive; white-space: nowrap; color: var(--ag-accent); }
 .ms-way.word.on .ms-face { color: var(--ag-on-acc); }
-/* the count under each: "37 · next 50" */
-.ms-n { display: block; margin-top: 0.3rem; white-space: nowrap; font-size: calc(1.1rem * var(--fk, 1) * var(--sk, 1)); font-weight: 600; letter-spacing: 0.02em; line-height: 1.2;
-  font-variant-numeric: tabular-nums; color: var(--ag-text-dim); transition: color 0.15s; }
-.ms-n[hidden] { display: none; }
-.ms-way.on .ms-n { color: color-mix(in srgb, var(--ag-on-acc) 80%, transparent); }
+.ms-way.close .ms-face { color: var(--ag-text-dim); }
+.ms-way.close.on .ms-face { color: var(--ag-text); }
+.ms-way.close svg { display: block; width: calc(3rem * var(--fk, 1) * var(--sk, 1)); height: calc(3rem * var(--fk, 1) * var(--sk, 1)); }
 /* what was sent lifts off */
 .ms-fly { position: fixed; z-index: 91; font-size: 3rem; line-height: 1; white-space: nowrap; pointer-events: none;
   transform: translate(-50%, -50%); animation: ms-fly 1.2s var(--ag-ease) forwards; }
@@ -1624,7 +1618,7 @@ svg.ms-fly { width: 2.6rem; height: 2.6rem; color: var(--ag-accent); }
 .ms-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) {
   .ms-fab.unread::after, .ms-fab.booped, .ms-pop.boop.show span { animation: none; }
-  .ms-fab, .ms-pop, .ms-pop.away, .ms-box, .ms-ring, .ms-fan, .ms-wedge, .ms-way, .ms-gauge, .ms-gauge-fill, .ms-cheer-note, .ms-cheer-note.away { transition: none; }
+  .ms-fab, .ms-pop, .ms-pop.away, .ms-box, .ms-ring, .ms-fan, .ms-wedge, .ms-way, .ms-cheer-note, .ms-cheer-note.away { transition: none; }
 }
 
 @keyframes ag-blink { 50% { opacity: 0.35; } }

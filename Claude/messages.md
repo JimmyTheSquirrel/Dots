@@ -5,14 +5,15 @@
 **Client:** `Resources/Glance/messages.js` (one script, BOTH apps) · styles in
 `Resources/Glance/cards.css` (`.ms-*`, tokens)
 **Where:** **a bar in the top bar**, on every view, of both apps: her MarsBar (`marsbar:1111`)
-and rock's Asgard app (`asgard:8888`). Holding it opens a half-circle under the bar.
+and rock's Asgard app (`asgard:8888`). Holding it opens a circle in the middle of the screen.
 **Built:** 2026-12-11
 
 Her request (2026-12-08): *"a lil floating icon in the bottom left of the screen that can be
 pressed"* to message each other. rock: *"just a msg to show when the app is open so we can msg
 each other stuff, need to be able to send ❤️ emojis and stuff"*. Then (rock, 2026-12-11: *"do
 the push notifications"*) the **phone apps** put them in Android's notifications while they're
-shut (*Phone notifications*, below). ⚠ **Not yet run on a phone.**
+shut (*Phone notifications*, below). rock's phone runs a pre-1.4 build (2026-12-16: its *Ready for
+messages* shows); the rest is not yet checked on a phone.
 
 ⭐ **Fleeting, not a chat** (rock, 2026-12-11): the first build was a chat sheet with bubbles,
 days, *Seen* and *Take it back*, and rock found it *"too formal"*. He asked for *"a little popup
@@ -52,40 +53,47 @@ rock's phone ──► asgard:8888/msg-api/* ──► asgard-app.py ──┘
     button). Kit-Kat's top bar is tight at 360 px (most Samsungs), both at 320; from 384 px
     everything shows. Measured again whenever the bar's room changes (a rotation, *12:52 PM*
     being wider than *1:52 AM*), by a `ResizeObserver` that waits a frame, so it never loops.
-- **Hold it and drag** (`.ms-ring`; rock, 2026-12-16: *"the selection is in a semi circle like
-  design to pick what we send after holding that down"*): after 240 ms held, or as soon as the
-  finger moves 12 px, the page dims, the bar lights up in the accent (its header is lifted over
-  the dim, `.ms-over`), and **a half-circle hangs under the top bar** in three parts
-  (`.ms-fan`):
-  - **down-left** *I love you* · **down** ❤️ · **down-right** *Boop!* (the words in the
-    handwriting font).
-  - It goes by **the direction of the drag** from where the finger went down (`wayOf()`, with
-    the angle bands in `WAYS`: a third each, right 0–60°, down 60–120°, left 120–180°, and a
-    slide along the bar counts too, up to 40° above level). Once the finger is 30 px out (less towards a near
-    edge of the screen: `reach()`), that part fills with the accent and steps out, and the
-    phone gives a tiny buzz. Let go to send it.
-  - **Up, or not far enough, is nothing, and letting go there closes it** (rock, 2026-12-16:
-    "it should just auto close when you let go if nothing has been selected").
+- **Hold it: a circle in the middle of the screen** (`.ms-ring`; Kit-Kat, 2026-12-16: *"the
+  circle in the middle with the top side of the circle being the close but to open the menu
+  its holding down the top little bar"*; rock: the same on his). After 240 ms held, or as
+  soon as the finger moves 12 px, the page dims, the bar lights up in the accent (its header
+  is lifted over the dim, `.ms-over`) and the circle opens in **four parts** (`.ms-fan`):
+  - **✕ on top** (grey: it only closes), **I love you** left, **Boop!** right (the words in
+    the handwriting font), **❤️ at the bottom**. `WAYS` in `messages.js`, each a quarter
+    round its `at`.
+  - **Slide onto a part and let go** to send it. It goes by **where the finger is**
+    (`wayAt()`): in that part's quarter, from a little way into the hole in the middle to
+    28 px past its edge (`REACH`, so an overshoot still counts). The part under the finger
+    fills with the accent and steps out, with a tiny buzz. Letting go on ✕ closes.
+  - **Let go on no part and it stays open** (`stay()`, `.ms-ring.stay`, which takes the taps
+    itself): **tap a part** to send it, or **✕, the middle or anywhere else** to close; so do
+    a press on the top bar (which then does nothing else), Esc, and the phone's **back
+    button** (it pushes a history entry, `{msRing: 1}`, and takes it back on any close; its
+    own step back is skipped, `ui.backing`). A tap's `touchend` is cancelled, or the
+    browser's click after it would land on the page under the closing circle.
   - What was sent lifts off and fades (`.ms-fly`).
-  - `fan()` draws it each time it opens: SVG ring segments (corners rounded by a stroke of
-    their own colour, tinted with the accent), as wide as the phone allows (a 168 px radius
-    at most), centred under the finger and moved in to fit. Its geometry is px for that reason.
-    On a phone narrower than ~350 px the words and counts shrink with it (`--fk`).
-  - ⚠ **Nothing may touch the arc or a part's edge** (rock: *"make sure the numbers don't hit
-    that line"*). `settle()` places each word and its count after they're drawn: it measures
-    the word (or heart) and the count as two boxes, 3 px bigger all round (emoji and the
-    handwriting draw past their boxes) and 12% bigger again (a picked part grows), and tries
-    spots from the middle of the part outwards until both clear the arc by 8 px, the gap round
-    the middle and the part's sides by 6; where no spot does, the part's text is a size
-    smaller (`--sk`, ×0.9 a step) and it tries again. A count from 10,000 is written *10k*
-    (`short()`). It runs again whenever a count changes and once the fonts load. Checked on
-    both apps at 320, 360, 384, 393, 412, 430 and 1280 px, every part picked and not, with
-    counts of 9/12/37 and 1,234/523/10,000: nothing nearer an edge than 10 px. And on ten
-    phones (Galaxy S8, S9+, S24, iPhone SE, 15 Pro Max, Pixel 5, 7; three of them on their
-    side): it stays on the screen, picks the part dragged to and closes every time.
-  - Before this it was a full ring round the button (up ❤️, left, right, and once a fourth,
-    down ✕ Close, with a puck following the finger): in git at `f9dae70`. From her corner,
-    *I love you* meant dragging to 13 px from the screen's left edge.
+  - `circle()` draws it each time it opens, and again on a rotation: SVG quarter rings
+    (corners rounded by a stroke of their own colour, tinted with the accent), in the middle
+    of the screen (lower on a short one, so it clears the top bar), as big as the phone
+    allows (a 176 px radius at most, 148 on a 320 px phone, about 120 on a phone on its
+    side). Its geometry is px for that reason, and the words scale with it (`--fk`).
+  - ⚠ **Nothing may touch a part's edge** (rock, of the counts the half-circle had: *"make
+    sure the numbers don't hit that line"*). `settle()` places each word after it's drawn: it
+    measures it 3 px bigger all round (emoji and the handwriting draw past their boxes) and
+    12% bigger again (a picked part grows), and tries spots from the middle of its part
+    outwards until it clears the outer edge by 12 px, the hole and the sides by 8; where no
+    spot does, it is a size smaller (`--sk`, ×0.9 a step) and it tries again. So *I love you*
+    comes out a little smaller than *Boop!*. It runs again once the fonts load. Checked on
+    both apps on six phones (Galaxy S9+ and S8, Pixel 7, iPhone 15 Pro Max, and a Galaxy S8
+    and an iPhone SE on their side), every part picked and not: no word nearer an edge than
+    12 px; and every way in and out (slide and let go, slide past an edge, slide onto ✕, let
+    go and tap a part, ✕, outside, the middle, the bar, Back) did what it says, with no click
+    reaching the page.
+  - Before: for a day (2026-12-16) a half-circle hung under the bar, picked by the direction
+    of the drag (down-left, down, down-right), with the counts on it (in git at `6575665`);
+    before that a full ring round the button, once with a fourth part, down ✕ Close, which
+    went because it looked as if you had to pick it (in git at `f9dae70`). From her old
+    corner button, *I love you* meant dragging to 13 px from the screen's left edge.
   - These are plain messages (`❤️`, `I love you`, `Boop!`), so the other side shows them like
     any other. `WAYS` in `messages.js` is the list. The phone notifications send the same
     *I love you* (`Notify.LOVE`). A typed *boop* counts too (`BOOP_RE`).
@@ -111,7 +119,7 @@ rock's phone ──► asgard:8888/msg-api/* ──► asgard-app.py ──┘
   12 s, an emoji-only one (drawn big), an *I love you* or a *Boop!* (in the handwriting font)
   4.5 s. Tap it to skip.
 - **Read** means popped up, or shown in the open box, on a phone that's looking (the page
-  visible, the half-circle shut). That is what clears the other phone's count and this phone's
+  visible, the circle shut). That is what clears the other phone's count and this phone's
   notification.
 - **Opening the app** pops up what came while it was shut: the **last five** unread ones. Older
   ones are just marked read as those pop.
@@ -120,28 +128,28 @@ rock's phone ──► asgard:8888/msg-api/* ──► asgard-app.py ──┘
   both phones. A **boop** squishes and wobbles the other phone's bar (`.booped`) and buzzes
   it. None of it under *reduce motion*, which also turns off the other animations (the buzz
   stays).
-- **The counts: hearts, I love yous and boops** (Kit-Kat's request, 2026-12-16, hearts as
-  *"a secret feature"*; rock the same day: one count *for you both*, and then boops and I love
-  yous too, **each its own**). Every message either of them sends counts one towards each of
+- **The counts: hearts, I love yous and boops**, **a secret** (Kit-Kat's request, 2026-12-16,
+  hearts as *"a secret feature"*; rock the same day: one count *for you both*, and then boops
+  and I love yous too, **each its own**). Every message either of them sends counts one towards each of
   the three it is, however many it holds:
   - a **heart**: `HEART_RE` in `messages.py`, ❤ ♥ ❣ and the coloured and sparkly hearts,
     **not** 💔, and not the faces (😘 🥰 😍);
   - an **I love you**: `LOVE_RE`, *I love you* (or *u*) anywhere, or a message starting
     *love you* / *love ya*; not *I love your …*;
   - a **boop**: `BOOP_RE`, *boop* (*booop* …) anywhere.
-  So *I love you ❤️* is one I love you and one heart. They are `KINDS` in `messages.py`;
-  `WAYS[…].kind` ties each part of the half-circle to one.
-  - **Shown only while the bar is held** (rock: *"when we hold down it shows up there the next
-    milestone for each / where we're at"*): under each part's word, *37 · next 50*, and a thin
-    arc along its outer edge fills from the last milestone to the next (`counts()`, the
-    snapshot's `counts: {heart|love|boop: {n, last, next}}`). Nowhere else.
+  So *I love you ❤️* is one I love you and one heart. They are `KINDS` in `messages.py`.
+  - ⭐ **No number is shown anywhere** and the snapshot doesn't carry them: only `cheer`, the
+    last milestone of each, comes down. For a day they were shown on the half-circle while the
+    bar was held (*37 · next 50*, an arc filling to the next milestone; rock's ask), then rock:
+    *"she did want that to be hidden, that's on me"*. Don't show them again without asking
+    (the code is in git at `6575665`).
   - At **10, 20, 50, 100, 200, 500, 1000, 2000, 5000 …** of any of them both phones set off
     **fireworks** (a canvas over everything, the last rocket bursting into a heart) and a note
     in the lower middle, *100 / hearts ❤️* (or *I love yous*, *boops*) */ sent between you
     two*, for 6.5 s or until tapped. The server keeps the last milestone of each (`cheer`).
   - Each phone goes off **once** per milestone of each (`localStorage["ms-cheer"]` for hearts,
     `"ms-cheer-love"`, `"ms-cheer-boop"`), a moment after the message that got there, once
-    nothing is popping up and the half-circle is shut (`milestone()`, `cheer()` in
+    nothing is popping up and the circle is shut (`milestone()`, `cheer()` in
     `messages.js`); two at once go one after the other. One that's over two days old when a
     phone first sees it (a fresh install) is only noted. Under *reduce motion* the note shows
     without the fireworks.
@@ -165,7 +173,7 @@ and requests still say *Rock* / *Kit-Kat*.
 
 | | |
 |---|---|
-| `GET /state` | `{sid, v, msgs: [{id, n, by, text, at}], read: {who: n}, counts: {heart\|love\|boop: {n, last, next}}, cheer: {heart\|love\|boop: {m, at}}}` |
+| `GET /state` | `{sid, v, msgs: [{id, n, by, text, at}], read: {who: n}, cheer: {heart\|love\|boop: {m, at}}}`, never the counts (a secret, kept in `state.json`) |
 | `GET /events` | SSE: `state` on connect and after every change, `ping` every 15 s |
 | `POST /send {id, by, text}` | adds one; `n` is a running number the server hands out |
 | `POST /read {by, n}` | *by has seen everything up to n*. Only ever moves forward |
@@ -244,6 +252,11 @@ What it costs, as told to rock before it was built:
     started the service again and re-posted it, so a swipe never stuck. A start while it is
     already in the foreground needs no second `startForeground`; Android only asks one that
     isn't. `setOngoing(true)` is gone, so Android 13 lets it be swiped too.
+  - ⚠ **Back on every app open?** Then the phone runs a build from **before 1.4**: its text
+    says *Hold this to hide it* (1.4's says *Tap to hide this*). rock's phone did, 2026-12-16.
+    Update it (the app's **Settings** card, once Asgard has 1.4), or, on any build, **hold the
+    notification and switch off *Staying connected*** — that hides it for good and messages
+    still come.
   - ⚠ **No app can start it hidden.** Android raises a foreground service's channel to LOW the
     first time it posts, whether the app made it MIN (it was) or NONE, unless the **user** has
     set the channel's importance since. So it has to be her switch; don't try a new channel at
@@ -275,7 +288,7 @@ allowed, unrestricted, link}`):
   with it off, the app's `onResume` has the box look again and the line goes. It comes after
   the two above: notifications that work matter more than a quiet shade.
 - The first open of the new build asks for notification permission once (Android 13+).
-- The half-circle's buzz is `navigator.vibrate`, which a WebView ignores without the `VIBRATE`
+- The circle's buzz is `navigator.vibrate`, which a WebView ignores without the `VIBRATE`
   permission (1.2 has it; no prompt).
 
 The Android parts:

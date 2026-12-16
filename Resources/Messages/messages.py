@@ -45,9 +45,10 @@ adds one to each of `counts` it is (KINDS: a heart in it, an "I love you" in
 it, a boop in it), kept on disk. At 10, 20, 50, 100, 200, 500, 1000, …
 (`milestone()`) that kind's `cheer` becomes {m, at}, and both apps set off
 fireworks and "100 hearts" once. The counts outlive the two days: forgetting
-a message doesn't take its heart away. The snapshot carries each as
-`counts: {kind: {n, last, next}}`, which the apps show only while the bar is
-held (rock: "the next milestone for each … where we're at").
+a message doesn't take its heart away. They are a secret, as she first
+asked: the snapshot carries only `cheer`, never `counts`, and no app shows a
+number (rock had them shown while the bar was held for a day, 2026-12-16,
+then: "she did want that to be hidden, that's on me").
 
 Each message gets `n`, a number that only goes up, so "read up to n" means
 the same thing on both phones whatever has been removed or forgotten since.
@@ -172,13 +173,6 @@ def milestone(count):
         best = m
 
 
-def next_milestone(count):
-    """The first milestone above count."""
-    for m in milestones():
-        if m > count:
-            return m
-
-
 def load():
     global _state
     try:
@@ -253,12 +247,9 @@ def sweeper():
 
 
 def snapshot():
-    counts = {}
-    for k in KINDS:
-        n = int(_state["counts"].get(k) or 0)
-        counts[k] = {"n": n, "last": milestone(n), "next": next_milestone(n)}
+    # never `counts`: they are a secret (see the top)
     return {"sid": _state["sid"], "v": _state["v"], "msgs": _state["msgs"], "read": _state["read"],
-            "cheer": _state["cheer"], "counts": counts}
+            "cheer": _state["cheer"]}
 
 
 def changed():
