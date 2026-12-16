@@ -100,24 +100,34 @@ rock's phone ──► asgard:8888/msg-api/* ──► asgard-app.py ──┘
   both phones. A **boop** squishes and wobbles the other phone's bar (`.booped`) and buzzes
   it. None of it under *reduce motion*, which also turns off the other animations (the buzz
   stays).
-- **The secret heart count** (Kit-Kat's request, 2026-12-16; rock: *both of you together*):
-  every message either of them sends **with a heart in it** counts one, however many hearts
-  it holds. At **10, 20, 50, 100, 200, 500, 1000, 2000, 5000 …** both phones set off
-  **fireworks** (a canvas over everything, the last rocket bursting into a heart) and a note in
-  the lower middle, *100 / hearts ❤️ / sent between you two*, for 6.5 s or until tapped. The
-  count is **never shown anywhere**: the server keeps it (`hearts` in `state.json`) and sends
-  only the last milestone (`cheer: {m, at}`).
-  - A heart is `HEART_RE` in `messages.py`: ❤ ♥ ❣ and the coloured and sparkly hearts, **not**
-    💔, and not the faces (😘 🥰 😍) or a plain *I love you*, which still float hearts up but
-    don't count.
-  - Each phone goes off **once** per milestone (`localStorage["ms-cheer"]`), a moment after
-    the heart that got there, once nothing is popping up and the half-circle is shut (`milestone()`,
-    `cheer()` in `messages.js`). One that's over two days old when a phone first sees it (a
-    fresh install) is only noted. Under *reduce motion* the note shows without the fireworks.
-  - It started counting on 2026-12-16 from the hearts still kept then (two days' worth), and
-    forgetting a message doesn't take its heart off. To peek, on Asgard:
-    `sudo grep -o '"hearts":[0-9]*' /var/lib/private/messages/state.json` (it's a surprise, so don't show it
-    in the apps).
+- **The counts: hearts, I love yous and boops** (Kit-Kat's request, 2026-12-16, hearts as
+  *"a secret feature"*; rock the same day: one count *for you both*, and then boops and I love
+  yous too, **each its own**). Every message either of them sends counts one towards each of
+  the three it is, however many it holds:
+  - a **heart**: `HEART_RE` in `messages.py`, ❤ ♥ ❣ and the coloured and sparkly hearts,
+    **not** 💔, and not the faces (😘 🥰 😍);
+  - an **I love you**: `LOVE_RE`, *I love you* (or *u*) anywhere, or a message starting
+    *love you* / *love ya*; not *I love your …*;
+  - a **boop**: `BOOP_RE`, *boop* (*booop* …) anywhere.
+  So *I love you ❤️* is one I love you and one heart. They are `KINDS` in `messages.py`;
+  `WAYS[…].kind` ties each part of the half-circle to one.
+  - **Shown only while the bar is held** (rock: *"when we hold down it shows up there the next
+    milestone for each / where we're at"*): under each part's word, *37 · next 50*, and a thin
+    arc along its outer edge fills from the last milestone to the next (`counts()`, the
+    snapshot's `counts: {heart|love|boop: {n, last, next}}`). Nowhere else.
+  - At **10, 20, 50, 100, 200, 500, 1000, 2000, 5000 …** of any of them both phones set off
+    **fireworks** (a canvas over everything, the last rocket bursting into a heart) and a note
+    in the lower middle, *100 / hearts ❤️* (or *I love yous*, *boops*) */ sent between you
+    two*, for 6.5 s or until tapped. The server keeps the last milestone of each (`cheer`).
+  - Each phone goes off **once** per milestone of each (`localStorage["ms-cheer"]` for hearts,
+    `"ms-cheer-love"`, `"ms-cheer-boop"`), a moment after the message that got there, once
+    nothing is popping up and the half-circle is shut (`milestone()`, `cheer()` in
+    `messages.js`); two at once go one after the other. One that's over two days old when a
+    phone first sees it (a fresh install) is only noted. Under *reduce motion* the note shows
+    without the fireworks.
+  - They started counting from the messages still kept when each count first ran (two days'
+    worth; the hearts' count was briefly a lone `hearts`, which `load()` moves into
+    `counts`), and forgetting a message doesn't take its count off.
 
 The names come from the page: `loadScript("messages.js", { api: "msg-api", who: "Kit-Kat", them:
 "Rock", call: "My Honey ❤️", into: "tb-msg" })` in MarsBar's `app.js`, the other way round in rock's
@@ -135,7 +145,7 @@ and requests still say *Rock* / *Kit-Kat*.
 
 | | |
 |---|---|
-| `GET /state` | `{sid, v, msgs: [{id, n, by, text, at}], read: {who: n}, cheer: {m, at}}` |
+| `GET /state` | `{sid, v, msgs: [{id, n, by, text, at}], read: {who: n}, counts: {heart\|love\|boop: {n, last, next}}, cheer: {heart\|love\|boop: {m, at}}}` |
 | `GET /events` | SSE: `state` on connect and after every change, `ping` every 15 s |
 | `POST /send {id, by, text}` | adds one; `n` is a running number the server hands out |
 | `POST /read {by, n}` | *by has seen everything up to n*. Only ever moves forward |
@@ -145,7 +155,7 @@ and requests still say *Rock* / *Kit-Kat*.
   whose id is already there, or was taken back (`gone`, the last 400), does nothing. So the
   client's queue can retry a send that in fact landed.
 - Sending marks your own message read for you.
-- A send with a heart in it adds one to `hearts` (on disk only) and moves `cheer` on at a
+- A send adds one to each count it is (`kinds()`) and moves that kind's `cheer` on at a
   milestone. A retried send does nothing, so it can't count twice.
 - Text is trimmed to 1000 characters. Control characters and the bidi overrides are stripped.
   The joiners that hold emoji together (ZWJ, variation selectors) are kept, so 👩‍❤️‍👨 survives.

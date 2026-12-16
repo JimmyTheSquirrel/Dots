@@ -39,9 +39,12 @@
 //             or an I love you, on both phones; a boop squishes the bar and
 //             buzzes the phone
 //   .ms-cheer fireworks and "100 hearts" when the hearts the two of them have
-//             sent reach a milestone (Kit-Kat, 2026-12-16): messages.py keeps
-//             the count, secret, and hands out only the last milestone
-//             (`cheer`). Each phone sets it off once (localStorage "ms-cheer").
+//             sent reach a milestone (Kit-Kat, 2026-12-16), and the same for
+//             I love yous and boops (rock, the same day: each its own count).
+//             messages.py keeps the counts (`counts`, each with its last and
+//             next milestone, shown in the half-circle while the bar is held)
+//             and the last milestone of each (`cheer`). Each phone sets each
+//             off once (localStorage "ms-cheer", "ms-cheer-love", "ms-cheer-boop").
 //
 // A message counts as read once it has popped up, or shown in the open box,
 // on a phone that's looking: that is what clears the other phone's
@@ -72,7 +75,7 @@
   var HOLD_MS = 240, DRAG_PX = 12, PICK_PX = 30;     // when a press becomes the half-circle, and a way
   var PICK_MIN = 14;                                 // …less towards a near screen edge, down to this
   var BACKLOG = 5;                                   // missed ones shown on opening
-  var CHEER_KEY = "ms-cheer";                        // the last milestone this phone has celebrated
+  var CHEER_KEY = "ms-cheer";                        // + "-love", "-boop": the last milestone this phone has celebrated
   var KEEP_S = 2 * 86400;                            // the box shows two days; messages.py forgets older ones
   var CALM = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
   var LOVE_RE = /^\s*i\s+love\s+(you|u)\b[\s!.❤️♥]*$/i;
@@ -82,11 +85,14 @@
   // (0 is right, 90 straight down, as on the screen). A slide along the bar
   // counts too: right from -40, left to 220. Up, or not far enough, is
   // nothing, and letting go there closes it.
+  // `kind` is what it counts towards (messages.py KINDS).
   var WAYS = {
-    left: { send: "I love you", face: "I love you", label: "I love you", word: true, from: 116, to: 180 },
-    down: { send: "❤️", face: "❤️", label: "a heart", from: 64, to: 116 },
-    right: { send: "Boop!", face: "Boop!", label: "a boop", word: true, from: 0, to: 64 }
+    left: { send: "I love you", face: "I love you", label: "I love you", word: true, from: 116, to: 180, kind: "love" },
+    down: { send: "❤️", face: "❤️", label: "a heart", from: 64, to: 116, kind: "heart" },
+    right: { send: "Boop!", face: "Boop!", label: "a boop", word: true, from: 0, to: 64, kind: "boop" }
   };
+  // What the fireworks' note calls each count.
+  var KIND_NOTE = { heart: "hearts ❤️", love: "I love yous", boop: "boops" };
   var SLACK = 40;
   function wayOf(dx, dy) {
     var a = Math.atan2(dy, dx) * 180 / Math.PI;
@@ -127,7 +133,7 @@
   // ── state ─────────────────────────────────────────────────────────────────
   var srv = null, queue = [], busy = false, offline = false, delay = 2000, retryT = null;
   var ui = { lastN: null, pops: [], popping: null, popT: null, queued: {}, box: false, logSig: "", phone: null, note: "", noteT: null,
-    cheer: null, cheered: 0, cheering: false };
+    cheer: [], cheered: {}, cheering: false };
   var G = null;                                      // a press on the button, while it lasts
 
   function current() {
@@ -156,23 +162,26 @@
     } else {
       news.forEach(queuePop);
     }
-    milestone(s.cheer);
+    if (s.cheer) Object.keys(KIND_NOTE).forEach(function (k) { milestone(k, s.cheer[k]); });
+    if (G && G.ring) counts();
     paint();
     nextPop();
   }
   // A milestone this phone hasn't celebrated yet waits until nothing is
   // popping up, then goes off (nextPop). One that's two days old by now (a
   // phone that was away, a fresh install) is only noted.
-  function milestone(c) {
+  function milestone(kind, c) {
     if (!c || !(c.m > 0)) return;
-    if (!ui.cheered) { try { ui.cheered = +localStorage.getItem(CHEER_KEY) || 0; } catch (e) { /* private */ } }
-    if (c.m <= ui.cheered || (ui.cheer && ui.cheer.m >= c.m)) return;
-    if (c.at && c.at < Date.now() / 1000 - KEEP_S) { cheered(c.m); return; }
-    ui.cheer = { m: c.m, at: c.at };
+    if (!(kind in ui.cheered)) { try { ui.cheered[kind] = +localStorage.getItem(cheerKey(kind)) || 0; } catch (e) { ui.cheered[kind] = 0; } }
+    if (c.m <= ui.cheered[kind] || ui.cheer.some(function (q) { return q.kind === kind && q.m >= c.m; })) return;
+    if (c.at && c.at < Date.now() / 1000 - KEEP_S) { cheered(kind, c.m); return; }
+    ui.cheer = ui.cheer.filter(function (q) { return q.kind !== kind; });
+    ui.cheer.push({ kind: kind, m: c.m, at: c.at });
   }
-  function cheered(m) {
-    ui.cheered = Math.max(ui.cheered, m);
-    try { localStorage.setItem(CHEER_KEY, String(ui.cheered)); } catch (e) { /* private */ }
+  function cheerKey(kind) { return kind === "heart" ? CHEER_KEY : CHEER_KEY + "-" + kind; }
+  function cheered(kind, m) {
+    ui.cheered[kind] = Math.max(ui.cheered[kind] || 0, m);
+    try { localStorage.setItem(cheerKey(kind), String(ui.cheered[kind])); } catch (e) { /* private */ }
   }
 
   // ── sending: one at a time, retried with no network ──────────────────────
@@ -239,7 +248,7 @@
     ring.innerHTML = '<div class="ms-fan"><svg class="ms-fan-bg" aria-hidden="true"></svg>' + Object.keys(WAYS).map(function (k) {
       var w = WAYS[k];
       return '<div class="ms-way ms-' + k + (w.word ? " word" : "") + '" data-way="' + k + '">' +
-        '<span class="ms-face">' + esc(w.face) + '</span></div>';
+        '<span class="ms-face">' + esc(w.face) + '</span><small class="ms-n"></small></div>';
     }).join("") + '</div>';
     var box = el("div", "ms-box");
     box.hidden = true;
@@ -383,7 +392,9 @@
   // The half-circle: hung under the top bar below where the finger is (moved
   // in just enough to fit on the screen), as wide as a phone allows. Its three
   // parts are drawn here, since its size follows the screen's: each a ring
-  // segment, gaps between, corners rounded by a stroke of its own colour.
+  // segment, gaps between, corners rounded by a stroke of its own colour, with
+  // a thin arc along its outer edge that fills towards its count's next
+  // milestone (counts()).
   function fan(x) {
     var R = Math.round(Math.min(168, (innerWidth - 16) / 2)), r0 = 54, gap = 6, s = 10;
     var cx = Math.min(Math.max(x, R + 8), innerWidth - R - 8);
@@ -400,8 +411,13 @@
       h += '<path class="ms-wedge" data-way="' + k + '" style="' + step + '" d="M' + pt(ro, a0 + o) +
         " A" + ro + " " + ro + " 0 0 1 " + pt(ro, a1 - o) + " L" + pt(ri, a1 - i) +
         " A" + ri + " " + ri + " 0 0 0 " + pt(ri, a0 + i) + 'Z"/>';
-      // the words sit a little further out, where their part is wider
-      var xy = pt(w.word ? mid + 8 : mid, at).split(" "), el = E.fan.querySelector(".ms-" + k);
+      var rg = R - 16, og = 15 / rg * 180 / Math.PI;
+      var arc = 'd="M' + pt(rg, a0 + og) + " A" + rg + " " + rg + " 0 0 1 " + pt(rg, a1 - og) + '"';
+      h += '<g class="ms-gauge" data-way="' + k + '" style="' + step + '"><path class="ms-gauge-track" ' + arc + '/>' +
+        '<path class="ms-gauge-fill" pathLength="100" ' + arc + "/></g>";
+      // each word and its count sit in the middle of their part, clear of the
+      // arc; the sides' a touch lower, where their part is wider
+      var xy = (w.word ? pt(mid - 6, at + (at < 90 ? 4 : -4)) : pt(mid - 12, at)).split(" "), el = E.fan.querySelector(".ms-" + k);
       el.style.cssText = "left:" + xy[0] + "px;top:" + xy[1] + "px;" + step;
     });
     E.bg.setAttribute("viewBox", -R + " 0 " + 2 * R + " " + R);
@@ -409,6 +425,25 @@
     E.bg.style.height = R + "px";
     E.bg.style.left = -R + "px";
     E.bg.innerHTML = h;
+    counts();
+  }
+  // Each part's count, for the two of them, and how far it is from its last
+  // milestone to its next: "37 · next 50", the arc 17/30 full.
+  function counts() {
+    var c = srv && srv.counts;
+    Object.keys(WAYS).forEach(function (k) {
+      var q = c && c[WAYS[k].kind], n = E.fan.querySelector(".ms-" + k + " .ms-n");
+      var g = E.bg.querySelector('.ms-gauge[data-way="' + k + '"]');
+      n.hidden = !q;
+      if (g) g.style.display = q ? "" : "none";
+      if (!q) return;
+      n.textContent = q.n.toLocaleString() + " · next " + q.next.toLocaleString();
+      if (g) {
+        var p = 100 * (q.n - q.last) / Math.max(1, q.next - q.last);
+        g.style.setProperty("--p", p.toFixed(1));
+        g.classList.toggle("zero", p <= 0);
+      }
+    });
   }
   // What was sent lifts off and fades, so it's clear it went.
   function fly(from) {
@@ -517,7 +552,7 @@
   function nextPop() {
     paint();
     if (ui.popping || document.hidden || (G && G.ring) || !E.pop) return;
-    if (ui.box || !ui.pops.length) { if (ui.cheer) cheer(); return; }
+    if (ui.box || !ui.pops.length) { if (ui.cheer.length) cheer(); return; }
     var m = ui.pops.shift(), text = m.text || "";
     var big = bigEmoji(text), word = wordy(text);
     ui.popping = m;
@@ -586,23 +621,23 @@
     }
   }
 
-  // ── the secret count: fireworks at 10, 20, 50, 100 … hearts ───────────────
-  // A moment after the heart that got there (its own hearts float up first),
-  // fireworks over the whole screen and a note in the middle. Tap the note to
-  // close it early. Under reduce motion: the note alone.
+  // ── the counts: fireworks at 10, 20, 50, 100 … of each ────────────────────
+  // A moment after the message that got there (its own hearts float up
+  // first), fireworks over the whole screen and a note in the middle. Tap the
+  // note to close it early. Under reduce motion: the note alone. Two at once
+  // (an "I love you ❤️") go one after the other.
   var CHEER_COLOURS = ["#ff5c8a", "#ff8fb3", "#ffd166", "#ffffff", "#ff3b5c", "#c58bff", "#7fd3ff"];
   function cheer() {
-    if (ui.cheering || !ui.cheer) return;
-    var c = ui.cheer;
-    ui.cheer = null;
+    if (ui.cheering || !ui.cheer.length) return;
+    var c = ui.cheer.shift(), what = KIND_NOTE[c.kind] || KIND_NOTE.heart;
     ui.cheering = true;
-    cheered(c.m);
+    cheered(c.kind, c.m);
     setTimeout(function () {
       var note = el("button", "ms-cheer-note");
       note.type = "button";
-      note.innerHTML = '<b>' + c.m.toLocaleString() + '</b><span>hearts ❤️</span><small>sent between you two</small>';
-      note.setAttribute("aria-label", c.m + " hearts sent between you two. Tap to close.");
-      E.said.textContent = c.m + " hearts sent between you two";
+      note.innerHTML = '<b>' + c.m.toLocaleString() + '</b><span>' + esc(what) + '</span><small>sent between you two</small>';
+      note.setAttribute("aria-label", c.m + " " + what + " sent between you two. Tap to close.");
+      E.said.textContent = c.m + " " + what + " sent between you two";
       var sky = null;
       if (!CALM) { sky = el("canvas", "ms-cheer"); sky.setAttribute("aria-hidden", "true"); document.body.appendChild(sky); }
       document.body.appendChild(note);
