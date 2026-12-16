@@ -39,6 +39,17 @@ the same request can arrive twice. A send carries the client's id and does
 nothing if that id is already here or was removed (`gone`); read only ever
 moves forward; remove names ids.
 
+Counts (Kit-Kat, 2026-12-16: hearts, "a secret feature"; rock the same day:
+boops and I love yous too, each its own): every message either of them sends
+adds one to each of `counts` it is (KINDS: a heart in it, an "I love you" in
+it, a boop in it), kept on disk. At 10, 20, 50, 100, 200, 500, 1000, …
+(`milestone()`) that kind's `cheer` becomes {m, at}, and both apps set off
+fireworks and "100 hearts" once. The counts outlive the two days: forgetting
+a message doesn't take its heart away. They are a secret, as she first
+asked: the snapshot carries only `cheer`, never `counts`, and no app shows a
+number (rock had them shown while the bar was held for a day, 2026-12-16,
+then: "she did want that to be hidden, that's on me").
+
 Each message gets `n`, a number that only goes up, so "read up to n" means
 the same thing on both phones whatever has been removed or forgotten since.
 Messages older than KEEP_SECONDS are forgotten (on start, on every send and
@@ -92,6 +103,15 @@ PING_SECONDS = 15
 PING_MIN, PING_MAX = 15, 600   # what ?ping= may ask for
 
 ID_RE = re.compile(r"^[a-z0-9]{6,16}$")
+# A heart, any colour. One per message however many it holds, so a row of
+# them is one heart sent. Faces (😘 🥰 😍) are love but not hearts.
+HEART_RE = re.compile("[❤♥❣💓💕-💟🖤🤍🤎🧡🩵-🩷]")   # 💔 (U+1F494) left out on purpose
+# "I love you" anywhere ("I love you so much"), or a message that starts
+# "love you". Not "I love your …".
+LOVE_RE = re.compile(r"\bi\s+love\s+(?:you|u)\b|^\W*love\s+(?:you|u|ya)\b", re.I)
+BOOP_RE = re.compile(r"\bboo+p", re.I)
+# What is counted, each on its own: one per message whatever it holds.
+KINDS = {"heart": HEART_RE, "love": LOVE_RE, "boop": BOOP_RE}
 
 _lock = threading.Condition()
 _state = {}
@@ -127,7 +147,30 @@ def new_id():
 
 # ── state ───────────────────────────────────────────────────────────────────
 def empty():
-    return {"sid": new_id(), "v": 0, "next": 1, "msgs": [], "read": {}, "gone": []}
+    return {"sid": new_id(), "v": 0, "next": 1, "msgs": [], "read": {}, "gone": [],
+            "counts": {k: 0 for k in KINDS}, "cheer": {k: {"m": 0, "at": 0} for k in KINDS}}
+
+
+def kinds(text):
+    """What a message counts as: none, one or several of KINDS."""
+    return [k for k, rx in KINDS.items() if rx.search(text or "")]
+
+
+def milestones():
+    """10, 20, 50, 100, 200, 500, 1000, 2000, … for ever."""
+    m = 10
+    while True:
+        yield m
+        m = m * 5 // 2 if str(m)[0] == "2" else m * 2
+
+
+def milestone(count):
+    """The last milestone at or below count; 0 below 10."""
+    best = 0
+    for m in milestones():
+        if m > count:
+            return best
+        best = m
 
 
 def load():
@@ -142,6 +185,17 @@ def load():
         st.setdefault("read", {})
         st.setdefault("gone", [])
         st.setdefault("next", 1 + max([m.get("n", 0) for m in st["msgs"]] or [0]))
+        # The counts started 2026-12-16 with the messages still kept (two days'
+        # worth). The hearts' count came first, as `hearts` and a `cheer` of its own.
+        counts = st.setdefault("counts", {})
+        if "hearts" in st:
+            counts.setdefault("heart", int(st.pop("hearts") or 0))
+        cheer = st.get("cheer")
+        if not isinstance(cheer, dict) or "m" in cheer:
+            st["cheer"] = cheer = {"heart": cheer if isinstance(cheer, dict) else {"m": 0, "at": 0}}
+        for k in KINDS:
+            counts.setdefault(k, sum(1 for m in st["msgs"] if k in kinds(m.get("text"))))
+            cheer.setdefault(k, {"m": 0, "at": 0})
         _state = st
         if forget_old():
             save()
@@ -193,7 +247,9 @@ def sweeper():
 
 
 def snapshot():
-    return {"sid": _state["sid"], "v": _state["v"], "msgs": _state["msgs"], "read": _state["read"]}
+    # never `counts`: they are a secret (see the top)
+    return {"sid": _state["sid"], "v": _state["v"], "msgs": _state["msgs"], "read": _state["read"],
+            "cheer": _state["cheer"]}
 
 
 def changed():
@@ -219,9 +275,14 @@ def op_send(body):
         raise Refused(400, "from whom?")
     if mid in _state["gone"] or any(m["id"] == mid for m in _state["msgs"]):
         return {}  # a retry of a send that already landed (and maybe was since taken back)
-    n = _state["next"]
+    n, now = _state["next"], int(time.time())
     _state["next"] = n + 1
-    _state["msgs"].append({"id": mid, "n": n, "by": who, "text": text, "at": int(time.time())})
+    _state["msgs"].append({"id": mid, "n": n, "by": who, "text": text, "at": now})
+    for k in kinds(text):
+        c = _state["counts"][k] = int(_state["counts"].get(k) or 0) + 1
+        m = milestone(c)
+        if m > int(_state["cheer"][k].get("m") or 0):
+            _state["cheer"][k] = {"m": m, "at": now}
     del _state["msgs"][:-MAX_MSGS]
     forget_old()
     # Sending is reading: you've seen everything up to your own message.

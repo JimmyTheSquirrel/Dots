@@ -232,6 +232,12 @@ public class Main extends Activity {
         settings(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
     }
 
+    /** "Ready for messages" off, from the message box's "Hide it": its own
+     *  page in Android's Settings, one switch (Notify.linkSettings). */
+    private void hideLink() {
+        settings(Notify.linkSettings(this));
+    }
+
     private void settings(Intent i) {
         try {
             startActivity(i);
@@ -255,6 +261,7 @@ public class Main extends Activity {
                 .put("on", Notify.wanted(this))
                 .put("allowed", Notify.allowed(this))
                 .put("unrestricted", Notify.unrestricted(this))
+                .put("link", Notify.linkShown(this))
                 .toString();
         } catch (org.json.JSONException e) {
             return "{}";
@@ -458,6 +465,7 @@ public class Main extends Activity {
         }
         @JavascriptInterface public void allowNotify() { ui.post(Main.this::allowNotifications); }
         @JavascriptInterface public void allowBackground() { ui.post(Main.this::allowBackground); }
+        @JavascriptInterface public void hideLink() { ui.post(Main.this::hideLink); }
     }
 
     private boolean ours(Uri u) {

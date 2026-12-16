@@ -15,7 +15,7 @@ this port.
                         stream can be noticed and reopened
   GET  /state           the same snapshot, once
 
-  POST /items/add       {items: [{id?, name, qty?, cat?, from?}], by?, recipe?}
+  POST /items/add       {items: [{id?, name, qty?, cat?, from?}], by?, recipe?, cook?}
                         A name already on the list is MERGED, not duplicated:
                         quantities add up ("2" + "3" → "5", 600mL + 1L → 1.6L,
                         "" counts as one); one already ticked is put back on
@@ -23,7 +23,9 @@ this port.
                         item's `parts` ({id, from, qty, by}), and two or more
                         make it "doubled up" (`settled` false) — flagged on the
                         dashboards for the shopper to decide. `recipe` (an id)
-                        counts a cook.
+                        counts a cook, and tags each part it makes with the
+                        recipe and `cook` (one id per add of it), which is how
+                        a recipe's tile counts how many times it's on the list.
   POST /items/toggle    {id, done}
   POST /items/edit      {id, name?, qty?, cat?, settled?}   setting qty settles a flag
   POST /items/remove    {ids: [...]}
@@ -42,6 +44,16 @@ this port.
                         aisles are walked in, shared by both phones. Absolute,
                         so a retry is harmless; [] goes back to the usual order.
                         Aisles it leaves out keep their usual place after it.
+                        With a shop in use, it's that shop's order changing.
+  POST /shops/save      {id, name, order, use?}   a shop: a named aisle order
+                        (Woolies, Coles), one per name. `use` makes it the one
+                        the list follows (`shop`, and `aisles` = its order).
+  POST /shops/use       {id}          follow that shop; "" = the usual order
+  POST /shops/delete    {id}          (in use: back to the usual order)
+  POST /spots/set       {names: [...]}   the order things are picked up in
+                        within an aisle, remembered per NAME (`spots`), so milk
+                        goes back to its place the next time it's on the list
+  POST /staples/order   {ids: [...]}  the pantry's own order (each usual's `pos`)
 
 Every POST answers {ok, state} (or {ok: false, error}) and needs `X-Dash: 1`.
 
@@ -399,6 +411,13 @@ def load():
             changed = True
         if offer_new_recipes(st):
             changed = True
+        if "shops" not in st:
+            # An aisle order saved before shops existed becomes the first shop.
+            st["shops"], st["shop"] = [], ""
+            if st.get("aisles"):
+                x = {"id": new_id(), "name": "My shop", "order": list(st["aisles"])}
+                st["shops"], st["shop"] = [x], x["id"]
+            changed = True
         if not changed:
             return
     except FileNotFoundError:
@@ -441,6 +460,9 @@ def snapshot():
         "staples": sorted(_state["staples"], key=lambda r: r["name"].lower()),
         "groups": _state.get("groups", []),
         "aisles": _state.get("aisles", []),
+        "shops": _state.get("shops", []),
+        "shop": _state.get("shop", ""),
+        "spots": _state.get("spots", {}),
         "history": [[h["name"], h.get("cat", "other"), h.get("n", 1), h.get("at", 0)] for h in hist[:SENT_HISTORY]],
     }
 
@@ -493,8 +515,13 @@ def _seen(cid):
 def part_from(e):
     if not isinstance(e, dict):
         return None
-    return {"id": clean_id(e.get("id")) or new_id(), "from": clean(e.get("from"), FROM_LEN),
-            "qty": clean(e.get("qty"), QTY_LEN), "by": clean(e.get("by"), WHO_LEN)}
+    p = {"id": clean_id(e.get("id")) or new_id(), "from": clean(e.get("from"), FROM_LEN),
+         "qty": clean(e.get("qty"), QTY_LEN), "by": clean(e.get("by"), WHO_LEN)}
+    for f in ("recipe", "cook"):  # which recipe, and which add of it (op_add)
+        v = clean_id(e.get(f))
+        if v:
+            p[f] = v
+    return p
 
 
 def find(item_id):
@@ -530,6 +557,12 @@ def op_add(body):
     if not isinstance(entries, list) or not entries:
         raise Refused(400, "nothing to add")
     by, now, added, merged = who(body), int(time.time()), [], []
+    # A recipe's add: each part it makes says which recipe and which add of it,
+    # so the recipe's tile can count how many times it's on the list (the
+    # distinct `cook`s), not how many of its ingredients happen to be.
+    rid = clean_id(body.get("recipe"))
+    rec = next((r for r in _state["recipes"] if r["id"] == rid), None) if rid else None
+    cook = (clean_id(body.get("cook")) or new_id()) if rec else ""
     for e in entries[:MAX_BATCH]:
         if not isinstance(e, dict):
             continue
@@ -542,6 +575,8 @@ def op_add(body):
         qty, cat, frm = clean(e.get("qty"), QTY_LEN), clean_cat(e.get("cat")), clean(e.get("from"), FROM_LEN)
         pid = cid or new_id()
         part = {"id": pid, "from": frm, "qty": qty, "by": by}
+        if rec:
+            part.update(recipe=rid, cook=cook)
         k = key(name)
         same = [it for it in _state["items"] if key(it["name"]) == k]
         live = next((it for it in same if not it.get("done")), None)
@@ -582,11 +617,9 @@ def op_add(body):
         _state["items"].append(it)
         added.append(it["id"])
         remember(name, cat)
-    rid = clean_id(body.get("recipe"))
-    for r in _state["recipes"]:
-        if r["id"] == rid:
-            r["used"] = r.get("used", 0) + 1
-            r["last"] = now
+    if rec and (added or merged):
+        rec["used"] = rec.get("used", 0) + 1
+        rec["last"] = now
     return {"added": added, "merged": merged}
 
 
@@ -794,6 +827,8 @@ def op_staple_save(body):
                 st["icon"] = s.get("icon", "")
             if "group" not in body:
                 st["group"] = s.get("group", "")
+            if "pos" in s:
+                st["pos"] = s["pos"]   # its place in the pantry's order
             _state["staples"][i] = st
             return {"id": st["id"]}
     if len(_state["staples"]) >= MAX_STAPLES:
@@ -816,12 +851,23 @@ GROUP_LEN = 40
 
 
 AISLES_MAX = 40
+MAX_SHOPS = 12
+SHOP_LEN = 30
+MAX_SPOTS = 400       # names with a remembered place in their aisle
 
 
 def op_aisles_order(body):
     """The shop's own walk (Kit-Kat, 2026-12-11). Just ids, in order: the
     dashboards know their labels, and one they don't know is drawn under Other."""
-    order = body.get("order")
+    out = clean_order(body.get("order"))
+    _state["aisles"] = out
+    x = find_shop(_state.get("shop"))
+    if x:
+        x["order"] = list(out)   # the shop in use is what changed
+    return {}
+
+
+def clean_order(order):
     if not isinstance(order, list) or len(order) > AISLES_MAX:
         raise Refused(400, "order must be a list of aisles")
     out = []
@@ -830,7 +876,94 @@ def op_aisles_order(body):
             raise Refused(400, "not an aisle: %r" % (c,))
         if c not in out:
             out.append(c)
-    _state["aisles"] = out
+    return out
+
+
+# ── shops: named aisle orders (Kit-Kat, 2026-12-16) ─────────────────────────
+# One per shop she uses, to switch between. The list follows `aisles`, which is
+# always the order of the shop in use (`shop`), or [] for the usual one, so an
+# older page that only knows `aisles` still draws the right order.
+def find_shop(sid):
+    for x in _state.get("shops", []):
+        if x["id"] == sid:
+            return x
+    return None
+
+
+def use_shop(x):
+    _state["shop"] = x["id"] if x else ""
+    _state["aisles"] = list(x["order"]) if x else []
+
+
+def op_shop_save(body):
+    sid, name = clean_id(body.get("id")), clean(body.get("name"), SHOP_LEN)
+    if not sid:
+        raise Refused(400, "bad id")
+    if not name:
+        raise Refused(400, "a shop needs a name")
+    order = clean_order(body.get("order"))
+    shops = _state.setdefault("shops", [])
+    x = find_shop(sid) or next((y for y in shops if y["name"].lower() == name.lower()), None)
+    if x:
+        x["name"], x["order"] = name, order
+    else:
+        if len(shops) >= MAX_SHOPS:
+            raise Refused(409, "that's a lot of shops (%d) — remove one first" % MAX_SHOPS)
+        x = {"id": sid, "name": name, "order": order}
+        shops.append(x)
+    if body.get("use") or _state.get("shop") == x["id"]:
+        use_shop(x)
+    return {"id": x["id"]}
+
+
+def op_shop_use(body):
+    sid = body.get("id")
+    if sid in ("", None):
+        use_shop(None)
+        return {}
+    x = find_shop(clean_id(sid))
+    if not x:
+        raise Refused(404, "that shop has been deleted")
+    use_shop(x)
+    return {}
+
+
+def op_shop_delete(body):
+    sid = clean_id(body.get("id"))
+    _state["shops"] = [x for x in _state.get("shops", []) if x["id"] != sid]
+    if sid and _state.get("shop") == sid:
+        use_shop(None)
+    return {}
+
+
+# ── where things are in their aisle, and the pantry's order ─────────────────
+def op_spots_set(body):
+    names = body.get("names")
+    if not isinstance(names, list) or len(names) > MAX_BATCH:
+        raise Refused(400, "names must be a list")
+    spots = _state.setdefault("spots", {})
+    for i, n in enumerate(names):
+        k = key(clean(n, NAME_LEN))
+        if k:
+            spots.pop(k, None)   # re-inserted, so the oldest are what's dropped
+            spots[k] = i
+    for k in list(spots)[:max(0, len(spots) - MAX_SPOTS)]:
+        del spots[k]
+    return {}
+
+
+def op_staples_order(body):
+    ids = body.get("ids")
+    if not isinstance(ids, list) or len(ids) > MAX_STAPLES:
+        raise Refused(400, "ids must be a list")
+    pos = {}
+    for i, x in enumerate(ids):
+        x = clean_id(x)
+        if x and x not in pos:
+            pos[x] = i
+    for st in _state["staples"]:
+        if st["id"] in pos:
+            st["pos"] = pos[st["id"]]
     return {}
 
 
@@ -880,6 +1013,11 @@ OPS = {
     "groups/save": op_group_save,
     "groups/delete": op_group_delete,
     "aisles/order": op_aisles_order,
+    "shops/save": op_shop_save,
+    "shops/use": op_shop_use,
+    "shops/delete": op_shop_delete,
+    "spots/set": op_spots_set,
+    "staples/order": op_staples_order,
 }
 
 

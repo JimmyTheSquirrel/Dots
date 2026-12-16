@@ -13,8 +13,10 @@
 //              then the entries newest first — tap one to change its words,
 //              × to take it off (Undo in the toast).
 //              Asgard (data-admin): an add box, Tick all and Copy, the
-//              entries each with a tick; after a copy, "Copied 3. Take them
-//              off the list?" Keep / Remove 3 (Undo in the toast).
+//              entries each with a tick and a pencil (rock, 2026-12-16:
+//              "an edit button … to add context" before he copies it); after
+//              a copy, "Copied 3. Take them off the list?" Keep / Remove 3
+//              (Undo in the toast).
 //   #rq-copy   Asgard only, if the card is there: exactly what Copy puts on
 //              the clipboard — the ticked entries, or all of them if none is.
 //
@@ -98,6 +100,7 @@
   var I = {
     x: svg('<path d="M6 6l12 12M18 6 6 18"/>', 2.2),
     copy: svg('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>'),
+    pen: svg('<path d="M4 20h4L19 9a2.1 2.1 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>'),
     cloud: svg('<path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.4 1.6A3.8 3.8 0 0 1 17.5 18z"/><path d="M4 4l16 16"/>')
   };
 
@@ -129,7 +132,7 @@
   // ── state: the server's, plus our unconfirmed changes on top ─────────────
   var srv = null, queue = [], busy = false, retryT = null, backoff = 1000, offline = false, queued = false;
   var ui = {
-    editId: null, editText: "",   // the row being changed (MarsBar)
+    editId: null, editText: "",   // the row being changed (both)
     picks: {},                    // ticked ids (Asgard)
     copied: null,                 // ids just copied, waiting on Keep / Remove (Asgard)
     fresh: {}                     // ids added here, to fade in when first drawn
@@ -340,11 +343,12 @@
     var mine = !!WHO && it.by === WHO;
     var when = day(it.at, true) + (it.edited ? " · changed" : "");
     var label = esc(short(it.text));
-    if (!ADMIN && ui.editId === it.id) {
+    if (ui.editId === it.id) {
       return { k: it.id, sig: "edit", html:
         '<div class="rq-row editing" data-k="' + esc(it.id) + '"><div class="rq-ed">' +
           '<label class="rq-sr" for="rq-ed">Change this request</label>' +
-          '<textarea id="rq-ed" class="sh-in" rows="3" maxlength="' + TEXT_LEN + '" data-rq-edtext>' + esc(ui.editText) + '</textarea>' +
+          (ADMIN ? '<span class="rq-meta">' + esc(it.by || "Someone") + " · " + esc(day(it.at, true)) + ' · add what Claude should know</span>' : '') +
+          '<textarea id="rq-ed" class="sh-in" rows="' + (ADMIN ? 5 : 3) + '" maxlength="' + TEXT_LEN + '" data-rq-edtext>' + esc(ui.editText) + '</textarea>' +
           '<div class="rq-ed-act"><button type="button" class="sh-btn ghost" data-rq-cancel>Cancel</button>' +
           '<button type="button" class="sh-btn go" data-rq-save>Save</button></div></div></div>' };
     }
@@ -356,6 +360,7 @@
         '<label class="rq-main"><input type="checkbox" class="rq-tick" data-rq-pick="' + esc(it.id) + '"' + (on ? " checked" : "") +
           ' aria-label="Tick: ' + label + '">' +
           '<span class="rq-body"><span class="rq-text">' + esc(it.text) + '</span><span class="rq-meta">' + meta + '</span></span></label>' +
+        '<button type="button" class="sh-x rq-pen" data-rq-edit="' + esc(it.id) + '" aria-label="Change: ' + label + '">' + I.pen + '</button>' +
         x + '</div>';
       return { k: it.id, sig: html, html: html };
     }

@@ -249,13 +249,15 @@ decision are mirrored here — not the whole directory.
 
 The **next-episode button** near the end of an episode (Up Next 1.4.1, official repo). The
 jellyfin add-on was already broadcasting the next episode (`enableUpNext`, on by default) with
-nothing installed to draw it, so the add-on alone was the fix. Three settings are ours:
+nothing installed to draw it, so the add-on alone was the fix. Five settings are ours:
 
 | setting | ours | why |
 |---|---|---|
 | `autoPlayMode` | `1` (*Stop playing*) | **No autoplay** — ignore the popup and the episode ends as before. |
 | `includeWatched` | `true` | ⛔ the default `false` **hides the popup when the next episode is already watched**, i.e. on every re-watch. It also makes the add-on look dead when you test it on watched episodes. |
 | `enableSkipSegments` | `false` | jellyfin-kodi already draws its own intro/credits skip buttons from the server's media segments. |
+| `customAutoPlayTime` | `false` | The popup comes up a flat `autoPlaySeasonTime` before the end, not 15–60 s by episode length (a Doctor Who episode got 50–60 s). |
+| `autoPlaySeasonTime` | `30` | **30 s before the end**, every episode (2026-12-16, Kit-Kat's request; also the add-on's default, written out so it is a decision). |
 
 Kodi rewrites this file only when a setting is changed through its own UI, so a hand-written
 minimal file sticks — but write it with **Kodi stopped**. Full story, the two-way signal handshake

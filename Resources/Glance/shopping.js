@@ -373,6 +373,9 @@
     var s = { sid: srv.sid, v: srv.v, recipes: srv.recipes, staples: srv.staples || [], history: srv.history,
       groups: (srv.groups || []).map(function (g) { return Object.assign({}, g); }),
       aisles: (srv.aisles || []).slice(),
+      shops: (srv.shops || []).map(function (x) { return Object.assign({}, x, { order: (x.order || []).slice() }); }),
+      shop: srv.shop || "",
+      spots: Object.assign({}, srv.spots || {}),
       items: srv.items.map(function (i) { return Object.assign({}, i); }) };
     queue.forEach(function (o) { if (o.apply) { try { o.apply(s); } catch (_) { /* a stale change: skip it */ } } });
     return s;
@@ -441,7 +444,15 @@
       if (on) { dup.push(on.id); asks.push({ item: on.id, part: e.id, name: on.name }); } else fresh.push(e.id);
     });
     var body = { items: entries, by: WHO };
-    if (extra.recipe) body.recipe = extra.recipe;
+    // A recipe's add is one "cook": every request it makes carries the recipe
+    // and this id, so its tile counts adds of it, not ingredients (cooks()).
+    var cook = extra.recipe ? rid() : "";
+    if (extra.recipe) { body.recipe = extra.recipe; body.cook = cook; }
+    function part(e) {
+      var p = { id: e.id, from: e.from, qty: e.qty, by: WHO };
+      if (cook) { p.recipe = extra.recipe; p.cook = cook; }
+      return p;
+    }
     send("items/add", body, function (st) {
       entries.forEach(function (e) {
         if (byId(st, e.id)) return;
@@ -450,7 +461,7 @@
           var ps = live.parts && live.parts.length ? live.parts.slice()
             : [{ id: live.id, from: live.from || "", qty: live.qty || "", by: live.by || "" }];
           if (ps.some(function (p) { return p.id === e.id; })) return;
-          ps.push({ id: e.id, from: e.from, qty: e.qty, by: WHO });
+          ps.push(part(e));
           live.parts = ps.slice(-12);
           var q = addUp(live.qty || "", e.qty);
           if (q != null) live.qty = q;
@@ -460,9 +471,12 @@
         var k = key(e.name);
         for (var i = 0; i < st.items.length; i++) {
           var it = st.items[i];
-          if (it.done && key(it.name) === k) { it.done = false; it.qty = e.qty; delete it.doneAt; return; }
+          if (it.done && key(it.name) === k) {
+            it.done = false; it.qty = e.qty; it.parts = [part(e)]; it.settled = false; delete it.doneAt;
+            return;
+          }
         }
-        st.items.push({ id: e.id, name: e.name, qty: e.qty, cat: e.cat, done: false, at: t, from: e.from, by: WHO });
+        st.items.push({ id: e.id, name: e.name, qty: e.qty, cat: e.cat, done: false, at: t, from: e.from, by: WHO, parts: [part(e)] });
       });
     }, function (j) { flash(j.merged); });
     flash(dup);
@@ -615,7 +629,9 @@
     tick: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),  // a plain tick (I.check is the animated one in .sh-box)
     up: svg('<path d="M6 15l6-6 6 6"/>'),
     down: svg('<path d="M6 9l6 6 6-6"/>'),
-    order: svg('<path d="M7 4v16M3.5 7.5L7 4l3.5 3.5M17 20V4M13.5 16.5L17 20l3.5-3.5"/>')
+    order: svg('<path d="M7 4v16M3.5 7.5L7 4l3.5 3.5M17 20V4M13.5 16.5L17 20l3.5-3.5"/>'),
+    cart: svg('<path d="M3 4h2.5l2.2 10.5h10.6L20.5 7H7"/><circle cx="9.5" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/>'),
+    grip: svg('<circle cx="9" cy="6" r="1.3"/><circle cx="15" cy="6" r="1.3"/><circle cx="9" cy="12" r="1.3"/><circle cx="15" cy="12" r="1.3"/><circle cx="9" cy="18" r="1.3"/><circle cx="15" cy="18" r="1.3"/>')
   };
   var EMOJI = ("🍝 🍛 🍜 🍲 🥘 🫕 🍳 🥗 🌮 🌯 🫔 🥙 🧆 🍕 🍔 🌭 🍟 🥪 🍗 🍖 🥩 🥓 🐟 🍤 🦐 🦀 🍣 🍱 🍙 🥟 🍢 🍚 🥞 🧇 " +
     "🥐 🥯 🍞 🥖 🧀 🥚 🍰 🧁 🍪 🥧 🍩 🍨 🥣 🍎 🍓 🍌 🥦 🥕 🌽 🌶️ 🥑 🍄 🥔 🍠 🎃 🌿 🥡 🍽️").split(" ");
@@ -860,6 +876,7 @@
   // and nobody has decided yet what's really needed (see the server's op_add).
   function isFlagged(it) { return !it.done && !it.settled && (it.parts || []).length >= 2; }
   function times(n) { return n === 2 ? "twice" : n + " times"; }
+  function onceOr(n) { return n === 1 ? "once" : times(n); }
   function flagLabel(it) {
     var ps = it.parts || [], recipes = ps.filter(function (p) { return p.from; }).length;
     return recipes === ps.length ? plural(ps.length, "recipe", "recipes") + " — check" : "Added " + times(ps.length) + " — check";
@@ -908,11 +925,23 @@
       '</div>';
     return { k: "i:" + it.id, sig: html, html: html };
   }
+  // ⇅ on an aisle with two or more: put them in the order you pick them up.
   function headNode(cat, n) {
     var a = AISLE[cat];
     var html = '<div class="sh-sec" data-k="h:' + cat + '"><span class="sh-sec-i" aria-hidden="true">' + a.icon + '</span>' +
-      esc(a.label) + '<b>' + n + '</b></div>';
+      esc(a.label) + '<b>' + n + '</b>' +
+      (n > 1 ? '<button type="button" class="sh-sec-mv" data-sh-sort="' + cat + '" aria-label="' + esc("Put " + a.label + " in your order") + '">' + I.order + '</button>' : '') +
+      '</div>';
     return { k: "h:" + cat, sig: html, html: html };
+  }
+  // Within an aisle (Kit-Kat, 2026-12-16): where she put a thing, by its name,
+  // so it goes back there the next time it's on the list. Unplaced ones after.
+  function bySpot(s, a, b) {
+    var x = s.spots[key(a)], y = s.spots[key(b)];
+    if (x == null && y == null) return 0;
+    if (x == null) return 1;
+    if (y == null) return -1;
+    return x - y;
   }
 
   function drawList(s) {
@@ -934,7 +963,7 @@
     aisleList(s).forEach(function (a) {
       var g = groups[a[0]];
       if (!g) return;
-      g.sort(function (x, y) { return (x.at - y.at) || (x.id < y.id ? -1 : 1); });
+      g.sort(function (x, y) { return bySpot(s, x.name, y.name) || (x.at - y.at) || (x.id < y.id ? -1 : 1); });
       nodes.push(headNode(a[0], g.length));
       g.forEach(function (it) { nodes.push(rowNode(it)); });
     });
@@ -962,7 +991,7 @@
         : '<span class="sh-count">' + (todo.length ? '<b>' + todo.length + '</b> to get' : 'Nothing to get') +
             (got.length ? ' · <b>' + got.length + '</b> in the trolley' : '') +
             (flagged ? ' · <em>' + I.flag + flagged + ' to check</em>' : '') + '</span>') +
-      (s.items.length ? '<span class="sh-foot-btns"><button type="button" class="sh-btn ghost sm" data-sh-aisles>' + I.order + 'Aisle order</button>' +
+      (s.items.length ? '<span class="sh-foot-btns"><button type="button" class="sh-btn ghost sm" data-sh-aisles>' + I.order + esc(shopName(s) || "Aisle order") + '</button>' +
         '<button type="button" class="sh-btn ghost sm bad' + (armed ? " armed" : "") + '" data-sh-clearall>' +
         (armed ? "Tap again to clear" : "Clear list") + '</button></span>' : ''));
   }
@@ -1138,6 +1167,22 @@
   // ── small shared bits ────────────────────────────────────────────────────
   function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
   function recipe(s, id) { for (var i = 0; i < s.recipes.length; i++) if (s.recipes[i].id === id) return s.recipes[i]; return null; }
+  // How many times a recipe is on the list: its adds ("cooks") that still
+  // have something there, ticked or not, until the list is cleared. Requests
+  // from before cooks were tagged know only the recipe's name, one per add
+  // on each thing, so the most on any one thing stands in for them.
+  function cooks(s, r) {
+    var seen = {}, n = 0, old = 0;
+    s.items.forEach(function (it) {
+      var o = 0;
+      (it.parts || []).forEach(function (p) {
+        if (p.cook) { if (p.recipe === r.id && !seen[p.cook]) { seen[p.cook] = 1; n++; } }
+        else if (p.from && p.from === r.name) o++;
+      });
+      if (o > old) old = o;
+    });
+    return n + old;
+  }
   function usual(s, id) { for (var i = 0; i < s.staples.length; i++) if (s.staples[i].id === id) return s.staples[i]; return null; }
   function group(s, id) { for (var i = 0; i < s.groups.length; i++) if (s.groups[i].id === id) return s.groups[i]; return null; }
   function clean(v) { return String(v || "").replace(/\s+/g, " ").trim(); }
@@ -1221,7 +1266,9 @@
   //   group   a group of usuals: name, delete
   //   cook    a recipe to shop for: tick what's needed → Add N to the list
   //   recipe  the recipe editor: picture, name, ingredient rows, notes
-  //   aisles  the order the list's aisles go in: ▲ ▼ each, Usual order, Save
+  //   aisles  the order the list's aisles go in, per shop: which shop, then
+  //           the aisles to drag (or ▲ ▼), Save and use
+  //   order   one aisle's things, or one group of the pantry, to drag in order
   // Editors are drawn ONCE when opened (the other phone's changes can't wipe
   // what's being typed); cook shows live state and is repainted with
   // everything else (paintSheet). Unsaved typing asks before it's thrown away.
@@ -1238,6 +1285,10 @@
         '<button type="button" class="sh-x" data-sheet-close aria-label="Close">' + I.x + '</button></div>' +
       '<div class="sh-sheet-b"></div><div class="sh-sheet-f"></div></div>';
     document.body.appendChild(el);
+    el.addEventListener("pointerdown", gripDown);
+    el.addEventListener("pointermove", gripMove);
+    el.addEventListener("pointerup", gripUp);
+    el.addEventListener("pointercancel", gripUp);
     SE = { root: el, sheet: el.firstElementChild, ic: el.querySelector(".sh-sheet-ic"), t: el.querySelector("#sh-sheet-t"),
       sub: el.querySelector(".sh-sheet-tt small"), body: el.querySelector(".sh-sheet-b"), foot: el.querySelector(".sh-sheet-f") };
     // A phone's keyboard covers the bottom of the screen without moving fixed
@@ -1357,44 +1408,246 @@
     closeSheet(true);
   }
 
-  // ── aisle order: a sheet of the aisles, each with ▲ ▼ ───────────────────
-  // Moves stay in the sheet until Save. The usual order is saved as [] so it
-  // stays "the usual" even if the aisles here change later.
-  function openAisles() {
-    openSheet({ kind: "aisles", icon: "🛒", title: "Aisle order",
-      sub: "The way you walk your shop. The list follows it, on both phones.", body: "",
-      foot: '<button type="button" class="sh-btn ghost" data-aisle-reset>Usual order</button>' +
-        '<button type="button" class="sh-btn go" data-aisle-save>Save</button>' });
-    SH.order = aisleList(current()).map(function (a) { return a[0]; });
-    drawAisles();
-  }
-  function drawAisles(focus) {
-    var o = SH.order, n = o.length, todo = {};
-    (current().items || []).forEach(function (it) { if (!it.done) todo[aisleOf(it.cat)] = (todo[aisleOf(it.cat)] || 0) + 1; });
-    SE.body.innerHTML = '<ol class="sha-list">' + o.map(function (c, i) {
-      var a = AISLE[c];
-      return '<li class="sha-row' + (SH.moved === c ? " moved" : "") + '"><span class="sha-n">' + (i + 1) + '</span>' +
-        '<span class="sha-i" aria-hidden="true">' + a.icon + '</span><span class="sha-t"><b>' + esc(a.label) + '</b>' +
-          (todo[c] ? '<small>' + plural(todo[c], "thing", "things") + ' on the list</small>' : '') + '</span>' +
-        '<button type="button" class="sha-mv" data-aisle-up="' + i + '" aria-label="' + esc("Move " + a.label + " up") + '"' + (i ? '' : ' disabled') + '>' + I.up + '</button>' +
-        '<button type="button" class="sha-mv" data-aisle-down="' + i + '" aria-label="' + esc("Move " + a.label + " down") + '"' + (i < n - 1 ? '' : ' disabled') + '>' + I.down + '</button></li>';
+  // ── a list to put in order: a grip to drag, ▲ ▼ to nudge ─────────────────
+  // Every "put these in order" sheet draws its rows with this: the aisles (and
+  // which shop), the things in one aisle, a group of the pantry. SH.order is
+  // the keys in their order, SH.meta the row for each key ({icon, label,
+  // small}). Moves stay in the sheet until Save.
+  function orderHtml() {
+    var o = SH.order, n = o.length;
+    return '<ol class="sha-list" data-mv-list>' + o.map(function (k, i) {
+      var m = SH.meta[k] || { label: k };
+      return '<li class="sha-row' + (SH.moved === k ? " moved" : "") + '" data-mv-k="' + esc(k) + '">' +
+        '<span class="sha-grip" data-mv-grip aria-hidden="true">' + I.grip + '</span>' +
+        '<span class="sha-n">' + (i + 1) + '</span>' +
+        (m.icon ? '<span class="sha-i" aria-hidden="true">' + pic(m.icon) + '</span>' : '') +
+        '<span class="sha-t"><b>' + esc(m.label) + '</b>' + (m.small ? '<small>' + esc(m.small) + '</small>' : '') + '</span>' +
+        '<button type="button" class="sha-mv" data-mv-up="' + i + '" aria-label="' + esc("Move " + m.label + " up") + '"' + (i ? '' : ' disabled') + '>' + I.up + '</button>' +
+        '<button type="button" class="sha-mv" data-mv-down="' + i + '" aria-label="' + esc("Move " + m.label + " down") + '"' + (i < n - 1 ? '' : ' disabled') + '>' + I.down + '</button></li>';
     }).join("") + '</ol>';
-    var f = focus && SE.body.querySelector(focus);
+  }
+  function drawOrder(focus) {
+    var box = SE.body.querySelector("[data-mv-box]");
+    if (!box) return;
+    box.innerHTML = orderHtml();
+    var f = focus && box.querySelector(focus);
     if (f && !f.disabled) f.focus();
   }
-  function moveAisle(i, by) {
+  function moveRow(i, by) {
     var o = SH.order, j = i + by;
     if (j < 0 || j >= o.length) return;
     var c = o[i]; o[i] = o[j]; o[j] = c;
     SH.moved = c;
-    markDirty();
-    drawAisles('[data-aisle-' + (by < 0 ? "up" : "down") + '="' + j + '"]');
+    moved();
+    drawOrder('[data-mv-' + (by < 0 ? "up" : "down") + '="' + j + '"]');
+  }
+  // What a move means to the sheet it's in (the aisles sheet makes a shop).
+  function moved() { if (SH.onMove) SH.onMove(); markDirty(); if (SH.kind === "aisles") saveLabel(); }
+
+  // Dragging by the grip: the row is moved in the list as the finger passes
+  // the rows above or below it, and the order is read back on letting go.
+  // The capture is on the list, which stays put while its rows move.
+  var DR = null;
+  function gripDown(e) {
+    var g = e.target.closest && e.target.closest("[data-mv-grip]");
+    if (!g || !SH || !SH.order || (e.button && e.button > 0)) return;
+    var list = g.closest("[data-mv-list]"), row = g.closest(".sha-row");
+    if (!list || !row) return;
+    e.preventDefault();
+    try { list.setPointerCapture(e.pointerId); } catch (_) {}
+    DR = { id: e.pointerId, list: list, row: row };
+    row.classList.add("drag");
+    list.classList.add("dragging");
+    buzz();
+  }
+  function gripMove(e) {
+    if (!DR || e.pointerId !== DR.id) return;
+    e.preventDefault();
+    var y = e.clientY, rows = DR.list.children;
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      if (r === DR.row) continue;
+      var b = r.getBoundingClientRect();
+      if (y > b.top && y < b.bottom) {
+        var after = y > b.top + b.height / 2;
+        var before = DR.row.compareDocumentPosition(r) & Node.DOCUMENT_POSITION_FOLLOWING;
+        // Only once the finger is past the middle of the row it's over.
+        if (before && after) DR.list.insertBefore(DR.row, r.nextSibling);
+        else if (!before && !after) DR.list.insertBefore(DR.row, r);
+        break;
+      }
+    }
+    // Near the sheet's top or bottom edge, scroll it along.
+    var body = SE.body, bb = body.getBoundingClientRect();
+    if (y < bb.top + 48) body.scrollTop -= 10;
+    else if (y > bb.bottom - 48) body.scrollTop += 10;
+  }
+  function gripUp(e) {
+    if (!DR || e.pointerId !== DR.id) return;
+    var d = DR, keys = [];
+    DR = null;
+    Array.prototype.forEach.call(d.list.children, function (r) { keys.push(r.getAttribute("data-mv-k")); });
+    var k = d.row.getAttribute("data-mv-k");
+    if (keys.join("\u0001") !== SH.order.join("\u0001")) { SH.order = keys; SH.moved = k; moved(); buzz(); }
+    drawOrder();
+  }
+
+  // ── aisle order, and shops: one named order per shop ────────────────────
+  // Kit-Kat (2026-12-16): "save new aisle presets". Chips across the top
+  // pick which order the sheet shows: the usual one (fixed), each shop of
+  // hers, or + New shop. Moving anything on the usual one starts a new shop
+  // for it. Save puts that order in use, on both phones (shops/save … use);
+  // picking the usual one and saving goes back to it (shops/use "").
+  function shopName(s) { var x = s.shop && shopById(s, s.shop); return x ? x.name : ""; }
+  function shopById(s, id) { for (var i = 0; i < s.shops.length; i++) if (s.shops[i].id === id) return s.shops[i]; return null; }
+  function usualOrder() { return AISLES.map(function (a) { return a[0]; }); }
+  function fullOrder(o) { return aisleList({ aisles: o }).map(function (a) { return a[0]; }); }
+  function openAisles() {
+    var s = current();
+    openSheet({ kind: "aisles", icon: "🛒", title: "Aisle order",
+      sub: "The way you walk each shop. The list follows the one in use, on both phones.", body: "",
+      foot: '<button type="button" class="sh-btn go" data-aisle-save>Save</button>' });
+    SH.drafts = {};
+    s.shops.forEach(function (x) { SH.drafts[x.id] = { id: x.id, name: x.name, order: fullOrder(x.order), known: true }; });
+    SH.inUse = s.shop && SH.drafts[s.shop] ? s.shop : "";
+    SH.meta = {};
+    AISLES.forEach(function (a) { SH.meta[a[0]] = { icon: a[1], label: a[2] }; });
+    var todo = {};
+    s.items.forEach(function (it) { if (!it.done) todo[aisleOf(it.cat)] = (todo[aisleOf(it.cat)] || 0) + 1; });
+    Object.keys(todo).forEach(function (c) { SH.meta[c].small = plural(todo[c], "thing", "things") + " on the list"; });
+    SH.onMove = function () {
+      if (SH.sel) { SH.drafts[SH.sel].order = SH.order; return; }
+      // Moving the usual order starts a shop of your own.
+      var d = newShop(SH.order);
+      SH.sel = d.id;
+      drawAisles();
+    };
+    pickShop(SH.inUse);
+  }
+  function newShop(order) {
+    var id = rid();
+    SH.drafts[id] = { id: id, name: "", order: order.slice(), known: false };
+    return SH.drafts[id];
+  }
+  function pickShop(id) {
+    SH.sel = id;
+    SH.order = id ? SH.drafts[id].order : usualOrder();
+    SH.moved = null;
+    drawAisles();
+  }
+  function drawAisles() {
+    var sel = SH.sel, d = sel && SH.drafts[sel];
+    var chips = '<div class="sh-opts scroll" role="tablist" aria-label="Shops">' +
+      chip("", "Usual order") +
+      Object.keys(SH.drafts).map(function (id) { return chip(id, SH.drafts[id].name || "New shop"); }).join("") +
+      '<button type="button" class="sh-opt add" data-shop-new>' + I.plus + 'New shop</button></div>';
+    function chip(id, label) {
+      var on = id === sel;
+      return '<button type="button" class="sh-opt' + (on ? " on" : "") + '" role="tab" aria-selected="' + on + '" data-shop="' + id + '">' +
+        esc(label) + (id === SH.inUse ? '<i>in use</i>' : '') + '</button>';
+    }
+    SE.body.innerHTML =
+      field("Shop", chips) +
+      (d ? '<div class="sha-shop"><input class="sh-in" data-shop-name maxlength="30" enterkeyhint="done" placeholder="Name this shop: Woolies, Coles…" ' +
+          'aria-label="The shop\'s name" value="' + esc(d.name) + '">' +
+          (d.known ? '<button type="button" class="sh-btn ghost bad sm" data-shop-del>Delete</button>' : '') + '</div>'
+        : '<p class="sha-hint">The usual order. Move anything to start an order for a shop of your own.</p>') +
+      '<div data-mv-box></div>';
+    drawOrder();
+    saveLabel();
+    if (d && !d.known && !d.name) { var nm = SE.body.querySelector("[data-shop-name]"); if (nm) nm.focus(); }
+  }
+  function saveLabel() {
+    var go = SE.foot.querySelector("[data-aisle-save]");
+    if (go) go.textContent = SH.sel === SH.inUse && !SH.dirty ? "Done" : SH.sel ? "Save and use" : "Use the usual order";
   }
   function saveAisles() {
-    var usual = AISLES.map(function (a) { return a[0]; }).join(","), order = SH.order.join(",") === usual ? [] : SH.order.slice();
+    var sel = SH.sel, d = sel && SH.drafts[sel], s = current();
+    if (sel === SH.inUse && !SH.dirty) { closeSheet(true); return; }
+    if (!d) {
+      closeSheet(true);
+      send("shops/use", { id: "" }, function (st) { st.shop = ""; st.aisles = []; });
+      say("Back to the usual aisle order");
+      return;
+    }
+    var name = clean(d.name) || nextShopName(s), order = d.order.slice();
     closeSheet(true);
-    send("aisles/order", { order: order }, function (st) { st.aisles = order.slice(); });
-    say(order.length ? "Aisle order saved" : "Back to the usual aisle order");
+    send("shops/save", { id: d.id, name: name, order: order, use: true }, function (st) {
+      var x = shopById(st, d.id);
+      if (x) { x.name = name; x.order = order.slice(); } else st.shops.push({ id: d.id, name: name, order: order.slice() });
+      st.shop = d.id;
+      st.aisles = order.slice();
+    });
+    say("The list follows " + name + " now");
+  }
+  function nextShopName(s) {
+    var n = 1, names = {};
+    s.shops.forEach(function (x) { names[x.name.toLowerCase()] = 1; });
+    Object.keys(SH.drafts).forEach(function (id) { if (SH.drafts[id].name) names[SH.drafts[id].name.toLowerCase()] = 1; });
+    while (names[(n === 1 ? "my shop" : "shop " + n)]) n++;
+    return n === 1 ? "My shop" : "Shop " + n;
+  }
+  function deleteShop() {
+    var d = SH.drafts[SH.sel];
+    if (!d) return;
+    closeSheet(true);
+    send("shops/delete", { id: d.id }, function (st) {
+      st.shops = st.shops.filter(function (x) { return x.id !== d.id; });
+      if (st.shop === d.id) { st.shop = ""; st.aisles = []; }
+    });
+    say("Deleted " + (d.name || "that shop"));
+  }
+
+  // ── one aisle's things, in the order you pick them up ───────────────────
+  // Remembered by name (spots/set), so the next time it's on the list it goes
+  // back to the same place.
+  function openAisleSort(cat) {
+    var s = current(), a = AISLE[cat];
+    var items = s.items.filter(function (it) { return !it.done && aisleOf(it.cat) === cat; })
+      .sort(function (x, y) { return bySpot(s, x.name, y.name) || (x.at - y.at) || (x.id < y.id ? -1 : 1); });
+    if (items.length < 2) return;
+    openSheet({ kind: "order", icon: a.icon, title: a.label,
+      sub: "The order you pick them up in. Remembered for next time, on both phones.",
+      body: '<div data-mv-box></div>',
+      foot: '<button type="button" class="sh-btn go" data-order-save>Save</button>' });
+    SH.meta = {};
+    SH.order = items.map(function (it) {
+      SH.meta[it.id] = { icon: iconFor(it), label: it.name, small: it.qty || "" };
+      return it.id;
+    });
+    var nameOf = {};    // the sheet is closed by the time this saves: keep what it needs here
+    items.forEach(function (it) { nameOf[it.id] = it.name; });
+    SH.save = function (order) {
+      var names = order.map(function (id) { return nameOf[id]; });
+      send("spots/set", { names: names }, function (st) { names.forEach(function (n, i) { st.spots[key(n)] = i; }); });
+      say(a.label + ": in your order");
+    };
+    drawOrder();
+  }
+
+  // ── the pantry's order: one group's things ───────────────────────────────
+  function pantrySection(s, gid) {
+    var known = {};
+    s.groups.forEach(function (g) { known[g.id] = 1; });
+    return s.staples.slice().sort(usualSort).filter(function (x) { return gid === "none" ? !known[x.group] : x.group === gid; });
+  }
+  function openPantrySort(gid) {
+    var s = current(), g = gid !== "none" && group(s, gid), rows = pantrySection(s, gid);
+    if (rows.length < 2) return;
+    openSheet({ kind: "order", icon: g ? groupIcon(g.name) : "🧺", title: g ? g.name : s.groups.length ? "No group" : "The pantry",
+      sub: "The order they show in. On both phones.", body: '<div data-mv-box></div>',
+      foot: '<button type="button" class="sh-btn go" data-order-save>Save</button>' });
+    SH.meta = {};
+    SH.order = rows.map(function (x) { SH.meta[x.id] = { icon: iconFor(x), label: x.name, small: x.qty || "" }; return x.id; });
+    SH.save = function (order) {
+      send("staples/order", { ids: order }, function (st) {
+        var at = {};
+        order.forEach(function (id, i) { at[id] = i; });
+        st.staples = st.staples.map(function (x) { return at[x.id] != null ? Object.assign({}, x, { pos: at[x.id] }) : x; });
+      });
+      say("Pantry order saved");
+    };
+    drawOrder();
   }
 
   // ── a doubled-up row: Just one / Get both ────────────────────────────────
@@ -1445,7 +1698,14 @@
       list: root.querySelector("[data-u-list]"), foot: root.querySelector("[data-u-foot]") };
     return U;
   }
+  // Her order first (staples/order, each usual's `pos`), then by aisle and name.
   function usualSort(a, b) {
+    var x = a.pos, y = b.pos;
+    if (x != null || y != null) {
+      if (x == null) return 1;
+      if (y == null) return -1;
+      if (x !== y) return x - y;
+    }
     return (RANK[aisleOf(a.cat)] - RANK[aisleOf(b.cat)]) || (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1);
   }
   function usualTile(x) {
@@ -1493,9 +1753,12 @@
       : secs.map(function (sec) {
         var g = sec[0], rows = sec[1];
         if (!rows.length && !ui.uEdit) return "";
-        var head = (f === "all" && g.name) || (f !== "all" && ui.uEdit && g.id !== "none")
+        // In Edit, every group can be put in order (Kit-Kat, 2026-12-16).
+        var sortable = ui.uEdit && rows.length > 1;
+        var head = (f === "all" && g.name) || (f !== "all" && ui.uEdit && g.id !== "none") || sortable
           ? '<div class="sht-h"><span class="sht-h-i" aria-hidden="true">' + (g.id === "none" ? "📦" : groupIcon(g.name)) + '</span>' +
-            '<span>' + esc(g.name) + '</span><b>' + rows.length + '</b>' +
+            '<span>' + esc(g.name || (groups.length ? "No group" : "Everything")) + '</span><b>' + rows.length + '</b>' +
+            (sortable ? '<button type="button" class="sh-btn ghost sm" data-u-sort="' + g.id + '">' + I.order + 'Order</button>' : '') +
             (ui.uEdit && g.id !== "none" ? '<button type="button" class="sh-btn ghost sm" data-g-open="' + g.id + '">' + I.pencil + 'Rename</button>' : '') + '</div>'
           : '';
         return '<div class="sht-sec">' + head + (rows.length
@@ -1617,20 +1880,19 @@
     return R;
   }
   function recipeTile(s, r) {
-    var icon = r.icon || "🍽️", have = 0, pics = [];
+    var icon = r.icon || "🍽️", have = cooks(s, r), pics = [];
     r.ingredients.filter(function (g) { return !g.skip; }).concat(r.ingredients.filter(function (g) { return g.skip; })).forEach(function (g) {
-      if (!g.skip && onList(s, g.name)) have++;
       var p = iconFor(g);
       if (pics.indexOf(p) < 0) pics.push(p);
     });
     var more = r.ingredients.length - Math.min(5, pics.length);
     return '<button type="button" class="shc" data-r-open="' + r.id + '" style="--fh:' + foodHue(icon, r.name) + '" ' +
-      'aria-label="' + esc(r.name + " — " + plural(r.ingredients.length, "ingredient", "ingredients") + (have ? ", " + have + " on the list" : "")) + '">' +
+      'aria-label="' + esc(r.name + " — " + plural(r.ingredients.length, "ingredient", "ingredients") + (have ? ", on the list " + onceOr(have) : "")) + '">' +
       '<span class="shc-big" aria-hidden="true">' + esc(icon) + '</span>' +
       '<span class="shc-plate" aria-hidden="true">' + esc(icon) + '</span>' +
       '<b>' + esc(r.name) + '</b>' +
       '<span class="shc-strip" aria-hidden="true">' + pics.slice(0, 5).map(pic).join("") + (more > 0 ? '<i>+' + more + '</i>' : '') + '</span>' +
-      (have ? '<span class="shc-on" aria-hidden="true">' + I.tick + have + '</span>' : '') + '</button>';
+      (have ? '<span class="shc-on" aria-hidden="true">' + I.cart + have + '</span>' : '') + '</button>';
   }
   function drawRecipes(s) {
     var C = recipeShell();
@@ -1747,11 +2009,12 @@
     var off = {};
     r.ingredients.forEach(function (g, i) { if (g.skip) off[i] = true; }); // usually have: unticked to start
     openSheet({ kind: "cook", id: id, off: off, icon: r.icon || "🍽️", title: r.name,
-      sub: plural(r.ingredients.length, "ingredient", "ingredients") + (r.used ? " · shopped for " + times(r.used).replace("twice", "2 times") : ""),
+      sub: plural(r.ingredients.length, "ingredient", "ingredients") + (r.used ? " · added " + onceOr(r.used) + " so far" : ""),
       body: "", foot: "" });
     paintSheet(s);
   }
   function cookBody(s, r) {
+    if (SH.have) return haveBody(r);
     function row(g, i) {
       var on = !SH.off[i], have = onList(s, g.name);
       // Only the circle ticks, as on the list.
@@ -1766,16 +2029,91 @@
     }
     var main = "", kept = "";
     r.ingredients.forEach(function (g, i) { if (g.skip) kept += row(g, i); else main += row(g, i); });
-    return '<p class="sh-lede">Untick anything that\'s already in the cupboard.</p>' +
+    var n = cooks(s, r);
+    // The "usually have" heading is always there, with its Edit, so there's
+    // a way in even before anything has been put in it.
+    var keptH = '<div class="sh-have-h"><span aria-hidden="true">🫙</span>Usually have — not added' +
+      '<button type="button" class="sh-have-edit" data-have-edit aria-label="Edit what you usually have for this recipe">' + I.pencil + 'Edit</button></div>';
+    return (n ? '<p class="sh-on-already">' + I.cart + '<span>On the list ' + onceOr(n) + ' — adding it again adds to it.</span></p>' : '') +
+      '<p class="sh-lede">Untick anything that\'s already in the cupboard.</p>' +
       (main ? '<div class="shx-list" role="list">' + main + '</div>' : '') +
-      (kept ? '<div class="sh-have-h"><span aria-hidden="true">🫙</span>Usually have — not added</div><div class="shx-list" role="list">' + kept + '</div>' : '') +
+      keptH + (kept ? '<div class="shx-list" role="list">' + kept + '</div>'
+        : '<p class="sh-have-none">Nothing yet. Edit to pick what you always have in, like spices or oil.</p>') +
       (r.note ? '<div class="sh-note">' + noteHtml(r.note) + '</div>' : '');
   }
+  // Editing "usually have" from the cook sheet (rock, 2026-12-16: "an edit
+  // for that section"): every ingredient in one of two lists, a button on
+  // each to move it across. SH.have is the draft, {index: true} for usually
+  // have; nothing is saved until Save, and closing with changes asks first.
+  function haveBody(r) {
+    var d = SH.have;
+    function row(g, i) {
+      var skip = !!d[i];
+      return '<div class="shx-check sh-have-row' + (skip ? " have" : " on") + '" role="listitem">' +
+        '<span class="shx-pic sm" aria-hidden="true">' + pic(iconFor(g)) + '</span>' +
+        '<span class="shx-t"><b>' + esc(g.name) + '</b>' + (g.qty ? '<small>' + esc(g.qty) + '</small>' : '') + '</span>' +
+        '<button type="button" class="sh-btn ghost sm sh-have-mv" data-have-flip="' + i + '" aria-label="' +
+          esc(skip ? g.name + ": usually have it. Tap to buy it with the recipe" : g.name + ": bought with the recipe. Tap if you usually have it") + '">' +
+          (skip ? I.plus + 'Buy it' : '<span aria-hidden="true">🫙</span>Have it') + '</button></div>';
+    }
+    var main = "", kept = "";
+    r.ingredients.forEach(function (g, i) { if (d[i]) kept += row(g, i); else main += row(g, i); });
+    return '<p class="sh-lede">Move what you always have in to <b>Usually have</b>. Those stay off the list, unless you tick one when you\'ve run out.</p>' +
+      '<div class="sh-have-h"><span aria-hidden="true">🛒</span>Bought with it</div>' +
+      (main ? '<div class="shx-list" role="list">' + main + '</div>' : '<p class="sh-have-none">Nothing. It\'s all in Usually have.</p>') +
+      '<div class="sh-have-h"><span aria-hidden="true">🫙</span>Usually have — not added</div>' +
+      (kept ? '<div class="shx-list" role="list">' + kept + '</div>' : '<p class="sh-have-none">Nothing yet. Tap Have it on anything you always have in.</p>');
+  }
+  function haveChanged(r) {
+    return r.ingredients.some(function (g, i) { return !!g.skip !== !!SH.have[i]; });
+  }
+  function haveStart(r) {
+    SH.have = {};
+    r.ingredients.forEach(function (g, i) { if (g.skip) SH.have[i] = true; });
+    SE.body.scrollTop = 0;
+    refresh();
+  }
+  function haveEnd() {
+    SH.have = null;
+    SH.dirty = false;
+    SE.body.scrollTop = 0;
+    refresh();
+  }
+  function haveSave(r) {
+    if (!haveChanged(r)) { haveEnd(); return; }
+    var rec = { id: r.id, name: r.name, icon: r.icon || "🍽️", note: r.note || "",
+      ingredients: r.ingredients.map(function (g, i) {
+        var o = { name: g.name, qty: g.qty || "", cat: g.cat || categorise(g.name) };
+        if (SH.have[i]) o.skip = true;
+        return o;
+      }) };
+    if (r.used) rec.used = r.used;
+    var n = rec.ingredients.filter(function (g) { return g.skip; }).length;
+    saveRecipe(rec);
+    // What's ticked to buy this time starts again from the new "usually have".
+    SH.off = {};
+    rec.ingredients.forEach(function (g, i) { if (g.skip) SH.off[i] = true; });
+    haveEnd();
+    say(n ? "Saved. Usually have: " + plural(n, "thing", "things") : "Saved. Everything gets bought with it");
+  }
   function cookFoot(r) {
+    if (SH.have) {
+      return '<button type="button" class="sh-btn ghost" data-have-cancel>Cancel</button>' +
+        '<button type="button" class="sh-btn go" data-have-save>' + (haveChanged(r) ? "Save" : "Done") + '</button>';
+    }
     var n = r.ingredients.filter(function (g, i) { return !SH.off[i]; }).length;
-    return '<button type="button" class="sh-btn ghost" data-cook-edit>' + I.pencil + 'Edit</button>' +
+    return '<button type="button" class="sh-btn ghost" data-cook-edit>' + I.pencil + 'Edit recipe</button>' +
       '<button type="button" class="sh-btn ghost" data-cook-all>' + (mainOn(r) ? "None" : "All") + '</button>' +
       '<button type="button" class="sh-btn go" data-cook-add' + (n ? "" : " disabled") + '>' + (n ? "Add " + n + " to the list" : "Nothing ticked") + '</button>';
+  }
+
+  // Undo a recipe's add: what it put on the list comes off, and what it added
+  // to (a second request on something already there) loses that request — so
+  // the recipe's count goes back down too.
+  function uncook(res, name) {
+    res.asks.forEach(function (a) { voidPart(a.item, a.part, true); });
+    if (res.fresh.length) remove(res.fresh, "Took " + name + " back off");
+    else say("Took " + name + " back off");
   }
 
   // A recipe's note, with its links tappable (where the recipe came from).
@@ -2038,6 +2376,8 @@
       clear("done");
     } else if (t.closest("[data-sh-aisles]")) {
       openAisles();
+    } else if ((el = t.closest("[data-sh-sort]"))) {
+      openAisleSort(el.getAttribute("data-sh-sort"));
     } else if (t.closest("[data-sh-clearall]")) {
       if (Date.now() - ui.clearArm < 3000) { ui.clearArm = 0; clear("all"); }
       else { ui.clearArm = Date.now(); setTimeout(refresh, 3050); }
@@ -2060,6 +2400,8 @@
       openUsual(el.getAttribute("data-u-open"));
     } else if ((el = t.closest("[data-g-open]"))) {
       openGroup(el.getAttribute("data-g-open"));
+    } else if ((el = t.closest("[data-u-sort]"))) {
+      openPantrySort(el.getAttribute("data-u-sort"));
     } else if (t.closest("[data-g-new]")) {
       openGroup(null);
     } else if (t.closest("[data-u-new]")) {
@@ -2093,10 +2435,21 @@
     var it, s = current();
     switch (SH.kind) {
       case "aisles":
-        if ((el = t.closest("[data-aisle-up]"))) moveAisle(+el.getAttribute("data-aisle-up"), -1);
-        else if ((el = t.closest("[data-aisle-down]"))) moveAisle(+el.getAttribute("data-aisle-down"), 1);
-        else if (t.closest("[data-aisle-reset]")) { SH.order = AISLES.map(function (a) { return a[0]; }); SH.moved = null; markDirty(); drawAisles(); }
+        if ((el = t.closest("[data-mv-up]"))) moveRow(+el.getAttribute("data-mv-up"), -1);
+        else if ((el = t.closest("[data-mv-down]"))) moveRow(+el.getAttribute("data-mv-down"), 1);
+        else if ((el = t.closest("[data-shop]"))) { pickShop(el.getAttribute("data-shop")); buzz(); }
+        else if (t.closest("[data-shop-new]")) { var nd = newShop(SH.order); markDirty(); pickShop(nd.id); }
+        else if ((el = t.closest("[data-shop-del]"))) { if (armed(el, "Tap again to delete")) deleteShop(); }
         else if (t.closest("[data-aisle-save]")) saveAisles();
+        return;
+      case "order":
+        if ((el = t.closest("[data-mv-up]"))) moveRow(+el.getAttribute("data-mv-up"), -1);
+        else if ((el = t.closest("[data-mv-down]"))) moveRow(+el.getAttribute("data-mv-down"), 1);
+        else if (t.closest("[data-order-save]")) {
+          var save = SH.save, order = SH.order.slice(), dirty = SH.dirty;
+          closeSheet(true);
+          if (dirty) save(order);
+        }
         return;
       case "item":
         if ((el = t.closest("[data-part-void]"))) {
@@ -2192,6 +2545,20 @@
           var allOn = mainOn(r);
           r.ingredients.forEach(function (g, j) { if (!g.skip) { if (allOn) SH.off[j] = true; else delete SH.off[j]; } });
           refresh();
+        } else if (t.closest("[data-have-edit]")) {
+          haveStart(r);
+        } else if ((el = t.closest("[data-have-flip]"))) {
+          var hi = +el.getAttribute("data-have-flip");
+          if (SH.have) {
+            if (SH.have[hi]) delete SH.have[hi]; else SH.have[hi] = true;
+            SH.dirty = haveChanged(r);
+            refresh();
+            buzz();
+          }
+        } else if (t.closest("[data-have-cancel]")) {
+          haveEnd();
+        } else if (t.closest("[data-have-save]")) {
+          haveSave(r);
         } else if (t.closest("[data-cook-edit]")) {
           closeSheet(true);
           openRecipeEditor(r.id);
@@ -2203,7 +2570,7 @@
           closeSheet(true);
           say("Added " + plural(pick.length, "thing", "things") + " for " + r.name +
             (res.dup.length ? " · " + res.dup.length + " already on the list — ⚑ to check" : ""),
-            res.fresh.length ? { undo: function () { remove(res.fresh, "Took them back off"); } } : {});
+            { undo: function () { uncook(res, r.name); } });
           buzz();
         }
         return;
@@ -2305,6 +2672,12 @@
     if (t.closest && t.closest("[data-sh-addx]")) { ui.addTouched = true; return; }
     if (!SH || !SE || !SE.root.contains(t)) return;
     markDirty();
+    if (SH.kind === "aisles" && t.matches("[data-shop-name]") && SH.drafts[SH.sel]) {
+      SH.drafts[SH.sel].name = t.value;
+      var c = SE.body.querySelector('[data-shop="' + SH.sel + '"]');
+      if (c && c.firstChild) c.firstChild.nodeValue = clean(t.value) || "New shop";
+      saveLabel();
+    }
     // A usual's picture follows its name until one is picked.
     if (SH.kind === "usual" && t.matches('[data-f="name"]') && !SH.draft.icon) {
       SE.body.querySelector("[data-u-pic]").innerHTML = pic(iconFor({ name: t.value || "?", cat: SH.cat }));

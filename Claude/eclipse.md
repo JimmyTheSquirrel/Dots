@@ -1164,21 +1164,29 @@ button (3012) whose `onfocus` forwards to the visible one (3097). Verified with
 
 ### Settings — `addon_data/service.upnext/settings.xml`
 
-Mirrored in `Resources/Eclipse-Box/addon-settings/`. Only three are set; everything else is the
+Mirrored in `Resources/Eclipse-Box/addon-settings/`. Only five are set; everything else is the
 add-on's default.
 
 | setting | ours | why |
 |---|---|---|
 | `autoPlayMode` | `1` = *Stop playing* | **No autoplay.** rock asked for a button, not Netflix: ignore the popup and the episode ends as it always did. `0` makes the countdown roll into the next episode by itself. |
 | `includeWatched` | `true` | ⛔ The default `false` **hides the popup whenever the next episode is already watched** (`playbackmanager.py`'s `include_play_count` gate). That kills it for any re-watch. |
+| `customAutoPlayTime` | `false` | One lead time for every episode instead of one by length (below). |
+| `autoPlaySeasonTime` | `30` | **The popup 30 s before the end** (2026-12-16, Kit-Kat: "30 s instead of 1 min"). 30 is the add-on's own default; it is written out because it is the decision. |
 | `enableSkipSegments` | `false` | jellyfin-kodi already draws its own skip buttons — `skipIntroductionMode`/`skipCreditsMode` are both `2` (*Show skip button*). Two addons offering to skip the same intro is a mess, and jellyfin's is the one fed by the server's segments. |
 
 Kodi only rewrites this file when a setting is changed **through its own UI**, so a hand-written
 minimal file survives — but write it with **Kodi stopped**.
 
-The popup's lead time comes from `customAutoPlayTime` (on by default) in `api.py`'s
-`notification_time()`, by episode length: **>60 min → 60 s, >40 → 50 s, >20 → 40 s, >10 → 30 s,
-else 15 s** before the end. A 26-minute episode gets 40 s.
+The popup's lead time is `api.py`'s `notification_time()`. jellyfin-kodi sends neither of the
+two values that would override it (`notification_time`, `notification_offset`; its `next_up()`
+sends only `play_info`, `current_episode`, `next_episode`), so the settings decide. With
+`customAutoPlayTime` on (the add-on's default, and ours until 2026-12-16) it went by episode
+length: **>60 min → 60 s, >40 → 50 s, >20 → 40 s, >10 → 30 s, else 15 s** before the end, so a
+Doctor Who episode got 50–60 s. Off, it is a flat **`autoPlaySeasonTime` = 30 s**. Setting ids
+checked against the add-on's source at tag `v1.4.1` (`resources/settings.xml`, `resources/lib/api.py`).
+⚠ **The 30 s is in the mirror, not yet on the Pi** — see `Claude/next-up.md` → *Eclipse / Doctor
+Who*.
 
 ### ⛔ Testing it on an episode you have already watched shows nothing
 
@@ -1193,7 +1201,7 @@ Headless end-to-end test (Kodi idle, nobody watching):
 ```python
 # JSON-RPC on 127.0.0.1:9090 — see "Kodi settings over JSON-RPC"
 Player.Open {"item": {"episodeid": <a watched episode>}}      # pick one already watched
-Player.Seek  → 55 s before the end                            # popup is due at 40 s
+Player.Seek  → 45 s before the end                            # popup is due at 30 s
 XBMC.GetInfoLabels {"labels": ["System.CurrentControlId"]}    # 3097 = the ▶ button has focus
 Input.Select                                                  # presses it
 Player.GetItem                                                # → the NEXT episode, at 0:00

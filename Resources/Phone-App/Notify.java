@@ -18,6 +18,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.IBinder;
 import android.os.PowerManager;
+import android.provider.Settings;
 import android.service.notification.StatusBarNotification;
 
 import org.json.JSONArray;
@@ -49,9 +50,14 @@ import java.util.concurrent.Executors;
  * Firebase: the phone talks to Asgard over Tailscale and nothing else.
  *
  * What it costs, and why it is still the way (Claude/messages.md):
- *  - Android shows a "Ready for messages" notification while it runs. It sits
- *    in its own channel at the lowest importance, so it can be hidden (hold
- *    it, turn the channel off) and messages still come through.
+ *  - Android shows a "Ready for messages" notification while it runs, and no
+ *    app can start it hidden: Android raises a foreground service's channel
+ *    to LOW the first time it posts, MIN or NONE alike. So it sits in its own
+ *    channel, and one switch hides it for good with messages still coming
+ *    through: a tap on it opens that switch, and so does the message box's
+ *    "Hide it" (linkShown, Main.hideLink). It is posted once per run, never
+ *    again on an app open or a tapped button, so a swipe keeps it gone
+ *    (2026-12-16, Kit-Kat: it was "permanent").
  *  - The stream asks the server for a ping only every PING_S seconds: each
  *    one wakes the phone, and every 15 s (what an open page gets) would cost
  *    real battery.
@@ -100,6 +106,7 @@ public final class Notify extends Service {
     private Thread reader;
     private volatile boolean running;
     private volatile HttpURLConnection conn;
+    private boolean inForeground;   // posted "Ready for messages" in this run
 
     // The conversation as last seen, and what the message notification shows.
     private JSONObject last;
@@ -144,6 +151,21 @@ public final class Notify extends Service {
         if (!m.areNotificationsEnabled()) return false;
         NotificationChannel ch = m.getNotificationChannel(CH_MSG);
         return ch == null || ch.getImportance() != NotificationManager.IMPORTANCE_NONE;
+    }
+
+    /** "Ready for messages" is showing, or will: the service runs and its
+     *  channel isn't switched off. Not before it first ran (no channel yet). */
+    static boolean linkShown(Context c) {
+        if (!configured(c) || !wanted(c) || !allowed(c)) return false;
+        NotificationChannel ch = c.getSystemService(NotificationManager.class).getNotificationChannel(CH_LINK);
+        return ch != null && ch.getImportance() != NotificationManager.IMPORTANCE_NONE;
+    }
+
+    /** Android's page for that one notification: one switch, "Show notifications". */
+    static Intent linkSettings(Context c) {
+        return new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, c.getPackageName())
+            .putExtra(Settings.EXTRA_CHANNEL_ID, CH_LINK);
     }
 
     /** Out of battery optimisation: "Unrestricted" on a Samsung. */
@@ -194,7 +216,12 @@ public final class Notify extends Service {
 
     @Override public int onStartCommand(Intent i, int flags, int startId) {
         try {
-            foreground();
+            // Once per run. A start while it is already in the foreground needs
+            // no startForeground (Android only asks one that isn't), and posting
+            // again would bring back a "Ready for messages" she swiped away on
+            // every app open and every tap of Reply.
+            if (!inForeground) foreground();
+            inForeground = true;
         } catch (RuntimeException e) {
             // Android 12+ may refuse a foreground service started from the
             // background (a restart after the system killed it, say). Stop
@@ -243,7 +270,7 @@ public final class Notify extends Service {
         m.setDescription("Messages from " + call);
         m.setShowBadge(true);
         NotificationChannel l = new NotificationChannel(CH_LINK, "Staying connected", NotificationManager.IMPORTANCE_MIN);
-        l.setDescription("Shown while the app listens for messages. Turn this one off to hide it; messages still come through.");
+        l.setDescription("Shown while the app listens for messages. Turn it off to hide it; messages still come through.");
         l.setShowBadge(false);
         nm.createNotificationChannel(m);
         nm.createNotificationChannel(l);
@@ -254,10 +281,9 @@ public final class Notify extends Service {
             .setSmallIcon(icon())
             .setColor(accent)
             .setContentTitle(call.isEmpty() ? "Messages" : "Ready for messages from " + call)
-            .setContentText("Hold this to hide it. Messages still come through.")
-            .setContentIntent(open(false))
+            .setContentText("Tap to hide this. Messages still come through.")
+            .setContentIntent(hide())
             .setCategory(Notification.CATEGORY_SERVICE)
-            .setOngoing(true)
             .setShowWhen(false)
             .build();
         if (Build.VERSION.SDK_INT >= 34) startForeground(ID_LINK, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
@@ -524,6 +550,14 @@ public final class Notify extends Service {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         if (chat) i.putExtra(EXTRA_CHAT, true);
         return PendingIntent.getActivity(this, chat ? 1 : 0, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    /** "Ready for messages" tapped: Android's page with the switch that hides
+     *  it (Android 8+, which is minSdk; no resolveActivity check, which
+     *  Android 11's package visibility can answer null for Settings). */
+    private PendingIntent hide() {
+        Intent i = linkSettings(this).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        return PendingIntent.getActivity(this, 5, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
     /** A button on the notification. A foreground start, in case the system

@@ -49,6 +49,10 @@ beside it, **What gets copied** (rune *inguz*, the copy icon).
 - An **Add one yourself** line (Enter adds) — his show on hers as *Added by Rock*.
 - A **tick** on every entry, **Tick all / Untick all**, and **Copy** — *Copy 2* with two
   ticked, *Copy all 6* with none.
+- A **pencil** on every entry (2026-12-16, his request: *"edit button on requests to add
+  context"*) opens the same editor hers has, roomier, headed *Kit-Kat · Today · add what Claude
+  should know*. It changes the entry's words for **both** of them (it's `items/edit`, the whole
+  text), so context added there also goes out with Copy, and her card shows *· changed*.
 - After a copy: **Copied 2. Take them off the list? — Keep / Remove 2**. Remove takes them off
   her list too; Undo is in the toast. Ticking anything again drops the question.
 - **What gets copied** shows exactly the text Copy puts on the clipboard:

@@ -348,6 +348,7 @@ also the **rain** preset.
 | `drift.desktopOnly` | true | hold still on a monitor whose workspace has windows on it |
 | `lock.enable` | true | Rainlock for the idle lock and the session menu's Lock |
 | `lock.idleSeconds` | 270 | lock after this long idle (screens go off at 300) |
+| `lock.atBoot` | **false** | boot straight to Rainlock: SDDM logs in on its own and the lock is the login screen (below). Sisyphus sets it |
 | `greeter.enable` | **false** | build the SDDM greeter theme and keep the wallpaper copy. Sisyphus sets it; `my.sddm.theme = "rainglass"` is what puts it on screen |
 | `greeter.wallpaper` | null | a picture baked into the theme, for a machine that has never had a session behind the greeter |
 | `greeter.output` | null | whose monitor's wallpaper the greeter shows (Sisyphus: `DP-2`); null takes whichever skwd names first |
@@ -481,14 +482,17 @@ same squared, geometric shapes.
   `rainglass set` don't reach it: it is a different program. Lightning follows
   `my.rainglass.lightning`.
 - **Wallpaper**: read once, **before it locks** (2026-12-15). The pictures are
-  found and decoded off screen first (`preload`, into Qt's pixmap cache) and the
-  lock is taken once they are (`takeLock`), so the lock's first frame is already
-  the wallpaper. It used to lock at once and sit near-black until skwd answered
-  and the picture decoded, the black flash on Mod+L. ⚠ **A 1 s timer takes the
-  lock regardless**: the screen is locked within 1 s of `rainlock`, and a picture
-  not ready by then comes in late, over a dark gradient, still raining. The
-  surface and the preload must ask for the same url, size and fill mode
-  (`wallUrl`/`wallSize`/`wallFill`), or the cache misses.
+  found and decoded off screen first (`preload`, into Qt's pixmap cache), and
+  the desktop's drift is read (`rainglass status`); once both are in
+  (`picturesReady`) it arms — *Arriving*, below — so the lock's first frame is
+  already the wallpaper, where the desktop had it. It used to lock at once and
+  sit near-black until skwd answered and the picture decoded, the black flash on
+  Mod+L. ⚠ **`armDeadline` arms regardless** after `Lock.armMaxMs` (900 ms), and
+  a picture not ready by then comes in late, over a dark gradient, still
+  raining. The surface and the preload must ask for the same url, size and fill
+  mode (`urlOf`/`sizeFor`/`fillFor`), or the cache misses. (Main and this branch
+  both built a preload on 2026-12-15; the merge kept one — `armDeadline`'s —
+  and folded main's wait for the drift into it.)
 - **Keys**: type; Enter checks; Esc clears; Backspace (Ctrl+Backspace clears).
   Nothing typed is ever drawn, only a dot per character.
 - **Wrong password**: the dots turn red, shake, and fade; the line flashes red.
@@ -500,23 +504,76 @@ same squared, geometric shapes.
 - **Visualizer**: cava (`pipewire`, the default sink's monitor), 48 mirrored
   bars, **only while something plays**. Not running otherwise. If cava exits,
   it is retried every 3 s, and the row stays hidden until it sends something.
-- **Unlock** is instant: PAM says yes, the lock is handed back, the program
-  exits.
+- **Unlock**: PAM says yes, the clock and dots fade (260 ms), and the bare
+  rain dissolves into the desktop (below).
+
+### Arriving and leaving: the dissolve (2026-12-15)
+
+rock: the lock "feels like it's jumping around". Two things did it. Locking
+cut straight from the desktop to the lock, whose **first frame was dark**
+(`surf.color`) because the wallpaper was still decoding, and the picture then
+popped in. Unlocking cut straight from the bare rain to the whole desktop, bar
+and windows at once.
+
+Neither can be fixed inside the lock: while a session lock is up, niri draws
+nothing of the session, and a lock surface cannot be see-through to it. So
+both ends are **niri's own `do-screen-transition`**: it freezes what is on
+screen into a picture, draws it **on top of everything, the lock included**
+(it is pushed before the lock surface in niri's `render_inner`), and fades it
+out linearly over 500 ms after a delay. Checked in niri 26.04's source
+(`src/niri.rs`, `src/ui/screen_transition.rs`).
+
+| Step | What happens |
+|---|---|
+| start | the lock is **not** taken yet. `rainglass-sources` names each monitor's picture and a hidden `Image` per monitor (`preload`) decodes it into Qt's pixmap cache |
+| pictures ready (or `Lock.armMaxMs`, 900 ms) | `niri msg action do-screen-transition --delay-ms 250` freezes the desktop, **then** the lock is taken |
+| lock taken | the lock surfaces' `Image`s hit the cache, so their first frame is already the rain over the picture, under the frozen desktop |
+| +250 ms | the frozen desktop fades away over the lock (500 ms) |
+| +400 ms | the clock and dots fade in (900 ms) and rise 10 px |
+| right password | the clock and dots fade out (260 ms) |
+| then | `do-screen-transition --delay-ms 0` freezes the bare rain, the lock is given back, the program exits; the frozen rain fades away over the desktop (500 ms) |
+
+- ⚠ The preload `Image` and the surface's `Image` must ask for **exactly**
+  the same thing — `urlOf`, `fillFor`, `sizeFor`, and `cache: true` on both —
+  because those are Qt's pixmap-cache key. Any difference is a miss, a fresh
+  decode, and the dark first frame is back.
+- ⛔ Bounded, both ways. `armDeadline` (900 ms) arms whatever the pictures are
+  doing and `lockGuard` (150 ms) takes the lock whatever `niri msg` is doing,
+  so Mod+L always locks, at worst about a second late. On the way out,
+  `releaseGuard` (250 ms) gives the lock back whatever `niri msg` is doing.
+- The command lives in `lock.js` (`transition`, `inDelayMs`, `armMaxMs`),
+  built from `programs.niri.package`. On another compositor it just fails
+  and the lock carries on without the dissolve.
+- The idle lock arrives through noctalia's 2 s dim, so its dissolve starts
+  from the dimmed desktop.
+
+Checked headless (sway 1.12, two outputs, software GL, quickshell 0.3.0, a
+script standing in for `niri msg` that logs when it is called): the freeze was
+asked for 0.32 s after start with both pictures decoded, the first screenshot
+of the lock already had the picture, the clock rose in after; the right
+password logged `--delay-ms 0` and then exited 0; a second lock while one was
+up exited 3. niri's side, the dissolve itself, can only be seen on Sisyphus.
 
 ### PAM
 
-`security.pam.services.rainlock = { }`, NixOS's plain password stack
-(pam_unix, with `pam_deny` after it). `lock.qml` asks for it by name
+`security.pam.services.rainlock`, NixOS's plain password stack (pam_unix, with
+`pam_deny` after it), plus **`pam_gnome_keyring` in auth** whenever
+gnome-keyring is on (programs.niri turns it on). `lock.qml` asks for it by name
 (`PamContext.config`). Its own service rather than `login`, so whatever the
 login stack grows (lastlog, systemd sessions) never reaches the lock, which
 only ever authenticates.
+
+The keyring module, given the password, opens the login keyring if the daemon
+is running and the keyring is shut. After an ordinary login it is open already
+and this does nothing; after an autologin (`lock.atBoot`, below) nothing else
+has the password, so this is what opens it.
 
 ### Failing safe
 
 | What happens | Exit | Then |
 |---|---|---|
-| Right password | 0 | `lock.locked = false`, **then** quit. Done |
-| skwd or the decode is slow | | The lock is taken at 1 s anyway (`takeLock` on a timer); the picture follows when it can |
+| Right password | 0 | the dissolve is asked for, then `lock.locked = false`, **then** quit. Done |
+| skwd or the decode is slow | | The lock is taken within `Lock.armMaxMs` (900 ms) anyway (`armDeadline`); the picture follows when it can |
 | The compositor refuses the lock (another locker holds it) | 3 | `SuccessExitStatus=3`: the screen is locked anyway. Done |
 | It crashes while locked | anything else | niri keeps the session **locked and blank**, and takes a new lock client over a dead one ("replacing existing dead lock"). `Restart=on-failure`, 250 ms: the rain lock is back |
 | It keeps crashing (4 starts in 30 s) | | The unit fails; `OnFailure=rainlock-fallback.service` runs `noctalia msg session lock`, noctalia's own lock screen |
@@ -556,6 +613,75 @@ Headless recipe, for a change to `lock.qml`: sway with
 `wtype -s 1500 …`: without the delay the virtual keyboard is gone before the
 client has bound it, and nothing arrives. Software rendering does a frame or
 two a second at these sizes, so check animations by state, not by timing.
+
+### Booting into the lock (2026-12-15, `lock.atBoot`)
+
+rock: SDDM to the desktop was "just a full black swap", and it should fade
+into the desktop. No fade can do that: the greeter and the session are two
+programs, SDDM starts the session on **a new VT** (`setUpNewVt`), and the
+greeter is stopped behind it. Holding a black curtain over the gap only makes
+the black longer, which was the complaint. So the login screen moved **into**
+the session: SDDM logs in on its own, the first thing shown is Rainlock, and
+the password dissolves it into a desktop that has been coming up behind it
+(rock picked this over keeping the greeter, knowing what it costs — below).
+
+| Step | What happens |
+|---|---|
+| boot | Plymouth, then SDDM starts with `Autologin` (`User=rock`, `Session=niri.desktop`, `Relogin=false`) and runs niri on a new VT. The greeter is not shown |
+| niri starts | its **first** spawn-at-startup is `rainlock-veil`: if this is an autologin session, `niri msg action do-screen-transition --delay-ms 8000`. That freezes niri's first frame — **black**, `layout.background-color` — over everything for up to 8 s |
+| behind it | noctalia, skwd, the desktop rain start as usual, unseen. `rainlock-boot.service` (`wantedBy` graphical-session.target, `RAINLOCK_ARRIVE=boot`) takes the lock **at once**, not after the pictures |
+| pictures ready and niri says locked (`lock.secure`) | 150 ms to draw, then `do-screen-transition --delay-ms 0` freezes the black (the first transition is part of what it captures) and fades it away over the lock (500 ms) |
+| +300 ms | the clock and dots rise in |
+| password | as any unlock: the clock fades, the rain dissolves into the running desktop |
+
+- **Only after an autologin.** `rainlock-autologin-check` reads the logind
+  session's `Service`: SDDM opens an autologin under the PAM service
+  `sddm-autologin`, a typed-in login under `sddm`. The veil exits early and
+  `rainlock-boot`'s `ExecCondition` skips it otherwise, so a login at the
+  greeter after a logout doesn't ask for the password twice.
+- **skwd may not be up yet.** At boot `rainglass-sources` is asked again up to
+  8 times, 300 ms apart, then every monitor gets the greeter's copy
+  (`/var/lib/rainglass-greeter/wallpaper.jpg`, DP-2's picture) rather than the
+  bare rain. `bootMaxMs` (4 s) lifts the veil whatever is ready.
+- ⛔ Bounded at every step: the veil fades on its own at 8 s; the lock lifts it
+  by 4 s; `rainlock-boot` is the same unit as `rainlock` (`lockUnit` in
+  `rainglass.nix`): restarted on a crash, noctalia's lock screen if it keeps
+  crashing. A Mod+L or the idle lock while it is up is refused and exits 3.
+- `rainlock-veil` is a **bare name**, like `spotify-startup`: the niri config
+  is one package shared with Apollo, where nothing defines it and niri logs it.
+- `spotify-startup` now waits for the login keyring to open (it asks
+  `org.freedesktop.secrets` with `busctl`; only a definite "locked" waits), so
+  Spotify can't leave a keyring prompt sitting on the desktop.
+
+**What it costs** (what rock was told before choosing it):
+
+- The session and its apps start before the password is typed. Spotify waits
+  for the keyring; noctalia, skwd and the rain just start.
+- About a second between niri starting and the lock being taken, with the
+  screen held black and nothing running yet that could be typed into.
+- If Rainlock can't run at all, the veil lifts at 8 s onto the fallback lock
+  if it got that far, else onto an open desktop. The disk is not encrypted, so
+  someone at the machine already had more than that.
+- The login keyring opens through the lock's PAM, not SDDM's. If something asks
+  for it before the password, a keyring prompt will be waiting on the desktop.
+
+Turn it off with `my.rainglass.lock.atBoot = false` in
+`Hosts/Sisyphus/system.nix`: the greeter is back at boot, nothing else changes.
+
+**Not yet run on Sisyphus.** Checked headless (sway, two outputs, software
+GL) with `RAINLOCK_ARRIVE=boot`: locked within the first frames, skwd empty for
+three asks then answering → the veil lifted 0.4 s after the 4th; skwd never
+answering → the greeter's copy on both monitors, lifted at 3.05 s; the right
+password dissolved out and exited 0; the ordinary Mod+L path unchanged. The
+wrapped niri builds, so `niri validate` accepts the config. The veil itself,
+the keyring and SDDM's autologin can only be seen on the machine; it needs a
+**reboot**, not a switch, to show (`system-rebuild` → *Next boot*).
+
+```bash
+systemctl --user status rainlock-boot
+journalctl --user -u rainlock-boot -b
+loginctl show-session "$XDG_SESSION_ID" -p Service   # sddm-autologin after a boot
+```
 
 ### Not done (lock)
 
@@ -645,6 +771,12 @@ The accounts, the session and the power row are the only things that do not
 appear, because there is no SDDM to ask.
 
 ## The GRUB menu (2026-12-11)
+
+> **Not what Sisyphus boots since 2026-12-15.** rock picked the black
+> *contents page* (`my.grub.theme = "contents"`) to follow the new
+> constellation splash; both are in `Claude/architecture.md` → GRUB themes /
+> Plymouth. This theme stays one word away, and everything below still holds
+> for it.
 
 `my.grub.theme = "rainglass"` dresses the boot menu to match: the rain, the
 machine's name in Anurati, letter-spaced Orbitron Light for everything else.

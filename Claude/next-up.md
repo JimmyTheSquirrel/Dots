@@ -819,10 +819,10 @@ Two routes, neither started:
 the provider id, and **nulls `IndexNumber`** — i.e. unnumbers the episode. Recovery is a
 per-item `Refresh` with `replaceAllMetadata=true`.
 
-⛔ **Specials inside their aired seasons is not achievable** and was asked for explicitly.
-`airsAfterSeason`/`airsBeforeSeason`/`airsBeforeEpisode` are populated on **0 of 19** even with
-TVDB first, *and* the jellyfin-kodi addon contains no code for those fields at all. Don't
-re-attempt it via `DisplaySpecialsWithinSeasons`; there is nothing for it to act on.
+~~⛔ **Specials inside their aired seasons is not achievable**~~ — ⭐ **overturned 2026-12-16**:
+the fields are empty (0 of 19, still true), but jellyfin-kodi 2.2.0 **does** carry them into
+Kodi and Kodi places specials by them. Set them by hand: the *2026-12-16* section at the bottom.
+Turning on `DisplaySpecialsWithinSeasons` alone still does nothing while they are empty.
 
 ### 5. JJK 0 — a feature film occupying a TV episode slot
 
@@ -1586,3 +1586,106 @@ tailnet would hand Asgard whatever name it derives, and if a stale entry holds `
 it would land on `asgard-1` again with no warning. A fresh-install reproducibility gap of
 the same family as the ACL one in the 2026-10-02 section above — worth listing there if
 that gap is ever closed properly.
+
+---
+
+## Opened 2026-12-16 — Her requests that need the house: the Pi and Doctor Who
+
+Kit-Kat's list of 16 Dec had fifteen entries. Ten were app work and are done in the repo
+(heart count, messages in rock's top bar, the requests pencil, shops and aisle order, pantry
+order, Cotton candy, the *Ready for messages* fix in phone app 1.4). **None of it is deployed:**
+`system-rebuild rock Asgard`, then each phone takes 1.4 from its app's Settings. The five below
+need Asgard's Jellyfin/Sonarr or the Pi, which a cloud session can't reach. Do them on
+Sisyphus, then `requests` and `requests done N` for the ones finished.
+
+### 1. Up Next at 30 s (her "30 s instead of 1 min") — in the repo, not on the Pi
+
+The mirror (`Resources/Eclipse-Box/addon-settings/service.upnext.settings.xml`) now has
+`customAutoPlayTime = false` + `autoPlaySeasonTime = 30` (why: `Claude/eclipse.md` → *Settings*).
+Put it on the Pi **with Kodi stopped** (the add-on writes its in-memory copy back on exit):
+
+```bash
+ssh root@100.80.62.3 'systemctl stop kodi'
+ssh root@100.80.62.3 'cat > /storage/.kodi/userdata/addon_data/service.upnext/settings.xml' < Resources/Eclipse-Box/addon-settings/service.upnext.settings.xml
+ssh root@100.80.62.3 'systemctl start kodi'
+```
+
+Check: any episode, seek to 45 s before the end, and the popup comes 30 s before it.
+
+### 2. Doctor Who specials inside their seasons (rock) — ⭐ it IS possible after all
+
+The 2026-11-01 note below said no. It rested on two findings, and **one was wrong**:
+
+- ✅ *The specials carry no "airs before" data* (`AirsBeforeSeasonNumber`,
+  `AirsBeforeEpisodeNumber`, `AirsAfterSeasonNumber` on 0 of 19, even with TVDB first). Still
+  true, and the only real gap.
+- ❌ *jellyfin-kodi has no code for those fields.* It does, in the **2.2.0** the Pi runs (checked
+  against the tag's source 2026-12-16): `jellyfin/api.py` asks the server for
+  `SpecialEpisodeNumbers`, `obj_map.json` maps the three fields, `objects/tvshows.py` turns
+  *airs after season N* into *before episode 4096 of N* (Kodi's "end of the season"), and
+  `kodi/queries.py`'s `add_episode`/`update_episode` write them to Kodi's **`c15`/`c16`** (sort
+  season / sort episode).
+- And **Kodi uses them with no setting**: `VideoDatabase.cpp` (Omega) lists a season as
+  `season = N OR (season = 0 AND (sortseason = 0 OR sortseason = N))`. A special whose sort
+  season is N shows inside season N, placed by its sort episode.
+
+So the route is **data, set by hand in Jellyfin**, 19 items:
+
+1. List the specials with their current fields:
+   `GET /Shows/{seriesId}/Episodes?season=0&fields=SpecialEpisodeNumbers,ProviderIds,Path`
+   (`X-Emby-Token`, key `jellyfin-api-key` in sops, as in `Claude/eclipse.md`).
+2. For each: `GET /Users/{userId}/Items/{id}`, set `AirsBeforeSeasonNumber` +
+   `AirsBeforeEpisodeNumber` (inside or before a season) **or** `AirsAfterSeasonNumber` (after
+   a season's last episode), set **`LockData: true`** so no refresh can take them back, and
+   `POST /Items/{id}` with the whole object. `ItemUpdateController` copies all three for an
+   Episode.
+3. jellyfin-kodi updates Kodi on the server's change event. If a season still lacks them,
+   check `c15`/`c16` in Kodi's `MyVideos*.db` on the Pi before anything else.
+
+Where they go: the usual broadcast order. ⚠️ **Check every row against the library before
+writing it**, because 5 of the 19 had numbering trouble (item 4 below):
+
+| Special | Goes |
+|---|---|
+| The Christmas Invasion | before S2E1 |
+| The Runaway Bride | before S3E1 |
+| Voyage of the Damned | before S4E1 |
+| The Next Doctor, Planet of the Dead, The Waters of Mars, The End of Time 1 & 2 | after S4, in that order |
+| A Christmas Carol | before S6E1 |
+| The Doctor, the Widow and the Wardrobe | before S7E1 |
+| The Snowmen | before S7E6 (mid-season) |
+| The Night of the Doctor, The Day of the Doctor, The Time of the Doctor | after S7, in that order |
+| Last Christmas | after S8 |
+| The Husbands of River Song | after S9 |
+| The Return of Doctor Mysterio | before S10E1 |
+| Twice Upon a Time | after S10 |
+| Resolution | before S12E1 |
+| Revolution of the Daleks | before S13E1 |
+| Eve of the Daleks, Legend of the Sea Devils, The Power of the Doctor | after S13, in that order |
+
+Several in one gap ("after S4") all get the same numbers. Kodi then orders them by their own
+special number, S00Exx (`SortUtils.cpp` `ByEpisodeNumber`), which is broadcast order except
+where the off-by-one bites. Check one gap on the TV before doing the rest. Jellyfin's own apps use the same
+fields once the library's *Display specials within seasons* is on.
+
+### 3. Get five missing specials (reqs 5–9)
+
+*The Day of the Doctor*, *The Night of the Doctor*, *The Doctor, the Widow and the Wardrobe*,
+*The Waters of Mars*, *Planet of the Dead*. In Sonarr, Doctor Who (2005) → Specials: check each
+is there and monitored, then search per episode. These are 2009–2013 specials, before the
+off-by-one at E157, so the numbers should match; still read the release name before grabbing.
+- *The Night of the Doctor* is a **7-minute minisode**. Releases are scarce, often only as an
+  extra beside *The Day of the Doctor*. Expect an interactive search, or nothing.
+- *The Day of the Doctor* also had a cinema release. If Radarr has it as a film, it lands
+  outside the series. That is the JJK 0 problem from the other side (item 5 below).
+
+### 4. *Voyage of the Damned* won't play
+
+Not looked at yet. In this order:
+1. Sonarr: does the episode have a file (`hasFile`)? Greyed out in Kodi means no file.
+2. `ffprobe` the file on Asgard: codec, profile, bit depth. ⚠️ The Pi has **no H.264 hardware
+   decoder**, and Hi10P H.264 is the classic thing that won't play. Run
+   `Resources/Eclipse-Box/diagnostics/dv-sweep.py` too, for the invisible DV P5.
+3. Jellyfin's log around a play attempt (`TranscodeReasons`), and `kodi.log` on the Pi.
+
+---

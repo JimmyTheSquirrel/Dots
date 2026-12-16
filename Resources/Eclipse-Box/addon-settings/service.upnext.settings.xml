@@ -1,5 +1,7 @@
 <settings version="2">
     <setting id="autoPlayMode">1</setting>
+    <setting id="autoPlaySeasonTime">30</setting>
+    <setting id="customAutoPlayTime">false</setting>
     <setting id="enableSkipSegments">false</setting>
     <setting id="includeWatched">true</setting>
 </settings>

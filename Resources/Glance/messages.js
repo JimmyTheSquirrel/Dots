@@ -6,29 +6,48 @@
 // messages are fleeting. Press and hold a lil icon and you can drag up to
 // send a heart, left to send I love you, right to send a boop and down to
 // exit." Then: "short tap still lets us send a small message which does have
-// short history (2 days?)". So a message pops up by the button, stays a few
+// short history (2 days?)". So a message pops up under the bar, stays a few
 // seconds and floats away, and the box behind a tap keeps two days of them.
+// 2026-12-16, rock: the round button went from both apps into the TOP BAR
+// (from the corner, "I love you" meant dragging off the screen's left edge).
+// Holding it opened a half-circle under the bar for a day; then Kit-Kat: "the
+// circle in the middle with the top side of the circle being the close", and
+// rock wanted the same. So holding the bar opens a circle in the middle of
+// the screen, and it stays open for a tap when let go with nothing picked.
 //
-//   loadScript("messages.js", { api: "msg-api", who: "Kit-Kat", them: "Rock", call: "My Honey ❤️" })
+//   loadScript("messages.js", { api: "msg-api", who: "Kit-Kat", them: "Rock", call: "My Honey ❤️", into: "tb-msg" })
 //
 // `who` is the name stamped on what this app sends and `them` the other
 // person, as stored; `call` is what the screen calls them (rock: "My Honey
 // ❤️" both ways). The backend is Resources/Messages/messages.py behind the
 // app's /msg-api mount (its stream comes down the app's one-connection mux).
 //
-// Draws, on <body>:
-//   .ms-fab   the round button bottom-left, with a count of ones not yet shown
-//             · hold it (or start dragging): .ms-ring, four ways to go —
-//               up ❤️, left "I love you", right "Boop!", down closes. Let go
-//               on one to send it.
-//             · tap it: .ms-box, the last two days of messages (.ms-log) and a
-//               line to type one. In the phone app it also has the
-//               notifications bell, and a line when Android is in the way.
-//   .ms-pop   a message that came in: by the button for a few seconds, then
+// Draws:
+//   .ms-fab   in the slot `into` names, in the app's top bar: a bar with the
+//             other person's name (.ms-bar) and a count of ones not yet shown
+//             · hold it (or start dragging): .ms-ring, a circle in the
+//               middle of the screen in four parts (.ms-fan): ✕ on top,
+//               "I love you" left, "Boop!" right, ❤️ at the bottom. Slide
+//               onto one and let go to send it (✕ closes). Let go on none
+//               and it stays open: tap one, or ✕ or anywhere else to close.
+//             · tap it: .ms-box, dropping down from the bar: the last two
+//               days of messages (.ms-log) and a line to type one. In the
+//               phone app it also has the notifications bell, and a line when
+//               Android is in the way.
+// and on <body>:
+//   .ms-pop   a message that came in: under the bar for a few seconds, then
 //             it floats off. Several come one after another. Tap to skip.
 //             With the box open they go straight into its list instead.
-//   .ms-air   hearts floating up, for a heart or an I love you, on both phones;
-//             a boop squishes the button and buzzes the phone
+//   .ms-air   hearts floating up from the bottom of the screen, for a heart
+//             or an I love you, on both phones; a boop squishes the bar and
+//             buzzes the phone
+//   .ms-cheer fireworks and "100 hearts" when the hearts the two of them have
+//             sent reach a milestone (Kit-Kat, 2026-12-16), and the same for
+//             I love yous and boops (rock, the same day: each its own count).
+//             messages.py keeps the counts, a secret (no number is shown
+//             anywhere, and only the last milestone of each, `cheer`, comes
+//             down). Each phone sets each off once (localStorage "ms-cheer",
+//             "ms-cheer-love", "ms-cheer-boop").
 //
 // A message counts as read once it has popped up, or shown in the open box,
 // on a phone that's looking: that is what clears the other phone's
@@ -53,21 +72,42 @@
   var API = cfg.api || "msg-api";
   var WHO = (cfg.who || "").slice(0, 20), THEM = (cfg.them || "").slice(0, 20);
   var CALL = cfg.call || THEM;                       // shown, never stored
+  var INTO = cfg.into ? document.getElementById(cfg.into) : null;   // the top bar's slot
+  var HEAD = INTO && (INTO.closest("header") || INTO);
   var TEXT_LEN = 1000;
-  var HOLD_MS = 240, DRAG_PX = 12, PICK_PX = 30;     // when a press becomes the ring, and a direction
+  var HOLD_MS = 240, DRAG_PX = 12;                   // when a press becomes the circle
+  var REACH = 28;                                    // a slide past a part's edge still picks it
   var BACKLOG = 5;                                   // missed ones shown on opening
+  var CHEER_KEY = "ms-cheer";                        // + "-love", "-boop": the last milestone this phone has celebrated
   var KEEP_S = 2 * 86400;                            // the box shows two days; messages.py forgets older ones
   var CALM = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
   var LOVE_RE = /^\s*i\s+love\s+(you|u)\b[\s!.❤️♥]*$/i;
   var LOVE = /❤|💕|💖|💗|💓|💞|💘|😘|🥰|😍|💜|🩷|🧡|💛|💚|💙|🤍|🖤/u;
   var BOOP_RE = /^\s*boo+p\b[\s!.👉]*$/i;
-  // The four ways out of the ring. `send` null: just close.
+  // The four parts of the circle, a quarter each round its middle `at`, in
+  // degrees (0 is right, 90 straight down, as on the screen). `send` null:
+  // ✕, which only closes it.
   var WAYS = {
-    up: { send: "❤️", face: "❤️", label: "Heart" },
-    left: { send: "I love you", face: "I love you", label: "", word: true },
-    right: { send: "Boop!", face: "Boop!", label: "", word: true },
-    down: { send: null, face: "", label: "Close" }
+    top: { send: null, label: "Close", at: -90 },
+    right: { send: "Boop!", face: "Boop!", label: "a boop", word: true, at: 0 },
+    bottom: { send: "❤️", face: "❤️", label: "a heart", at: 90 },
+    left: { send: "I love you", face: "I love you", label: "I love you", word: true, at: 180 }
   };
+  // What the fireworks' note calls each count.
+  var KIND_NOTE = { heart: "hearts ❤️", love: "I love yous", boop: "boops" };
+  // a - b, as an angle from -180 to 180
+  function off(a, b) { return ((a - b) % 360 + 540) % 360 - 180; }
+  // The part under a point on the screen: in its quarter, from a little way
+  // into the hole in the middle to REACH past the edge. Nowhere else is one.
+  function wayAt(x, y) {
+    var g = E.fan && E.fan._geo;
+    if (!g) return null;
+    var dx = x - g.cx, dy = y - g.cy, d = Math.hypot(dx, dy);
+    if (d < g.r0 * 0.7 || d > g.R + REACH) return null;
+    var a = Math.atan2(dy, dx) * 180 / Math.PI;
+    for (var k in WAYS) if (Math.abs(off(a, WAYS[k].at)) <= 45) return k;
+    return null;
+  }
 
   function rid() {
     var a = new Uint8Array(8), s = "";
@@ -97,8 +137,11 @@
 
   // ── state ─────────────────────────────────────────────────────────────────
   var srv = null, queue = [], busy = false, offline = false, delay = 2000, retryT = null;
-  var ui = { lastN: null, pops: [], popping: null, popT: null, queued: {}, box: false, logSig: "", phone: null, note: "", noteT: null };
-  var G = null;                                      // a press on the button, while it lasts
+  var ui = { lastN: null, pops: [], popping: null, popT: null, queued: {}, box: false, logSig: "", phone: null, note: "", noteT: null,
+    cheer: [], cheered: {}, cheering: false, ring: null, pick: null, ringHist: false, backing: false };
+  // ui.ring: null, "held" (the bar is held) or "open" (let go, waiting for a tap)
+  var G = null;                                      // a press on the bar, while it lasts
+  var T = null;                                      // a press on the open circle
 
   function current() {
     var s = { msgs: srv ? srv.msgs.slice() : [], read: Object.assign({}, srv ? srv.read : {}) };
@@ -126,8 +169,25 @@
     } else {
       news.forEach(queuePop);
     }
+    if (s.cheer) Object.keys(KIND_NOTE).forEach(function (k) { milestone(k, s.cheer[k]); });
     paint();
     nextPop();
+  }
+  // A milestone this phone hasn't celebrated yet waits until nothing is
+  // popping up, then goes off (nextPop). One that's two days old by now (a
+  // phone that was away, a fresh install) is only noted.
+  function milestone(kind, c) {
+    if (!c || !(c.m > 0)) return;
+    if (!(kind in ui.cheered)) { try { ui.cheered[kind] = +localStorage.getItem(cheerKey(kind)) || 0; } catch (e) { ui.cheered[kind] = 0; } }
+    if (c.m <= ui.cheered[kind] || ui.cheer.some(function (q) { return q.kind === kind && q.m >= c.m; })) return;
+    if (c.at && c.at < Date.now() / 1000 - KEEP_S) { cheered(kind, c.m); return; }
+    ui.cheer = ui.cheer.filter(function (q) { return q.kind !== kind; });
+    ui.cheer.push({ kind: kind, m: c.m, at: c.at });
+  }
+  function cheerKey(kind) { return kind === "heart" ? CHEER_KEY : CHEER_KEY + "-" + kind; }
+  function cheered(kind, m) {
+    ui.cheered[kind] = Math.max(ui.cheered[kind] || 0, m);
+    try { localStorage.setItem(cheerKey(kind), String(ui.cheered[kind])); } catch (e) { /* private */ }
   }
 
   // ── sending: one at a time, retried with no network ──────────────────────
@@ -180,9 +240,9 @@
   var E = {};
   function build() {
     document.documentElement.classList.add("has-ms");
-    var fab = el("button", "ms-fab");
+    var fab = el("button", "ms-fab ms-bar");
     fab.type = "button";
-    fab.innerHTML = IC.chat + '<i class="ms-badge" hidden></i>';
+    fab.innerHTML = IC.chat + '<span class="ms-bar-name">' + esc(CALL) + '</span><i class="ms-badge" hidden></i>';
     var pop = el("button", "ms-pop");
     pop.type = "button";
     pop.hidden = true;
@@ -191,12 +251,11 @@
     var ring = el("div", "ms-ring");
     ring.hidden = true;
     ring.setAttribute("aria-hidden", "true");
-    ring.innerHTML = '<div class="ms-dial">' + Object.keys(WAYS).map(function (k) {
+    ring.innerHTML = '<div class="ms-fan"><svg class="ms-fan-bg" aria-hidden="true"></svg>' + Object.keys(WAYS).map(function (k) {
       var w = WAYS[k];
-      return '<div class="ms-way ms-' + k + (w.word ? " word" : "") + '" data-way="' + k + '">' +
-        '<span class="ms-face">' + (k === "down" ? IC.x : esc(w.face)) + '</span>' +
-        (w.label ? '<small>' + esc(w.label) + '</small>' : '') + '</div>';
-    }).join("") + '<div class="ms-puck">' + IC.chat + '</div></div>';
+      return '<div class="ms-way ms-' + k + (w.word ? " word" : "") + (w.send ? "" : " close") + '" data-way="' + k + '">' +
+        '<span class="ms-face">' + (w.send ? esc(w.face) : IC.x) + '</span></div>';
+    }).join("") + '</div>';
     var box = el("div", "ms-box");
     box.hidden = true;
     box.setAttribute("role", "dialog");
@@ -213,9 +272,11 @@
       '</form>';
     var said = el("div", "ms-said");               // read out to a screen reader: "Sent", "From My Honey ❤️: …"
     said.setAttribute("aria-live", "polite");
-    [air, ring, pop, box, fab, said].forEach(function (x) { document.body.appendChild(x); });
-    E = { fab: fab, badge: fab.querySelector(".ms-badge"), pop: pop, air: air, ring: ring, dial: ring.firstElementChild,
-      puck: ring.querySelector(".ms-puck"), box: box, hint: box.querySelector("[data-ms-hint]"), form: box.querySelector("[data-ms-form]"),
+    [air, ring, pop, box, said].forEach(function (x) { document.body.appendChild(x); });
+    INTO.appendChild(fab);
+    INTO.hidden = false;
+    E = { fab: fab, badge: fab.querySelector(".ms-badge"), pop: pop, air: air, ring: ring, fan: ring.firstElementChild,
+      bg: ring.querySelector(".ms-fan-bg"), box: box, hint: box.querySelector("[data-ms-hint]"), form: box.querySelector("[data-ms-form]"),
       input: box.querySelector(".ms-in"), bell: box.querySelector("[data-ms-bell]"), tip: box.querySelector("[data-ms-tip]"),
       log: box.querySelector("[data-ms-log]"), said: said };
 
@@ -232,6 +293,14 @@
     fab.addEventListener("mousedown", function (e) { e.preventDefault(); });
     fab.addEventListener("touchend", function (e) { if (e.cancelable) e.preventDefault(); });
     fab.addEventListener("click", function (e) { if (e.detail === 0) openBox(); });   // Enter / Space
+    ring.addEventListener("pointerdown", tapDown);
+    ring.addEventListener("pointermove", tapMove);
+    ring.addEventListener("pointerup", tapUp);
+    ring.addEventListener("pointercancel", function (e) { if (T === e.pointerId) { T = null; hilite(null); } });
+    ring.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+    // no click after a touch: the circle is gone by then, and it would land
+    // on whatever the page has under it
+    ring.addEventListener("touchend", function (e) { if (e.cancelable) e.preventDefault(); });
     pop.addEventListener("click", function () { endPop(true); });
     box.addEventListener("click", onBoxClick);
     // Its buttons keep the focus (and the keyboard) on the line: otherwise the
@@ -246,83 +315,244 @@
     E.input.addEventListener("blur", function () { setTimeout(fit, 200); });   // after a tap lands, not under it
     document.addEventListener("pointerdown", function (e) {
       if (ui.box && !E.box.contains(e.target) && !E.fab.contains(e.target)) closeBox();
+      // the open circle: a press on the top bar (over it) closes it, and on
+      // the bar itself does nothing else
+      if (ui.ring === "open" && !E.ring.contains(e.target)) {
+        closeRing(null);
+        if (E.fab.contains(e.target)) e.stopPropagation();
+      }
     }, true);
-    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && ui.box) closeBox(); });
+    document.addEventListener("keydown", function (e) {
+      if (e.key !== "Escape") return;
+      if (ui.ring) closeRing(null);
+      else if (ui.box) closeBox();
+    });
     document.addEventListener("visibilitychange", function () {
       if (document.hidden) return;
       if (ui.box && ui.pops.length) { ui.pops = []; seenAll(); }   // came while away: they're in the open list
       nextPop();
       phone();
     });
-    window.addEventListener("popstate", function () { if (ui.box) closeBox(true); });
+    window.addEventListener("popstate", function () {
+      if (ui.backing) { ui.backing = false; return; }   // the circle's own step back
+      if (ui.ring) closeRing(null, true);
+      else if (ui.box) closeBox(true);
+    });
     if (window.visualViewport) visualViewport.addEventListener("resize", fit);
+    under();
+    window.addEventListener("resize", function () { under(); if (ui.ring) circle(); });
+    snug();
+    // after the frame, not in it: a size it changes is the observer's again
+    if (window.ResizeObserver) new ResizeObserver(function () { requestAnimationFrame(snug); }).observe(fab);
+    if (document.fonts && document.fonts.status !== "loaded") document.fonts.ready.then(snug);
+  }
+  // The bar's name, whole or not at all: half a name reads as broken. Short
+  // of room (Kit-Kat's top bar at 360 px, both at 320), the top bar first
+  // gets .ms-tight, which each app's app.css answers by dropping its own name
+  // and keeping its dot or flower; still short, the bar is just its icon.
+  // Tried afresh whenever the bar's room changes (a rotation, the clock).
+  function snug() {
+    var name = E.fab.querySelector(".ms-bar-name"), cut = function () { return name.scrollWidth > name.clientWidth + 0.5; };
+    E.fab.classList.remove("snug");
+    if (HEAD) HEAD.classList.remove("ms-tight");
+    if (cut() && HEAD) HEAD.classList.add("ms-tight");
+    if (cut()) E.fab.classList.add("snug");
+  }
+  // Where the box, the pops and the circle start: just under the top bar.
+  function underY() { return HEAD.getBoundingClientRect().bottom || E.fab.getBoundingClientRect().bottom; }
+  function under() {
+    document.documentElement.style.setProperty("--ms-under", Math.round(underY() + 8) + "px");
   }
   function el(tag, cls) { var x = document.createElement(tag); x.className = cls; return x; }
 
-  // ── hold and drag: the ring ───────────────────────────────────────────────
+  // ── hold the bar: the circle ──────────────────────────────────────────────
   function press(e) {
-    if (G || (e.button && e.button > 0)) return;
-    G = { id: e.pointerId, x: e.clientX, y: e.clientY, ring: false, pick: null, t: setTimeout(openRing, HOLD_MS) };
+    if (G || ui.ring || (e.button && e.button > 0)) return;
+    G = { id: e.pointerId, x: e.clientX, y: e.clientY, t: setTimeout(openRing, HOLD_MS) };
     try { E.fab.setPointerCapture(e.pointerId); } catch (x) { /* old browser */ }
     E.fab.classList.add("press");
   }
   function drag(e) {
     if (!G || e.pointerId !== G.id) return;
-    var dx = e.clientX - G.x, dy = e.clientY - G.y, d = Math.hypot(dx, dy);
-    if (!G.ring && d > DRAG_PX) openRing();
-    if (!G.ring) return;
+    if (!ui.ring && Math.hypot(e.clientX - G.x, e.clientY - G.y) > DRAG_PX) openRing();
+    if (ui.ring !== "held") return;
     e.preventDefault();
-    var k = Math.min(1, 56 / Math.max(d, 1));     // up to the target's edge, under it
-    E.puck.style.transform = "translate(calc(-50% + " + (dx * k).toFixed(1) + "px), calc(-50% + " + (dy * k).toFixed(1) + "px))";
-    var pick = d < PICK_PX ? null : Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? "left" : "right") : (dy < 0 ? "up" : "down");
-    if (pick !== G.pick) {
-      G.pick = pick;
-      E.ring.querySelectorAll(".ms-way").forEach(function (w) { w.classList.toggle("on", w.getAttribute("data-way") === pick); });
-      E.ring.classList.toggle("picking", !!pick);
-      if (pick) buzz(8);
-    }
+    hilite(wayAt(e.clientX, e.clientY));
   }
+  // Let go: on a part, that (✕ closes); on none, the circle stays for a tap.
   function release(e, cancel) {
     if (!G || e.pointerId !== G.id) return;
     clearTimeout(G.t);
-    var g = G;
     G = null;
     E.fab.classList.remove("press");
-    if (g.ring) closeRing(cancel ? null : g.pick);
-    else if (!cancel) openBox();
+    if (ui.ring === "held") {
+      var k = cancel ? null : wayAt(e.clientX, e.clientY);
+      if (cancel) closeRing(null);
+      else if (k) closeRing(k);
+      else stay();
+    } else if (!ui.ring && !cancel) openBox();
+  }
+  function hilite(k) {
+    if (k === ui.pick) return;
+    ui.pick = k;
+    E.ring.querySelectorAll("[data-way]").forEach(function (w) { w.classList.toggle("on", w.getAttribute("data-way") === k); });
+    E.ring.classList.toggle("picking", !!k);
+    if (k) buzz(8);
   }
   function openRing() {
-    if (!G || G.ring) return;
+    if (!G || ui.ring) return;
     clearTimeout(G.t);
-    G.ring = true;
+    ui.ring = "held";
     if (ui.box) closeBox();
-    // Centred on the button, moved in just enough that all four fit on screen.
-    var r = E.fab.getBoundingClientRect(), R = 96;
-    var cx = Math.min(Math.max(r.left + r.width / 2, R + 70), innerWidth - R - 52);
-    var cy = Math.min(Math.max(r.top + r.height / 2, R + 60), innerHeight - R - 60);
-    E.dial.style.left = cx + "px";
-    E.dial.style.top = cy + "px";
-    E.puck.style.transform = "";
-    E.ring.querySelectorAll(".ms-way.on").forEach(function (w) { w.classList.remove("on"); });
-    E.ring.classList.remove("picking", "going");
-    E.ring.hidden = false;
+    ui.pick = "";
+    hilite(null);
+    E.ring.classList.remove("going", "stay");
+    E.ring.hidden = false;                         // laid out (not yet seen), so circle() can measure
+    circle();
+    if (document.fonts && document.fonts.status !== "loaded") document.fonts.ready.then(settle);
     E.fab.classList.add("lifted");
+    HEAD.classList.add("ms-over");                 // the bar stays bright, over the dimmed page
     void E.ring.offsetWidth;
     E.ring.classList.add("open");
     buzz(14);
   }
-  function closeRing(pick) {
-    var way = pick && WAYS[pick];
+  // Let go with nothing picked: it stays, taking taps itself, and Back closes it.
+  function stay() {
+    ui.ring = "open";
+    hilite(null);
+    E.ring.classList.add("stay");
+    try { history.pushState({ msRing: 1 }, "", location.href); ui.ringHist = true; } catch (e) { /* sandboxed */ }
+  }
+  function tapDown(e) {
+    if (ui.ring !== "open" || T !== null) return;
+    T = e.pointerId;
+    try { E.ring.setPointerCapture(e.pointerId); } catch (x) { /* old browser */ }
+    hilite(wayAt(e.clientX, e.clientY));
+  }
+  function tapMove(e) { if (T === e.pointerId) hilite(wayAt(e.clientX, e.clientY)); }
+  // a part sends; ✕, the middle or anywhere else closes
+  function tapUp(e) {
+    if (T !== e.pointerId) return;
+    T = null;
+    closeRing(wayAt(e.clientX, e.clientY));
+  }
+  function closeRing(k, fromHistory) {
+    if (!ui.ring) return;
+    var way = k && WAYS[k];
     if (way && way.send) {
       say(way.send);
-      fly(E.ring.querySelector(".ms-" + pick + " .ms-face"));
+      fly(E.ring.querySelector(".ms-" + k + " .ms-face"));
       E.said.textContent = "Sent " + (way.label || way.send) + " to " + CALL;
       buzz(30);
     }
-    E.ring.classList.remove("open");
+    var back = ui.ringHist && !fromHistory;
+    ui.ring = null;
+    ui.ringHist = false;
+    T = null;
+    E.ring.classList.remove("open", "stay");
     E.ring.classList.add("going");
     E.fab.classList.remove("lifted");
-    setTimeout(function () { if (!G || !G.ring) E.ring.hidden = true; nextPop(); }, CALM ? 0 : 220);
+    if (back) { ui.backing = true; try { history.back(); } catch (e) { ui.backing = false; } }
+    setTimeout(function () {
+      if (ui.ring) return;                         // opened again meanwhile
+      E.ring.hidden = true;
+      E.ring.classList.remove("going");
+      HEAD.classList.remove("ms-over");
+      nextPop();
+    }, CALM ? 0 : 220);
+  }
+  // The circle: in the middle of the screen (lower, under the top bar, on a
+  // short one), as big as the phone allows. Its four parts are drawn here, as
+  // its size follows the screen's: each a quarter ring, gaps between, corners
+  // rounded by a stroke of its own colour.
+  function circle() {
+    var vv = window.visualViewport, H = vv ? vv.height : innerHeight, W = innerWidth, top = underY() + 12;
+    var R = Math.round(Math.max(90, Math.min(176, (W - 24) / 2, (H - top - 12) / 2)));
+    var r0 = Math.round(R * 0.3), gap = 6, s = 10;
+    var cx = Math.round(W / 2), cy = Math.round(Math.max(H / 2, top + R));
+    E.fan.style.left = cx + "px";
+    E.fan.style.top = cy + "px";
+    E.fan.style.setProperty("--fk", Math.min(1.05, R / 168).toFixed(3));   // the words grow and shrink with it (settle() makes sure they fit)
+    var mid = (r0 + R) / 2, h = "";
+    function pt(r, a) { a *= Math.PI / 180; return (r * Math.cos(a)).toFixed(1) + " " + (r * Math.sin(a)).toFixed(1); }
+    Object.keys(WAYS).forEach(function (k) {
+      var w = WAYS[k], ro = R - s / 2, ri = r0 + s / 2;
+      var o = (gap + s) / 2 / ro * 180 / Math.PI, i = (gap + s) / 2 / ri * 180 / Math.PI;
+      var a0 = w.at - 45, a1 = w.at + 45;
+      // a picked part steps out along its middle, its word with it
+      var step = "--nx:" + pt(6, w.at).replace(" ", "px;--ny:") + "px";
+      h += '<path class="ms-wedge' + (w.send ? "" : " close") + '" data-way="' + k + '" style="' + step + '" d="M' + pt(ro, a0 + o) +
+        " A" + ro + " " + ro + " 0 0 1 " + pt(ro, a1 - o) + " L" + pt(ri, a1 - i) +
+        " A" + ri + " " + ri + " 0 0 0 " + pt(ri, a0 + i) + 'Z"/>';
+      var el = E.fan.querySelector(".ms-" + k);
+      el.style.cssText = step;
+      el._home = { r: mid, a: w.at };
+    });
+    E.fan._geo = { cx: cx, cy: cy, R: R, r0: r0, inner: r0 + 8, outer: R - 12, side: gap / 2 + 8 };
+    E.bg.setAttribute("viewBox", -R + " " + -R + " " + 2 * R + " " + 2 * R);
+    E.bg.style.width = E.bg.style.height = 2 * R + "px";
+    E.bg.style.left = E.bg.style.top = -R + "px";
+    E.bg.innerHTML = h;
+    settle();
+  }
+  // Each word (or the heart, or ✕), kept wholly inside its part: clear of the
+  // outer edge, of the hole in the middle and of the sides, even grown as a
+  // picked one is. Tried from the middle of the part outwards, nearest first;
+  // when no spot will do, a size smaller and again (--sk).
+  function settle() {
+    var geo = E.fan._geo;
+    if (!geo || E.ring.hidden) return;
+    Object.keys(WAYS).forEach(function (k) {
+      var el = E.fan.querySelector(".ms-" + k), sk = 1, best = null;
+      el.style.setProperty("--sk", "1");
+      for (var tries = 0; tries < 9; tries++) {
+        best = place(k, el);
+        if (!best || best.v === 0) break;
+        sk *= 0.9;
+        el.style.setProperty("--sk", sk.toFixed(3));
+      }
+      if (!best) return;
+      var t = best.a * Math.PI / 180;
+      el.style.left = (best.r * Math.cos(t)).toFixed(1) + "px";
+      el.style.top = (best.r * Math.sin(t)).toFixed(1) + "px";
+    });
+  }
+  // The best spot for one part's word at its size now: the first that clears
+  // everything, nearest the middle of the part, else the least overlap.
+  function place(k, el) {
+    var geo = E.fan._geo, w = WAYS[k], home = el._home, W = el.offsetWidth, H = el.offsetHeight;
+    if (!home || !W) return null;
+    // the face as drawn (emoji and the handwriting reach past their boxes:
+    // 3 px more all round), from the middle, and 12% bigger as a picked one is
+    var parts = [].filter.call(el.children, function (c) { return !c.hidden && c.offsetWidth; }).map(function (c) {
+      return { dx: (c.offsetLeft + c.offsetWidth / 2 - W / 2) * 1.12, dy: (c.offsetTop + c.offsetHeight / 2 - H / 2) * 1.12,
+        hw: (c.offsetWidth / 2 + 3) * 1.12, hh: (c.offsetHeight / 2 + 3) * 1.12 };
+    });
+    function over(r, a) {
+      var t = a * Math.PI / 180, X = r * Math.cos(t), Y = r * Math.sin(t), worst = 0;
+      parts.forEach(function (b) {
+        var x = X + b.dx, y = Y + b.dy, hw = b.hw, hh = b.hh;
+        worst = Math.max(worst, Math.hypot(Math.abs(x) + hw, Math.abs(y) + hh) - geo.outer);
+        worst = Math.max(worst, geo.inner - Math.hypot(Math.max(0, Math.abs(x) - hw), Math.max(0, Math.abs(y) - hh)));
+        [[x - hw, y - hh], [x + hw, y - hh], [x - hw, y + hh], [x + hw, y + hh]].forEach(function (c) {
+          var rc = Math.hypot(c[0], c[1]), d = geo.side / Math.max(rc, 1) * 180 / Math.PI;
+          worst = Math.max(worst, (Math.abs(off(Math.atan2(c[1], c[0]) * 180 / Math.PI, w.at)) - (45 - d)) * rc * Math.PI / 180);
+        });
+      });
+      return worst;
+    }
+    var best = null;
+    for (var dr = 0; dr <= 70; dr += 2) {
+      for (var j = 0; j <= 20; j++) {
+        var da = (j % 2 ? 1 : -1) * Math.ceil(j / 2) * 2;
+        [home.r - dr, home.r + dr].forEach(function (r) {
+          var v = Math.max(0, over(r, home.a + da)), cost = dr + 2 * Math.abs(da);
+          if (!best || v < best.v || (v === best.v && cost < best.cost)) best = { v: v, cost: cost, r: r, a: home.a + da };
+        });
+      }
+      if (best && best.v === 0 && best.cost <= dr) break;
+    }
+    return best;
   }
   // What was sent lifts off and fades, so it's clear it went.
   function fly(from) {
@@ -357,8 +587,7 @@
   function closeBox(fromHistory) {
     if (!ui.box) return;
     ui.box = false;
-    E.box.classList.remove("open", "typing");
-    E.box.style.removeProperty("--kb");
+    E.box.classList.remove("open");
     E.input.blur();
     setTimeout(function () { if (!ui.box) E.box.hidden = true; }, CALM ? 0 : 200);
     if (!fromHistory && history.state && history.state.msOpen) { try { history.back(); } catch (e) { /* */ } }
@@ -414,15 +643,12 @@
   function clock(at) {
     return new Date(at * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(/\s+/g, " ").toLowerCase();
   }
-  // On a phone, keep the box just above the keyboard. In a browser the
-  // keyboard covers the page (the visual viewport shrinks); in the phone app
-  // the window itself shrinks, so this is 0 and the box sits at the bottom.
+  // The box hangs from the top bar, so the keyboard is never in its way:
+  // this only follows the bar (the window shrinks for the keyboard in the
+  // phone app, and a rotation moves things).
   function fit() {
     if (!ui.box) return;
-    var coarse = matchMedia("(pointer: coarse)").matches, vv = window.visualViewport;
-    var kb = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
-    E.box.classList.toggle("typing", coarse && document.activeElement === E.input);
-    E.box.style.setProperty("--kb", kb + "px");
+    under();
     placePop();
   }
 
@@ -434,7 +660,8 @@
   }
   function nextPop() {
     paint();
-    if (ui.popping || ui.box || !ui.pops.length || document.hidden || (G && G.ring) || !E.pop) return;
+    if (ui.popping || document.hidden || ui.ring || !E.pop) return;
+    if (ui.box || !ui.pops.length) { if (ui.cheer.length) cheer(); return; }
     var m = ui.pops.shift(), text = m.text || "";
     var big = bigEmoji(text), word = wordy(text);
     ui.popping = m;
@@ -466,17 +693,10 @@
       nextPop();
     }, CALM || tapped === true ? 150 : 650);
   }
-  // Beside the button, or above the box while it's open.
+  // Under the bar, or under the box while it's open.
   function placePop() {
     if (!E.pop) return;
-    if (ui.box && !E.box.hidden) {
-      var r = E.box.getBoundingClientRect();
-      E.pop.style.bottom = (window.innerHeight - r.top + 10) + "px";
-      E.pop.style.left = r.left + "px";
-    } else {
-      E.pop.style.bottom = "";
-      E.pop.style.left = "";
-    }
+    E.pop.style.top = ui.box && !E.box.hidden ? (E.box.getBoundingClientRect().bottom + 10) + "px" : "";
   }
   // What a message does as it arrives: hearts for a heart, a squish for a boop.
   function effects(text) {
@@ -491,14 +711,16 @@
     E.fab.classList.add("booped");
     setTimeout(function () { E.fab.classList.remove("booped"); }, 700);
   }
-  // Hearts float up from the button.
+  // Hearts float up from the bottom of the screen (from the bar they'd be
+  // off the top at once).
   function hearts() {
     if (CALM || !E.air) return;
-    var r = E.fab.getBoundingClientRect(), pick = ["❤️", "💕", "💖", "💗", "🩷"];
+    var r = { left: innerWidth / 2 - 60, width: 120, top: innerHeight - 200, height: 0 };
+    var pick = ["❤️", "💕", "💖", "💗", "🩷"];
     for (var i = 0; i < 12; i++) {
       var h = document.createElement("i");
       h.textContent = pick[i % pick.length];
-      h.style.left = (r.left + r.width / 2 + (Math.random() * 60 - 30)) + "px";
+      h.style.left = (r.left + r.width / 2 + (Math.random() * 160 - 80)) + "px";
       h.style.top = (r.top + r.height / 2) + "px";
       h.style.setProperty("--dx", (Math.random() * 120 - 60).toFixed(0) + "px");
       h.style.setProperty("--s", (0.8 + Math.random() * 0.9).toFixed(2));
@@ -506,6 +728,125 @@
       E.air.appendChild(h);
       setTimeout(function (x) { x.remove(); }.bind(null, h), 2600 + i * 70);
     }
+  }
+
+  // ── the counts: fireworks at 10, 20, 50, 100 … of each ────────────────────
+  // A moment after the message that got there (its own hearts float up
+  // first), fireworks over the whole screen and a note in the middle. Tap the
+  // note to close it early. Under reduce motion: the note alone. Two at once
+  // (an "I love you ❤️") go one after the other.
+  var CHEER_COLOURS = ["#ff5c8a", "#ff8fb3", "#ffd166", "#ffffff", "#ff3b5c", "#c58bff", "#7fd3ff"];
+  function cheer() {
+    if (ui.cheering || !ui.cheer.length) return;
+    var c = ui.cheer.shift(), what = KIND_NOTE[c.kind] || KIND_NOTE.heart;
+    ui.cheering = true;
+    cheered(c.kind, c.m);
+    setTimeout(function () {
+      var note = el("button", "ms-cheer-note");
+      note.type = "button";
+      note.innerHTML = '<b>' + c.m.toLocaleString() + '</b><span>' + esc(what) + '</span><small>sent between you two</small>';
+      note.setAttribute("aria-label", c.m + " " + what + " sent between you two. Tap to close.");
+      E.said.textContent = c.m + " " + what + " sent between you two";
+      var sky = null;
+      if (!CALM) { sky = el("canvas", "ms-cheer"); sky.setAttribute("aria-hidden", "true"); document.body.appendChild(sky); }
+      document.body.appendChild(note);
+      void note.offsetWidth;
+      note.classList.add("show");
+      buzz([40, 80, 40, 80, 120]);
+      var stop = sky ? fireworks(sky) : function () {};
+      var done = false;
+      function finish() {
+        if (done) return;
+        done = true;
+        note.classList.remove("show");
+        note.classList.add("away");
+        if (sky) sky.classList.add("away");
+        stop();
+        setTimeout(function () { stop(true); note.remove(); if (sky) sky.remove(); ui.cheering = false; nextPop(); }, CALM ? 0 : 700);
+      }
+      note.addEventListener("click", finish);
+      setTimeout(finish, CALM ? 4500 : 6500);
+    }, CALM ? 0 : 900);
+  }
+  // Rockets from the bottom that burst into sparks; the last one bursts into
+  // a heart. Returns a function that lets the sparks in the air fade out.
+  function fireworks(cv) {
+    var dpr = Math.min(window.devicePixelRatio || 1, 2), W = innerWidth, H = innerHeight;
+    cv.width = Math.round(W * dpr);
+    cv.height = Math.round(H * dpr);
+    var g = cv.getContext("2d");
+    if (!g) return function () {};
+    g.scale(dpr, dpr);
+    var accent = getComputedStyle(document.documentElement).getPropertyValue("--ag-accent").trim();
+    var colours = accent ? CHEER_COLOURS.concat([accent, accent]) : CHEER_COLOURS;
+    var rockets = [], sparks = [], t0 = performance.now(), last = t0, launched = 0, raf = 0, ending = false;
+    var PLAN = [0, 350, 800, 1150, 1600, 2000, 2500, 3300];   // ms after the start; the last is the heart
+    var unit = Math.min(1.5, Math.min(W, H) / 400);          // the size of a burst: a phone's width, not a desktop's
+    function launch(i) {
+      var heart = i === PLAN.length - 1;
+      var x = heart ? W / 2 : W * (0.18 + Math.random() * 0.64);
+      var top = heart ? H * 0.27 : H * (0.12 + Math.random() * 0.3);   // the heart above the note (top 64%)
+      rockets.push({ x: x, y: H + 10, vy: -Math.sqrt(2 * 900 * (H + 10 - top)), top: top, heart: heart,
+        c: heart ? "#ff4d7d" : colours[(Math.random() * colours.length) | 0] });
+    }
+    function burst(r) {
+      var n = r.heart ? 110 : 64 + ((Math.random() * 28) | 0), c2 = colours[(Math.random() * colours.length) | 0];
+      for (var i = 0; i < n; i++) {
+        var a = (i / n) * Math.PI * 2, vx, vy;
+        if (r.heart) {               // the heart curve, scaled to a speed
+          var hx = 16 * Math.pow(Math.sin(a), 3), hy = -(13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a));
+          vx = hx * 9 * unit; vy = hy * 9 * unit;
+        } else {
+          var sp = (120 + Math.random() * 110) * unit;
+          vx = Math.cos(a) * sp; vy = Math.sin(a) * sp;
+        }
+        sparks.push({ x: r.x, y: r.y, px: r.x, py: r.y, vx: vx, vy: vy, life: 0, max: r.heart ? 1.9 : 1.2 + Math.random() * 0.6,
+          c: r.heart ? (i % 3 ? "#ff4d7d" : "#ffb3c8") : (i % 4 ? r.c : c2), heart: r.heart });
+      }
+    }
+    function frame(now) {
+      var dt = Math.min(0.05, (now - last) / 1000), since = now - t0;
+      last = now;
+      while (!ending && launched < PLAN.length && since >= PLAN[launched]) launch(launched++);
+      g.globalCompositeOperation = "destination-out";       // trails: what was drawn fades
+      g.fillStyle = "rgba(0,0,0,0.2)";
+      g.fillRect(0, 0, W, H);
+      g.globalCompositeOperation = "lighter";
+      rockets = rockets.filter(function (r) {
+        var py = r.y;
+        r.vy += 900 * dt;
+        r.y += r.vy * dt;
+        line(r.x, py, r.x, r.y, r.c, 2.6, 1);
+        if (r.vy >= 0 || r.y <= r.top) { burst(r); return false; }
+        return true;
+      });
+      sparks = sparks.filter(function (p) {
+        p.life += dt;
+        if (p.life >= p.max) return false;
+        var drag = Math.pow(p.heart ? 0.985 : 0.97, dt * 60);   // per 60th of a second, whatever the refresh
+        p.vx *= drag; p.vy = p.vy * drag + (p.heart ? 40 : 120) * dt;
+        p.px = p.x; p.py = p.y;
+        p.x += p.vx * dt; p.y += p.vy * dt;
+        var k = 1 - p.life / p.max;
+        line(p.px, p.py, p.x, p.y, p.c, p.heart ? 3.4 : 3, Math.min(1, 1.6 * k * k));
+        return true;
+      });
+      if (rockets.length || sparks.length || (!ending && launched < PLAN.length)) raf = requestAnimationFrame(frame);
+      else g.clearRect(0, 0, W, H);
+    }
+    function line(x1, y1, x2, y2, c, w, a) {
+      g.globalAlpha = a;
+      g.strokeStyle = c;
+      g.lineWidth = w;
+      g.lineCap = "round";
+      g.beginPath();
+      g.moveTo(x1, y1);
+      g.lineTo(x2 + 0.01, y2);
+      g.stroke();
+      g.globalAlpha = 1;
+    }
+    raf = requestAnimationFrame(frame);
+    return function (kill) { ending = true; if (kill) cancelAnimationFrame(raf); };
   }
 
   // ── painting ──────────────────────────────────────────────────────────────
@@ -517,18 +858,19 @@
     E.fab.classList.toggle("unread", !!waiting);
     E.fab.classList.toggle("waiting", !!held);
     E.fab.setAttribute("aria-label", "Messages with " + CALL + (waiting ? ", " + waiting + " new" : "") +
-      ". Tap for the last two days, or hold and drag: up for a heart, left for I love you, right for a boop.");
+      ". Tap for the last two days, or hold for a circle: slide onto a heart (below), I love you (left) or a boop (right) and let go, or let go and tap one.");
     if (ui.box) {
       E.hint.innerHTML = held ? "Waiting for Asgard. It sends when it's back."
-        : ui.note ? esc(ui.note) : "<b>Last two days</b> Hold the button for ❤️, I love you or Boop!";
+        : ui.note ? esc(ui.note) : "<b>Last two days</b> Hold the bar for ❤️, I love you or Boop!";
       renderLog();
     }
   }
 
   // ── the phone app: notifications while it is shut ─────────────────────────
   // Only in the Android app (Resources/Phone-App), which answers notifyState()
-  // with { able, on, allowed, unrestricted }: built for messages, the bell on,
-  // Android letting it notify, and out of battery optimisation.
+  // with { able, on, allowed, unrestricted, link }: built for messages, the bell
+  // on, Android letting it notify, out of battery optimisation, and its "Ready
+  // for messages" notification still showing (1.4 on; Kit-Kat didn't want it).
   function phone() {
     var P = window.AsgardPhone;
     if (!P || !P.notifyState) return;
@@ -547,7 +889,12 @@
   function allow(what) {
     var P = window.AsgardPhone;
     if (!P) return;
-    if (what === "later") { try { localStorage.setItem("ms-bg-later", "1"); } catch (e) { /* private */ } paintPhone(); return; }
+    if (what === "later" || what === "keep") {
+      try { localStorage.setItem(what === "later" ? "ms-bg-later" : "ms-link-keep", "1"); } catch (e) { /* private */ }
+      paintPhone();
+      return;
+    }
+    if (what === "link") { if (P.hideLink) P.hideLink(); return; }
     if (what === "notify") P.allowNotify();
     else P.allowBackground();
   }
@@ -569,8 +916,11 @@
       E.bell.setAttribute("aria-pressed", p.on ? "true" : "false");
       E.bell.setAttribute("aria-label", p.on ? "Notifications on. Tap to turn them off." : "Notifications off. Tap to turn them on.");
     }
-    var later = false;
-    try { later = localStorage.getItem("ms-bg-later") === "1"; } catch (e) { /* private */ }
+    var later = false, keep = false;
+    try {
+      later = localStorage.getItem("ms-bg-later") === "1";
+      keep = localStorage.getItem("ms-link-keep") === "1";
+    } catch (e) { /* private */ }
     var h = "";
     if (able && p.on && !p.allowed) {
       h = '<span>Android has notifications off for this app, so messages only show while it\'s open.</span>' +
@@ -579,6 +929,10 @@
       h = '<span>So messages reach you while the phone sleeps, let this app run in the background.</span>' +
         '<button type="button" class="ms-tip-go" data-ms-allow="background">Allow</button>' +
         '<button type="button" class="ms-tip-later" data-ms-allow="later">Not now</button>';
+    } else if (able && p.on && p.allowed && p.link && !keep) {
+      h = '<span>The \u201cReady for messages\u201d notification can go: switch it off and messages still come through.</span>' +
+        '<button type="button" class="ms-tip-go" data-ms-allow="link">Hide it</button>' +
+        '<button type="button" class="ms-tip-later" data-ms-allow="keep">Keep it</button>';
     }
     if (E.tip.innerHTML !== h) E.tip.innerHTML = h;
     E.tip.hidden = !h;
@@ -597,7 +951,7 @@
 
   // ── start ─────────────────────────────────────────────────────────────────
   function boot() {
-    if (!WHO || !THEM) return;
+    if (!WHO || !THEM || !INTO) return;          // no slot in the top bar, nowhere to put it
     build();
     paint();
     phone();

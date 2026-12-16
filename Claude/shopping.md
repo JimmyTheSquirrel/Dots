@@ -71,7 +71,28 @@ rock's browser ──► asgard:9558 (tailnet, CORS) ─────────
   usual order is saved as `[]`, so an aisle added to `AISLES` later still shows (one the
   saved order doesn't name keeps its usual place after it; `aisleList()`). The pantry's
   tiles sort by the same order within their groups (`RANK`), and so do the aisle chips
-  in an item's sheet. Drag was left out on purpose: ▲ ▼ can't misfire on a phone.
+  in an item's sheet.
+- **Shops: one aisle order each** (2026-12-16, Kit-Kat: *"save new aisle presets"*; rock:
+  both this and the next). The sheet (its footer button now says the shop in use, *⇅ Coles*)
+  opens with chips: **Usual order** (fixed) · each shop · **+ New shop**. A shop has a name
+  (*Woolies, Coles…*, ≤ 30) and its order; **Save and use** puts it in use on both phones,
+  picking the usual one goes back to it, and a shop can be deleted (twice to confirm).
+  Moving anything on the usual order starts a new shop from it (named *My shop* if left
+  blank). State: `shops: [{id, name, order}]`, `shop` (the one in use) — and `aisles` is
+  always that shop's order (or `[]`), so a page from before shops still draws the right
+  one, and its `aisles/order` changes the shop in use. A saved order from before shops
+  became a shop called **My shop**, in use, on the first start.
+- **Within an aisle, her order** (same day). **⇅** at the end of an aisle's heading (two
+  or more things in it) opens them in a sheet to put in the order she picks them up; it's
+  **remembered by name** (`spots: {key(name): n}`, `spots/set {names}`, the last 400), so
+  milk goes back to its place the next time it's on the list. Unplaced things come after,
+  oldest first, as before. One order for every shop. The places are relative to each
+  other: ordering *milk, eggs* doesn't move *bread* if it was placed in another go.
+- **Putting things in order** is the same sheet each time (`orderHtml()`): every row has
+  a **grip to drag** and **▲ ▼** to nudge one step (✋ the ▲ ▼ were the only way until
+  2026-12-16 — drag was left out then because it could misfire; the grip is its own
+  `touch-action: none` target, so a scroll elsewhere in the sheet never moves a row). The
+  pointer is captured on the list, which stays put while its rows move under the finger.
 - **Tick** = tap the **circle**, and only the circle (rock, 2026-12-11: a tap on the name
   kept ticking things by accident — before, the whole row was the tick). The name is a
   button **only when the thing was asked for more than once**: it drops down its requests
@@ -183,6 +204,10 @@ in the .py — ⚠ their metric tables must agree)
 - **Edit** → tiles become buttons with a pencil (tap one → its sheet), each group header
   gets **Rename** (the group sheet: name, who's in it, *Delete group* — its things stay,
   with no group, and Undo brings both back), and **+ New group** / **+ Add to the pantry**.
+  Any group of two or more gets **⇅ Order** too (2026-12-16, Kit-Kat: *"edit the order of
+  items in the pantry"*): the put-in-order sheet, saved as each thing's `pos`
+  (`staples/order {ids}`). Things with a place come first, the rest after by aisle and name
+  (`usualSort`); a save of a pantry thing keeps its place.
 - **The pantry sheet:** picture + name (the picture follows the name until one is picked),
   **Usual amount** (the Amount control), **Group** chips with *+ New group* inline, Aisle,
   **Delete · Save**. Saving a name that's already there updates that one (one per name,
@@ -225,16 +250,35 @@ in the .py — ⚠ their metric tables must agree)
   washed in **the colour of its food** (`FOOD_HUE` by the recipe's picture — tomato-red
   bolognese, corn-yellow tacos; a hash of the name for anything unlisted; the HUD ignores
   it and stays in the viewer's colours), its ingredients as a **strip of pictures** (+N for
-  the rest), and **✓ n** when n of them are on the list already.
+  the rest), and a **🛒 n** badge: **how many times the recipe itself is on the list**
+  (2026-12-16, rock: one recipe added made the tiles "all over the place"). It used to
+  count the recipe's ingredients that were on the list from anywhere, so adding a
+  bolognese lit up every recipe with garlic or spaghetti in it. Now each add of a recipe
+  is one **cook**: `items/add` carries `recipe` + a `cook` id, and every request (`part`)
+  it makes is tagged with both. The tile counts the distinct cooks still on the list,
+  ticked into the trolley or not, until the list is cleared (`cooks()`). Requests from
+  before the tags know only the recipe's name, so for those the most on any one thing
+  stands in. The cook sheet says *On the list once / twice* at the top. **Undo** on
+  *Added N things for …* now takes the whole add back, the new rows **and** the second
+  requests it put on things already there, so the count goes back down.
 - **Tap a recipe → its cook sheet:** every ingredient ticked to start; untick what's in the
   cupboard → **Add N to the list** (or *All / None*). Anything already on the list is
   marked *⚑ On the list — this adds to it* (left to you: 300mL twice may really mean
-  600mL). They land in their aisles tagged with the recipe's name. **Edit** opens the editor.
+  600mL). They land in their aisles tagged with the recipe's name. **Edit recipe** opens the
+  editor. The header's *added N times so far* is the lifetime count (`used`), which a
+  retried add no longer bumps twice.
 - **"Usually have" (2026-11-25)** — spices, sauces, oil: part of the recipe, but in the
   cupboard for years. In the editor every ingredient has a **tick** ("Ticked ones go on the
   list. Untick what you always have"); unticked ones grey out with *🫙 Usually have — not
   added*. On the cook sheet they sit in their own **Usually have — not added** section,
   **unticked** — tap one if you've run out this time. *All / None* only touch the rest.
+  - **Edit on that section** (2026-12-16, rock: "an edit for that section to add or remove
+    things"). The heading is always there now, with *Nothing yet* under it when it's empty.
+    Edit turns the sheet into two lists, **Bought with it** and **Usually have**, with a
+    **Have it** / **Buy it** button on each row to move it across. **Save** writes the
+    recipe (`skip` flags, everything else as it was) and the sheet goes back to shopping,
+    ticked to match. **Cancel** drops it, and closing with changes asks first. The draft is
+    `SH.have` (`haveBody`/`haveSave`); the full editor's ticks still do the same.
   Stored as `skip: true` on the ingredient (only when set — the server drops anything
   else, and recipes from before read as they did).
 - **The recipe editor** (rock: "legit just a text box" → rebuilt 2026-11-24): picture +
@@ -338,7 +382,8 @@ person's newer ones.
 - stdlib Python, one process, one lock. `GET /events` (SSE — `state` with everything on
   connect and after every change, `ping` every 15 s), `GET /state`, and POSTs:
   `items/{add,toggle,edit,remove,unpart,clear,restore}`, `recipes/{save,delete}`,
-  `staples/{save,delete}` (the usuals), `groups/{save,delete}`. Every POST answers
+  `staples/{save,delete,order}` (the usuals), `groups/{save,delete}`, `aisles/order`,
+  `shops/{save,use,delete}`, `spots/set`. Every POST answers
   `{ok, state}`. Full contract in the file's header.
 - **All or nothing:** a request refused halfway (a batch that would overfill the list) or
   one that can't be written to disk leaves memory exactly as it was.
@@ -346,7 +391,7 @@ person's newer ones.
   DynamicUser), written to a temp file, fsynced and renamed on every change — a crash
   mid-write can't leave half a file. An unreadable file is kept as `state.json.broken-<t>`
   and the service starts empty (without re-seeding — the deleted starters would come back).
-- **Limits:** 300 items, 200 recipes, 60 ingredients a recipe, 30 groups, 12 parts an
+- **Limits:** 300 items, 200 recipes, 60 ingredients a recipe, 30 groups, 12 shops, 12 parts an
   item, 400 remembered names (160 sent to the page), names 80 chars, group names 40,
   quantities 24, bodies 64 KB.
 - **Typos don't haunt the suggestions:** an item removed within two minutes of being added

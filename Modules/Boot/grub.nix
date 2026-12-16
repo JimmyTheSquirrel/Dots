@@ -71,6 +71,35 @@
       grub-mkfont -s 16 -n "Rainglass Mono" -o $out/mono-16.pf2 "$mono"
     '';
 
+    # ── the contents page ──────────────────────────────────────────────────
+    # Black, left-aligned, the name in Anurati over a list in Orbitron Light
+    # (Resources/Rainglass/grub/contents/theme.txt says why each piece is the
+    # way it is). Picked 2026-12-15 on the "Boot looks" page, from real GRUB
+    # renders at 2560x1080, to go with the constellation splash. No picture,
+    # so there is nothing to re-render when the wallpaper changes.
+    contents-grub-theme = pkgs.runCommand "contents-grub-theme" {
+      nativeBuildInputs = [ pkgs.grub2 pkgs.imagemagick ];
+    } ''
+      mkdir -p $out
+      cp ${../../Resources/Rainglass/grub/contents/theme.txt} $out/theme.txt
+
+      head=${../../Resources/Fonts/Anurati-Regular.otf}
+      body="${pkgs.orbitron}/share/fonts/opentype/Orbitron Light.otf"
+      mono="${pkgs.dejavu_fonts}/share/fonts/truetype/DejaVuSansMono.ttf"
+      # -n is the FAMILY; theme.txt asks for "<family> Regular <size>".
+      grub-mkfont -s 44 -n "Rainglass Head" -o $out/head-44.pf2 "$head"
+      grub-mkfont -s 18 -n "Rainglass"      -o $out/body-18.pf2 "$body"
+      grub-mkfont -s 30 -n "Rainglass"      -o $out/body-30.pf2 "$body"
+      grub-mkfont -s 16 -n "Rainglass Mono" -o $out/mono-16.pf2 "$mono"
+
+      # ⛔ PNG32 on all three: an image GRUB reads as 16 bits a channel comes
+      # out in the wrong colours (a grey hairline drew green).
+      magick -size 760x2 "xc:rgba(255,255,255,0.22)" PNG32:$out/rule.png
+      # The selection: a 3 px bar in the left padding, and nothing behind.
+      magick -size 16x8 xc:none -fill '#e8edf1' -draw 'rectangle 0,0 2,7' PNG32:$out/sel_w.png
+      magick -size 8x8 xc:none PNG32:$out/sel_c.png
+    '';
+
     yorha-grub-theme = pkgs.stdenvNoCC.mkDerivation {
       name = "yorha-grub-theme";
       src = pkgs.fetchFromGitHub {
@@ -142,7 +171,7 @@ ENTRY
 
   in {
     options.my.grub.theme = lib.mkOption {
-      type = lib.types.enum [ "yorha" "rainglass" ];
+      type = lib.types.enum [ "yorha" "rainglass" "contents" ];
       default = "yorha";
       description = ''
         Which theme the GRUB menu wears. "rainglass" is the rain on the glass,
@@ -150,6 +179,8 @@ ENTRY
         still frame committed to the repo, so changing the desktop wallpaper
         does not change it Ã¢ÂÂ re-run Resources/Rainglass/grub-still.sh for that.
         "yorha" is the NieR: Automata theme this machine booted with before.
+        "contents" is black and left-aligned like a book's contents page, the
+        name in Anurati over the entries in Orbitron; it has no picture.
       '';
     };
 
@@ -167,14 +198,17 @@ ENTRY
         device = "nodev";
         useOSProber = true;
         configurationLimit = 10;
-        theme = if config.my.grub.theme == "rainglass"
-                then rainglass-grub-theme else yorha-grub-theme;
-        # Rainglass only: ask for DP-2's own mode. "auto" leaves the pick to the firmware,
-        # which may hand GRUB a smaller one; then the 2560x1080 picture is
-        # cropped and everything sits larger. ",auto" is the fallback if the
-        # firmware's GOP does not offer it.
-        gfxmodeEfi = if config.my.grub.theme == "rainglass"
-                     then "2560x1080,auto" else "auto";
+        theme = {
+          rainglass = rainglass-grub-theme;
+          contents = contents-grub-theme;
+          yorha = yorha-grub-theme;
+        }.${config.my.grub.theme};
+
+        # DP-2's own size first, which is what the themes are laid out at:
+        # left to the firmware ("auto"), it may hand GRUB a smaller mode, and
+        # then the 2560x1080 picture is cropped and everything sits larger.
+        # ",auto" is the fallback if the firmware's GOP does not offer it.
+        gfxmodeEfi = "2560x1080,auto";
 
         # Include the generated profile entries
         extraConfig = ''

@@ -114,20 +114,65 @@ GC roots. Nothing builds them any more:
 `sudo nix-env -p /nix/var/nix/profiles/system-profiles/<name> --delete-generations old`,
 then remove the symlink.
 
+## GRUB themes on Sisyphus
+
+`my.grub.theme` in `Modules/Boot/grub.nix`:
+
+| Value | What it is |
+|-------|------------|
+| `"contents"` | **What Sisyphus boots (2026-12-15).** Black and left-aligned like a book's contents page: the name in Anurati, a hairline, the entries large in Orbitron Light, `BOOTING IN 5` at the foot. No picture, so nothing to re-render when the wallpaper changes. `Resources/Rainglass/grub/contents/theme.txt` |
+| `"rainglass"` | One still frame of the rain behind a centred menu (`Claude/rainglass.md` → The GRUB menu) |
+| `"yorha"` | The NieR: Automata theme this machine booted with before |
+
+rock picked the contents page from **real GRUB screenshots** of six new layouts
+and nine published themes (YoRHa, Elegant, Poly Dark, Dark Matter, Lain, CRT
+Amber, Fallout, VirtuaVerse; the colourful ones were dropped first).
+`gfxmodeEfi = "2560x1080,auto"` asks for DP-2's own size, which every theme here
+is laid out at, and falls back to GRUB's own pick if the firmware lacks it.
+
+What rendering themes in real GRUB taught — none of it is an error, each just
+draws wrong:
+
+- **16-bit PNGs come out in the wrong colours** (a grey hairline drew green).
+  Write every image `PNG32:` (or `-depth 8`).
+- The countdown is easiest as a **`label` with `id = "__timeout__"`**: GRUB fills
+  its `%d` with the seconds and hides it the moment a key stops the count. The
+  `@TIMEOUT_NOTIFICATION_*@` texts are substituted only in a `progress_bar` —
+  in a label they print literally. (The rain theme's bar draws white text on a
+  white fill, which is why its countdown cannot be read.)
+- A thin `progress_bar` (height 2) with pixmaps draws **thick**; a hairline is
+  an `image`.
+- `circular_progress` draws nothing unless **both** `center_bitmap` and
+  `tick_bitmap` are set.
+- `boot_menu` items are always **left-aligned** in their box; positions take
+  sums like `15%+84` or `50%-110`.
+- No letter-spacing and no shadows: tracking is typed in as spaces (unspaced
+  Anurati reads "SKYPHUS"), and a picture behind text needs its own shade.
+- `grub-mkfont -n` is the family; the name is `"<family> Regular <size>"`.
+
+**Rendering one:** `qemu` with `OVMF` and `grub2_efi`, an ISO whose `grub.cfg`
+loads `efi_gop`, `gfxterm`, `png`, `gfxmenu`, each `.pf2`, `set theme=…`, and
+copies of the real entries; `-device VGA,edid=on,xres=2560,yres=1080 -vga none`
+gives a true 2560x1080 GOP mode, and `screendump` on the QEMU monitor grabs it
+(wait ~10 s). ⚠ The BIOS route (`video_bochs`) tops out at 1600x1200 and fell
+back to 800x600.
+
 ## Plymouth boot splash
 
 `Modules/Boot/plymouth.nix` — Sisyphus and Elektra. Early KMS so the splash gets a
 real framebuffer: the initrd GPU modules come from `my.plymouth.initrdGpuModules`
 (default `[ "amdgpu" ]`; Elektra sets the four nvidia modules in its host file,
 because that option is declared here and `nvidia.nix` must stay importable without
-plymouth). Theme `spinner`, unless **`my.plymouth.picture`** is set: then a small
-script theme of ours (`picture`) fills every screen with that picture and breathes
-three dots under it. **Sisyphus sets it to the Rainglass GRUB background**, so GRUB
-and the splash are the same picture (2026-12-15, the black-flash pass). ⚠ Plymouth's
-script plugin stacks monitors **centred on one canvas**, not side by side, so one
-sprite covers both. Kernel params `quiet splash loglevel=3 rd.udev.log_level=3
+plymouth). Kernel params `quiet splash loglevel=3 rd.udev.log_level=3
 vt.global_cursor_default=0` (no blinking console cursor in the gaps; getty's
 `/etc/issue` turns it back on for a Ctrl+Alt+F2 login).
+
+`my.plymouth.theme`: `"spinner"` (Plymouth's own, the default, and Elektra's),
+`"constellation"` (**Sisyphus, 2026-12-15**) or `"picture"` (below; the default
+once `my.plymouth.picture` is set). NixOS also ships `bgrt`, `fade-in`,
+`solar`, `tribar`; the 80 adi1090x themes are `pkgs.adi1090x-plymouth-themes`
+(on the *Boot looks* page rock compared ten of them before picking the
+constellation).
 
 **Plymouth → SDDM is NOT handed over** (`Modules/Boot/sddm.nix`). ⛔ 2026-12-15 tried
 NixOS's GDM approach (the display manager conflicting with `plymouth-quit`, `plymouth
@@ -136,8 +181,60 @@ the frame): on Sisyphus it gave a **black screen with no greeter and no working 
 field** and rock had to boot an older generation. It was taken out the same day; NixOS's
 own ordering (SDDM after `plymouth-quit`) stands, with a short black between the two.
 
-NixOS ships `bgrt`, `spinner`, `fade-in`, `solar`, `tribar`; for more, add
-`pkgs.adi1090x-plymouth-themes` to `boot.plymouth.themePackages`.
+### The constellation
+
+Seven stars light one by one, hairlines draw between them, the figure holds and
+fades and draws again, and the host's name sits small underneath in Orbitron
+Light — on pure black, so it ends where the black veil and Rainlock begin
+(`Claude/rainglass.md` → Booting into the lock). It was splash H of the
+*Boot looks* page, a CSS mock-up at half size; every time and curve in the script
+is that page's.
+
+- **The figure is defined once**, in `plymouth.nix` (`stars`, `links`, offsets in
+  real pixels from the middle of the screen). The build renders each star and
+  each line to a PNG (rsvg) and writes a header of the same numbers in front of
+  `Resources/Plymouth/constellation.script`. Change a star there and both move.
+- **A line draws by cropping**, not by frames: `link-<j>.png` is the whole line
+  on a canvas its bounding box plus `pad`, and a straight line is monotonic in x
+  and y, so the rectangle from its first star's corner to the head holds exactly
+  what is drawn so far (`Image.Crop`, which this Plymouth has). The theme is
+  ~10 KB; the adi1090x ones hold every frame in memory.
+- The name is a **PNG, not `Image.Text`** — the initrd carries one font
+  (`boot.plymouth.font`, DejaVu Sans), and it is not Orbitron.
+- With no index, `Window.GetWidth()` is the space every monitor shares and each
+  monitor shows its middle, so the figure is centred on both screens.
+- It has password and message handlers in plain text, though Sisyphus has no
+  encrypted disk: a script theme without them leaves a prompt invisible.
+
+### The picture splash
+
+`my.plymouth.picture` set (and `theme` left alone, or `"picture"`): a small script
+theme of ours fills every screen with that picture and breathes three dots under
+it. Pointed at the Rainglass GRUB background, GRUB and the splash are the same
+picture — what Sisyphus booted for a day (2026-12-15, the black-flash pass) before
+the merge put it back on the constellation + contents page; the commented block in
+`Hosts/Sisyphus/system.nix` brings it back with `my.grub.theme = "rainglass"`. ⚠
+Plymouth's script plugin stacks monitors **centred on one canvas**, not side by
+side, so one sprite covers both.
+
+### Seeing a theme without rebooting
+
+The real `plymouthd` runs with its **X11 renderer** under `Xvfb` (any
+`DISPLAY` makes it try `x11.so` first), then `plymouth show-splash` and `xwd`.
+As root, in a scratch container — it writes under `/run/plymouth`, so **not on
+a running Sisyphus**. Four things each stopped it, all found 2026-12-15:
+
+- `--kernel-command-line` must **start with `splash`**: Plymouth looks for the
+  first occurrence of the word, and inside `plymouth.splash=NAME` it is followed
+  by `=`, so a line that names the theme first counts as "no splash" and shows
+  the text details screen.
+- A serial console (a container's `ttyS0`) forces the details screen. What
+  worked was both `plymouth.ignore-serial-consoles` and, in an `unshare -m`,
+  a file reading `tty0` bind-mounted over `/sys/class/tty/console/active`.
+- NixOS's plymouthd looks for plugins in **`/run/plymouth/plugins`** and themes
+  in `/run/plymouth/themes`: symlink the package's `lib/plymouth` and the theme.
+- `plymouth.debug=file:PATH` for the trace — plain `plymouth.debug` writes it to
+  the console, which here is nowhere.
 
 ## wrapper-modules (niri)
 

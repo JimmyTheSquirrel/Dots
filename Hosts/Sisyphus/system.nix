@@ -58,13 +58,16 @@
       # one line to bring back. Modules/Apps/odysseus.nix has the full story.
       # self.nixosModules.odysseus
 
-      # The boot splash is the GRUB menu's own picture (the Rainglass still,
-      # with its shade), so GRUB → Plymouth is one picture, not a cut to black.
-      # A function module because it reads the built GRUB theme from config.
-      # Modules/Boot/plymouth.nix; null brings the spinner back.
-      ({ config, ... }: {
-        my.plymouth.picture = "${config.boot.loader.grub.theme}/background.png";
-      })
+      # The other boot look, one change away: the Rainglass GRUB menu and a
+      # splash that is the menu's own picture (the Rainglass still, with its
+      # shade), so GRUB → Plymouth is one picture, not a cut to black. It
+      # replaces the contents page + constellation below: set
+      # my.grub.theme = "rainglass", drop my.plymouth.theme, and uncomment
+      # this (a function module because it reads the built GRUB theme from
+      # config). Modules/Boot/plymouth.nix.
+      # ({ config, ... }: {
+      #   my.plymouth.picture = "${config.boot.loader.grub.theme}/background.png";
+      # })
 
       {
         # The greeter is Rainglass: the rain on the glass, over the wallpaper,
@@ -73,10 +76,12 @@
         # it on SDDM's theme path). The NieR: Automata greeter it replaced is
         # still one line away: my.sddm.theme = "nier-automata".
         my.sddm.theme = "rainglass";
-        # The boot menu too: one still frame of the same rain, with the
-        # same type over it (Modules/Boot/grub.nix). ⛔ It does NOT follow the
-        # wallpaper — re-run Resources/Rainglass/grub-still.sh to change it.
-        my.grub.theme = "rainglass";
+        # The boot: the constellation splash, then the menu as a contents
+        # page, both on black in the lock screen's type (rock picked the pair
+        # on the "Boot looks" page, 2026-12-15). The rain-frame menu that came
+        # before is still one word away: my.grub.theme = "rainglass".
+        my.plymouth.theme = "constellation";
+        my.grub.theme = "contents";
 
         my.rainglass.greeter = {
           enable = true;
@@ -84,6 +89,13 @@
           # both monitors rather than whichever output skwd happens to name first.
           output = "DP-2";
         };
+
+        # Boot straight to Rainlock: SDDM logs in on its own, the screen stays
+        # black until the lock is up, and the password dissolves it into a
+        # desktop that is already running (rock, 2026-12-15: the greeter's
+        # hand-over to niri was "just a full black swap"). The greeter above is
+        # still what a logout lands on. Claude/rainglass.md → Booting into the lock.
+        my.rainglass.lock.atBoot = true;
 
         # ── The HP 330 combo is DEAD TO THIS MACHINE ──────────────────────────
         # `03f0:6341` is an HP 330 Wireless Mouse and Keyboard Combo receiver.
