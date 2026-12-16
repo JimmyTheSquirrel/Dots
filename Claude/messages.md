@@ -45,6 +45,13 @@ rock's phone ──► asgard:8888/msg-api/* ──► asgard-app.py ──┘
   carries a red count (*9+* past nine). A dashed amber edge means sends are waiting for Asgard.
   ⚠ With no `into`, or no such element, the script draws nothing: **there is no corner button
   any more.**
+  - **Its name is whole or not there** (rock: *"no issues with phone screen size"*): half a
+    name reads as broken, so `snug()` measures it. Short of room the top bar gets
+    `.ms-tight` and each app's `app.css` drops **its own name** (*Asgard*, *MarsBar*), keeping
+    the dot or the flower; still short, the bar is **just its icon** (`.ms-fab.snug`, a round
+    button). Kit-Kat's top bar is tight at 360 px (most Samsungs), both at 320; from 384 px
+    everything shows. Measured again whenever the bar's room changes (a rotation, *12:52 PM*
+    being wider than *1:52 AM*), by a `ResizeObserver` that waits a frame, so it never loops.
 - **Hold it and drag** (`.ms-ring`; rock, 2026-12-16: *"the selection is in a semi circle like
   design to pick what we send after holding that down"*): after 240 ms held, or as soon as the
   finger moves 12 px, the page dims, the bar lights up in the accent (its header is lifted over
@@ -53,8 +60,8 @@ rock's phone ──► asgard:8888/msg-api/* ──► asgard-app.py ──┘
   - **down-left** *I love you* · **down** ❤️ · **down-right** *Boop!* (the words in the
     handwriting font).
   - It goes by **the direction of the drag** from where the finger went down (`wayOf()`, with
-    the angle bands in `WAYS`: right 0–64°, down 64–116°, left 116–180°, and a slide along the
-    bar counts too, up to 40° above level). Once the finger is 30 px out (less towards a near
+    the angle bands in `WAYS`: a third each, right 0–60°, down 60–120°, left 120–180°, and a
+    slide along the bar counts too, up to 40° above level). Once the finger is 30 px out (less towards a near
     edge of the screen: `reach()`), that part fills with the accent and steps out, and the
     phone gives a tiny buzz. Let go to send it.
   - **Up, or not far enough, is nothing, and letting go there closes it** (rock, 2026-12-16:
@@ -63,6 +70,19 @@ rock's phone ──► asgard:8888/msg-api/* ──► asgard-app.py ──┘
   - `fan()` draws it each time it opens: SVG ring segments (corners rounded by a stroke of
     their own colour, tinted with the accent), as wide as the phone allows (a 168 px radius
     at most), centred under the finger and moved in to fit. Its geometry is px for that reason.
+    On a phone narrower than ~350 px the words and counts shrink with it (`--fk`).
+  - ⚠ **Nothing may touch the arc or a part's edge** (rock: *"make sure the numbers don't hit
+    that line"*). `settle()` places each word and its count after they're drawn: it measures
+    the word (or heart) and the count as two boxes, 3 px bigger all round (emoji and the
+    handwriting draw past their boxes) and 12% bigger again (a picked part grows), and tries
+    spots from the middle of the part outwards until both clear the arc by 8 px, the gap round
+    the middle and the part's sides by 6; where no spot does, the part's text is a size
+    smaller (`--sk`, ×0.9 a step) and it tries again. A count from 10,000 is written *10k*
+    (`short()`). It runs again whenever a count changes and once the fonts load. Checked on
+    both apps at 320, 360, 384, 393, 412, 430 and 1280 px, every part picked and not, with
+    counts of 9/12/37 and 1,234/523/10,000: nothing nearer an edge than 10 px. And on ten
+    phones (Galaxy S8, S9+, S24, iPhone SE, 15 Pro Max, Pixel 5, 7; three of them on their
+    side): it stays on the screen, picks the part dragged to and closes every time.
   - Before this it was a full ring round the button (up ❤️, left, right, and once a fourth,
     down ✕ Close, with a puck following the finger): in git at `f9dae70`. From her corner,
     *I love you* meant dragging to 13 px from the screen's left edge.

@@ -34,7 +34,7 @@ here, the same as rock's.
 | **Shopping** | the shared list, pantry and recipes | `shopping.js` (`data-who="Kit-Kat"`) |
 | **Eclipse** | `ec-main · ec-tv · ec-wolf · ec-ctl · ec-net · ec-log`, then **Asgard's network** (read-only) | `eclipse.js`, `net.js` |
 | **Requests** | her list of changes for rock | `requests.js` (`data-who="Kit-Kat"`) |
-| **Messages** (a bar in the **top bar**, on every tab; 2026-12-16, in place of what's on the TV) | little messages, hearts and emoji to and from rock: hold the bar for the half-circle, tap it for the box | `messages.js` (`data-who="Kit-Kat"`, `data-them="Rock"`, `data-into="tb-msg"`) |
+| **Messages** (a bar in the **top bar**, on every tab; 2026-12-16, in place of what's on the TV) | little messages, hearts and emoji to and from rock: hold the bar for the half-circle, tap it for the box; on a narrow phone *MarsBar* in the top bar gives way so its name fits whole (`.topbar.ms-tight`, `Claude/messages.md`) | `messages.js` (`data-who="Kit-Kat"`, `data-them="Rock"`, `data-into="tb-msg"`) |
 | **Settings** (the cog) | Headings · Your colours · Home (which lights) · The garden · Clock (12/24 h) · **MarsBar as an app** (in an Android browser only, or inside the app when a newer build is out) · About | `app.js` |
 
 The bar on top: **MarsBar**, the **messages bar** (*My Honey ❤️*), the cog, the clock. The

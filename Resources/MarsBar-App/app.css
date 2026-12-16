@@ -187,6 +187,9 @@ svg.i { width: 2rem; height: 2rem; flex: none; display: block; fill: none; strok
 }
 .tb-who { display: flex; align-items: center; gap: 0.6rem; font-size: 1.3rem; flex: none; }
 .tb-who b { font-weight: 600; }
+/* no room for the messages bar's whole name (messages.js snug()): the
+   app's own name gives way first */
+.topbar.ms-tight .tb-who b { display: none; }
 /* the messages bar (messages.js `into`, styled in cards.css .ms-fab) */
 .tb-msg { flex: 0 1 auto; min-width: 0; display: flex; }
 .tb-msg[hidden] { display: none; }

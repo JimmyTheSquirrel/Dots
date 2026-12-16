@@ -1461,8 +1461,10 @@ html.sh-locked, html.sh-locked body { overflow: hidden; }
   -webkit-tap-highlight-color: transparent; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
   transition: transform 0.15s var(--ag-ease), background-color 0.2s, color 0.2s; }
 .ms-fab svg { flex: none; width: 1.9rem; height: 1.9rem; color: var(--ag-accent); pointer-events: none; transition: color 0.2s; }
-.ms-bar-name { min-width: 0; white-space: nowrap; overflow: hidden;
-  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 1.2rem), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 1.2rem), transparent); }
+.ms-bar-name { min-width: 0; white-space: nowrap; overflow: hidden; }
+/* no room for the whole name (messages.js snug()): just the icon */
+.ms-fab.snug { width: 3.4rem; padding: 0; justify-content: center; }
+.ms-fab.snug .ms-bar-name { display: none; }
 .ms-fab.press { transform: scale(0.94); }
 /* held: lit, over the dimmed page, with the half-circle hanging from it */
 .ms-fab.lifted, .ms-fab.unread { color: var(--ag-on-acc); background: var(--ag-accent); }
@@ -1509,11 +1511,11 @@ html.sh-locked, html.sh-locked body { overflow: hidden; }
   transform: translate(-50%, -50%); transition: transform 0.18s var(--ag-ease), opacity 0.15s; }
 .ms-way.on { transform: translate(calc(-50% + var(--nx)), calc(-50% + var(--ny))) scale(1.12); }
 .ms-ring.picking .ms-wedge:not(.on), .ms-ring.picking .ms-way:not(.on), .ms-ring.picking .ms-gauge:not(.on) { opacity: 0.5; }
-.ms-face { font-size: 3.4rem; line-height: 1; transition: color 0.15s; }
-.ms-way.word .ms-face { font: 700 2.1rem/1 "Shop Script", cursive; white-space: nowrap; color: var(--ag-accent); }
+.ms-face { display: block; font-size: calc(3.2rem * var(--fk, 1) * var(--sk, 1)); line-height: 1.1; transition: color 0.15s; }
+.ms-way.word .ms-face { font: 700 calc(2.1rem * var(--fk, 1) * var(--sk, 1))/1.25 "Shop Script", cursive; white-space: nowrap; color: var(--ag-accent); }
 .ms-way.word.on .ms-face { color: var(--ag-on-acc); }
 /* the count under each: "37 · next 50" */
-.ms-n { margin-top: 0.5rem; white-space: nowrap; font-size: 1.1rem; font-weight: 600; letter-spacing: 0.02em; line-height: 1;
+.ms-n { display: block; margin-top: 0.3rem; white-space: nowrap; font-size: calc(1.1rem * var(--fk, 1) * var(--sk, 1)); font-weight: 600; letter-spacing: 0.02em; line-height: 1.2;
   font-variant-numeric: tabular-nums; color: var(--ag-text-dim); transition: color 0.15s; }
 .ms-n[hidden] { display: none; }
 .ms-way.on .ms-n { color: color-mix(in srgb, var(--ag-on-acc) 80%, transparent); }

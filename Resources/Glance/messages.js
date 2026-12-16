@@ -81,15 +81,15 @@
   var LOVE_RE = /^\s*i\s+love\s+(you|u)\b[\s!.❤️♥]*$/i;
   var LOVE = /❤|💕|💖|💗|💓|💞|💘|😘|🥰|😍|💜|🩷|🧡|💛|💚|💙|🤍|🖤/u;
   var BOOP_RE = /^\s*boo+p\b[\s!.👉]*$/i;
-  // The three parts of the half-circle, by the angle of the drag in degrees
-  // (0 is right, 90 straight down, as on the screen). A slide along the bar
-  // counts too: right from -40, left to 220. Up, or not far enough, is
+  // The three parts of the half-circle, a third each, by the angle of the drag
+  // in degrees (0 is right, 90 straight down, as on the screen). A slide along
+  // the bar counts too: right from -40, left to 220. Up, or not far enough, is
   // nothing, and letting go there closes it.
   // `kind` is what it counts towards (messages.py KINDS).
   var WAYS = {
-    left: { send: "I love you", face: "I love you", label: "I love you", word: true, from: 116, to: 180, kind: "love" },
-    down: { send: "❤️", face: "❤️", label: "a heart", from: 64, to: 116, kind: "heart" },
-    right: { send: "Boop!", face: "Boop!", label: "a boop", word: true, from: 0, to: 64, kind: "boop" }
+    left: { send: "I love you", face: "I love you", label: "I love you", word: true, from: 120, to: 180, kind: "love" },
+    down: { send: "❤️", face: "❤️", label: "a heart", from: 60, to: 120, kind: "heart" },
+    right: { send: "Boop!", face: "Boop!", label: "a boop", word: true, from: 0, to: 60, kind: "boop" }
   };
   // What the fireworks' note calls each count.
   var KIND_NOTE = { heart: "hearts ❤️", love: "I love yous", boop: "boops" };
@@ -313,6 +313,22 @@
     if (window.visualViewport) visualViewport.addEventListener("resize", fit);
     under();
     window.addEventListener("resize", under);
+    snug();
+    // after the frame, not in it: a size it changes is the observer's again
+    if (window.ResizeObserver) new ResizeObserver(function () { requestAnimationFrame(snug); }).observe(fab);
+    if (document.fonts && document.fonts.status !== "loaded") document.fonts.ready.then(snug);
+  }
+  // The bar's name, whole or not at all: half a name reads as broken. Short
+  // of room (Kit-Kat's top bar at 360 px, both at 320), the top bar first
+  // gets .ms-tight, which each app's app.css answers by dropping its own name
+  // and keeping its dot or flower; still short, the bar is just its icon.
+  // Tried afresh whenever the bar's room changes (a rotation, the clock).
+  function snug() {
+    var name = E.fab.querySelector(".ms-bar-name"), cut = function () { return name.scrollWidth > name.clientWidth + 0.5; };
+    E.fab.classList.remove("snug");
+    if (HEAD) HEAD.classList.remove("ms-tight");
+    if (cut() && HEAD) HEAD.classList.add("ms-tight");
+    if (cut()) E.fab.classList.add("snug");
   }
   // Where the box, the pops and the half-circle start: just under the top bar.
   function underY() { return HEAD.getBoundingClientRect().bottom || E.fab.getBoundingClientRect().bottom; }
@@ -361,10 +377,11 @@
     clearTimeout(G.t);
     G.ring = true;
     if (ui.box) closeBox();
-    fan(G.x);
     E.ring.querySelectorAll("[data-way].on").forEach(function (w) { w.classList.remove("on"); });
     E.ring.classList.remove("picking", "going");
-    E.ring.hidden = false;
+    E.ring.hidden = false;                         // laid out (not yet seen), so fan() can measure
+    fan(G.x);
+    if (document.fonts && document.fonts.status !== "loaded") document.fonts.ready.then(settle);
     E.fab.classList.add("lifted");
     HEAD.classList.add("ms-over");                 // the bar stays bright, over the dimmed page
     void E.ring.offsetWidth;
@@ -396,9 +413,10 @@
   // a thin arc along its outer edge that fills towards its count's next
   // milestone (counts()).
   function fan(x) {
-    var R = Math.round(Math.min(168, (innerWidth - 16) / 2)), r0 = 54, gap = 6, s = 10;
+    var R = Math.round(Math.min(168, (innerWidth - 16) / 2)), r0 = Math.round(R * 0.3), gap = 6, s = 10, rg = R - 16;   // rg: the arcs
     var cx = Math.min(Math.max(x, R + 8), innerWidth - R - 8);
     E.fan.style.left = cx + "px";
+    E.fan.style.setProperty("--fk", Math.min(1, Math.pow(R / 168, 2)).toFixed(3));   // the words shrink faster than it on a small phone
     E.fan.style.top = Math.round(underY() + 6) + "px";
     var mid = (r0 + R) / 2 + 6, h = "";
     function pt(r, a) { a *= Math.PI / 180; return (r * Math.cos(a)).toFixed(1) + " " + (r * Math.sin(a)).toFixed(1); }
@@ -411,15 +429,17 @@
       h += '<path class="ms-wedge" data-way="' + k + '" style="' + step + '" d="M' + pt(ro, a0 + o) +
         " A" + ro + " " + ro + " 0 0 1 " + pt(ro, a1 - o) + " L" + pt(ri, a1 - i) +
         " A" + ri + " " + ri + " 0 0 0 " + pt(ri, a0 + i) + 'Z"/>';
-      var rg = R - 16, og = 15 / rg * 180 / Math.PI;
+      var og = 15 / rg * 180 / Math.PI;
       var arc = 'd="M' + pt(rg, a0 + og) + " A" + rg + " " + rg + " 0 0 1 " + pt(rg, a1 - og) + '"';
       h += '<g class="ms-gauge" data-way="' + k + '" style="' + step + '"><path class="ms-gauge-track" ' + arc + '/>' +
         '<path class="ms-gauge-fill" pathLength="100" ' + arc + "/></g>";
-      // each word and its count sit in the middle of their part, clear of the
-      // arc; the sides' a touch lower, where their part is wider
-      var xy = (w.word ? pt(mid - 6, at + (at < 90 ? 4 : -4)) : pt(mid - 12, at)).split(" "), el = E.fan.querySelector(".ms-" + k);
-      el.style.cssText = "left:" + xy[0] + "px;top:" + xy[1] + "px;" + step;
+      // each word and its count start in the middle of their part (the sides'
+      // a touch lower, where their part is wider); settle() moves them clear
+      var el = E.fan.querySelector(".ms-" + k);
+      el.style.cssText = step;
+      el._home = w.word ? { r: mid - 6, a: at + (at < 90 ? 4 : -4) } : { r: mid - 12, a: at };
     });
+    E.fan._geo = { inner: r0 + 6, outer: rg - 10, side: gap / 2 + 6 };
     E.bg.setAttribute("viewBox", -R + " 0 " + 2 * R + " " + R);
     E.bg.style.width = 2 * R + "px";
     E.bg.style.height = R + "px";
@@ -437,13 +457,78 @@
       n.hidden = !q;
       if (g) g.style.display = q ? "" : "none";
       if (!q) return;
-      n.textContent = q.n.toLocaleString() + " · next " + q.next.toLocaleString();
+      n.textContent = short(q.n) + " · next " + short(q.next);
       if (g) {
         var p = 100 * (q.n - q.last) / Math.max(1, q.next - q.last);
         g.style.setProperty("--p", p.toFixed(1));
         g.classList.toggle("zero", p <= 0);
       }
     });
+    settle();
+  }
+  // 9,999 in full, then 10k, 12k, 20k: it has to fit in a third of a circle.
+  function short(n) { return n < 10000 ? n.toLocaleString() : Math.floor(n / 1000).toLocaleString() + "k"; }
+  // Each word and its count, kept wholly inside their part: clear of the arc
+  // along its edge, of the gap round the middle and of the sides, even grown
+  // as a picked one is (rock: "make sure the numbers don't hit that line").
+  // Tried from where they start outwards, nearest first; when no spot will
+  // do (a count too long for its part), a size smaller and again (--sk).
+  function settle() {
+    var geo = E.fan._geo;
+    if (!geo || E.ring.hidden) return;
+    Object.keys(WAYS).forEach(function (k) {
+      var el = E.fan.querySelector(".ms-" + k), sk = 1, best = null;
+      el.style.setProperty("--sk", "1");
+      for (var tries = 0; tries < 9; tries++) {
+        best = place(k, el);
+        if (!best || best.v === 0) break;
+        sk *= 0.9;
+        el.style.setProperty("--sk", sk.toFixed(3));
+      }
+      if (!best) return;
+      var t = best.a * Math.PI / 180;
+      el.style.left = (best.r * Math.cos(t)).toFixed(1) + "px";
+      el.style.top = (best.r * Math.sin(t)).toFixed(1) + "px";
+    });
+  }
+  // The best spot for one part's word and count at their size now: the first
+  // that clears everything, nearest where they start, else the least overlap.
+  function place(k, el) {
+    var geo = E.fan._geo, w = WAYS[k], home = el._home, W = el.offsetWidth, H = el.offsetHeight;
+    if (!home || !W) return null;
+    // the word (or heart) and the count, each its own box as drawn (emoji
+    // and the handwriting reach past their boxes: 3 px more all round), from
+    // the middle, and 12% bigger as a picked one is
+    var parts = [].filter.call(el.children, function (c) { return !c.hidden && c.offsetWidth; }).map(function (c) {
+      return { dx: (c.offsetLeft + c.offsetWidth / 2 - W / 2) * 1.12, dy: (c.offsetTop + c.offsetHeight / 2 - H / 2) * 1.12,
+        hw: (c.offsetWidth / 2 + 3) * 1.12, hh: (c.offsetHeight / 2 + 3) * 1.12 };
+    });
+    function over(r, a) {
+      var t = a * Math.PI / 180, X = r * Math.cos(t), Y = r * Math.sin(t), worst = 0;
+      parts.forEach(function (b) {
+        var x = X + b.dx, y = Y + b.dy, hw = b.hw, hh = b.hh;
+        worst = Math.max(worst, Math.hypot(Math.abs(x) + hw, Math.abs(y) + hh) - geo.outer);
+        worst = Math.max(worst, geo.inner - Math.hypot(Math.max(0, Math.abs(x) - hw), Math.max(0, Math.abs(y) - hh)));
+        [[x - hw, y - hh], [x + hw, y - hh], [x - hw, y + hh], [x + hw, y + hh]].forEach(function (c) {
+          var rc = Math.hypot(c[0], c[1]), ang = Math.atan2(c[1], c[0]) * 180 / Math.PI, d = geo.side / Math.max(rc, 1) * 180 / Math.PI;
+          if (ang < -90) ang += 360;
+          worst = Math.max(worst, (w.from + d - ang) * rc * Math.PI / 180, (ang - (w.to - d)) * rc * Math.PI / 180);
+        });
+      });
+      return worst;
+    }
+    var best = null;
+    for (var dr = 0; dr <= 70; dr += 2) {
+      for (var j = 0; j <= 20; j++) {
+        var da = (j % 2 ? 1 : -1) * Math.ceil(j / 2) * 2;
+        [home.r - dr, home.r + dr].forEach(function (r) {
+          var v = Math.max(0, over(r, home.a + da)), cost = dr + 2 * Math.abs(da);
+          if (!best || v < best.v || (v === best.v && cost < best.cost)) best = { v: v, cost: cost, r: r, a: home.a + da };
+        });
+      }
+      if (best && best.v === 0 && best.cost <= dr) break;
+    }
+    return best;
   }
   // What was sent lifts off and fades, so it's clear it went.
   function fly(from) {
@@ -749,7 +834,7 @@
     E.fab.classList.toggle("unread", !!waiting);
     E.fab.classList.toggle("waiting", !!held);
     E.fab.setAttribute("aria-label", "Messages with " + CALL + (waiting ? ", " + waiting + " new" : "") +
-      ". Tap for the last two days, or hold and drag: up for a heart, left for I love you, right for a boop.");
+      ". Tap for the last two days, or hold and drag: down for a heart, down-left for I love you, down-right for a boop.");
     if (ui.box) {
       E.hint.innerHTML = held ? "Waiting for Asgard. It sends when it's back."
         : ui.note ? esc(ui.note) : "<b>Last two days</b> Hold the bar for ❤️, I love you or Boop!";

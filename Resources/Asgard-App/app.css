@@ -143,6 +143,9 @@ html.rain-on .rain { opacity: 1; }
 }
 .tb-who { display: flex; align-items: center; gap: 0.7rem; font-size: 1.3rem; }
 .tb-who b { font-weight: 600; }
+/* no room for the messages bar's whole name (messages.js snug()): the
+   app's own name gives way first */
+.topbar.ms-tight .tb-who b { display: none; }
 .tb-dot { width: 0.7rem; height: 0.7rem; border-radius: 50%; background: var(--mut); transition: background 0.3s; }
 html[data-link="live"] .tb-dot.ok { background: var(--ok); box-shadow: 0 0 0.8rem var(--ok); }
 html[data-link="reconnecting"] .tb-dot, .tb-dot.bad { background: var(--bad); box-shadow: 0 0 0.8rem var(--bad); }
