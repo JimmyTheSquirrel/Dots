@@ -772,13 +772,13 @@ appear, because there is no SDDM to ask.
 
 ## The GRUB menu (2026-12-11)
 
-> **Retired 2026-12-18.** rock put GRUB back to its original YoRHa theme
-> (*"put grub back to its original form and leave it there"*), and
-> `Modules/Boot/grub.nix` no longer has a `my.grub.theme` option. This section is
-> the record; the module that built this theme is in git at `ec2bbc6`, and
-> `Resources/Rainglass/grub/` still holds its files, built by nothing.
+> **Not what Sisyphus boots since 2026-12-15.** rock picked the black
+> *contents page* (`my.grub.theme = "contents"`) to follow the new
+> constellation splash; both are in `Claude/architecture.md` → GRUB themes /
+> Plymouth. This theme stays one word away, and everything below still holds
+> for it.
 
-`my.grub.theme = "rainglass"` dressed the boot menu to match: the rain, the
+`my.grub.theme = "rainglass"` dresses the boot menu to match: the rain, the
 machine's name in Anurati, letter-spaced Orbitron Light for everything else.
 
 **Rebased on grub2-themes (2026-12-15).** The first build was laid out from

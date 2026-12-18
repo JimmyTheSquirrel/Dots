@@ -116,25 +116,19 @@ then remove the symlink.
 
 ## GRUB themes on Sisyphus
 
-**Back to the original (2026-12-18).** rock: *"put grub back to its original
-form and leave it there."* `Modules/Boot/grub.nix` is the file as it stood before
-the theme work (byte-for-byte `54edf84`): the **YoRHa** (NieR: Automata) theme,
-the firmware's own screen mode (no `gfxmodeEfi`), the *System Select* entries
-without `--class`, and **no `my.grub.theme` option**. Don't re-theme GRUB unless
-rock asks.
+`my.grub.theme` in `Modules/Boot/grub.nix`:
 
-What was tried in the week before, all in git at `ec2bbc6` if it is ever wanted:
+| Value | What it is |
+|-------|------------|
+| `"contents"` | **What Sisyphus boots (2026-12-15).** Black and left-aligned like a book's contents page: the name in Anurati, a hairline, the entries large in Orbitron Light, `BOOTING IN 5` at the foot. No picture, so nothing to re-render when the wallpaper changes. `Resources/Rainglass/grub/contents/theme.txt` |
+| `"rainglass"` | One still frame of the rain behind a centred menu (`Claude/rainglass.md` → The GRUB menu) |
+| `"yorha"` | The NieR: Automata theme this machine booted with before |
 
-| Theme | What it was |
-|-------|-------------|
-| contents | Black and left-aligned like a book's contents page: the name in Anurati, a hairline, the entries large in Orbitron Light, `BOOTING IN 5` at the foot. Booted 2026-12-15 → 18. `Resources/Rainglass/grub/contents/theme.txt` |
-| rainglass | One still frame of the rain behind a centred menu, later laid out on grub2-themes' Tela (`Claude/rainglass.md` → The GRUB menu) |
-
-Both asked for `gfxmodeEfi = "2560x1080,auto"` (DP-2's own size). Their files are
-still in `Resources/Rainglass/grub/` but nothing builds them. rock picked the
-contents page from **real GRUB screenshots** of six new layouts and nine published
-themes (YoRHa, Elegant, Poly Dark, Dark Matter, Lain, CRT Amber, Fallout,
-VirtuaVerse; the colourful ones were dropped first).
+rock picked the contents page from **real GRUB screenshots** of six new layouts
+and nine published themes (YoRHa, Elegant, Poly Dark, Dark Matter, Lain, CRT
+Amber, Fallout, VirtuaVerse; the colourful ones were dropped first).
+`gfxmodeEfi = "2560x1080,auto"` asks for DP-2's own size, which every theme here
+is laid out at, and falls back to GRUB's own pick if the firmware lacks it.
 
 What rendering themes in real GRUB taught — none of it is an error, each just
 draws wrong:
@@ -209,11 +203,10 @@ is that page's.
 
 `my.plymouth.picture` set (and `theme` left alone, or `"picture"`): a small script
 theme of ours fills every screen with that picture and breathes three dots under
-it. Pointed at the Rainglass GRUB background, GRUB and the splash were the same
+it. Pointed at the Rainglass GRUB background, GRUB and the splash are the same
 picture — what Sisyphus booted for a day (2026-12-15, the black-flash pass) before
-the merge put it back on the constellation. GRUB is YoRHa again now, so the
-commented block in `Hosts/Sisyphus/system.nix` points the picture straight at
-`Resources/Rainglass/grub/background.png`. ⚠
+the merge put it back on the constellation + contents page; the commented block in
+`Hosts/Sisyphus/system.nix` brings it back with `my.grub.theme = "rainglass"`. ⚠
 Plymouth's script plugin stacks monitors **centred on one canvas**, not side by
 side, so one sprite covers both.
 

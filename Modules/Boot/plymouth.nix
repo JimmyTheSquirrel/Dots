@@ -245,14 +245,14 @@
       picture = lib.mkOption {
         type = lib.types.nullOr lib.types.path;
         default = null;
-        example = lib.literalExpression "../../Resources/Rainglass/grub/background.png";
+        example = lib.literalExpression ''"''${config.boot.loader.grub.theme}/background.png"'';
         description = ''
           A picture to fill every screen while Plymouth is up, with three dots
           breathing under it, for theme "picture". Any format
           ImageMagick reads; it is re-encoded to PNG (and goes into the initrd).
-          Setting it makes "picture" the default theme. Sisyphus booted it for a
-          day (2026-12-15) pointed at the Rainglass GRUB menu's background, so
-          the menu and the splash were one picture; GRUB is back to YoRHa now.
+          Setting it makes "picture" the default theme. Pointed at the Rainglass
+          GRUB background, the menu and the splash are the same picture (what
+          Sisyphus booted 2026-12-15, before the constellation).
         '';
       };
     };
