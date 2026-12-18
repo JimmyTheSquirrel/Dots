@@ -12,7 +12,8 @@
 #   link_count, link_a[j], link_b[j]  the two stars each line joins
 #   pad                               the margin round each line's picture
 #   name_dy                           the name's centre, below the middle
-# and star-<i>.png, link-<j>.png, name.png beside it.
+#   bar_dy, bar_w                     the loading bar's centre and width
+# and star-<i>.png, link-<j>.png, name.png, bar.png beside it.
 #
 # A line draws by CROPPING its picture. link-<j>.png is the whole line on a
 # canvas exactly its bounding box plus `pad`, and a straight line is monotonic
@@ -69,6 +70,26 @@ name.sprite.SetX(cx - name.image.GetWidth() / 2);
 name.sprite.SetY(cy + name_dy - name.image.GetHeight() / 2);
 name.sprite.SetZ(1);
 
+# The loading bar under the name (rock, 2026-12-18: "a bar under sisyphus
+# that just pulses like loading"). A faint track the full width, and over it
+# a pulse that opens out from the middle and fades as it reaches the ends,
+# again and again. It says only "still going": Plymouth's boot progress
+# guesses from the last boot's timings, and a bar that stalls or jumps back
+# reads worse than one that never claims a number.
+bar.image = Image("bar.png");
+bar.y = cy + bar_dy - bar.image.GetHeight() / 2;
+bar.track = Sprite(bar.image);
+bar.track.SetX(cx - bar_w / 2);
+bar.track.SetY(bar.y);
+bar.track.SetZ(1);
+bar.track.SetOpacity(0.12);
+bar.pulse = Sprite();
+bar.pulse.SetY(bar.y);
+bar.pulse.SetZ(2);
+bar.pulse.SetOpacity(0);
+bar.shown = -1;
+bar_cycle = 1.8;    # seconds, one pulse out from the middle
+
 # ── the curves (the page's CSS keyframes) ───────────────────────────────────
 fun smooth (u) { return u * u * (3 - 2 * u); }       # ease-in-out
 fun ease_out (u) { return 1 - (1 - u) * (1 - u); }
@@ -117,6 +138,8 @@ fun refresh () {
   t = global.frame / rate;
   global.frame++;
 
+  pulse(t);
+
   for (i = 0; i < star_count; i++) {
     u = phase(t, i * star_step);
     if (u < 0) star[i].sprite.SetOpacity(0);
@@ -136,6 +159,23 @@ fun refresh () {
   }
 }
 
+# The pulse: grows from nothing to the full width over its cycle, eased out so
+# it leaves the middle quickly and slows into the ends, and fades as it goes.
+fun pulse (t) {
+  u = (t % bar_cycle) / bar_cycle;
+  w = Math.Int(bar_w * ease_out(u) / 2) * 2;
+  if (w < 2) {
+    bar.pulse.SetOpacity(0);
+    return;
+  }
+  if (w != bar.shown) {
+    bar.shown = w;
+    bar.pulse.SetImage(bar.image.Crop((bar_w - w) / 2, 0, w, bar.image.GetHeight()));
+    bar.pulse.SetX(cx - w / 2);
+  }
+  bar.pulse.SetOpacity(0.85 * (1 - smooth(u)));
+}
+
 Plymouth.SetRefreshFunction(refresh);
 
 # ── a password or a message, should anything ever ask ───────────────────────
@@ -150,12 +190,12 @@ fun show_password (prompt, bullets) {
   global.ask.image = Image.Text(text, 0.73, 0.76, 0.8);
   global.ask.sprite = Sprite(global.ask.image);
   global.ask.sprite.SetX(cx - global.ask.image.GetWidth() / 2);
-  global.ask.sprite.SetY(cy + name_dy + 50);
+  global.ask.sprite.SetY(cy + bar_dy + 30);
   global.ask.sprite.SetZ(3);
   global.dots.image = Image.Text(dots + " ", 0.93, 0.96, 0.97);
   global.dots.sprite = Sprite(global.dots.image);
   global.dots.sprite.SetX(cx - global.dots.image.GetWidth() / 2);
-  global.dots.sprite.SetY(cy + name_dy + 80);
+  global.dots.sprite.SetY(cy + bar_dy + 60);
   global.dots.sprite.SetZ(3);
 }
 
