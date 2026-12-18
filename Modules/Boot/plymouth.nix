@@ -24,6 +24,8 @@
     links = [ [ 0 1 ] [ 1 2 ] [ 2 3 ] [ 3 4 ] [ 4 5 ] [ 5 6 ] [ 2 5 ] ];
     pad = 3;        # the margin round each line's picture
     nameDy = 231;   # the name's centre, below the middle of the screen
+    barDy = 266;    # the loading bar under the name, its centre
+    barW = 240;     # and its full width
     starColour = "#f1f6fa";
     lineColour = "#cfe6f3";   # at 0.6 opacity
     nameColour = "#b9c3cb";
@@ -60,6 +62,8 @@
       link_count = ${str (builtins.length links)};
       pad = ${str pad};
       name_dy = ${str nameDy};
+      bar_dy = ${str barDy};
+      bar_w = ${str barW};
     '' + lib.concatStrings (lib.imap0 (i: s: ''
       star_x[${str i}] = ${str s.x}; star_y[${str i}] = ${str s.y};
     '') stars) + lib.concatStrings (lib.imap0 (j: l: ''
@@ -88,12 +92,17 @@
         -pointsize 18 -kerning 14 label:${lib.escapeShellArg (lib.toUpper hostName)} \
         PNG32:$d/name.png
 
+      # The loading bar under the name: one 2 px hairline in the lines'
+      # colour. The script shows it twice, as a faint track and as the pulse
+      # it crops out of the middle.
+      magick -size ${str barW}x2 xc:'${lineColour}' PNG32:$d/bar.png
+
       cat ${geometry} ${../../Resources/Plymouth/constellation.script} > $d/constellation.script
 
       cat > $d/constellation.plymouth <<EOF
       [Plymouth Theme]
       Name=Constellation
-      Description=Seven stars joined by hairlines on black, the name beneath
+      Description=Seven stars joined by hairlines on black, the name beneath, a pulse under it
       ModuleName=script
 
       [script]
