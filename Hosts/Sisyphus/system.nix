@@ -58,16 +58,11 @@
       # one line to bring back. Modules/Apps/odysseus.nix has the full story.
       # self.nixosModules.odysseus
 
-      # The other boot look, one change away: the Rainglass GRUB menu and a
-      # splash that is the menu's own picture (the Rainglass still, with its
-      # shade), so GRUB → Plymouth is one picture, not a cut to black. It
-      # replaces the contents page + constellation below: set
-      # my.grub.theme = "rainglass", drop my.plymouth.theme, and uncomment
-      # this (a function module because it reads the built GRUB theme from
-      # config). Modules/Boot/plymouth.nix.
-      # ({ config, ... }: {
-      #   my.plymouth.picture = "${config.boot.loader.grub.theme}/background.png";
-      # })
+      # Another splash, one change away: a picture over every screen with
+      # three dots breathing under it (Modules/Boot/plymouth.nix), e.g. the
+      # Rainglass still the retired rain GRUB menu used. It replaces the
+      # constellation below: drop my.plymouth.theme and uncomment this.
+      # { my.plymouth.picture = ../../Resources/Rainglass/grub/background.png; }
 
       {
         # The greeter is Rainglass: the rain on the glass, over the wallpaper,
@@ -76,12 +71,12 @@
         # it on SDDM's theme path). The NieR: Automata greeter it replaced is
         # still one line away: my.sddm.theme = "nier-automata".
         my.sddm.theme = "rainglass";
-        # The boot: the constellation splash, then the menu as a contents
-        # page, both on black in the lock screen's type (rock picked the pair
-        # on the "Boot looks" page, 2026-12-15). The rain-frame menu that came
-        # before is still one word away: my.grub.theme = "rainglass".
+        # The boot splash: the constellation, on black in the lock screen's
+        # type (rock picked it on the "Boot looks" page, 2026-12-15).
+        # GRUB itself is back to its original YoRHa menu and the firmware's own
+        # screen mode (rock, 2026-12-18: "put grub back to its original form
+        # and leave it there") — Modules/Boot/grub.nix has no theme option now.
         my.plymouth.theme = "constellation";
-        my.grub.theme = "contents";
 
         my.rainglass.greeter = {
           enable = true;
