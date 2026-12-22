@@ -183,7 +183,13 @@ ShellRoot {
         running: true
         onTriggered: {
             const now = Date.now();
-            const dt = Math.min(0.1, (now - last) / 1000);
+            // Never a negative frame. Date.now() is the wall clock, so a jump
+            // backwards — timesyncd correcting an RTC that Windows left
+            // holding local time — arrives as one enormous negative dt: it
+            // drives `shown` (the surface opacity) tens of thousands negative, so
+            // the glass sits invisibly dry for as long as the jump was, and it
+            // puts Infinity through chase(), leaving rain and fog NaN for good.
+            const dt = Math.max(0, Math.min(0.1, (now - last) / 1000));
             last = now;
             root.step(dt);
             root.ticked(dt);

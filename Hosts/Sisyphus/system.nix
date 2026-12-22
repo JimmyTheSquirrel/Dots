@@ -53,6 +53,15 @@
       # Modules/Gaming/battlenet.nix has the two things about it that are not
       # declarative, and why they cannot be.
       self.nixosModules.battlenet
+      # Meitou — the open-source Kenshi engine, reading the Steam copy of Kenshi
+      # directly (no Proton). Pinned to an upstream release zip, not the
+      # self-updating Meitou Launcher: Modules/Gaming/meitou.nix says why.
+      self.nixosModules.meitou
+      # R.E.P.O.'s ultrawide fix, and the BepInEx it loads through. Gives the
+      # `repo-mods` command; it installs nothing by itself, because Steam owns
+      # the game folder and restores it on a verify. ⚠️ The launch option it
+      # needs cannot be set from Nix — Modules/Gaming/repo-mods.nix says why.
+      self.nixosModules.repo-mods
       # Odysseus — the self-hosted AI workspace. Trialled 2026-11-11 and taken
       # back out; the module stays in the tree (inert while unlisted) so it is
       # one line to bring back. Modules/Apps/odysseus.nix has the full story.

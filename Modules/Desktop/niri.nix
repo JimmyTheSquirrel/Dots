@@ -946,6 +946,15 @@ in {
             // 144 Hz is DTD 5, off in the CTA-861 extension block. Without this line niri
             // correctly honours the preferred flag and the monitor runs at 60 Hz.
             mode "2560x1080@144.001"
+            // VRR, but ON DEMAND (2026-12-19). The panel supports it and it was off, so a
+            // game whose frame time wobbles — Meitou most of all, which is bound to ONE
+            // simulation thread — judders against the fixed 144 Hz clock however fast it
+            // runs: frames land between refreshes. `on-demand` means the panel only
+            // follows the client while a window that ASKS for it is on screen (the
+            // `variable-refresh-rate true` window rules below). Always-on VRR would also
+            // drive the desktop, where a near-static picture swinging the refresh rate is
+            // what makes some panels flicker — hence on-demand rather than plain.
+            variable-refresh-rate on-demand=true
             position x=0 y=1080
           }
 
@@ -1137,6 +1146,29 @@ in {
             match title="^BLACK DESERT"
             open-on-output "DP-2"
             open-fullscreen true
+          }
+          // ---- Meitou, the Kenshi engine (Modules/Gaming/meitou.nix) ----
+          //
+          // It is NOT a Steam app: it is a native binary that READS the Steam
+          // copy of Kenshi, so the generic `^steam_app_` rule above cannot
+          // match it, and with no rule of its own `focus-follows-mouse` would
+          // decide which output it opens on — the nondeterminism the games
+          // rule above exists to avoid.
+          //
+          // ⚠️ VERIFIED 2026-12-18 under a HEADLESS sway (rock's live session
+          // was never touched, and the game rendered on the RX 9060 XT there):
+          // app-id `wiki.kenshi.meitou`, title "MeitouClient", xdg_shell.
+          // Only the game was checked — meitou-viewer may differ.
+          //
+          // ⚠️ The dots are deliberately UNESCAPED. `\.` is not a valid KDL
+          // string escape, and a config niri cannot parse is far worse than a
+          // regex that would also match "wikiXkenshiYmeitou".
+          window-rule {
+            match app-id="^wiki.kenshi.meitou$"
+            open-on-output "DP-2"
+            open-fullscreen true
+            // Asks DP-2's on-demand VRR to engage while this window is up (above).
+            variable-refresh-rate true
           }
           window-rule {
             match app-id="^pavucontrol$"
