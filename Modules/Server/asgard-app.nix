@@ -169,6 +169,10 @@
       id = "home.asgard.app";
       label = "Asgard";
       url = "http://${host}:${toString port}/";
+      # For a phone whose lookups miss the short name (rock's, 2026-12-24).
+      # A re-key changes the address: bump _phone-app.nix's `code` with it.
+      tailnetName = config.asgard.tailnetFqdn;
+      address = config.asgard.tailnetIp;
       place = "Asgard";
       hint = "Your phone reaches Asgard through Tailscale. Check it's on, then try again.";
       bg = "#0e1719";      # Cove, the first picture (app.js THEMES)

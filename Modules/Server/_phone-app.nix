@@ -25,8 +25,8 @@
 # ══════════════════════════════════════════════════════════════════════════════
 { pkgs, lib }:
 let
-  version = "1.4";   # 1.1: message notifications (Notify.java). 1.2: I love you on them, and vibration. 1.3: no status bar. 1.4: "Ready for messages" hides (a tap, "Hide it", a swipe that sticks)
-  code = 5;
+  version = "1.5";   # 1.1: message notifications (Notify.java). 1.2: I love you on them, and vibration. 1.3: no status bar. 1.4: "Ready for messages" hides (a tap, "Hide it", a swipe that sticks). 1.5: finds its dashboard when the phone can't look its name up (Reach.java), and says exactly why when it can't
+  code = 6;
   minSdk = 26;    # Android 8
   targetSdk = 35; # Android 15
 
@@ -67,17 +67,23 @@ let
   #   bg     the window and bars before the page says otherwise (its theme-color)
   #   accent, onAccent  the offline screen's button
   #   icon   a square SVG with a viewBox, art inside its middle 80%
-  # and two that may be left out:
+  # and these, which may be left out:
+  #   tailnetName  the dashboard's full tailnet name, for a phone that can't
+  #            look up the short one in `url` (Reach.java)
+  #   address  its tailnet IPv4, the last way in. Only for a server that
+  #            doesn't care what name it is asked by: `tailscale serve` does.
   #   who, them  message notifications (Notify.java): this phone's name and
   #          the other person's, spelt as messages.js has them. Empty: none.
   #   call   what the notifications call the other person ("My Honey ❤️");
   #          empty: `them`. Display only, like messages.js's `call`.
-  build = { name, id, label, url, place, hint, bg, accent, onAccent, icon, who ? "", them ? "", call ? "" }:
+  build = { name, id, label, url, place, hint, bg, accent, onAccent, icon, tailnetName ? "", address ? "", who ? "", them ? "", call ? "" }:
     pkgs.runCommand "${name}-unsigned.apk" {
       nativeBuildInputs = [ jdk pkgs.librsvg pkgs.python3 pkgs.zip ];
       props = ''
         url=${url}
         place=${place}
+        name=${tailnetName}
+        address=${address}
         bg=${bg}
         accent=${accent}
         who=${who}

@@ -1,7 +1,7 @@
 # The phone apps — Asgard and MarsBar as real Android apps
 
 **Source:** `Resources/Phone-App/` — `Main.java` (the app), `Notify.java` + `Boot.java` (message
-notifications), `AndroidManifest.xml`, `res/` (theme, adaptive icon, the notification icon),
+notifications), `Reach.java` + `Dns.java` (finding the dashboard, 1.5), `AndroidManifest.xml`, `res/` (theme, adaptive icon, the notification icon),
 `offline.html`, `icon-fg.py`, `signing-cert.pem`
 **Build:** `Modules/Server/_phone-app.nix` (javac → d8 → aapt2 → zipalign; no Gradle, no AndroidX)
 **Sign + serve:** `Modules/Server/phone-apps.nix` — unit `phone-apps` on Asgard signs each into
@@ -10,9 +10,9 @@ notifications), `AndroidManifest.xml`, `res/` (theme, adaptive icon, the notific
 **Key:** `Secrets/phone-apps.yaml` → `signing-key` (sops); the certificate is public
 **Built:** 2026-12-10 — rock: "can we make actual apps so I can download this on my phone and
 her phone and it's not just a web link … one for each"
-**Status:** ⚠ **not yet installed on a phone.** Built, signed and verified here (`aapt2 dump
-badging`, `apksigner verify`), the download and the Settings card tested in Chromium; the app
-itself has never run on Android — this session had no emulator (no KVM).
+**Status:** both are installed on real phones (rock's screenshots, 2026-12). 1.5's *Finding
+the dashboard* was run on an Android 9 emulator with a pretend Tailscale (*Testing it without a
+phone*, below), not yet on a phone.
 **Version 1.1 (code 2, 2026-12-11):** message notifications. A foreground service holds the
 messages stream open and posts what the other person sends, with Reply and ❤️ on the
 notification. Untested on a phone too. The whole design is in `Claude/messages.md` → *Phone
@@ -27,6 +27,11 @@ under the camera, and keeps its own top bar clear of it (*No status bar*, below)
 found it permanent). A tap on it opens the switch that turns it off, the message box offers
 **Hide it**, and a swipe now stays gone because it is no longer re-posted on every open.
 `Claude/messages.md` → *Phone notifications*.
+**Version 1.5 (code 6, 2026-12-24):** **finds its dashboard when the phone can't look its name
+up**, and says exactly why when it can't (*Finding the dashboard*, below). rock's Asgard app sat
+on *Your phone can't find asgard* with Tailscale on and `asgard:8888` open in the browser. The
+emulator gives that very screen when **the VPN leaves this one app out** and everything else
+on it works; no app can get round that one, so 1.5 names it and where to change it.
 
 | App | For | Package id | Opens | Download |
 |---|---|---|---|---|
@@ -82,12 +87,11 @@ with `phoneApp.code` in `config.json`. Download, tap the notification, *Update*;
   under the keyboard), and its background shows through the transparent bar. After each page load it runs a small
   hook that reports `meta[name=theme-color]` — which both apps update when a theme is picked —
   and watches it, through the one bridge (`window.AsgardPhone.themeColor`).
-- **The offline screen** (`offline.html`, in the APK): when the page can't load — Tailscale
-  off (*can't find asgard*), Asgard down (*nothing answered*), the app not running (a 5xx from
-  serve), or nothing drawn after 25 s — it shows *Can't reach Asgard/MarsBar*, why, **Try
-  again**, and **Open Tailscale** when it is installed. It **keeps trying by itself**: every
+- **The offline screen** (`offline.html`, in the APK): when the page can't load and no other way
+  in answers (below), or nothing is drawn after 25 s, it shows *Can't reach Asgard/MarsBar*,
+  why, **Try again**, and **Open Tailscale** when it is installed. It **keeps trying by itself**: every
   8 s, on returning to the app, and the moment a network appears (Tailscale coming up is a new
-  network). Retries are a quiet HTTP probe first, so the page is only loaded once it answers
+  network). Retries are a quiet HTTP probe first (`Reach.find`), so the page is only loaded once it answers
   and the screen doesn't flicker. Back from it leaves the app; once the page is back the
   offline screen is cleared from Back.
 - **"Connecting to …"** shows only on a first launch that takes over 1.2 s.
@@ -115,9 +119,34 @@ with `phoneApp.code` in `config.json`. Download, tap the notification, *Update*;
 marsbar was tried and reverted, `Claude/marsbar.md`), and WebView reads only that app-wide
 switch, not per-host rules.
 
-⚠ **MagicDNS is load-bearing here too**: the app opens `asgard` / `marsbar` by name, and
-marsbar's serve routes on the Host header. With *Use Tailscale DNS* off the app shows *can't
-find marsbar* — which is at least an honest answer.
+⚠ **MagicDNS is load-bearing for MarsBar here too**: her serve routes on the Host header, so
+only a name will do. The Asgard app can fall back to the address (next).
+
+### Finding the dashboard (Reach.java, 1.5)
+
+The app opens a short tailnet name. A phone can fail to look that up for **one app** while its
+browser manages: Tailscale can leave an app out (*App-based split tunneling*), Android can
+block one, and Android's **Private DNS**, set to a provider, sends lookups to a public server
+that has never heard of Asgard (browsers may do their own lookups). So a page that won't load
+is not yet *Can't reach*: the app shows *Connecting to …* while it tries, in turn, the way
+that worked last time, the address as it is, the full tailnet name, and then, **only for the
+Asgard app and only when this app is on a VPN**, the baked-in tailnet address and whatever
+Tailscale's DNS server says when asked directly (`Dns.java`, plain UDP). It also starts
+looking when a page hasn't drawn after 3 s: with a DNS server that says nothing, Android sits
+on each lookup for half a minute, so the app waits 4 s for one and then stops trying names.
+
+- What answers is **remembered** (`reach` preferences) and used first from then on, by the
+  notifications' stream too.
+- ⚠ Another way in is **another origin** to WebView, so the page's own settings (picture, Home's
+  cards) start again there, once. Remembering is what keeps it to once.
+- ⚠ Never try the address off a VPN: 100.x is also carriers' own range, so it could be anyone.
+- `tailnetName` / `address` in `my.phoneApps.<name>` come from `asgard.tailnetFqdn` /
+  `asgard.tailnetIp`. **A re-key changes the address: bump `code` with it.** Until then the
+  direct lookup still finds the new one.
+- When nothing answers it says which: Tailscale off; on, but leaving this app out (and where
+  to change it); Android blocking the app; Private DNS hiding the names; nothing answering.
+  Under it a small line has the facts (*Tailscale for this app: on · DNS: … · Private DNS:
+  …*): **ask for a screenshot of that first**.
 
 ## The build
 
@@ -203,6 +232,17 @@ The Settings card: open each dashboard with an Android user agent (card), a desk
 `… AsgardPhoneApp/<code>` (none) and `… AsgardPhoneApp/<code-1>` (*A new version*). The
 offline screen is plain HTML: open `assets/offline.html?why=…&ts=1` from the built APK in a
 browser. Checked 2026-12-10 this way, all eight card cases and both downloads.
+
+**On an emulator, with no KVM** (2026-12-24, a cloud container): the emulator runs with
+`ANDROID_I_WANT_MY_TCG=yes … -accel off -no-window`. Use **API 28, `default`, x86** from
+`androidenv`: it boots in three minutes, while API 30 `google_apis` is so slow that Android's
+watchdog restarts it for ever. The full page with its rain is too much for it, so serve a tiny
+`index.html` from `asgard-app.py` instead. Tailscale is played by a 20-line `VpnService` app
+(`addSearchDomain`, a DNS server on the host at 10.0.2.2:53, `addDisallowedApplication` to leave
+an app out; `appops set <pkg> ACTIVATE_VPN allow` skips its question). Checked this way: 1.4
+stuck on rock's screen when left out, 1.5 saying so and coming back by itself once let in; dead
+lookups (in by the address, remembered, the notifications' stream too); VPN off; Asgard down and
+back. ⚠ On Android 9 Private DNS does **not** reach a VPN's lookups; newer Androids may differ.
 
 **On a real phone, check first:** it opens full screen in the right colour; a tab and a theme
 change recolour the bars; no status bar (1.3), the picture runs up behind the camera and the

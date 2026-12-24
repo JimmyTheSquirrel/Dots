@@ -1,8 +1,9 @@
 <!DOCTYPE html>
 <!-- What the phone app shows when its dashboard can't be reached (Main.java →
      showOffline). @PLACE@, @HINT@ and the colours are filled in per app by
-     Modules/Server/_phone-app.nix; ?why= is the reason Main.java worked out,
-     ?ts=1 when Tailscale is installed. No "…" anywhere: rock's rule. -->
+     Modules/Server/_phone-app.nix; ?why= is the reason Reach.java worked out,
+     ?facts= what it went on (small, at the foot, for a screenshot), ?ts=1 when
+     Tailscale is installed. No "…" anywhere: rock's rule. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -20,7 +21,7 @@
   h1 { margin: 0.9rem 0 0; font-size: 1.45rem; font-weight: 650; letter-spacing: -0.01em; }
   p { margin: 0; max-width: 21rem; }
   .hint { opacity: 0.78; }
-  .why { min-height: 1.5em; font-size: 0.86rem; opacity: 0.55; }
+  .why { min-height: 1.5em; font-size: 0.86rem; opacity: 0.72; }
   .row { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.7rem; margin-top: 0.7rem; }
   button {
     font: inherit; font-weight: 650; border: 0; border-radius: 999px;
@@ -28,6 +29,8 @@
   }
   button.ghost { background: transparent; color: var(--fg); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22); }
   button:disabled { opacity: 0.6; }
+  .facts { font-size: 0.72rem; opacity: 0.4; overflow-wrap: anywhere; }
+  .facts:empty { display: none; }
   .auto { font-size: 0.82rem; opacity: 0.45; }
   @media (prefers-reduced-motion: no-preference) {
     img { animation: breathe 3.2s ease-in-out infinite; }
@@ -46,17 +49,18 @@
     <button type="button" id="ts" class="ghost" hidden>Open Tailscale</button>
   </div>
   <p class="auto">It keeps trying by itself.</p>
+  <p class="facts" id="facts"></p>
 </main>
 <script>
   var q = new URLSearchParams(location.search), A = window.AsgardPhone;
-  var retryBtn = document.getElementById("retry"), why = document.getElementById("why");
+  var retryBtn = document.getElementById("retry"), why = document.getElementById("why"), facts = document.getElementById("facts");
   // Main.java calls these while it asks quietly in the background.
   function trying() { retryBtn.disabled = true; retryBtn.textContent = "Trying"; }
-  function failed(w) { retryBtn.disabled = false; retryBtn.textContent = "Try again"; why.textContent = w || ""; }
+  function failed(w, f) { retryBtn.disabled = false; retryBtn.textContent = "Try again"; why.textContent = w || ""; facts.textContent = f || ""; }
   retryBtn.addEventListener("click", function () { trying(); if (A) A.retry(); });
   document.getElementById("ts").addEventListener("click", function () { if (A) A.openTailscale(); });
   document.getElementById("ts").hidden = q.get("ts") !== "1";
-  failed(q.get("why"));
+  failed(q.get("why"), q.get("facts"));
 </script>
 </body>
 </html>

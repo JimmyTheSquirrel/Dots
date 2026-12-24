@@ -44,14 +44,10 @@ import org.json.JSONObject;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.net.ConnectException;
-import java.net.HttpURLConnection;
-import java.net.NoRouteToHostException;
-import java.net.SocketTimeoutException;
-import java.net.URL;
-import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
 import java.util.Properties;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -69,6 +65,7 @@ import java.util.concurrent.Executors;
  *    a swipe down from the top shows the bar for a moment
  *  - the navigation bar takes the page's colour, which follows the theme she
  *    or rock picks
+ *  - other ways to Asgard when the phone can't look its name up (Reach.java)
  *  - a proper "can't reach it" screen (Tailscale off, Asgard down) that keeps
  *    trying by itself and says what is wrong, instead of Chrome's dinosaur
  *  - message notifications while it is closed (Notify.java); a tap on one
@@ -81,6 +78,7 @@ public class Main extends Activity {
     private static final String ASSET = "file:///android_asset/";
     private static final String TAILSCALE = "com.tailscale.ipn";
     private static final long SLOW_MS = 1200;      // show "Connecting to …" after this
+    private static final long LOOK_MS = 3000;      // still nothing: see whether there is a better way in
     private static final long GIVE_UP_MS = 25000;  // a load that hasn't drawn by now has failed
     private static final long RETRY_MS = 8000;     // the offline screen tries again this often
     private static final int ASK_NOTIFY = 1;
@@ -104,15 +102,18 @@ public class Main extends Activity {
     private FrameLayout root;
     private WebView web;
     private TextView connecting;
-    private Uri home;
+    private Uri home;             // where the page is loaded from: the address, or another way to it (Reach.java)
     private String place;
     private int code;
 
     private boolean shown;        // something has been drawn at least once
+    private boolean loading;      // the page is on its way
     private boolean failed;       // the current main-frame load failed
     private boolean offline;      // the offline screen is up
     private boolean clearHistory; // drop the offline screen from Back once the page is back
     private boolean probing;
+    private boolean answered;     // the current load follows an answer from there
+    private final Set<String> avoid = new HashSet<>();  // answered, but WebView couldn't load it
     private boolean dead;         // the renderer died: this WebView may only be destroyed
     private boolean chat;         // opened from a message notification: show it once the page is up
     private volatile float top;   // the camera's height in CSS px: the page pads itself by it (--app-top)
@@ -121,12 +122,17 @@ public class Main extends Activity {
     private final Runnable slow = new Runnable() {
         @Override public void run() { if (!shown) connecting.setVisibility(View.VISIBLE); }
     };
+    private final Runnable look = new Runnable() {
+        @Override public void run() { if (loading) probe(); }
+    };
     private final Runnable giveUp = new Runnable() {
         @Override public void run() {
-            if (offline) return;
+            // From the offline screen too: a load that hangs there once had
+            // nothing left to try again.
             web.stopLoading();
             failed = true;
-            showOffline("Nothing answered at " + home.getHost() + " for " + (GIVE_UP_MS / 1000) + " seconds.");
+            if (answered) avoid.add(home.toString());
+            showOffline("Nothing answered at " + home.getHost() + " for " + (GIVE_UP_MS / 1000) + " seconds.", Reach.facts(Main.this));
         }
     };
     private final Runnable retry = new Runnable() {
@@ -143,8 +149,8 @@ public class Main extends Activity {
         } catch (IOException e) {
             throw new IllegalStateException("assets/app.properties is missing", e);
         }
-        home = Uri.parse(cfg.getProperty("url"));
-        place = cfg.getProperty("place", home.getHost());
+        home = Uri.parse(Reach.base(this, cfg));
+        place = cfg.getProperty("place", Reach.host(Reach.url(cfg)));
         code = Integer.parseInt(cfg.getProperty("code", "1"));
         int bgColour = colour(cfg.getProperty("bg"), Color.BLACK);
 
@@ -157,6 +163,7 @@ public class Main extends Activity {
         connecting = new TextView(this);
         connecting.setText("Connecting to " + place);
         connecting.setTextColor(0xA6FFFFFF);
+        connecting.setBackgroundColor(bgColour);
         connecting.setTextSize(15);
         connecting.setGravity(Gravity.CENTER);
         connecting.setVisibility(View.GONE);
@@ -354,6 +361,7 @@ public class Main extends Activity {
     private void setColour(int c) {
         root.setBackgroundColor(c);
         web.setBackgroundColor(c);
+        connecting.setBackgroundColor(c);
         if (Build.VERSION.SDK_INT < 30) {
             getWindow().setStatusBarColor(c);
             getWindow().setNavigationBarColor(c);
@@ -364,84 +372,85 @@ public class Main extends Activity {
 
     private void load() {
         failed = false;
-        ui.removeCallbacks(retry);
-        ui.removeCallbacks(slow);
-        ui.removeCallbacks(giveUp);
+        settle();
+        loading = true;
         if (!shown) ui.postDelayed(slow, SLOW_MS);
+        if (!answered) ui.postDelayed(look, LOOK_MS);
         ui.postDelayed(giveUp, GIVE_UP_MS);
         web.loadUrl(home.toString());
     }
 
-    private void showOffline(String why) {
+    /** This load is over, one way or the other. */
+    private void settle() {
+        loading = false;
+        ui.removeCallbacks(retry);
         ui.removeCallbacks(slow);
+        ui.removeCallbacks(look);
         ui.removeCallbacks(giveUp);
+    }
+
+    /** The page wouldn't load. Look for another way before saying so: WebView
+     *  has put its own error page up, so "Connecting to" covers it meanwhile
+     *  (covers: a hidden WebView draws nothing, and never says it has). */
+    private void lost() {
+        failed = true;
+        if (answered) avoid.add(home.toString());
+        settle();
+        offline = false;
+        connecting.setVisibility(View.VISIBLE);
+        probe();
+    }
+
+    private void showOffline(String why, String facts) {
+        settle();
         connecting.setVisibility(View.GONE);
         shown = true;
         offline = true;
         // Always a fresh load: a failed navigation has put WebView's own error
         // page in its place, even when it started from this screen.
-        web.loadUrl(ASSET + "offline.html?why=" + Uri.encode(why) + "&ts=" + (hasTailscale() ? 1 : 0));
-        ui.removeCallbacks(retry);
+        web.loadUrl(ASSET + "offline.html?why=" + Uri.encode(why) + "&facts=" + Uri.encode(facts)
+            + "&ts=" + (hasTailscale() ? 1 : 0));
         ui.postDelayed(retry, RETRY_MS);
     }
 
-    /** From the offline screen: ask quietly first, and only load the page once it answers. */
+    /** Ask quietly, each way there is, and only load the page once one answers. */
     private void probe() {
         ui.removeCallbacks(retry);
         if (probing) return;
         probing = true;
-        say("trying", null);
-        final String url = home.toString();
+        say("trying", null, null);
+        final Set<String> not = new HashSet<>(avoid);
         bg.execute(() -> {
-            String why = null;
-            HttpURLConnection c = null;
-            try {
-                c = (HttpURLConnection) new URL(url).openConnection();
-                c.setConnectTimeout(6000);
-                c.setReadTimeout(6000);
-                c.setInstanceFollowRedirects(false);
-                int status = c.getResponseCode();
-                if (status >= 500) why = place + " answered, but the app isn't running (" + status + ").";
-            } catch (UnknownHostException e) {
-                why = "Your phone can't find " + home.getHost() + ". Tailscale may be off.";
-            } catch (SocketTimeoutException | ConnectException | NoRouteToHostException e) {
-                why = "Nothing answered at " + home.getHost() + ".";
-            } catch (IOException e) {
-                why = String.valueOf(e.getMessage());
-            } finally {
-                if (c != null) c.disconnect();
-            }
-            final String w = why;
+            final Reach.Way way = Reach.find(Main.this, cfg, not);
             ui.post(() -> {
                 probing = false;
-                if (!offline) return;
-                if (w == null) {
+                if (dead || isDestroyed()) return;
+                if (!loading && !offline && !failed) return;                // the page came by itself
+                if (way.base != null) {
+                    if (loading && way.base.equals(home.toString())) return;  // and this one will
+                    answered = true;
+                    home = Uri.parse(way.base);
                     load();
-                } else {
-                    say("failed", w);
+                    return;
+                }
+                answered = false;
+                avoid.clear();
+                if (offline && !loading) {
+                    say("failed", way.why, way.facts);
                     ui.postDelayed(retry, RETRY_MS);
+                } else {
+                    web.stopLoading();
+                    showOffline(way.why, way.facts);
                 }
             });
         });
     }
 
     /** Call a function the offline page defines, if it is the page showing. */
-    private void say(String fn, String arg) {
+    private void say(String fn, String a, String b) {
         String url = web.getUrl();
         if (url == null || !url.startsWith(ASSET)) return;
-        web.evaluateJavascript("window." + fn + "&&" + fn + "(" + (arg == null ? "" : JSONObject.quote(arg)) + ")", null);
-    }
-
-    private static String describe(int error, CharSequence what, String host) {
-        switch (error) {
-            case WebViewClient.ERROR_HOST_LOOKUP:
-                return "Your phone can't find " + host + ". Tailscale may be off.";
-            case WebViewClient.ERROR_CONNECT:
-            case WebViewClient.ERROR_TIMEOUT:
-                return "Nothing answered at " + host + ".";
-            default:
-                return String.valueOf(what);
-        }
+        web.evaluateJavascript("window." + fn + "&&" + fn + "(" + (a == null ? "" : JSONObject.quote(a) + "," + JSONObject.quote(b)) + ")", null);
     }
 
     // ── what the page may ask of the app ─────────────────────────────────────
@@ -473,12 +482,7 @@ public class Main extends Activity {
         if (u.toString().startsWith(ASSET)) return true;
         return home.getScheme().equalsIgnoreCase(String.valueOf(u.getScheme()))
             && home.getHost().equalsIgnoreCase(String.valueOf(u.getHost()))
-            && port(home) == port(u);
-    }
-
-    private static int port(Uri u) {
-        int p = u.getPort();
-        return p != -1 ? p : "https".equalsIgnoreCase(u.getScheme()) ? 443 : 80;
+            && Reach.port(home) == Reach.port(u);
     }
 
     private final class Client extends WebViewClient {
@@ -489,13 +493,14 @@ public class Main extends Activity {
         }
 
         @Override public void onPageCommitVisible(WebView v, String url) {
-            if (url.startsWith(ASSET) || failed) return;
+            // Not ours: the error page of a way just given up, drawn late.
+            if (url.startsWith(ASSET) || failed || !ours(Uri.parse(url))) return;
             pushTop();      // in case it changed while the page was loading
-            ui.removeCallbacks(slow);
-            ui.removeCallbacks(giveUp);
-            ui.removeCallbacks(retry);
+            settle();
             connecting.setVisibility(View.GONE);
             shown = true;
+            answered = false;
+            avoid.clear();
             if (offline) {
                 offline = false;
                 clearHistory = true;
@@ -503,7 +508,7 @@ public class Main extends Activity {
         }
 
         @Override public void onPageFinished(WebView v, String url) {
-            if (url.startsWith(ASSET) || failed) return;
+            if (url.startsWith(ASSET) || failed || !ours(Uri.parse(url))) return;
             if (clearHistory) {
                 clearHistory = false;
                 v.clearHistory();
@@ -513,15 +518,14 @@ public class Main extends Activity {
         }
 
         @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
-            if (!r.isForMainFrame() || r.getUrl().toString().startsWith(ASSET)) return;
-            failed = true;
-            showOffline(describe(e.getErrorCode(), e.getDescription(), home.getHost()));
+            if (!r.isForMainFrame() || r.getUrl().toString().startsWith(ASSET) || offline && !loading) return;
+            lost();
         }
 
         @Override public void onReceivedHttpError(WebView v, WebResourceRequest r, WebResourceResponse res) {
             if (!r.isForMainFrame() || res.getStatusCode() < 500) return;
             failed = true;
-            showOffline(place + " answered, but the app isn't running (" + res.getStatusCode() + ").");
+            showOffline(place + " answered, but the app isn't running (" + res.getStatusCode() + ").", Reach.facts(Main.this));
         }
 
         @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
