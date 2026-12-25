@@ -1677,3 +1677,83 @@ Not looked at yet. In this order:
 3. Jellyfin's log around a play attempt (`TranscodeReasons`), and `kodi.log` on the Pi.
 
 ---
+
+## Opened 2026-12-25 — Sisyphus boot time: researched, waiting on rock's timings
+
+rock asked for a big look at boot speed, then: *"ill run the tests later and come back to you
+before we make changes"*. **Nothing has been changed.** ⛔ Don't start on the list below until
+the timings are in and rock has picked. Everything here was worked out in a cloud session from
+the evaluated config and an initrd built there, never on the machine.
+
+### 1. The tests (after a **cold** boot, not a restart)
+
+Time power button → lock screen with a stopwatch too: `systemd-analyze`'s total is not that
+(see "Red herrings").
+
+```bash
+systemd-analyze
+systemd-analyze critical-chain display-manager.service
+systemd-analyze blame | head -20
+journalctl -b -o short-monotonic | grep -iE "amdgpu|hm-activate|sddm|niri|rainlock" | head -80
+```
+
+### 2. What to look for
+
+| In the output | Means | Then |
+|---|---|---|
+| `firmware` 15 s or more | the BIOS, probably memory training. Outweighs everything below | A |
+| `loader` well over 5 s | 5 s is the menu's own wait; the rest is GRUB reading the kernel + initrd | B, E |
+| `home-manager-rock.service` in the critical chain, a second or more | login is waiting for it | C |
+| a gap of a second or more just before amdgpu's first line | the ftrace scan (below), not the card | G |
+| niri up, then 1–3 s before the lock shows | Rainlock asking skwd for the pictures | D |
+| a second or so between SDDM starting and niri | the Xorg server nobody uses | F |
+
+### 3. The candidates
+
+- **A. Memory Context Restore** (BIOS: AMD CBS → UMC → DDR options). By hand, not Nix. Reports
+  range from ~8 s saved to half the POST. ⚠️ Some get crashes, four sticks above all; if it
+  misbehaves, turn it off before blaming anything else.
+- **B. `boot.loader.timeout`** is NixOS's default 5. 1 or 2; the theme's countdown follows it.
+- **C. Skip Home Manager when the generation hasn't changed.** The module orders it
+  `before systemd-user-sessions.service`, and SDDM is after that. ⚠️ Don't just drop the
+  ordering or the unit: after a *Next boot* deploy the first boot has to run it. Compare
+  `activationPackage` with the `current-home` gcroot, **before** Home Manager's own Nix
+  commands (someone who checked after them saved little). Costs: noctalia's settings lock
+  would reassert on a deploy, not on every boot.
+- **D. Rainlock uses saved pictures at boot** instead of asking skwd (`bootSourceTries`, 300 ms
+  apart). `rainglass-greeter-wall` keeps only DP-2's today; it would need both monitors'.
+- **E. Only this machine's GPU firmware in the initrd.** 35.7 MB of it is amdgpu firmware for
+  every card; the RX 9060 XT and the iGPU use ~3 MB. Built: **68.7 → 41.4 MB**, or **36.5 MB**
+  with LVM and TPM off as well (34.5 with no amdgpu at all). Done by overriding
+  `system.build.modulesClosure` with a filtered `firmware`: `gc_12_0_0_* psp_14_0_2_*
+  smu_14_0_2* sdma_7_0_0* vcn_5_0_0* dcn_4_0_1_*` (card), `gc_10_3_6_* psp_13_0_5_*
+  dcn_3_1_5_* vcn_3_1_2* sdma_5_2_6*` (iGPU). ⚠️ **Built, never booted**: a missing file means
+  no picture, and so does a new card. Use *Next boot*, with the old version in the menu.
+- **F. SDDM without Xorg.** 0.21 with the X11 greeter starts a whole X server and only then
+  runs the autologin (`Display::displayServerStarted`); `sddm.wayland.enable` goes straight to
+  it. ⚠️ It moves the logout greeter onto a Wayland compositor, and SDDM changes have twice
+  left a black screen here (`Claude/architecture.md`). Last, and on its own.
+- **G. The ftrace fix: wait for it.** On load the kernel scans a module's whole symbol table for
+  each of its functions, and amdgpu has 14,982 functions × 61,516 symbols. 6.18.66 has that code
+  (`ftrace_module_enable` → `find_kallsyms_symbol`); the same loop took ~2.2 s on a 2.3 GHz cloud
+  CPU, and a 5800X3D owner lost ~3 s. Queued upstream as *"ftrace: Speed up module enable by
+  binary searching module symbols"*. Carrying it means compiling our own kernel every update.
+
+### 4. Red herrings, already looked at
+
+- **`NetworkManager-wait-online`**: only `docker-wolf` waits for it. It inflates the total and
+  doesn't hold up the lock.
+- **Trimming initrd modules**: under 1 MB. **Another bootloader**: no measured gain found.
+- ⛔ **`systemctl kexec`**: AMD's security processor initialises once per power cycle, so amdgpu
+  can come back dead. NixOS's `prepare-kexec` also loads the **default** profile, not
+  `sisyphus`, so it could start the wrong system.
+- **nixos-init / the `/etc` overlay**: no speed figures found, and it ignores activation
+  scripts, which sops needs.
+
+Sources: [Home Manager gating login](https://github.com/alisonjenkins/nix-config/pull/638) ·
+[skipping an unchanged one](https://github.com/olafkfreund/nixos_config/pull/3942) ·
+[ftrace, CachyOS #1137](https://github.com/CachyOS/linux-cachyos/issues/1137) ·
+[ftrace, zen #430](https://github.com/zen-kernel/zen-kernel/issues/430) ·
+[amdgpu and kexec](https://lists.freedesktop.org/archives/amd-gfx/2025-June/126067.html) ·
+[AM5 POST timings](https://forum.level1techs.com/t/benchmarking-results-usb-bios-flashing-for-9000-series-zen-5-cpus/214583).
+Read through search summaries, not the pages themselves.
