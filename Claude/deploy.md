@@ -688,9 +688,9 @@ review stop**: they diff and activate in one go, as before.
   1–4 the presets (drizzle · rain · downpour · storm — on Control the digits pick
   presets, not machines), l lightning, d drift (the slow wander behind the glass),
   f flash (`rainglass …`). **Wallpaper**: w
-  opens skwd's picker. **Streaming**: t swaps Wolf ⇄ Sunshine — it asks the
-  password (Wolf is a system unit) and lasts until the next boot, when Wolf is
-  back. **No lights and no Eclipse/Kodi**, on purpose (2026-12-03): those belong
+  opens skwd's picker. **Streaming**: Wolf and Sunshine, each its
+  own switch — T for Wolf (asks the password, a system unit), t for Sunshine (a
+  user unit, no password). Off lasts until the next boot. **No lights and no Eclipse/Kodi**, on purpose (2026-12-03): those belong
   to the Asgard dashboards, and rock doesn't want them here.
 - **Maintain** — g Git sync · u Update inputs · x Clean up (this machine) · c
   Check hosts · k Sync books (Sisyphus) · R Reset to GitHub; with no `~/Dots`, c
@@ -737,7 +737,7 @@ run with the app stepped aside.
 saying what it is. Verbs: `status [--local]` (everything the panel shows;
 `--local` skips the ssh looks), `build | review | discard | generations <Host>`,
 `activate <Host> switch|boot` (the only one that asks for a password), `bootgen
-<Host> <N>`, `reboot <Host>`, `stream wolf|sunshine`, `gc [Host]`, `sync`,
+<Host> <N>`, `reboot <Host>`, `stream wolf|sunshine on|off`, `gc [Host]`, `sync`,
 `update`, `check`, `books`, `reset`, and `stop` (refused mid-activation).
 `--detach` runs the job in a session of its own and returns at once with
 `{"ev":"detached","pid":…,"log":…}`; `current.json` names the running job, and

@@ -192,11 +192,12 @@ is that page's.
   and y, so the rectangle from its first star's corner to the head holds exactly
   what is drawn so far (`Image.Crop`, which this Plymouth has). The theme is
   ~10 KB; the adi1090x ones hold every frame in memory.
-- **A loading bar pulses under the name** (rock, 2026-12-18): a faint 240 px
-  track (`barW`, `barDy` in `plymouth.nix`) and over it a pulse cropped out of
-  the middle of the same `bar.png`, opening to the ends and fading every 1.8 s.
-  It shows no real progress on purpose: Plymouth's progress is a guess from the
-  last boot's timings, and a bar that stalls or jumps reads worse than a pulse.
+- **A light runs along a bar under the name**, right to left (rock, 2026-12-25;
+  until then it pulsed out of the middle): a faint 240 px track (`barW`, `barDy`
+  in `plymouth.nix`) and a soft-ended light (`lightW`, `light.png`) crossing it
+  every 1.8 s (`light_cycle` in the script), cropped at the track's ends. It
+  shows no real progress on purpose: Plymouth's progress is a guess from the
+  last boot's timings, and a bar that stalls or jumps reads worse.
 - The name is a **PNG, not `Image.Text`** — the initrd carries one font
   (`boot.plymouth.font`, DejaVu Sans), and it is not Orbitron.
 - With no index, `Window.GetWidth()` is the space every monitor shares and each

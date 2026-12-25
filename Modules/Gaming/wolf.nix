@@ -4,8 +4,8 @@
   # ============================================================
   # Added 2026-09-28 as a trial against Sunshine; proven end-to-end the same day
   # and now the LIVE streaming host — it auto-starts (autoStart at the bottom),
-  # while Modules/Gaming/sunshine.nix stays installed with autoStart = false as
-  # the fallback. Read Claude/streaming.md and Claude/wolf.md first.
+  # with Modules/Gaming/sunshine.nix beside it for the desktop itself.
+  # Read Claude/streaming.md and Claude/wolf.md first.
   #
   # WHY: Sunshine *captures an existing output*, so a stream necessarily occupies
   # a real monitor and shares the desktop's single input focus — someone playing
@@ -14,25 +14,17 @@
   # its own virtual input devices, inside containers. That removes the need for
   # the EDID-injection + multi-seat design in Claude/next-up.md item 7 entirely.
   #
-  # ⚠️ WOLF AND SUNSHINE CANNOT RUN AT THE SAME TIME *ON THE DEFAULT PORTS*.
-  # Both implement the Moonlight protocol, so on stock settings they collide and
-  # whichever starts second fails to bind. Wolf now DOES auto-start (see autoStart
-  # at the bottom of this file), which is only safe because
-  # Modules/Gaming/sunshine.nix has autoStart = false — a matched pair, never set
-  # both true while they share a port base.
+  # WOLF AND SUNSHINE BOTH RUN (since 2026-12-25), on different ports. Both
+  # implement the Moonlight protocol, so on stock settings they collide and
+  # whichever starts second fails to bind. Measured 2026-10-05 with `ss -tlnp`/
+  # `-ulnp` against a running Wolf: it binds TCP 47984, 47989, 48010 and UDP
+  # 47999, 48100, 48200. It does NOT bind 47998, 48000 or 47990 — so the 47998
+  # and 48000 entries in allowedUDPPorts below are dead weight.
   #
-  # Measured 2026-10-05 with `ss -tlnp`/`-ulnp` against a running Wolf, because the
-  # list above was partly wrong: Wolf actually binds TCP 47984, 47989, 48010 and
-  # UDP 47999, 48100, 48200. It does NOT bind 47998, 48000 or 47990 — so the
-  # 47998 and 48000 entries in allowedUDPPorts below are dead weight. The real
-  # overlap with Sunshine is four ports: TCP 47984/47989/48010 + UDP 47999.
-  #
-  # Sunshine's `port` is a single BASE and everything else is an offset from it,
-  # so moving Sunshine to 48989 removes the overlap entirely and both can run at
-  # once (Moonlight takes a manual host:port and learns the HTTPS port from
-  # serverinfo). Offset SUNSHINE, not Wolf: Wolf keeps the defaults that every
-  # already-paired client — including the TV box's one-tap tile, whose host/game
-  # ids are positional indices — is pointed at. Not yet done; see Claude/wolf.md.
+  # Sunshine is the one that moved (base port 48989, Modules/Gaming/sunshine.nix).
+  # ⚠️ Keep it that way round: Wolf has the defaults that every already-paired
+  # client — including the TV box's one-tap tile, whose host/game ids are
+  # positional indices — is pointed at.
   #
   # ⚠️ DOCKER, NOT PODMAN — deliberate divergence from Asgard.
   # `virtualisation.oci-containers.backend` is "podman" in Modules/Server/default.nix,
@@ -188,10 +180,9 @@
     # desktop user a uaccess ACL on them — and the streamed controller drives
     # the niri desktop as well as the game. Upstream issue #451.
     #
-    # That is precisely the failure we already hit with Sunshine, whose
-    # "Mouse passthrough (absolute)" device pinned the desktop cursor to the
-    # captured monitor (see Claude/streaming.md). Sunshine has no equivalent
-    # fix; Wolf's is these rules.
+    # Sunshine's virtual devices reach niri the same way, which it needs: it
+    # drives this desktop. Only its absolute mouse is hidden, by a rule of its
+    # own (Modules/Gaming/sunshine.nix).
     #
     # How they work: park every "Wolf * virtual *" device on a phantom **seat9**
     # that no session owns, and strip the uaccess tag so logind cannot ACL it to
@@ -245,10 +236,19 @@
     # cannot hurt the card (measured under load: 70 °C junction against a
     # 110-115 °C throttle point, cooler than review samples). But it also holds
     # max clocks at IDLE, which wastes power and spins fans for nothing — hence
-    # this is scoped to when a game session is actually running rather than
-    # being set permanently.
+    # this is scoped to when a GAME is actually running rather than being set
+    # permanently.
+    #
+    # A game, not a session (2026-12-25). It used to be held for as long as any
+    # Wolf app container existed, and WolfSteam_ is Big Picture itself — so
+    # sitting in the menu, or a session nobody ended, ran the card flat out.
+    #
+    # ⚠️ GameMode writes the same knob for games on the desktop
+    # (amd_performance_level in Modules/Gaming/steam.nix). So this only ever
+    # undoes its OWN `high`. It used to write `auto` whenever no session was
+    # open, which took GameMode's away again within 15 s.
     systemd.services.wolf-gpu-perf = {
-      description = "Force high GPU clocks while a Wolf game session runs";
+      description = "Force high GPU clocks while a game runs in a Wolf session";
       after = [ "docker.service" ];
       wantedBy = [ "multi-user.target" ];
       path = [ pkgs.docker ];
@@ -274,23 +274,49 @@
           exec sleep infinity
         fi
 
-        want=auto
+        # Is Steam in a container running a game? Steam starts every game, Proton
+        # or native or a non-Steam shortcut, as `reaper SteamLaunch AppId=<n> --
+        # ...`, so look for that argument on its own. The cgroup is what tells
+        # Wolf's Steam from the desktop's: both are visible in /proc here.
+        steam_game() {
+          for f in $(grep -lszxE 'AppId=[0-9]+' /proc/[0-9]*/cmdline || true); do
+            if grep -qs docker "''${f%/cmdline}/cgroup"; then return 0; fi
+          done
+          return 1
+        }
+
+        # App containers are WolfSteam_<uuid>, WolfRetroarch_<uuid>, ... The menu
+        # is Wolf-UI_<uuid>, and its hyphen means it never matches. Steam's needs
+        # a game running in it; any other app is the game.
+        game_running() {
+          apps=$(docker ps --format '{{.Names}}' 2>/dev/null | grep -E '^Wolf[A-Za-z]+_' || true)
+          if [ -z "$apps" ]; then return 1; fi
+          if echo "$apps" | grep -qv '^WolfSteam_'; then return 0; fi
+          steam_game
+        }
+
+        # What the level was before this raised it; empty while it hasn't.
+        before=""
+        release() {
+          if [ -n "$before" ]; then
+            echo "$before" > "$LEVEL" && echo "GPU perf level: high -> $before"
+            before=""
+          fi
+        }
+        trap release EXIT
+        trap 'exit 0' TERM INT
+
         while :; do
-          # A Wolf *game* container means a session is live: those are named
-          # WolfSteam_<uuid>, WolfRetroarch_<uuid>, ... The menu container is
-          # Wolf-UI_<uuid>, and the hyphen means it can never match
-          # ^Wolf[A-Za-z]+_ — so the menu alone correctly leaves clocks on auto.
-          if docker ps --format '{{.Names}}' 2>/dev/null | grep -qE '^Wolf[A-Za-z]+_'; then
-            want=high
+          if game_running; then
+            cur=$(cat "$LEVEL" 2>/dev/null || echo unknown)
+            if [ "$cur" != high ] && echo high > "$LEVEL"; then
+              echo "GPU perf level: $cur -> high"
+              before=$cur
+            fi
           else
-            want=auto
+            release
           fi
-          cur=$(cat "$LEVEL" 2>/dev/null || echo unknown)
-          if [ "$cur" != "$want" ]; then
-            echo "$want" > "$LEVEL" 2>/dev/null \
-              && echo "GPU perf level: $cur -> $want"
-          fi
-          sleep 15
+          sleep 5
         done
       '';
     };
@@ -596,10 +622,8 @@
 
       # Starts on boot, so the TV box is always ready without touching the PC.
       #
-      # Changed false → true on 2026-09-28 once Wolf was proven end-to-end. This
-      # is only safe because `Modules/Gaming/sunshine.nix` now has `autoStart = false`
-      # — the two CANNOT both run (identical Moonlight ports). Those two
-      # settings are a matched pair: never set both true.
+      # Changed false → true on 2026-09-28 once Wolf was proven end-to-end.
+      # Sunshine starts too, on its own ports (see the top of this file).
       autoStart = true;
     };
 

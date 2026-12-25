@@ -1076,12 +1076,10 @@ in {
           // to pin.
           //
           // ⚠️ THAT HAS NOW HAPPENED, and this rule was NOT harmless: Wolf is the
-          // live Moonlight host and autostarts (Hosts/Sisyphus/system.nix), while
-          // Sunshine sits at `autoStart = false` since 2026-09-28 — they bind the
-          // same Moonlight ports, so at most one may run. Every session since has
-          // therefore been Wolf, on its own virtual display, with nothing to pin —
-          // and this rule went on dragging every LOCAL game onto the 1080p panel
-          // for no benefit at all. Repointed to DP-2 on 2026-11-07.
+          // host games are streamed from (Hosts/Sisyphus/system.nix), on its own
+          // virtual display, with nothing to pin — and this rule went on dragging
+          // every LOCAL game onto the 1080p panel for no benefit at all. Repointed
+          // to DP-2 on 2026-11-07.
           //
           // ⚠️ KEEP THE RULE — do not delete it. Two reasons:
           //   1. `focus-follows-mouse` is on (input.focus-follows-mouse, above), so
@@ -1093,9 +1091,8 @@ in {
           //      HDMI-A-1). Pointed at DP-2, that same mechanism now HOLDS the game
           //      on the ultrawide instead of stealing it away.
           //
-          // To stream with Sunshine again: stop Wolf, flip this and the Cult of the
-          // Lamb rule back to HDMI-A-1, rebuild, and re-login — niri reads only the
-          // baked store config.
+          // Sunshine is back since 2026-12-25, but for the DESKTOP on rock's phone,
+          // not games: it shows HDMI-A-1, so a game started here isn't in it.
           window-rule {
             match app-id="^steam_app_"
             open-on-output "DP-2"

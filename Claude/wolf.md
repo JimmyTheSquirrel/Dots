@@ -2,26 +2,23 @@
 
 **Status: working end-to-end as of 2026-09-28.** Sisyphus hosts, Eclipse streams.
 Module: `Modules/Gaming/wolf.nix`. Started as a trial alongside Sunshine and is now the **live**
-streaming host. Sunshine stays installed as the fallback, with `autoStart = false`.
+streaming host for games on the TV. **Sunshine runs beside it** (since 2026-12-25), for the
+real desktop on rock's phone (`Claude/streaming.md`).
 
-> ⚠️ **Wolf and Sunshine cannot run together *on the default ports*.**
-> Wolf is now `autoStart = true` (changed 2026-09-28; this doc said `false` until
-> 2026-10-03). That is only safe because `Modules/Gaming/sunshine.nix` has
-> `autoStart = false` — a matched pair, never set both true.
-> **Sunshine is a USER unit:** `systemctl --user stop sunshine` (NOT `sudo systemctl`).
+> 📌 **Both start by themselves, on different ports.** On stock settings they collide on
+> exactly **four** — TCP 47984, 47989, 48010 and UDP 47999 (measured with `ss` against a
+> live Wolf, 2026-10-05; it does **not** bind 47998, 48000 or 47990, so those two entries
+> in this module's `allowedUDPPorts` are dead weight). Sunshine's `port` is a *base* every
+> other port is an offset from, and it is **48989**: 48984/48989/48990/49010 + UDP
+> 48998/48999/49000. ⚠️ Offset **Sunshine**, never Wolf — Wolf has the defaults every
+> paired client points at. ⚠️ **Never set `services.sunshine.settings.port`** — see the
+> nixpkgs trap in `Modules/Gaming/sunshine.nix`.
 >
-> 📌 **Corrected 2026-10-05 — "cannot run together" is too strong.** Measured with
-> `ss` against a live Wolf: they collide on exactly **four** ports — TCP 47984,
-> 47989, 48010 and UDP 47999. Wolf does **not** bind 47998, 48000 or 47990, so the
-> first two entries in this module's `allowedUDPPorts` are dead weight. Sunshine's
-> `port` key is a single *base* and every other port is an offset from it, so
-> `port = 48989` yields 48984/48989/48990/49010 + UDP 48998/48999/49000/49002/49010
-> — **zero overlap**, and both daemons can run at once. Moonlight supports it: the
-> 6.1.0 binary has `manualaddress`/`manualport` and learns the HTTPS port from
-> `serverinfo`. Offset **Sunshine**, never Wolf — Wolf keeps the defaults every
-> paired client already points at. ⚠️ **Not yet implemented**; see
-> `Claude/next-up.md`. ⚠️ **Do not set `services.sunshine.settings.port`** to do it
-> — see the nixpkgs trap in `Modules/Gaming/sunshine.nix`.
+> ⚠️ **Sunshine must stay unannounced on the LAN** (`services.avahi.publish.userServices =
+> false`). The Gaming tile below picks its host by *position* (`host_id=1`), so a second
+> host appearing in the TV's Moonlight could shift it onto this desktop.
+>
+> **Sunshine is a USER unit:** `systemctl --user stop sunshine` (NOT `sudo systemctl`).
 >
 > ⚠️ **Because Wolf always runs, a left-open session coexists with desktop Steam
 > by default** — which is both the shared-`steamapps` hazard below *and* the
@@ -513,6 +510,12 @@ info:    Buffer size:     1920x1080
 `showperfoverlay=true`. Rationale: ~75 Mbps of video after Moonlight's ~25 % FEC
 reserve; 60 Mbps ran with zero loss so there's headroom, and 100 Mbps is ~half
 the repeater's 196 Mbps 5 GHz link rate.
+⭐ **Proposed 2026-12-25: 1440p end to end** (rock: the resolutions "are just off
+sometimes" and the card works too hard). Moonlight on the TV at 2560x1440 @ 60, ~40 Mbps,
+and each game set to 2560x1440 from inside the stream. Wolf's screen follows Moonlight, but
+nothing makes a game follow Wolf's screen: it keeps its own saved setting. The Eclipse
+panel shows the stream's resolution, so compare that with the game's video settings.
+Hand settings on the Pi and in each game, not in Nix.
 ⚠️ **Open question:** the 4K choppiness may be GPU-bound, not bitrate-bound — the
 GPU already peaked at 87 % while rendering only 1080p. The perf overlay settles
 it: 60 fps but soft = bitrate; sub-60 fps = GPU, so lower in-game settings.
@@ -539,10 +542,26 @@ Packet loss was **zero throughout** the choppy period, so more bandwidth would
 have achieved nothing. **Check `pp_dpm_sclk` before touching bitrate.**
 
 Automated by `systemd.services.wolf-gpu-perf` in `Modules/Gaming/wolf.nix`: sets `high`
-while a `Wolf<App>_<uuid>` container runs, reverts to `auto` otherwise (the menu
-container `Wolf-UI_<uuid>` has a hyphen and deliberately doesn't match). Verified
-in the journal: `GPU perf level: high -> auto`. Scoped to sessions because
-`high` also pins max clocks at **idle**, wasting power and spinning fans.
+while a **game** runs in a Wolf session and puts back what was there before when it ends.
+`high` also pins max clocks at **idle**, wasting power and spinning fans, so until
+2026-12-25 the fault was that it was held for the whole *session*: `WolfSteam_<uuid>` is
+Big Picture itself, so the menu, or a session nobody ended, ran the card flat out.
+Now Steam's container counts only while a process in it carries Steam's own
+`AppId=<n>` argument (`reaper SteamLaunch AppId=…`, told from the desktop's Steam by a
+`docker` cgroup); any other `Wolf<App>_` container is itself the game, and `Wolf-UI_`
+never matches. Checked every 5 s. ⚠️ **Not yet run on Sisyphus** — tested against a
+stand-in `/proc`. To check, with a game streaming and again back in Big Picture:
+
+```bash
+journalctl -u wolf-gpu-perf -b | tail          # auto -> high, then high -> auto
+```
+
+If it never goes `high` with a game running, `AppId=` is not where expected:
+`grep -lszxE 'AppId=[0-9]+' /proc/[0-9]*/cmdline` should list the game's processes.
+
+⚠️ **GameMode writes the same knob** for desktop games (`Modules/Gaming/steam.nix`). The
+old loop wrote `auto` every 15 s whenever no session was open, so it undid GameMode's
+`high` on the desktop; it now only ever undoes its own.
 
 ⚠️ It resolves the card by finding whoever owns `renderD128` — card0/card1
 enumeration is **not stable across boots**, so never hardcode it.

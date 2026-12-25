@@ -1,41 +1,60 @@
 { ... }: {
   flake.nixosModules.sunshine = { activeUser, pkgs, ... }: {
-    # Sunshine game streaming server — user service, kept as a FALLBACK only.
+    # Sunshine — Sisyphus's REAL desktop, streamed to rock's phone.
     #
-    # ⚠️ autoStart false since 2026-09-28. Wolf (Modules/Gaming/wolf.nix) is now the
-    # streaming host and auto-starts instead; the two cannot coexist *while they
-    # share a port base*, because both implement Moonlight. These two autoStart
-    # settings are a matched pair — never set both true as things stand.
+    # Runs next to Wolf (Modules/Gaming/wolf.nix) since 2026-12-25: Wolf is games
+    # on the TV, each on a screen of its own; this is what is actually on
+    # HDMI-A-1. Both implement Moonlight, so on stock settings they collide on
+    # four ports (TCP 47984/47989/48010 + UDP 47999, measured 2026-10-05).
+    # Sunshine's `port` is a BASE every other port is an offset from, so moving
+    # it to 48989 clears them all. Wolf keeps the defaults: every paired client
+    # already points at those. In Moonlight, add this one as <ip>:48989.
     #
-    # 📌 They COULD both run. Measured 2026-10-05: the overlap is only four ports
-    # (TCP 47984/47989/48010 + UDP 47999). `port` here is a single BASE and every
-    # other port is an offset from it, so port 48989 clears the overlap entirely
-    # and Moonlight reaches it as a second host at <ip>:48989. Not yet done.
+    # ⚠️ THE PORT IS SET IN sunshine.conf BELOW, NEVER AS
+    # services.sunshine.settings.port. The nixpkgs module appends a /nix/store
+    # configFile to ExecStart when `settings.port != defaultPort` (also when apps
+    # are set, or >1 setting is). Sunshine then reads THAT file and ignores
+    # ~/.config/sunshine/sunshine.conf entirely — which orphans the whole
+    # enforce() machinery, so output_name / capture / hevc_mode silently stop
+    # being applied.
     #
-    # ⚠️ IF YOU DO IT, DO NOT SET services.sunshine.settings.port.
-    # The nixpkgs module appends a /nix/store configFile to ExecStart when
-    # `settings.port != defaultPort` (also when apps are set, or >1 setting is).
-    # Sunshine then reads THAT file and ignores ~/.config/sunshine/sunshine.conf
-    # entirely — which orphans the whole enforce() machinery below, so
-    # output_name / capture / hevc_mode silently stop being applied. Add a
-    # fourth `enforce port 48989` line instead. Note openFirewall would also
-    # still open the 47989-based set, not the shifted one.
-    #
-    # Turning this off is a win on its own, independent of Wolf: Sunshine
-    # creates a virtual "Mouse passthrough (absolute)" uinput device for its
-    # entire lifetime, not just while streaming, and it pins the DESKTOP cursor
-    # to the captured output's coordinate space. Presents as "my mouse is stuck
-    # on the top monitor". Restarting Sunshine does not clear it (the devices
-    # are recreated at startup) — only stopping it does. Leaving it running
-    # idle at every login cost us the desktop pointer for nothing.
-    #
-    # To use it again: stop Wolf first, then `systemctl --user start sunshine`.
+    # THE MOUSE "STUCK ON THE TOP MONITOR" (September): two things could do it,
+    # and both are closed off. Claude/streaming.md has the working-out.
+    #   - A game holding the mouse. Every Steam game went fullscreen to HDMI-A-1
+    #     until 2026-11-07, and niri lets a game keep the cursor. They open on
+    #     DP-2 now (Modules/Desktop/niri.nix).
+    #   - Sunshine's virtual absolute mouse, which was blamed at the time. niri
+    #     no longer sees it: the udev rule below.
+    # Should it ever happen again: Mod+A (the overview) makes a game let go.
     # NOTE it is a USER unit — never `sudo systemctl stop sunshine`.
     services.sunshine = {
       enable = true;
-      autoStart = false;
-      openFirewall = true;
+      autoStart = true;
+      # Would open the 47989-based set, not ours. See below.
+      openFirewall = false;
     };
+
+    # The same ports counted from 48989. The web UI (48990) is left out: pairing
+    # is done from Sisyphus itself, or over the tailnet, which is trusted.
+    networking.firewall.allowedTCPPorts = [ 48984 48989 49010 ];
+    networking.firewall.allowedUDPPorts = [ 48998 48999 49000 ];
+
+    # Don't announce Sunshine on the house network. The TV's one-tap Gaming tile
+    # picks its host by POSITION in Moonlight's list (host_id=1, Claude/wolf.md),
+    # so a second host turning up there could make it open this desktop instead
+    # of Wolf. The phone is added by address, which is needed over Tailscale
+    # anyway. Wolf announces itself without avahi, so it isn't affected.
+    services.avahi.publish.userServices = false;
+
+    # Hide Sunshine's ABSOLUTE mouse from niri. It exists for as long as Sunshine
+    # runs, and an event on it jumps the cursor straight to a spot on the captured
+    # screen. The phone doesn't need it: Moonlight's trackpad mode (its default)
+    # moves the separate relative mouse, which is left alone. What this gives up is
+    # Moonlight's "remote desktop" mouse mode from another PC.
+    # Two names: 2026.914's, and the one builds before it used.
+    services.udev.extraRules = ''
+      SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="libvirtualhid Mouse (Absolute)|Mouse passthrough (absolute)", ENV{LIBINPUT_IGNORE_DEVICE}="1"
+    '';
 
     # Larger UDP buffers for Moonlight streaming — 5G is bursty and the default
     # kernel buffers (212KB) are too small, causing drops under load.
@@ -58,14 +77,17 @@
     # Uses HEVC (hevc_mode=2) since 2026-09-27 — see the long note below. The old
     # green-bar artifact that forced H.264 did NOT reproduce on the RX 9060 XT.
     # Web UI changes to sunshine.conf survive rebuilds (file only written when empty/missing),
-    # EXCEPT hevc_mode, output_name and capture, which are always patched back to prevent
-    # known regressions (wrong monitor, boot-time portal dialog).
+    # EXCEPT port, hevc_mode, output_name and capture, which are always patched back to
+    # prevent known regressions (a clash with Wolf, wrong monitor, boot-time portal dialog).
     home-manager.users.${activeUser} = { lib, ... }:
     let
       # The first-run seed. A store file rather than a heredoc in the
       # activation script so it can be installed with `run` (Home Manager's
       # dry-run-aware wrapper), which cannot wrap a redirect.
       seed = pkgs.writeText "sunshine.conf" ''
+# Clear of Wolf, which has the default 47989. Every other port is an offset from this.
+port = 48989
+
 # HEVC — the RIGHT codec for the Eclipse Pi 5 client. Changed 1 -> 2 on 2026-09-27.
 # 0=auto (advertise whatever the encoder supports), 1=do NOT advertise HEVC,
 # 2=advertise HEVC Main, 3=advertise HEVC Main+Main10.
@@ -101,7 +123,8 @@ encoder = vaapi
 # Forward Error Correction — 20% overhead to recover from 5G packet loss
 fec_percentage = 20
 
-# Stream HDMI-A-1 (1920x1080), not DP-2 (2560x1080 ultrawide).
+# Stream HDMI-A-1 (1920x1080), not DP-2 (2560x1080 ultrawide): rock found the
+# ultrawide's shape made the stream choppy (reconfirmed 2026-12-25). Keep it.
 # Use the CONNECTOR NAME, not the numeric index. With `output_name = 1` the
 # startup/encoder-probe paths do honour the index and log HDMI-A-1, but the actual
 # capture initialiser (the selection made right after CLIENT CONNECTED) ignores it
@@ -127,12 +150,13 @@ capture = wlr
           # Both branches edit in place with sed so they can go through `run`
           # (`$a` appends a line after the last one).
           enforce() {
-            if grep -q "^$1" "$CONF"; then
+            if grep -q "^$1\s*=" "$CONF"; then
               run sed -i "s/^$1\s*=.*/$1 = $2/" "$CONF"
             else
               run sed -i "\$a $1 = $2" "$CONF"
             fi
           }
+          enforce port 48989            # clear of Wolf's 47989 — see the top of this file
           enforce hevc_mode 2           # 2 = advertise HEVC Main — Pi 5 hw-decodes it; H.264 would be SOFTWARE
           enforce output_name HDMI-A-1  # connector name — numeric index is ignored by the capture path
           enforce capture wlr           # skip the XDG Portal probe (share-screen dialog on boot)

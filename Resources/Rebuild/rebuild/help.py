@@ -114,9 +114,8 @@ CONTROL = [
              "l lightning, d the drift (the view through the glass wandering slowly), f one flash. Lightning "
              "and drift last until the rain next stops; my.rainglass is the lasting setting."),
     ("item", "Wallpaper", "w opens skwd's picker."),
-    ("item", "Streaming", "t switches the Moonlight server between Wolf (true 4K, the usual one) and Sunshine. "
-             "They use the same ports, so one stops as the other starts. It asks for your password, and lasts "
-             "until the next boot, when Wolf is back."),
+    ("item", "Streaming", "Two servers, each its own switch: T for Wolf (games on the TV, asks your password) and "
+             "t for Sunshine (this desktop on your phone). Off lasts until the next boot."),
 ]
 
 MAINTAIN = [
@@ -256,7 +255,7 @@ PAGES = {
 BLURB = {
     "basics": "the home screen, the keys, the colours",
     "deploy": "build · review · switch, and the way back",
-    "control": "rain · wallpaper · Wolf ⇄ Sunshine",
+    "control": "rain · wallpaper · Wolf · Sunshine",
     "maintain": "sync · update · clean up · check · history",
     "apollo": "the deployer USB",
     "panel": "the bar's hammer, on Sisyphus",

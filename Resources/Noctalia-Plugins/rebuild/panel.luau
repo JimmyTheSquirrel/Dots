@@ -1525,7 +1525,7 @@ local function pageOverview()
     if ctl.stream then
       table.insert(lines, ui.row({ gap = 10, align = "center" }, {
         ui.glyph({ name = "broadcast", size = 16, color = U.MUTED }),
-        U.text(`Streaming · {ctl.stream.on == "off" and "off" or F.title(ctl.stream.on)}`, { size = 13, grow = 1 }),
+        U.text(`Streaming · {ctl.stream.on == "both" and "Wolf and Sunshine" or ctl.stream.on == "off" and "off" or F.title(ctl.stream.on)}`, { size = 13, grow = 1 }),
       }))
     end
     table.insert(row3, U.card(kids(
@@ -1609,23 +1609,21 @@ local function pageControl()
   if ctl.stream then
     local s = ctl.stream
     local busy = job and job.running
-    table.insert(out, U.card({
-      U.cardHead("broadcast", U.good(), "Streaming", "the Moonlight server · one at a time",
-        U.pill(s.on == "off" and "Off" or s.on == "both" and "Both running" or `{F.title(s.on)} running`, s.on == "off" and U.MUTED or U.good())),
-      -- The running one is lit like the rain presets, not greyed out: a disabled
-      -- primary button reads as "unavailable", not "this is the one". Tapping
-      -- it is a no-op rather than a password prompt that changes nothing.
-      ui.row({ gap = 8 }, kids(
-        s.wolf and U.btn("Wolf", nil, function()
-          if s.on ~= "wolf" then run("stream", "wolf") end
-        end, { variant = s.on == "wolf" and "primary" or "outline", enabled = not busy }),
-        s.sunshine and U.btn("Sunshine", nil, function()
-          if s.on ~= "sunshine" then run("stream", "sunshine") end
-        end, { variant = s.on == "sunshine" and "primary" or "outline", enabled = not busy }),
-        ui.spacer({ flexGrow = 1 })
-      )),
-      U.note("lock", "Switching asks for your password (Wolf is a system service). Wolf comes back at the next boot."),
-    }))
+    -- A row per server: they run side by side, so each is a switch of its own.
+    local function server(id, name, about)
+      return s[id] and ui.row({ gap = 10, align = "center" }, {
+        ui.column({ gap = 2, flexGrow = 1 }, { U.text(name, { size = 13, weight = "medium" }), U.small(about) }),
+        ui.toggle({ checked = s.on == id or s.on == "both", enabled = not busy, onChange = function(v)
+          run("stream", id, v == "true" and "on" or "off")
+        end }),
+      })
+    end
+    table.insert(out, U.card(kids(
+      U.cardHead("broadcast", U.good(), "Streaming", "the Moonlight servers · both start by themselves"),
+      server("wolf", "Wolf", "games on the TV · asks your password"),
+      server("sunshine", "Sunshine", "this desktop, on your phone"),
+      U.note("clock", "Off lasts until the next boot.")
+    )))
   end
   return out
 end

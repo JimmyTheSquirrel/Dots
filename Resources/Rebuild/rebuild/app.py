@@ -23,7 +23,7 @@ Layout of this package:
   runner.py   commands in a pty, prompts → modals        jobs.py    the maintenance jobs
   ui.py       palette, gradient, widgets, modals         panels.py  menu previews
   history.py  what ran before (~/.local/state)           help.py    the help pages
-  control.py  rain, wallpaper, Wolf ⇄ Sunshine           jsonmode.py the panel's way in
+  control.py  rain, wallpaper, Wolf, Sunshine            jsonmode.py the panel's way in
   nixmon.py   the live build view (nix's internal-json log)
 """
 from __future__ import annotations
