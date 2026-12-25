@@ -180,10 +180,9 @@
     # desktop user a uaccess ACL on them — and the streamed controller drives
     # the niri desktop as well as the game. Upstream issue #451.
     #
-    # That is precisely the failure we already hit with Sunshine, whose
-    # "Mouse passthrough (absolute)" device pinned the desktop cursor to the
-    # captured monitor (see Claude/streaming.md). Sunshine has no equivalent
-    # fix; Wolf's is these rules.
+    # Sunshine's virtual devices reach niri the same way, which it needs: it
+    # drives this desktop. Only its absolute mouse is hidden, by a rule of its
+    # own (Modules/Gaming/sunshine.nix).
     #
     # How they work: park every "Wolf * virtual *" device on a phantom **seat9**
     # that no session owns, and strip the uaccess tag so logind cannot ACL it to

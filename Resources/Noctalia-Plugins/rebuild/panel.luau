@@ -1622,7 +1622,7 @@ local function pageControl()
       U.cardHead("broadcast", U.good(), "Streaming", "the Moonlight servers · both start by themselves"),
       server("wolf", "Wolf", "games on the TV · asks your password"),
       server("sunshine", "Sunshine", "this desktop, on your phone"),
-      U.note("mouse", "Mouse stuck on the top screen? Turn Sunshine off.")
+      U.note("clock", "Off lasts until the next boot.")
     )))
   end
   return out

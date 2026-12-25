@@ -13,8 +13,8 @@ plain address. Each has its own switch in `system-rebuild`'s Control page and th
 `Modules/Gaming/sunshine.nix` explains why.
 
 ⚠️ **Not yet run on Sisyphus.** Tested off it: the locked Sunshine (2026.914) starts and
-answers on 48989 while Wolf's ports are held. To find out: whether the stuck mouse (below)
-comes back, and whether the picture survives the screens switching off. After a few
+answers on 48989 while Wolf's ports are held. To find out: whether the picture
+survives the screens switching off, and that the mouse stays free (below). After a few
 minutes idle the phone meets Rainlock first, so the password is typed from there.
 ⚠️ Steam open on the desktop **and** in Wolf share one library — one at a time.
 
@@ -300,32 +300,31 @@ Success = **`/dev/input/js0` and `js1`** (two nodes is normal: gamepad + motion 
 hotplug works, so Moonlight picks it up mid-session — no restart needed. Whichever host pairs last
 becomes the default; moving it back needs the same PS+Create dance.
 
-### 🖱️ Sunshine leaves a virtual ABSOLUTE pointer on the host
+### 🖱️ "My mouse is locked to the top monitor" (2026-09-27)
 
-Sunshine creates uinput devices to inject client input, and keeps them for its whole lifetime —
-not just during a session:
+The pointer freed the instant Sunshine was stopped, so this blamed Sunshine's virtual
+**absolute** mouse (it lives as long as Sunshine does, not just while streaming).
+📌 **Rethought 2026-12-25 from the source of both: that device can't *hold* a cursor.** It
+only sends something when a Moonlight client does, and niri then moves the cursor once.
+What does hold one is a game: niri honours a client's pointer lock, and until 2026-11-07
+the `^steam_app_` rule sent **every** Steam game fullscreen to HDMI-A-1, the top monitor.
+Stopping Sunshine also ends the app it launched, which would free it just the same.
+Stray and Cult of the Lamb were both being tried out that same day.
+⚠️ Worked out from the code, not reproduced: nothing records what was open at that moment.
 
-```
-N: Name="Mouse passthrough"
-N: Name="Mouse passthrough (absolute)"     ← mapped to the CAPTURED output's coordinate space
-N: Name="Keyboard passthrough"
-```
+Both are closed off:
+- games open on DP-2 (`Modules/Desktop/niri.nix`);
+- a udev rule in `Modules/Gaming/sunshine.nix` hides the absolute mouse from niri. Keep
+  Moonlight's touchscreen in **trackpad mode** (its default), which uses the relative one.
 
-The absolute one is mapped to `output_name` (HDMI-A-1, 1920×1080), so a stray event yanks the
-cursor into that region — presenting as **"my mouse is locked to the top monitor"** on the desktop
-long after streaming ended. **Confirmed 2026-09-27:** the pointer freed the instant Sunshine was
-stopped.
+**If it happens again**, press **Mod+A**: the overview takes the cursor off the game, so it
+has to let go. Then see which it was, before stopping anything:
 
 ```bash
-grep "^N: Name" /proc/bus/input/devices | grep -i passthrough   # are they present?
-systemctl --user stop sunshine                                  # the only thing that removes them
+niri msg focused-window                                         # a game → that's the holder
+udevadm info /dev/input/event* | grep -c LIBINPUT_IGNORE_DEVICE # 0 → the rule didn't match,
+grep "^N: Name" /proc/bus/input/devices | grep -i 'mouse'       #     so see what it's called now
 ```
-
-⚠️ **Restarting Sunshine does NOT help** — the devices are recreated at startup. Only stopping it
-works. Sunshine runs all the time since 2026-12-25, on a newer build (2026.914) that still
-creates the device at startup but hasn't been tried on the desktop. **If the pointer sticks:**
-the Sunshine switch on the rebuild panel's Control page; if it keeps happening, `autoStart`
-back to `false` in `Modules/Gaming/sunshine.nix`.
 
 ### ⚠️ Only Cult of the Lamb has a niri output rule
 

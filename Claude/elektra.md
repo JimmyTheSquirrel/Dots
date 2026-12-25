@@ -357,7 +357,7 @@ utilisation means "nothing is holding it back", never "this card is outmatched".
 | `grub` | hardcodes Sisyphus's `rootFsUuid` and emits Sisyphus's profile entries. She is single-boot on `grub-celeste`. |
 | `sops` | that module is keyed to rock's hand-copied age key at `/home/rock/.config/sops/age/keys.txt` |
 | `wolf` | pulls full Docker and hardcodes `WOLF_RENDER_NODE=/dev/dri/renderD128` (Sisyphus's RX 9060 XT) |
-| `sunshine` | pins `output_name=HDMI-A-1`, re-patches it every activation, grabs the desktop cursor whenever it runs |
+| `sunshine` | pins `output_name=HDMI-A-1`, re-patches it every activation |
 | `rpcs3` | large, needs firmware she may never want |
 
 ## Known-wrong-but-harmless

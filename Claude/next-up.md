@@ -382,9 +382,9 @@ there in detail.
 - **Stray needs a niri output rule.** It opened on DP-2 while Sunshine captured HDMI-A-1,
   so the TV showed the desktop. `app_id` is a clean `steam_app_1332010`. *Obsoleted by
   item 7 if that gets built.*
-- **Sunshine runs all the time since 2026-12-25 — watch the mouse.** It holds a virtual **absolute**
-  pointer mapped to the captured output, which pins the desktop cursor to that monitor.
-  Restarting Sunshine does NOT clear it — only stopping it does.
+- **Sunshine runs all the time since 2026-12-25.** The stuck mouse that argued against it
+  was most likely a game on the top monitor, not Sunshine; both are dealt with
+  (`Claude/streaming.md`).
 - **Untested: does gamepad B quit Moonlight at the root PC list?** The QML has
   `Keys.onBackPressed` → `Qt.quit()`, but those are *keyboard* handlers and it is unproven
   the pad reaches them. Two-minute test: back out past the PC list and watch
@@ -406,7 +406,7 @@ there in detail.
 Sunshine runs beside Wolf on base port 48989, showing **HDMI-A-1** (`Claude/streaming.md`).
 rock's call, over the DP-2 this note used to suggest: the ultrawide's shape made the stream
 choppy. After the rebuild **and a reboot**, on the phone: add `100.70.29.3:48989`, pair at
-`https://localhost:48990`, then watch for the mouse sticking to the top monitor.
+`https://localhost:48990`.
 
 - Still open: rock once wanted to pick the screen at connect time. `output_name` is global,
   not per-app, so that needs two instances or a toggle that flips it and restarts.

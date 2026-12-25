@@ -18,14 +18,14 @@
     # enforce() machinery, so output_name / capture / hevc_mode silently stop
     # being applied.
     #
-    # ⚠️ IF THE MOUSE GETS STUCK ON THE TOP MONITOR, it is this. Sunshine creates
-    # a virtual "Mouse passthrough (absolute)" uinput device for its entire
-    # lifetime, not just while streaming, and in September (2026.516) that
-    # trapped the desktop cursor. Restarting doesn't clear it, only stopping
-    # does: the Sunshine switch on the rebuild panel's Control page (no
-    # password), or `systemctl --user stop sunshine`. 2026.914 still creates the
-    # device at startup; whether it still traps the cursor is not yet known. If
-    # it does, autoStart goes back to false.
+    # THE MOUSE "STUCK ON THE TOP MONITOR" (September): two things could do it,
+    # and both are closed off. Claude/streaming.md has the working-out.
+    #   - A game holding the mouse. Every Steam game went fullscreen to HDMI-A-1
+    #     until 2026-11-07, and niri lets a game keep the cursor. They open on
+    #     DP-2 now (Modules/Desktop/niri.nix).
+    #   - Sunshine's virtual absolute mouse, which was blamed at the time. niri
+    #     no longer sees it: the udev rule below.
+    # Should it ever happen again: Mod+A (the overview) makes a game let go.
     # NOTE it is a USER unit — never `sudo systemctl stop sunshine`.
     services.sunshine = {
       enable = true;
@@ -45,6 +45,16 @@
     # of Wolf. The phone is added by address, which is needed over Tailscale
     # anyway. Wolf announces itself without avahi, so it isn't affected.
     services.avahi.publish.userServices = false;
+
+    # Hide Sunshine's ABSOLUTE mouse from niri. It exists for as long as Sunshine
+    # runs, and an event on it jumps the cursor straight to a spot on the captured
+    # screen. The phone doesn't need it: Moonlight's trackpad mode (its default)
+    # moves the separate relative mouse, which is left alone. What this gives up is
+    # Moonlight's "remote desktop" mouse mode from another PC.
+    # Two names: 2026.914's, and the one builds before it used.
+    services.udev.extraRules = ''
+      SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="libvirtualhid Mouse (Absolute)|Mouse passthrough (absolute)", ENV{LIBINPUT_IGNORE_DEVICE}="1"
+    '';
 
     # Larger UDP buffers for Moonlight streaming — 5G is bursty and the default
     # kernel buffers (212KB) are too small, causing drops under load.

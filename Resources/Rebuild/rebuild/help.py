@@ -115,8 +115,7 @@ CONTROL = [
              "and drift last until the rain next stops; my.rainglass is the lasting setting."),
     ("item", "Wallpaper", "w opens skwd's picker."),
     ("item", "Streaming", "Two servers, each its own switch: T for Wolf (games on the TV, asks your password) and "
-             "t for Sunshine (this desktop on your phone). Off lasts until the next boot. If the mouse is "
-             "stuck on the top screen, turn Sunshine off."),
+             "t for Sunshine (this desktop on your phone). Off lasts until the next boot."),
 ]
 
 MAINTAIN = [
