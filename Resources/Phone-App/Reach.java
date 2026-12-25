@@ -221,8 +221,10 @@ final class Reach {
         if (!net.any) return "Your phone isn't connected to the internet.";
         if (!net.vpn) {
             if (net.vpnElsewhere) {
-                return "Tailscale is on, but it leaves this app out. In Tailscale, tap your picture, then "
-                    + "App-based split tunneling, and untick " + s.place + ".";
+                // Its list works either way round, and rock's is an Include one
+                // with only this app in it (2026-12-25).
+                return "Tailscale is on, but not for this app. In Tailscale, tap your picture, then App-based "
+                    + "split tunneling. If it includes apps, tick " + s.place + ". If it excludes them, untick it.";
             }
             return "Tailscale is off, or still connecting.";
         }

@@ -125,7 +125,7 @@ only a name will do. The Asgard app can fall back to the address (next).
 ### Finding the dashboard (Reach.java, 1.5)
 
 The app opens a short tailnet name. A phone can fail to look that up for **one app** while its
-browser manages: Tailscale can leave an app out (*App-based split tunneling*), Android can
+browser manages: Tailscale can leave an app out (*App-based split tunneling*, next), Android can
 block one, and Android's **Private DNS**, set to a provider, sends lookups to a public server
 that has never heard of Asgard (browsers may do their own lookups). So a page that won't load
 is not yet *Can't reach*: the app shows *Connecting to …* while it tries, in turn, the way
@@ -143,8 +143,19 @@ on each lookup for half a minute, so the app waits 4 s for one and then stops tr
 - `tailnetName` / `address` in `my.phoneApps.<name>` come from `asgard.tailnetFqdn` /
   `asgard.tailnetIp`. **A re-key changes the address: bump `code` with it.** Until then the
   direct lookup still finds the new one.
-- When nothing answers it says which: Tailscale off; on, but leaving this app out (and where
-  to change it); Android blocking the app; Private DNS hiding the names; nothing answering.
+- **rock's Tailscale includes only the Asgard app** (2026-12-25: *"I don't want anything except
+  asgard app routed through the vpn"*). That list works either way round: *include*, only the
+  ticked apps are on Tailscale; *exclude*, the ticked ones are not. So Asgard is **ticked** on
+  rock's phone, and the offline screen says both. ⚠ Don't tell rock to let other apps in. What
+  it means there: links out to Jellyfin, Seerr and the rest don't open (the browser isn't on
+  Tailscale), nor does `asgard:8888` in the browser. A new version still downloads **from inside
+  the app**: `DownloadManager` fetches over the network of the app that asked (Android 10, seen
+  on the VPN with tcpdump). The author of an include mode for Tailscale (tailscale-android pull
+  request 724, open when read) saw lookups fail in it with Tailscale's DNS on; that is the case
+  the address covers.
+- When nothing answers it says which: Tailscale off; on, but not for this app (and where
+  to change it, for both kinds of list); Android blocking the app; Private DNS hiding the
+  names; nothing answering.
   Under it a small line has the facts (*Tailscale for this app: on · DNS: … · Private DNS:
   …*): **ask for a screenshot of that first**.
 
@@ -239,10 +250,12 @@ browser. Checked 2026-12-10 this way, all eight card cases and both downloads.
 watchdog restarts it for ever. The full page with its rain is too much for it, so serve a tiny
 `index.html` from `asgard-app.py` instead. Tailscale is played by a 20-line `VpnService` app
 (`addSearchDomain`, a DNS server on the host at 10.0.2.2:53, `addDisallowedApplication` to leave
-an app out; `appops set <pkg> ACTIVATE_VPN allow` skips its question). Checked this way: 1.4
+an app out, `addAllowedApplication` to let only one in; `appops set <pkg> ACTIVATE_VPN allow` skips its question). Checked this way: 1.4
 stuck on rock's screen when left out, 1.5 saying so and coming back by itself once let in; dead
 lookups (in by the address, remembered, the notifications' stream too); VPN off; Asgard down and
-back. ⚠ On Android 9 Private DNS does **not** reach a VPN's lookups; newer Androids may differ.
+back. **Only Asgard let in** (Android 10, API 29, boots as quickly): in by name; with dead lookups,
+in by the address; the APK downloaded from inside the app; another app let in instead, and it
+says so. ⚠ On Android 9 Private DNS does **not** reach a VPN's lookups; newer Androids may differ.
 
 **On a real phone, check first:** it opens full screen in the right colour; a tab and a theme
 change recolour the bars; no status bar (1.3), the picture runs up behind the camera and the
