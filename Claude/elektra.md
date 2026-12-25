@@ -7,7 +7,7 @@ is retired) with noctalia and skwd v2, on her own NVIDIA hardware.
 
 **The name has history.** "Elektra" was first a KDE boot profile on *Sisyphus's own
 disk* (all three local profiles shared one root UUID, one ESP and one swap, selected
-from the GRUB "System Select" submenu). This box replaced it as **Kit-Kat**, and on
+from a submenu each in GRUB). This box replaced it as **Kit-Kat**, and on
 2026-10-09 the machine got the name **Elektra** back — her user stayed `kitkat`. Older
 notes elsewhere that say "Elektra" and KDE mean that first one.
 
@@ -175,8 +175,8 @@ Sisyphus or Asgard gets his password, and the existing machines are untouched.
   `font/Itim-Regular.ttf` inside the theme directory, which is exactly where its
   `FontLoader` looks. The FOT-Rodin step in `sddm.nix` runs for `nier-automata` only.
 - **`grub-celeste` is a separate module, not an option on `Modules/Boot/grub.nix`:**
-  that one is Sisyphus's multi-profile loader and hardcodes Sisyphus's
-  `rootFsUuid` plus a System Select submenu for profiles that do not exist on her disk.
+  that one is Sisyphus's, with themes drawn for its screen and a menu tidied around the
+  `sisyphus` profile. Hers has two lines from NixOS itself, *NixOS* and *All configurations*.
 - `useOSProber = false`: her only disk is disko's, so the one thing os-prober could
   find is the Apollo stick (or any drive) left plugged in during a rebuild — a boot
   entry that dangles once it is removed.
@@ -354,7 +354,7 @@ utilisation means "nothing is holding it back", never "this card is outmatched".
 
 | Module | Why |
 |---|---|
-| `grub` | hardcodes Sisyphus's `rootFsUuid` and emits Sisyphus's profile entries. She is single-boot on `grub-celeste`. |
+| `grub` | Sisyphus's themes, and a menu tidied around the `sisyphus` profile. She is on `grub-celeste`. |
 | `sops` | that module is keyed to rock's hand-copied age key at `/home/rock/.config/sops/age/keys.txt` |
 | `wolf` | pulls full Docker and hardcodes `WOLF_RENDER_NODE=/dev/dri/renderD128` (Sisyphus's RX 9060 XT) |
 | `sunshine` | pins `output_name=HDMI-A-1`, re-patches it every activation |

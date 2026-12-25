@@ -1,10 +1,9 @@
 # GRUB with the CelesteGRUB theme — Elektra only.
 #
-# Deliberately separate from Modules/Boot/grub.nix, which is the multi-profile
-# bootloader for THIS machine: it hardcodes Sisyphus's rootFsUuid and generates a
-# "System Select" submenu from /nix/var/nix/profiles/system-profiles/*. Her
-# machine is single-boot, so none of that applies and importing it would emit menu
-# entries for profiles that do not exist on her disk.
+# Deliberately separate from Modules/Boot/grub.nix, which is Sisyphus's: its
+# themes are drawn for that machine's screen and it tidies the menu around the
+# `sisyphus` profile. Hers builds the default profile and nothing else, so NixOS
+# writes just two lines by itself: NixOS, and "All configurations" to go back.
 #
 # Theme: https://github.com/suilven641/CelesteGRUB (catalogued by
 # jacksaur/Gorgeous-GRUB, which is an index rather than the source).

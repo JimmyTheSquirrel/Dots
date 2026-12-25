@@ -688,8 +688,7 @@ async def activate(sink: Sink, repo: H.Repo, h: H.Host, k: Kept, action: str,
             act.nxt = "everything is live"
     else:
         act.title = f"{h.name} boots into generation {gen} next time" if gen else f"{h.name} is ready for its next boot"
-        act.nxt = ("pick it under GRUB's System Select" if local and pflag else
-                   "nothing restarted; it all happens at the next boot")
+        act.nxt = "nothing restarted; it all happens at the next boot"
     return act
 
 

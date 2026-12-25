@@ -549,7 +549,8 @@ verified; what follows is what is genuinely still open.
 10. ~~**`rain-effect` on NVIDIA is unverified.**~~ Moot: rain-effect was retired 2026-10-03. GLES2 `wlr-layer-shell` overlay; expected
     to work with modesetting on, but nothing has tested it. Nothing depends on it.
 11. **Stale Elektra profile on this disk.** `/nix/var/nix/profiles/system-profiles/elektra`
-    still exists and still holds GC roots, but nothing builds it any more. Clean up with
+    still exists and still holds GC roots, but nothing builds it any more (out of the boot
+    menu since 2026-12-25, `Modules/Boot/grub.nix`). Clean up with
     `sudo nix-env -p /nix/var/nix/profiles/system-profiles/elektra --delete-generations old`
     and remove the symlink.
 12. **This repo is public** (`visibility: public`). `Claude/server-info.md`,

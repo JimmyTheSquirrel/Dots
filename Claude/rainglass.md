@@ -824,9 +824,9 @@ three highlight slices (`select_*.png`) and the key-hint footer (`info.png`).
 Not its flake (it imports its own nixpkgs master), not its `install.sh` (it
 edits `/etc/default/grub`), and **not its `.pf2` fonts** — install-grub loads
 every `.pf2` in the theme folder at boot. The 1080p assets are the ones its own
-ultrawide variant uses. The profile entries `grub.nix` writes carry
-`--class nixos` / `--class submenu` so *System Select* gets icons too; an entry
-with no class gets none.
+ultrawide variant uses. The entries carry `--class nixos` /
+`--class submenu`, so *Older versions* gets an icon too; an entry with no class
+gets none.
 
 `gfxmodeEfi` is `"2560x1080,auto"` while this theme is on: `auto` lets the
 firmware pick a mode, possibly a smaller one, which crops the picture and

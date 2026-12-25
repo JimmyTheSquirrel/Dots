@@ -59,8 +59,8 @@ HOSTS=(Sisyphus Elektra Asgard Apollo)
 # host_info NAME — sets, for that machine:
 #   H_USER     flake user (the attr is H_USER-NAME) and its ssh login
 #   H_SSH      tailnet name, or "-" for none
-#   H_PROFILE  "system", or a named profile (-p). Sisyphus keeps its own, one
-#              entry among GRUB's System Select (Claude/architecture.md)
+#   H_PROFILE  "system", or a named profile (-p). Sisyphus keeps its own, and
+#              tidyMenu in Modules/Boot/grub.nix knows it by this name
 #   H_MODE     push     deployed from whichever machine runs this
 #              stick    a USB stick: built, never activated from here
 #   H_ROLE, H_ICON — how the menus show it
@@ -475,9 +475,7 @@ rebuild() {
       fi
     fi
     if [[ "$action" == "switch" ]]; then verb="switched"; else verb="ready for next boot"; fi
-    if [[ "$action" == "boot" && "$kind" == "local" && ${#pflag[@]} -gt 0 ]]; then
-      next="reboot and pick $(ui_bold "$system") under GRUB's System Select"
-    elif [[ "$action" == "boot" && "$kind" == "local" ]]; then
+    if [[ "$action" == "boot" && "$kind" == "local" ]]; then
       next="active after the next reboot"
     elif [[ "$action" == "boot" ]]; then
       next="active after $system's next reboot"
@@ -984,7 +982,7 @@ help_rebuild() {
   hp_text "Rebuild works on the machine you're sitting at. Every rebuild is the same three steps: Build (nom draws the build as it happens), Changes (dix lists every package added, removed or updated against what's running now), then Activate. If the build fails, nothing is activated — the running system is untouched."
   hp_head "This machine"
   hp_item "Switch" "Build, show the changes, and switch to the new system now. Services restart as needed; no reboot."
-  hp_item "Boot" "Build and show the changes, but only make it the system the NEXT boot starts. For kernel, driver or boot changes, or when you don't want things restarting under you. Sisyphus has its own boot entry: reboot and pick Sisyphus under GRUB's System Select."
+  hp_item "Boot" "Build and show the changes, but only make it the system the NEXT boot starts. For kernel, driver or boot changes, or when you don't want things restarting under you."
   hp_item "Build" "Build and show the changes, activate nothing. ./result points at the new system. The safe way to see what an edit does."
   hp_item "Other host" "Build another machine's config here and diff it against what that machine runs. Deploys nothing — a quick check that a change to Elektra or Asgard builds."
   hp_head "Going back"
@@ -1040,7 +1038,7 @@ help_machines() {
       push)    mode="Pushed: rebuilt from whichever machine runs this (in place when it's this one)." ;;
       stick)   mode="A USB stick: its image is built (Apollo › Build ISO), never switched to." ;;
     esac
-    hp_item "$H_ICON  $h" "$H_ROLE$([[ "$h" == "$THIS_HOST" ]] && echo " — this machine"). $mode$([[ "$H_PROFILE" != system && "$H_PROFILE" != - ]] && echo " Keeps its own boot entry ($H_PROFILE) under GRUB's System Select.")"
+    hp_item "$H_ICON  $h" "$H_ROLE$([[ "$h" == "$THIS_HOST" ]] && echo " — this machine"). $mode$([[ "$H_PROFILE" != system && "$H_PROFILE" != - ]] && echo " Its versions are kept in a profile of their own ($H_PROFILE).")"
   done
   hp_note "\"This machine\" is whichever one system-rebuild runs on: the same menu on Elektra rebuilds Elektra in place."
   hp_show "The machines"
@@ -1067,8 +1065,8 @@ help_cli() {
 
 help_words() {
   hp_new "$UI_FG"
-  hp_item "generation" "One numbered version of a machine's system. Every Switch or Boot makes a new one, and the boot menu lists them, so an older one can always be booted."
-  hp_item "profile" "A machine's list of generations. Sisyphus keeps its own (sisyphus), which is its own entry under GRUB's System Select."
+  hp_item "generation" "One numbered version of a machine's system. Every Switch or Boot makes a new one, and the boot menu lists them (Older versions on Sisyphus), so an older one can always be booted."
+  hp_item "profile" "A machine's list of generations. Sisyphus's is called sisyphus; the others use the default one, system."
   hp_item "switch · boot" "Make the new system live now · from the next reboot."
   hp_item "closure" "A system plus everything it needs: what gets built, and what's copied to another machine. The summary shows its size, and how much it grew or shrank."
   hp_item "flake inputs" "The outside sources this repo builds from — nixpkgs, home-manager, noctalia and the rest — pinned to exact versions in flake.lock. Update inputs moves the pins forward."
@@ -1191,19 +1189,18 @@ menu_main() {
 }
 
 menu_rebuild() {
-  local last="" bmeta
+  local last=""
   while :; do
     ui_menu_new
     if [[ -n "$THIS_HOST" ]]; then
       host_info "$THIS_HOST"
       gen_info "$H_PROFILE"
       ui_note "$(ui_c "$UI_AQUA" "◆") $(ui_bold "$THIS_HOST")  $(ui_dim "$H_USER-$THIS_HOST · generation ${G_NUM:-?}${G_WHEN:+, built $(ui_ago "$G_WHEN")}")"
-      [[ "$H_PROFILE" != system ]] && ui_note "$(ui_dim "profile") $H_PROFILE $(ui_dim "· its own entry under GRUB's System Select")"
+      [[ "$H_PROFILE" != system ]] && ui_note "$(ui_dim "profile") $H_PROFILE"
       [[ "$FLAKE" == "." ]] || ui_note "$(ui_c "$UI_YELLOW" "!") $(ui_dim "no ~/Dots here — builds") $DOTS_FLAKE $(ui_dim "(main)")"
       ui_gap
       ui_item switch "$I_SWITCH" Switch "build · diff · activate now"
-      bmeta="next reboot"; [[ "$H_PROFILE" != system ]] && bmeta="GRUB › $THIS_HOST"
-      ui_item boot "$I_BOOT" Boot "build · diff · on next boot" "$bmeta"
+      ui_item boot "$I_BOOT" Boot "build · diff · on next boot" "next reboot"
       ui_item build "$I_BUILD" Build "build · diff · activate nothing" "$([[ -n "$DOTS" ]] && echo ./result)"
       ui_gap
     else

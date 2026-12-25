@@ -27,10 +27,10 @@
     # Weekly GC of anything older than two weeks. `--delete-older-than` trims
     # generations from EVERY profile under /nix/var/nix/profiles, not just the
     # default system one: that includes the named system-profiles/ (`sisyphus`,
-    # written by `system-rebuild` with `-p`, and read by the GRUB "System
-    # Select" menu in Modules/Boot/grub.nix) and the per-user Home Manager
+    # written by `system-rebuild` with `-p`, and listed as *Older versions* in
+    # the boot menu, Modules/Boot/grub.nix) and the per-user Home Manager
     # profiles. That is fine — the CURRENT generation of a profile is never
-    # deleted, so every System Select entry keeps booting; only rollback history
+    # deleted, so the machine always boots; only rollback history
     # older than 14 days goes. The `nix-gc` helper (Modules/Shell/navi.nix) is
     # the manual, more aggressive version of the same thing.
     nix.gc = {

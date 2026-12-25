@@ -192,7 +192,7 @@ def _machines():
         mode = ("Deployed from whichever machine runs this (in place when it's this one)."
                 if h.mode == "push" else
                 "A USB stick: its image is built (Apollo, i), never switched to.")
-        extra = "" if h.profile in ("system", "") else f" Its own profile ({h.profile}): its own entry under GRUB's System Select."
+        extra = "" if h.profile in ("system", "") else f" Its versions are kept in a profile of their own ({h.profile})."
         out.append(("item", f"{h.icon}  {h.name}", f"{h.role} · {h.key}. {mode}{extra}"))
     out.append(("note", "\"This machine\" is whichever one system-rebuild runs on: on Elektra, Elektra's ⏎ "
                         "rebuilds Elektra in place."))
@@ -219,9 +219,9 @@ CLI = [
 
 WORDS = [
     ("item", "generation", "One numbered version of a machine's system. Every Switch or Next boot makes a new "
-             "one, and the boot menu lists them, so an older one can always be booted."),
-    ("item", "profile", "A machine's list of generations. Sisyphus keeps its own (sisyphus), which is its own "
-             "entry under GRUB's System Select."),
+             "one, and the boot menu lists them (Older versions on Sisyphus), so an older one can always be booted."),
+    ("item", "profile", "A machine's list of generations. Sisyphus's is called sisyphus; the others use "
+             "the default one, system."),
     ("item", "switch · next boot", "Make the new system live now · from the next reboot."),
     ("item", "kept build", "A finished build waiting at its review. It's a GC root, so it survives garbage "
              "collection until it's switched to, set for boot, or replaced by a new build."),

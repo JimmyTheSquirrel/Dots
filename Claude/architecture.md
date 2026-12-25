@@ -94,23 +94,36 @@ full nixpkgs evaluation each.
 
 nixos-facter + disko is the path for any new machine (see `Claude/deploy.md`).
 
-## GRUB on Sisyphus — named profiles
+## GRUB on Sisyphus — two lines
+
+**NixOS** and **Older versions** (rock, 2026-12-25: *"remove the grub extra menus for
+each system"*). *NixOS* is whatever was last built, by Switch or by Next boot: the
+installer is handed that exact system, so nothing has to be picked after a Next boot.
+*Older versions* lists the last ten as `512   2026-12-24`, newest first. ⛔ Keep that
+one: it is how a build that won't start is undone without the USB stick.
 
 `system-rebuild` builds Sisyphus into the named profile
-`/nix/var/nix/profiles/system-profiles/sisyphus` (`nixos-rebuild -p sisyphus`).
-`Modules/Boot/grub.nix` has an activation script that writes
-`/boot/grub/custom-profiles.cfg` with a **"NixOS - System Select"** submenu
-pointing at that profile's current kernel/initrd, and GRUB sources it via
-`extraConfig`.
+`/nix/var/nix/profiles/system-profiles/sisyphus` (`nixos-rebuild -p sisyphus`), left
+from when three desktops shared this disk. NixOS's installer writes a submenu for the
+default profile ("All configurations", which nothing builds here) and one for **every**
+profile in `system-profiles/`, with no option to turn it off. So `tidyMenu` in
+`Modules/Boot/grub.nix` runs right after it (`extraInstallCommands`), keeps the
+`sisyphus` one under its new name and drops the rest. On a fresh install, before the
+first `-p sisyphus` build, it keeps the default profile's instead. Entries from
+os-prober (another OS on another disk) are left alone. If the result doesn't pass
+`grub-script-check` or has lost its NixOS entry, NixOS's own menu stays.
 
-This machinery dates from when three desktops (Sisyphus, Odysseus, and the old KDE Elektra profile) were
-boot profiles on this one disk. Sisyphus is the only one left, so the submenu has
-a single entry. It is kept because the plain top-level "NixOS" entry boots the
-*default* `system` profile, which `-p sisyphus` never updates — the submenu is
-the entry that boots what you last built.
+- **Choosing an older generation in `system-rebuild`** runs *that* generation's
+  installer, so one from before 2026-12-25 writes the old menu again until the next build.
+- **What was here before:** an activation script wrote `/boot/grub/custom-profiles.cfg`
+  with a *System Select* submenu, and the tools said to pick Sisyphus there after a Next
+  boot. GRUB couldn't show it: `/boot` is its own FAT partition, so GRUB knows that file
+  as `/grub/custom-profiles.cfg` and the `[ -f /boot/grub/… ]` around it was always false.
+- **Elektra** (`grub-celeste`) has the same two lines from NixOS itself: *NixOS* and
+  *All configurations*. Asgard is headless, on systemd-boot.
 
-⚠️ Old `odysseus` / `elektra` profiles may still sit in `system-profiles/` holding
-GC roots. Nothing builds them any more:
+⚠️ Old `odysseus` / `elektra` profiles may still sit in `system-profiles/`. They are out
+of the menu but still hold GC roots. Nothing builds them any more:
 `sudo nix-env -p /nix/var/nix/profiles/system-profiles/<name> --delete-generations old`,
 then remove the symlink.
 
@@ -149,6 +162,11 @@ draws wrong:
 - No letter-spacing and no shadows: tracking is typed in as spaces (unspaced
   Anurati reads "SKYPHUS"), and a picture behind text needs its own shade.
 - `grub-mkfont -n` is the family; the name is `"<family> Regular <size>"`.
+
+**Checking the entries** without the machine: run the built `install-grub.sh` in a private
+mount namespace (`unshare -m`, an ext4 loop on `/boot`, a tmpfs with made-up profiles on
+`/nix/var/nix/profiles`, a pre-seeded `/boot/grub/state` so it skips `grub-install`), copy
+the result to a FAT image with `mcopy`, add a `grub-mkimage` `BOOTX64.EFI`, and boot that.
 
 **Rendering one:** `qemu` with `OVMF` and `grub2_efi`, an ISO whose `grub.cfg`
 loads `efi_gop`, `gfxterm`, `png`, `gfxmenu`, each `.pf2`, `set theme=…`, and

@@ -119,54 +119,65 @@
       '';
     };
 
-    # Root filesystem UUID ÃÂ¢ÃÂÃÂ fileSystems."/" in Hosts/Sisyphus/_hardware.nix.
-    # Change both together.
-    rootFsUuid = "ee6c7638-4daf-4f37-aa05-bd6068c113f1";
+    # ── the menu itself ────────────────────────────────────────────────────
+    # Two lines: NixOS (what was last built) and Older versions (going back).
+    #
+    # NixOS's installer also writes a submenu for the default profile and one
+    # for every profile under system-profiles/, wanted or not, and has no option
+    # for it. On this disk that was four lines for one system: "All
+    # configurations" (the default profile, which nothing builds here), Profile
+    # 'elektra' (a desktop retired long ago) and Profile 'sisyphus'. rock,
+    # 2026-12-25: "remove the grub extra menus for each system".
+    #
+    # So once it has written the menu, this keeps the one submenu that is this
+    # machine's own history and drops the others. ⛔ Don't drop that one too: it
+    # is how a build that won't start is undone without the USB stick.
+    #
+    # `sisyphus` is the profile system-rebuild builds into (H_PROFILE in
+    # system-rebuild.sh, hosts.py). Until its first build there, on a fresh
+    # install, the history is the default profile's, and that one is kept.
+    #
+    # Nothing here can cost a boot: the new menu replaces NixOS's only if GRUB's
+    # own checker accepts it and the NixOS entry is still in it.
+    tidyMenu = pkgs.writeShellScript "tidy-grub-menu" ''
+      export PATH=${lib.makeBinPath [ pkgs.coreutils pkgs.gawk pkgs.gnugrep pkgs.grub2 ]}
+      menu=''${1:-/boot/grub/grub.cfg}
 
-    # Script to generate GRUB entries for named profiles
-    generateProfileEntries = pkgs.writeShellScript "generate-grub-profiles" ''
-      PROFILES_DIR="/nix/var/nix/profiles/system-profiles"
-      OUTPUT_FILE="/boot/grub/custom-profiles.cfg"
+      keep="NixOS - Profile 'sisyphus'"
+      grep -q "^submenu \"$keep\"" "$menu" || keep="NixOS - All configurations"
 
-      # Create empty file if no profiles exist yet
-      echo "# Auto-generated NixOS profile entries" > "$OUTPUT_FILE"
-      # --class: the theme picks an entry's icon by it (icons/<class>.png),
-      # and an entry with none gets no icon at all.
-      echo 'submenu "NixOS - System Select" --class submenu {' >> "$OUTPUT_FILE"
+      # A submenu ends at the brace that closes it; the entries inside have
+      # braces of their own, so count them. Inside the kept one, "NixOS -
+      # Configuration 512 (2026-12-24 - 26.05.…)" becomes "512   2026-12-24":
+      # the theme's column is too narrow for the long form.
+      if awk -v keep="$keep" '
+        !depth && /^submenu "NixOS - (All configurations|Profile .*)"/ {
+          depth = 1
+          drop = index($0, "submenu \"" keep "\"") != 1
+          if (!drop) print "submenu \"Older versions\" --class submenu {"
+          next
+        }
+        depth && /\{$/  { depth++ }
+        depth && /^\}$/ { depth-- }
+        depth && !drop  { $0 = gensub(/^(menuentry|submenu) "NixOS - Configuration ([0-9]+)([^(]*) \(([0-9-]+) - [^)]*\)"/, "\\1 \"\\2   \\4\\3\"", 1) }
+        !drop           { print }
+        !depth          { drop = 0 }
+        END             { exit depth != 0 }
+      ' "$menu" > "$menu.tidy" \
+        && grep -q '^menuentry "NixOS' "$menu.tidy" \
+        && grub-script-check "$menu.tidy" \
+        && mv "$menu.tidy" "$menu"
+      then :
+      else
+        rm -f "$menu.tidy"
+        echo "note: left the boot menu as NixOS wrote it (Modules/Boot/grub.nix, tidyMenu)" >&2
+      fi
 
-      generate_entry() {
-        local profile_name="$1"
-        local display_name="$2"
-        local profile_path="$PROFILES_DIR/$profile_name"
-
-        if [ -L "$profile_path" ]; then
-          # Resolve symlink to actual store path
-          local real_path=$(readlink -f "$profile_path")
-
-          # Read kernel params
-          local params=""
-          if [ -f "$real_path/kernel-params" ]; then
-            params=$(cat "$real_path/kernel-params")
-          fi
-
-          cat >> "$OUTPUT_FILE" << ENTRY
-  menuentry "$display_name" --class nixos {
-    search --set=nixos --fs-uuid ${rootFsUuid}
-    linux (\$nixos)$real_path/kernel init=$real_path/init $params
-    initrd (\$nixos)$real_path/initrd
-  }
-ENTRY
-        fi
-      }
-
-      generate_entry "sisyphus" "Sisyphus (Niri)"
-      # Sisyphus is the only local boot profile now. Elektra (KDE) and Odysseus
-      # (Hyprland) used to have entries here as well; both are retired, and
-      # Elektra (her machine, once Kit-Kat ÃÂ¢ÃÂÃÂ what the old Elektra's slot became) is separate hardware with its own
-      # GRUB (Modules/Boot/grub-celeste.nix). An entry for a profile nothing
-      # builds any more would only advertise a stale generation.
-
-      echo '}' >> "$OUTPUT_FILE"
+      # What was "System Select" (gone 2026-12-25). GRUB couldn't show it: it
+      # looked for this file on the boot partition, under the path it has on the
+      # running system.
+      rm -f /boot/grub/custom-profiles.cfg
+      exit 0
     '';
 
   in {
@@ -210,18 +221,9 @@ ENTRY
         # ",auto" is the fallback if the firmware's GOP does not offer it.
         gfxmodeEfi = "2560x1080,auto";
 
-        # Include the generated profile entries
-        extraConfig = ''
-          if [ -f /boot/grub/custom-profiles.cfg ]; then
-            source /boot/grub/custom-profiles.cfg
-          fi
-        '';
+        # Runs right after the installer has written grub.cfg.
+        extraInstallCommands = "${tidyMenu}\n";
       };
-
-      # Generate profile entries on system activation
-      system.activationScripts.generateGrubProfiles = lib.stringAfter [ "etc" ] ''
-        ${generateProfileEntries}
-      '';
 
       # No `environment.systemPackages = [ pkgs.os-prober ]`: with useOSProber on,
       # nixpkgs' grub module puts os-prober (and busybox) on install-grub's own
