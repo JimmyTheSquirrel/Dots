@@ -143,7 +143,7 @@ Resources/                # static files the modules reference:
                           #   Wolf-Bridge/ (Sisyphus), Rainglass/ (rain shader + its Quickshell
                           #     program + Rainlock's lock.qml + greeter/ (the SDDM theme)
                           #     + grub/ (theme.txt and the committed still background;
-                          #       contents/, the menu Sisyphus boots)
+                          #       constellation/, the menu Sisyphus boots; contents/)
                           #     + the WebGL preview page it was tuned on),
                           #   Scripts/ (deploy-tools + lib/ui.sh),
                           #   Rebuild/ (system-rebuild's full-screen app, Python + Textual,
