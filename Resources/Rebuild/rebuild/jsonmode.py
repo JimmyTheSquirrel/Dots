@@ -11,7 +11,7 @@ whose "ev" says what it is, so the panel reads it a line at a time.
   generations <Host>            its generations, newest first
   bootgen <Host> <N>            boot generation N next time
   reboot <Host>
-  stream wolf|sunshine          which game-streaming server runs (Sisyphus)
+  stream wolf|sunshine on|off   start or stop a streaming server (Sisyphus)
   gc [Host] · sync · update · check · books · reset    the maintenance jobs
   stop                          stop the running job (refused mid-activation)
 
@@ -335,13 +335,14 @@ async def v_reboot(sink: JsonSink, name: str) -> bool:
     return ok
 
 
-async def v_stream(sink: JsonSink, to: str) -> bool:
-    if to not in ("wolf", "sunshine"):
-        raise SystemExit("stream takes wolf or sunshine")
+async def v_stream(sink: JsonSink, which: str = "", to: str = "") -> bool:
+    if which not in ("wolf", "sunshine") or to not in ("on", "off"):
+        raise SystemExit("stream takes wolf or sunshine, then on or off")
+    on, name = to == "on", which.title()
     sink.who = {"user": os.environ.get("USER", ""), "host": H.THIS.name if H.THIS else ""}
-    emit("start", job="stream", host=sink.who["host"], title=f"Switching to {to.title()}")
-    ok = await C.switch_stream(sink, to)
-    emit("end", ok=ok, title=f"{to.title()} is streaming" if ok else "The switch didn't finish",
+    emit("start", job="stream", host=sink.who["host"], title=f"{'Starting' if on else 'Stopping'} {name}")
+    ok = await C.set_stream(sink, which, on)
+    emit("end", ok=ok, title=f"{name} is {to}" if ok else f"{name} didn't {'start' if on else 'stop'}",
          stream=await C.stream())
     return ok
 

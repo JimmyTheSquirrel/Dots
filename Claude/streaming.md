@@ -4,40 +4,43 @@
 
 Sisyphus is the game streaming host, reachable remotely via **Tailscale** and streamed to an Android phone or the TV (via the Eclipse Pi) using **Moonlight**.
 
-**Wolf is the live streaming host** (`Modules/Gaming/wolf.nix`, auto-starts, see `Claude/wolf.md`). **Sunshine** (this doc) stays installed as the fallback with `autoStart = false`. On the default ports the two collide, so only one can run at a time.
+**Two servers, both always on** (since 2026-12-25): **Wolf** (`Claude/wolf.md`) streams games
+to the TV, each on a screen of its own; **Sunshine** (this doc) streams Sisyphus's **real
+desktop** to rock's phone. Sunshine is on base port **48989** to stay clear of Wolf's
+47989, so in Moonlight it is added by hand as **`100.70.29.3:48989`** — Wolf stays the
+plain address. Each has its own switch in `system-rebuild`'s Control page and the panel.
+⚠️ `services.sunshine.settings.port` is **not** how the port is set;
+`Modules/Gaming/sunshine.nix` explains why.
 
-> 📌 **Corrected 2026-10-05.** "They bind the same ports" is only true on stock settings.
-> Measured against a live Wolf, the overlap is **four** ports (TCP 47984/47989/48010 +
-> UDP 47999); Wolf never binds 47998, 48000 or 47990. Sunshine's `port` is a single
-> *base* with everything else offset from it, so `port = 48989` removes the overlap and
-> **both can run at once** — Moonlight takes a manual `host:port` and learns the HTTPS
-> port from `serverinfo`. Offset Sunshine, never Wolf, so already-paired clients keep
-> working. Wanted for *Moonlight into Sisyphus's real desktop* — **not yet built**, see
-> `Claude/next-up.md`. ⚠️ `services.sunshine.settings.port` is **not** the way to do it;
-> `Modules/Gaming/sunshine.nix` explains why.
+⚠️ **Not yet run on Sisyphus.** Tested off it: the locked Sunshine (2026.914) starts and
+answers on 48989 while Wolf's ports are held. To find out: whether the stuck mouse (below)
+comes back, and whether the picture survives the screens switching off. After a few
+minutes idle the phone meets Rainlock first, so the password is typed from there.
+⚠️ Steam open on the desktop **and** in Wolf share one library — one at a time.
 
 **Modules (Sisyphus only):**
-- `Modules/Gaming/wolf.nix`: Wolf, the live host
-- `Modules/Gaming/sunshine.nix`: Sunshine user service, the fallback
+- `Modules/Gaming/wolf.nix`: Wolf, games on the TV
+- `Modules/Gaming/sunshine.nix`: Sunshine user service, the desktop on the phone
 - `Modules/Core/tailscale.nix`: Tailscale VPN. **Enable only; no auth key.** The module is just `services.tailscale` (enable + `openFirewall`, which opens UDP 41641) and trusting `tailscale0`. Joining is `sudo tailscale up` by hand, except on the Apollo installer ISO and the marsbar node, which read a key from elsewhere.
 
 `moonlight-qt` is in `base.nix`, so every host that imports `base.nix` has it.
 
 ## Sunshine
 
-- Runs as a **user service** with **`autoStart = false`** (since 2026-09-28, when Wolf took over). To use it: stop Wolf first, then `systemctl --user start sunshine`
+- Runs as a **user service**, started with the session (`autoStart = true`, 2026-12-25)
 - `hardware.uinput.enable = true` — allows Sunshine to send virtual input to Linux
-- `openFirewall = true` + `trustedInterfaces = [ "tailscale0" ]` — reachable over Tailscale without extra firewall rules
+- its own ports opened by hand (`openFirewall` opens the 47989 set) + `trustedInterfaces = [ "tailscale0" ]` — reachable over Tailscale without extra firewall rules
 
-**Web UI:** `https://localhost:47990` (self-signed cert, accept warning) — set credentials on first run
+**Web UI:** `https://localhost:48990` (self-signed cert, accept warning) — set credentials on first run
 
 **Display selection** (Sunshine web UI → Configuration → Audio/Video → Display Number):
 - `card1-DP-2` — 2560x1080 @ 144Hz (primary ultrawide)
 - `card1-HDMI-A-1` — 1920x1080 @ 60Hz (secondary, better for phone streaming)
 
-**`sunshine.conf` seeded** via home-manager activation. Initial write happens when the file is empty/missing; web UI changes survive rebuilds — EXCEPT three values that are **always patched**:
+**`sunshine.conf` seeded** via home-manager activation. Initial write happens when the file is empty/missing; web UI changes survive rebuilds — EXCEPT four values that are **always patched**:
+- `port = 48989` — clear of Wolf.
 - `hevc_mode = 2` — advertise HEVC Main. **Changed from `1` (H.264-only) on 2026-09-27.**
-- `output_name = HDMI-A-1` — the 1080p monitor. Always enforced so streaming targets it.
+- `output_name = HDMI-A-1` — the 1080p monitor. Always enforced so streaming targets it. ⭐ rock's choice, reconfirmed 2026-12-25: streaming the ultrawide's shape made it choppy. Don't move it to DP-2. Only what is on that screen shows on the phone.
 - `capture = wlr` — force the wlroots capture backend. Always enforced (see below).
 
 ### ✅ HEVC is the correct codec here — H.264 was costing a LOT
@@ -148,7 +151,7 @@ are sed-enforced by `Modules/Gaming/sunshine.nix`.
 
 ## Moonlight Setup (Android)
 
-- Add PC manually by Tailscale IP (mDNS auto-discovery doesn't work over Tailscale tunnels)
+- Add PC manually by Tailscale IP: `100.70.29.3` is Wolf, `100.70.29.3:48989` the desktop (mDNS auto-discovery doesn't work over Tailscale tunnels, and Sunshine isn't announced)
 - Pairing: Moonlight shows PIN on phone → enter it in Sunshine web UI → paired permanently
 - DualSense: pair to Android via Bluetooth, Sunshine translates inputs to uinput on PC side
 - Recommended settings: 1080p, 10–20 Mbps bitrate, 30fps (half bandwidth of 60fps), H.265 enabled
@@ -209,7 +212,7 @@ engine, so it needs the full Qt env that `bootstrap_moonlight-qt.sh` normally se
 `HOME=$ADDON_PROFILE_PATH/moonlight-home`). With `QT_QPA_PLATFORM=offscreen` it needs no DRM, so **Kodi
 can keep running**. Then submit the same PIN to the host:
 ```bash
-curl -sk -u 'USER:PASS' -X POST https://localhost:47990/api/pin \
+curl -sk -u 'USER:PASS' -X POST https://localhost:48990/api/pin \
   -H 'Content-Type: application/json' -d '{"pin":"4721","name":"Eclipse-TV"}'
 ```
 Confirm with `GET /api/clients/list`. Missing `QT_PLUGIN_PATH` produces
@@ -319,8 +322,10 @@ systemctl --user stop sunshine                                  # the only thing
 ```
 
 ⚠️ **Restarting Sunshine does NOT help** — the devices are recreated at startup. Only stopping it
-works. Sunshine only needs to be running when you actually want to stream; leaving it up idle
-costs you the desktop pointer.
+works. Sunshine runs all the time since 2026-12-25, on a newer build (2026.914) that still
+creates the device at startup but hasn't been tried on the desktop. **If the pointer sticks:**
+the Sunshine switch on the rebuild panel's Control page; if it keeps happening, `autoStart`
+back to `false` in `Modules/Gaming/sunshine.nix`.
 
 ### ⚠️ Only Cult of the Lamb has a niri output rule
 

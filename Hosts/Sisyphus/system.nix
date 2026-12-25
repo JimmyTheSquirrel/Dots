@@ -44,9 +44,8 @@
       self.nixosModules.discord
       self.nixosModules.tailscale
       self.nixosModules.sunshine
-      # Wolf is the live Moonlight host and autostarts. Sunshine stays installed
-      # with autoStart = false — the two bind the same Moonlight ports, so at most
-      # one may run. See Modules/Gaming/wolf.nix.
+      # Two Moonlight hosts, both always on: Wolf is games on the TV, Sunshine is
+      # this desktop on rock's phone, moved to port 48989 to stay clear of Wolf.
       self.nixosModules.wolf
       self.nixosModules.rpcs3
       # Battle.net under Proton with no Steam client in the loop (umu-run).

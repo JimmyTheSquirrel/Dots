@@ -236,8 +236,7 @@ a phantom **`seat9`** and strip `uaccess`. ⚠️ **Never trim them to just the
 uinput/uhid access lines.** Nothing niri-specific is needed on top — it works below
 the compositor.
 
-⚠️ **Wolf and Sunshine cannot both run** — identical Moonlight ports. `autoStart` is
-`false`; swap between them. **Eclipse needs no changes at all** (it's the client).
+Wolf and Sunshine both run since 2026-12-25, on different ports. **Eclipse needs no changes at all** (it's the client).
 
 Resume steps, config decisions and open risks: `memory/wolf-trial-multisession-streaming.md`.
 
@@ -383,7 +382,7 @@ there in detail.
 - **Stray needs a niri output rule.** It opened on DP-2 while Sunshine captured HDMI-A-1,
   so the TV showed the desktop. `app_id` is a clean `steam_app_1332010`. *Obsoleted by
   item 7 if that gets built.*
-- **Don't leave Sunshine running when not streaming.** It holds a virtual **absolute**
+- **Sunshine runs all the time since 2026-12-25 — watch the mouse.** It holds a virtual **absolute**
   pointer mapped to the captured output, which pins the desktop cursor to that monitor.
   Restarting Sunshine does NOT clear it — only stopping it does.
 - **Untested: does gamepad B quit Moonlight at the root PC list?** The QML has
@@ -402,35 +401,23 @@ there in detail.
   `XBMCAddon::RetardedAsyncCallbackHandler::~RetardedAsyncCallbackHandler()`, racing
   Jellyfin's service thread as it exited. `ExecStopPost` is still worth adding.
 
-### ⭐ Open — Moonlight into Sisyphus's real desktop (added 2026-10-05)
+### Moonlight into Sisyphus's real desktop — built 2026-12-25, not yet run there
 
-Rock wants to reach Sisyphus's actual desktop from his phone. **~90% is already written:**
-Sunshine captures the real seat (`capture = wlr`, `output_name` force-enforced each
-activation), and `sunshine_state.json` already holds five paired clients including his
-phone. It is simply never started.
+Sunshine runs beside Wolf on base port 48989, showing **HDMI-A-1** (`Claude/streaming.md`).
+rock's call, over the DP-2 this note used to suggest: the ultrawide's shape made the stream
+choppy. After the rebuild **and a reboot**, on the phone: add `100.70.29.3:48989`, pair at
+`https://localhost:48990`, then watch for the mouse sticking to the top monitor.
 
-- **Run it on base port `48989`** so it coexists with Wolf instead of replacing it — the
-  overlap is only four ports. See the corrected note in `Claude/wolf.md`.
-- ⚠️ **Do not set `services.sunshine.settings.port`** — it makes the nixpkgs module feed
-  Sunshine a `/nix/store` config and ignore `~/.config/sunshine/sunshine.conf`, orphaning
-  the `output_name`/`capture`/`hevc_mode` enforcement. Add an `enforce port 48989` line.
-- **Capture DP-2, not HDMI-A-1.** HDMI-A-1 is the mostly-empty 1080p secondary; DP-2 is
-  the 2560x1080 primary where he works. Bonus: the absolute-pointer trap maps to the
-  *captured* output, so capturing DP-2 pins the stray cursor to a monitor already in use.
-- Rock wants to pick the screen at connect time. `output_name` is global, not per-app, so
-  that needs either two instances (two pairings per device) or a dashboard toggle that
-  flips it and restarts — the latter reuses the existing `wolf-bridge` pattern.
-- Clean up while there: `Modules/Desktop/niri.nix` (~918) has an unconditional
-  `^steam_app_` → `open-on-output "HDMI-A-1"` rule that is obsolete under Wolf and becomes
-  actively wrong if capture moves to DP-2. And `wolf.nix`'s `allowedUDPPorts` lists 47998
-  and 48000, which Wolf never binds.
+- Still open: rock once wanted to pick the screen at connect time. `output_name` is global,
+  not per-app, so that needs two instances or a toggle that flips it and restarts.
+- `wolf.nix`'s `allowedUDPPorts` lists 47998 and 48000, which Wolf never binds.
 
 ---
 
 ## Wolf: make `/etc/wolf` declarative (deferred 2026-09-29)
 
 Wolf stopped being a trial — it auto-starts and is now **the** streaming host,
-Sunshine is demoted to fallback. But its whole configuration is imperative state
+with Sunshine beside it for the desktop. But its whole configuration is imperative state
 that Docker created, outside Nix. A wipe loses all of it, and none of it is
 rediscoverable without repeating a long debugging session. See `Claude/wolf.md`.
 

@@ -4,8 +4,8 @@
   # ============================================================
   # Added 2026-09-28 as a trial against Sunshine; proven end-to-end the same day
   # and now the LIVE streaming host — it auto-starts (autoStart at the bottom),
-  # while Modules/Gaming/sunshine.nix stays installed with autoStart = false as
-  # the fallback. Read Claude/streaming.md and Claude/wolf.md first.
+  # with Modules/Gaming/sunshine.nix beside it for the desktop itself.
+  # Read Claude/streaming.md and Claude/wolf.md first.
   #
   # WHY: Sunshine *captures an existing output*, so a stream necessarily occupies
   # a real monitor and shares the desktop's single input focus — someone playing
@@ -14,25 +14,17 @@
   # its own virtual input devices, inside containers. That removes the need for
   # the EDID-injection + multi-seat design in Claude/next-up.md item 7 entirely.
   #
-  # ⚠️ WOLF AND SUNSHINE CANNOT RUN AT THE SAME TIME *ON THE DEFAULT PORTS*.
-  # Both implement the Moonlight protocol, so on stock settings they collide and
-  # whichever starts second fails to bind. Wolf now DOES auto-start (see autoStart
-  # at the bottom of this file), which is only safe because
-  # Modules/Gaming/sunshine.nix has autoStart = false — a matched pair, never set
-  # both true while they share a port base.
+  # WOLF AND SUNSHINE BOTH RUN (since 2026-12-25), on different ports. Both
+  # implement the Moonlight protocol, so on stock settings they collide and
+  # whichever starts second fails to bind. Measured 2026-10-05 with `ss -tlnp`/
+  # `-ulnp` against a running Wolf: it binds TCP 47984, 47989, 48010 and UDP
+  # 47999, 48100, 48200. It does NOT bind 47998, 48000 or 47990 — so the 47998
+  # and 48000 entries in allowedUDPPorts below are dead weight.
   #
-  # Measured 2026-10-05 with `ss -tlnp`/`-ulnp` against a running Wolf, because the
-  # list above was partly wrong: Wolf actually binds TCP 47984, 47989, 48010 and
-  # UDP 47999, 48100, 48200. It does NOT bind 47998, 48000 or 47990 — so the
-  # 47998 and 48000 entries in allowedUDPPorts below are dead weight. The real
-  # overlap with Sunshine is four ports: TCP 47984/47989/48010 + UDP 47999.
-  #
-  # Sunshine's `port` is a single BASE and everything else is an offset from it,
-  # so moving Sunshine to 48989 removes the overlap entirely and both can run at
-  # once (Moonlight takes a manual host:port and learns the HTTPS port from
-  # serverinfo). Offset SUNSHINE, not Wolf: Wolf keeps the defaults that every
-  # already-paired client — including the TV box's one-tap tile, whose host/game
-  # ids are positional indices — is pointed at. Not yet done; see Claude/wolf.md.
+  # Sunshine is the one that moved (base port 48989, Modules/Gaming/sunshine.nix).
+  # ⚠️ Keep it that way round: Wolf has the defaults that every already-paired
+  # client — including the TV box's one-tap tile, whose host/game ids are
+  # positional indices — is pointed at.
   #
   # ⚠️ DOCKER, NOT PODMAN — deliberate divergence from Asgard.
   # `virtualisation.oci-containers.backend` is "podman" in Modules/Server/default.nix,
@@ -631,10 +623,8 @@
 
       # Starts on boot, so the TV box is always ready without touching the PC.
       #
-      # Changed false → true on 2026-09-28 once Wolf was proven end-to-end. This
-      # is only safe because `Modules/Gaming/sunshine.nix` now has `autoStart = false`
-      # — the two CANNOT both run (identical Moonlight ports). Those two
-      # settings are a matched pair: never set both true.
+      # Changed false → true on 2026-09-28 once Wolf was proven end-to-end.
+      # Sunshine starts too, on its own ports (see the top of this file).
       autoStart = true;
     };
 

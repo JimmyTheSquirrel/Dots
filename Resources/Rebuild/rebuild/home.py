@@ -839,13 +839,14 @@ class HomeScreen(Screen):
                     keys(("w", "open the picker")), Text("")]
         s = self.ctl.get("stream")
         if s:
-            on = s.get("on")
-            v = {"wolf": Text.assemble(("Wolf", FG), (" · true 4K", DIM)),
-                 "sunshine": Text.assemble(("Sunshine", FG), (" · ready", DIM)),
-                 "both": Text("both running — they share ports", ORANGE),
-                 "off": Text("neither is running", DIM)}[on]
-            out += [Text.assemble(("▶  ", f"bold {DIM}"), (f"{'Streaming':<13}", f"bold {FG}"), v),
-                    keys(("t", "Wolf ⇄ Sunshine · asks your password")), Text("")]
+            for name, key, about, note in (("Wolf", "T", "games on the TV", " · asks your password"),
+                                           ("Sunshine", "t", "this desktop, on your phone", "")):
+                if not s.get(name.lower()):
+                    continue
+                on = s.get("on") in (name.lower(), "both")
+                out += [Text.assemble(("▶  ", f"bold {DIM}"), (f"{name:<13}", f"bold {FG}"),
+                                      ("on" if on else "off", FG if on else DIM), (f" · {about}", DIM)),
+                        keys((key, f"{'off' if on else 'on'}{note}")), Text("")]
         if not out:
             out.append(Text("Nothing to control on this machine.", DIM))
         else:
@@ -1309,9 +1310,10 @@ class HomeScreen(Screen):
             self.run_quiet(argv)
         elif key == "w" and self.ctl.get("wallpaper"):
             self.run_quiet(["skwd-wall-v2"], detach=True)
-        elif key == "t" and self.ctl.get("stream"):
-            to = "sunshine" if self.ctl["stream"].get("on") in ("wolf", "both") else "wolf"
-            self.switch_stream(to)
+        elif key in ("t", "T") and self.ctl.get("stream"):
+            which, s = {"t": "sunshine", "T": "wolf"}[key], self.ctl["stream"]
+            if s.get(which):
+                self.set_stream(which, s.get("on") not in (which, "both"))
 
     def maint_key(self, key: str) -> None:
         repo = bool(self.app.repo.path)
@@ -1391,8 +1393,8 @@ class HomeScreen(Screen):
                                                                    (f" comes up the next time {h.name} starts", DIM)),
                     ("⏎", "set it"), "cancel")
         if kind == "stream":
-            return ("Switch streaming", Text.assemble((f"{f.title}", f"bold {FG}"), (" · the other one stops", DIM)),
-                    ("⏎", "switch"), "cancel")
+            return ("Streaming", Text.assemble((f"{f.title}", f"bold {FG}"), (" · until the next boot", DIM)),
+                    ("⏎", "go ahead"), "cancel")
         # A config-only change counts too, or this confirmation says "0 changes"
         # about a switch that does plenty (deploy.py's rebuilt()).
         n = sum(rv.counts.values()) if rv else 0
@@ -1586,10 +1588,11 @@ class HomeScreen(Screen):
         self.redraw()
 
     @work(group="side")
-    async def switch_stream(self, to: str) -> None:
-        f = Flow(H.THIS or H.HOSTS[0], mode="switch", title=f"{to.title()} starts")
+    async def set_stream(self, which: str, on: bool) -> None:
+        name = which.title()
+        f = Flow(H.THIS or H.HOSTS[0], mode="switch", title=f"{name} {'starts' if on else 'stops'}")
         f.job = "stream"                                       # type: ignore[attr-defined]
-        ok = await C.switch_stream(TuiSink(self, f), to)
-        self.toast(f"{to.title()} is streaming" if ok else "The switch didn't finish")
+        ok = await C.set_stream(TuiSink(self, f), which, on)
+        self.toast(f"{name} is {'on' if on else 'off'}" if ok else f"{name} didn't {'start' if on else 'stop'}")
         self.ctl = await C.status()
         self.redraw()
