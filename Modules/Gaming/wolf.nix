@@ -245,10 +245,19 @@
     # cannot hurt the card (measured under load: 70 °C junction against a
     # 110-115 °C throttle point, cooler than review samples). But it also holds
     # max clocks at IDLE, which wastes power and spins fans for nothing — hence
-    # this is scoped to when a game session is actually running rather than
-    # being set permanently.
+    # this is scoped to when a GAME is actually running rather than being set
+    # permanently.
+    #
+    # A game, not a session (2026-12-25). It used to be held for as long as any
+    # Wolf app container existed, and WolfSteam_ is Big Picture itself — so
+    # sitting in the menu, or a session nobody ended, ran the card flat out.
+    #
+    # ⚠️ GameMode writes the same knob for games on the desktop
+    # (amd_performance_level in Modules/Gaming/steam.nix). So this only ever
+    # undoes its OWN `high`. It used to write `auto` whenever no session was
+    # open, which took GameMode's away again within 15 s.
     systemd.services.wolf-gpu-perf = {
-      description = "Force high GPU clocks while a Wolf game session runs";
+      description = "Force high GPU clocks while a game runs in a Wolf session";
       after = [ "docker.service" ];
       wantedBy = [ "multi-user.target" ];
       path = [ pkgs.docker ];
@@ -274,23 +283,49 @@
           exec sleep infinity
         fi
 
-        want=auto
+        # Is Steam in a container running a game? Steam starts every game, Proton
+        # or native or a non-Steam shortcut, as `reaper SteamLaunch AppId=<n> --
+        # ...`, so look for that argument on its own. The cgroup is what tells
+        # Wolf's Steam from the desktop's: both are visible in /proc here.
+        steam_game() {
+          for f in $(grep -lszxE 'AppId=[0-9]+' /proc/[0-9]*/cmdline || true); do
+            if grep -qs docker "''${f%/cmdline}/cgroup"; then return 0; fi
+          done
+          return 1
+        }
+
+        # App containers are WolfSteam_<uuid>, WolfRetroarch_<uuid>, ... The menu
+        # is Wolf-UI_<uuid>, and its hyphen means it never matches. Steam's needs
+        # a game running in it; any other app is the game.
+        game_running() {
+          apps=$(docker ps --format '{{.Names}}' 2>/dev/null | grep -E '^Wolf[A-Za-z]+_' || true)
+          if [ -z "$apps" ]; then return 1; fi
+          if echo "$apps" | grep -qv '^WolfSteam_'; then return 0; fi
+          steam_game
+        }
+
+        # What the level was before this raised it; empty while it hasn't.
+        before=""
+        release() {
+          if [ -n "$before" ]; then
+            echo "$before" > "$LEVEL" && echo "GPU perf level: high -> $before"
+            before=""
+          fi
+        }
+        trap release EXIT
+        trap 'exit 0' TERM INT
+
         while :; do
-          # A Wolf *game* container means a session is live: those are named
-          # WolfSteam_<uuid>, WolfRetroarch_<uuid>, ... The menu container is
-          # Wolf-UI_<uuid>, and the hyphen means it can never match
-          # ^Wolf[A-Za-z]+_ — so the menu alone correctly leaves clocks on auto.
-          if docker ps --format '{{.Names}}' 2>/dev/null | grep -qE '^Wolf[A-Za-z]+_'; then
-            want=high
+          if game_running; then
+            cur=$(cat "$LEVEL" 2>/dev/null || echo unknown)
+            if [ "$cur" != high ] && echo high > "$LEVEL"; then
+              echo "GPU perf level: $cur -> high"
+              before=$cur
+            fi
           else
-            want=auto
+            release
           fi
-          cur=$(cat "$LEVEL" 2>/dev/null || echo unknown)
-          if [ "$cur" != "$want" ]; then
-            echo "$want" > "$LEVEL" 2>/dev/null \
-              && echo "GPU perf level: $cur -> $want"
-          fi
-          sleep 15
+          sleep 5
         done
       '';
     };

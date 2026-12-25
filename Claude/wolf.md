@@ -513,6 +513,12 @@ info:    Buffer size:     1920x1080
 `showperfoverlay=true`. Rationale: ~75 Mbps of video after Moonlight's ~25 % FEC
 reserve; 60 Mbps ran with zero loss so there's headroom, and 100 Mbps is ~half
 the repeater's 196 Mbps 5 GHz link rate.
+⭐ **Proposed 2026-12-25: 1440p end to end** (rock: the resolutions "are just off
+sometimes" and the card works too hard). Moonlight on the TV at 2560x1440 @ 60, ~40 Mbps,
+and each game set to 2560x1440 from inside the stream. Wolf's screen follows Moonlight, but
+nothing makes a game follow Wolf's screen: it keeps its own saved setting. The Eclipse
+panel shows the stream's resolution, so compare that with the game's video settings.
+Hand settings on the Pi and in each game, not in Nix.
 ⚠️ **Open question:** the 4K choppiness may be GPU-bound, not bitrate-bound — the
 GPU already peaked at 87 % while rendering only 1080p. The perf overlay settles
 it: 60 fps but soft = bitrate; sub-60 fps = GPU, so lower in-game settings.
@@ -539,10 +545,26 @@ Packet loss was **zero throughout** the choppy period, so more bandwidth would
 have achieved nothing. **Check `pp_dpm_sclk` before touching bitrate.**
 
 Automated by `systemd.services.wolf-gpu-perf` in `Modules/Gaming/wolf.nix`: sets `high`
-while a `Wolf<App>_<uuid>` container runs, reverts to `auto` otherwise (the menu
-container `Wolf-UI_<uuid>` has a hyphen and deliberately doesn't match). Verified
-in the journal: `GPU perf level: high -> auto`. Scoped to sessions because
-`high` also pins max clocks at **idle**, wasting power and spinning fans.
+while a **game** runs in a Wolf session and puts back what was there before when it ends.
+`high` also pins max clocks at **idle**, wasting power and spinning fans, so until
+2026-12-25 the fault was that it was held for the whole *session*: `WolfSteam_<uuid>` is
+Big Picture itself, so the menu, or a session nobody ended, ran the card flat out.
+Now Steam's container counts only while a process in it carries Steam's own
+`AppId=<n>` argument (`reaper SteamLaunch AppId=…`, told from the desktop's Steam by a
+`docker` cgroup); any other `Wolf<App>_` container is itself the game, and `Wolf-UI_`
+never matches. Checked every 5 s. ⚠️ **Not yet run on Sisyphus** — tested against a
+stand-in `/proc`. To check, with a game streaming and again back in Big Picture:
+
+```bash
+journalctl -u wolf-gpu-perf -b | tail          # auto -> high, then high -> auto
+```
+
+If it never goes `high` with a game running, `AppId=` is not where expected:
+`grep -lszxE 'AppId=[0-9]+' /proc/[0-9]*/cmdline` should list the game's processes.
+
+⚠️ **GameMode writes the same knob** for desktop games (`Modules/Gaming/steam.nix`). The
+old loop wrote `auto` every 15 s whenever no session was open, so it undid GameMode's
+`high` on the desktop; it now only ever undoes its own.
 
 ⚠️ It resolves the card by finding whoever owns `renderD128` — card0/card1
 enumeration is **not stable across boots**, so never hardcode it.
