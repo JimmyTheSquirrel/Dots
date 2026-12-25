@@ -100,6 +100,9 @@
       magick -size 8x8 xc:none PNG32:$out/sel_c.png
     '';
 
+    # The splash's constellation over a sky of stars: what Sisyphus boots.
+    constellation-grub-theme = import ./_grub-constellation.nix { inherit pkgs lib; };
+
     yorha-grub-theme = pkgs.stdenvNoCC.mkDerivation {
       name = "yorha-grub-theme";
       src = pkgs.fetchFromGitHub {
@@ -124,7 +127,7 @@
 
   in {
     options.my.grub.theme = lib.mkOption {
-      type = lib.types.enum [ "yorha" "rainglass" "contents" ];
+      type = lib.types.enum [ "yorha" "rainglass" "contents" "constellation" ];
       default = "yorha";
       description = ''
         Which theme the GRUB menu wears. "rainglass" is the rain on the glass,
@@ -134,6 +137,8 @@
         "yorha" is the NieR: Automata theme this machine booted with before.
         "contents" is black and left-aligned like a book's contents page, the
         name in Anurati over the entries in Orbitron; it has no picture.
+        "constellation" is that column beside the boot splash's seven stars,
+        large in a sky of small ones, to go with my.plymouth.theme.
       '';
     };
 
@@ -154,8 +159,17 @@
         theme = {
           rainglass = rainglass-grub-theme;
           contents = contents-grub-theme;
+          constellation = constellation-grub-theme;
           yorha = yorha-grub-theme;
         }.${config.my.grub.theme};
+
+        # What GRUB shows from Enter until the kernel draws something. NixOS's
+        # default is a grey picture with its logo, which cut in between the
+        # menu and the splash; here it is the menu's own sky without the words.
+        splashImage = lib.mkIf (config.my.grub.theme == "constellation")
+          "${constellation-grub-theme}/sky.png";
+        splashMode = lib.mkIf (config.my.grub.theme == "constellation") "stretch";
+        backgroundColor = lib.mkIf (config.my.grub.theme == "constellation") "#000000";
 
         # DP-2's own size first, which is what the themes are laid out at:
         # left to the firmware ("auto"), it may hand GRUB a smaller mode, and

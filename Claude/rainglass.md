@@ -806,7 +806,8 @@ appear, because there is no SDDM to ask.
 
 > **Not what Sisyphus boots since 2026-12-15.** rock picked the black
 > *contents page* (`my.grub.theme = "contents"`) to follow the new
-> constellation splash; both are in `Claude/architecture.md` → GRUB themes /
+> constellation splash, and since 2026-12-25 it is the *constellation* menu
+> (`"constellation"`); all of them are in `Claude/architecture.md` → GRUB themes /
 > Plymouth. This theme stays one word away, and everything below still holds
 > for it.
 

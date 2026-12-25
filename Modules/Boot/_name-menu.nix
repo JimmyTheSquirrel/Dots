@@ -3,8 +3,8 @@
 #
 #   Version 512 - Sisyphus
 #   Older versions
-#     Version 511 - Sisyphus   20 Nov 2026
-#     Version 12 - Elektra   1 Apr 2026
+#     Version 511 - Sisyphus
+#     Version 12 - Elektra
 #
 # NixOS's own installer calls the first line "NixOS" whatever it is, then writes
 # a submenu for the default profile and one for every profile on the disk. So a
@@ -18,7 +18,8 @@
 #     /nix/store/…-nixos-system-<name>-26.05…), never from the profile's name or
 #     from the machine this runs on. That is what makes it true.
 #   - The submenus become ONE list, newest first, ten at most, without the
-#     system already on the first line.
+#     system already on the first line. No dates (rock: "Just the version
+#     number and the system"); the order says which is newer.
 #   - Anything else in the menu (os-prober's Windows, say) is left as it is.
 #
 # ⚠ Both GRUB modules use it, Sisyphus's and Elektra's: the menu is written by
@@ -47,7 +48,6 @@ let
         if (match(L[a], /init=(\/nix\/store\/[^\/ ]+-nixos-system-(.+)-[0-9][0-9]\.[0-9][0-9][^\/ ]*)\/init/, m)) { NAME = m[2]; return m[1] }
       NAME = "NixOS"; return ""
     }
-    function day(d,   p) { split(d, p, "-"); return (p[3] + 0) " " substr("JanFebMarAprMayJunJulAugSepOctNovDec", p[2] * 3 - 2, 3) " " p[1] }
     # Line i with the title between its first quotes replaced.
     function titled(i, title,   q) { q = index(L[i], "\""); return substr(L[i], 1, q) title substr(L[i], q + index(substr(L[i], q + 1), "\"")) }
 
@@ -93,7 +93,7 @@ let
                 # A version with specialisations is a submenu of its own; what
                 # follows the number there (" - Default") is kept.
                 if (match(L[l], /"NixOS - Configuration [0-9]+( - [^"(]*[^"( ])?( \([^"]*\))?"/, m))
-                  print titled(l, "Version " num[k] " - " name[k] m[1] (m[2] == "" ? "" : "   " day(date[k])))
+                  print titled(l, "Version " num[k] " - " name[k] m[1])
                 else print L[l]
               }
             }

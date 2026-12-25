@@ -41,14 +41,12 @@
 
         # Upstream gives the menu no width, and GRUB then cuts every line at the
         # length of the words "Typical OS": hers read "NixOS - All c". The
-        # ticket's two ends take 340 px and the text gets the rest, enough for
-        # "Version 512 - Sisyphus   24 Dec 2026". No icon column either: the
+        # ticket's two ends take about 370 px and the text gets the rest,
+        # enough for "Version 1234 - Sisyphus". No icon column either: the
         # theme has no NixOS icon, so it was 70 px of nothing.
         substituteInPlace $out/share/grub/themes/CelesteGRUB/theme.txt \
-          --replace-fail "  left = 48
-          top = 150" "  left = 16
-          top = 150
-          width = 790" \
+          --replace-fail "  top = 150" "  top = 150
+          width = 640" \
           --replace-fail "icon_width = 64" "icon_width = 0" \
           --replace-fail "item_icon_space = 6" "item_icon_space = 0"
         runHook postInstall

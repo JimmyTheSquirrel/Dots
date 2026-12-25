@@ -9,26 +9,14 @@
     # pictures it moves and the header that tells it where they go, both from
     # the numbers below, so the figure is defined once.
     #
-    # Offsets from the middle of the screen, in real pixels (the page drew the
-    # figure at half size on a 1280 x 540 frame; these are its numbers doubled).
-    stars = [
-      { x = -184; y = -16;  r = 4.4; }
-      { x = -112; y = -112; r = 6.0; }
-      { x = -32;  y = -68;  r = 4.8; }
-      { x = 24;   y = -156; r = 6.8; }
-      { x = 108;  y = -124; r = 4.4; }
-      { x = 144;  y = -36;  r = 5.6; }
-      { x = 204;  y = -68;  r = 4.0; }
-    ];
-    # Which two stars each line joins, in the order they start drawing.
-    links = [ [ 0 1 ] [ 1 2 ] [ 2 3 ] [ 3 4 ] [ 4 5 ] [ 5 6 ] [ 2 5 ] ];
+    # The figure itself is in ./_constellation.nix, shared with the GRUB menu.
+    # Here its offsets are from the middle of the screen.
+    inherit (import ./_constellation.nix) stars links starColour lineColour;
     pad = 3;        # the margin round each line's picture
     nameDy = 231;   # the name's centre, below the middle of the screen
     barDy = 266;    # the loading bar under the name, its centre
     barW = 240;     # and its full width
     lightW = 110;   # the light that runs along it, soft at both ends
-    starColour = "#f1f6fa";
-    lineColour = "#cfe6f3";   # at 0.6 opacity
     nameColour = "#b9c3cb";
 
     abs = n: if n < 0 then -n else n;

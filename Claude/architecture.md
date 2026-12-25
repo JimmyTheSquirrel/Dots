@@ -99,8 +99,8 @@ nixos-facter + disko is the path for any new machine (see `Claude/deploy.md`).
 ```
 Version 512 - Sisyphus
 Older versions
-  Version 511 - Sisyphus   20 Nov 2026
-  Version 12 - Elektra   1 Apr 2026
+  Version 511 - Sisyphus
+  Version 12 - Elektra
 ```
 
 rock, 2026-12-25: *"remove the grub extra menus for each system"*, then *"i cant tell
@@ -135,7 +135,8 @@ option for either. So `Modules/Boot/_name-menu.nix` runs right after its install
 `/nix/var/nix/profiles/system-profiles/sisyphus` (`nixos-rebuild -p sisyphus`), left
 from when three desktops shared this disk; everything else uses the default profile.
 Each profile counts its own versions, so *Version 230 - Elektra* can be newer than
-*Version 512 - Sisyphus*: the order and the dates say which came last.
+*Version 512 - Sisyphus*: the order says which came last. Dates were on the lines for an
+hour and rock had them off (*"Just the version number and the system"*).
 
 - **Choosing an older generation in `system-rebuild`** runs *that* generation's
   installer, so one from before 2026-12-25 writes the old menu again until the next build.
@@ -155,7 +156,8 @@ then remove the symlink.
 
 | Value | What it is |
 |-------|------------|
-| `"contents"` | **What Sisyphus boots (2026-12-15).** Black and left-aligned like a book's contents page: the name in Anurati, a hairline, the entries large in Orbitron Light, `BOOTING IN 5` at the foot. No picture, so nothing to re-render when the wallpaper changes. `Resources/Rainglass/grub/contents/theme.txt` |
+| `"constellation"` | **What Sisyphus boots (2026-12-25).** The splash's seven stars, large on the right in a sky of small ones, and the contents page's column on the left with its list drawn as stars on a thread. `Modules/Boot/_grub-constellation.nix` draws it, `Resources/Rainglass/grub/constellation/theme.txt` lays it out |
+| `"contents"` | What it booted 2026-12-15 to 12-25. Black and left-aligned like a book's contents page: the name in Anurati, a hairline, the entries large in Orbitron Light, `BOOTING IN 5` at the foot. No picture, so nothing to re-render when the wallpaper changes. `Resources/Rainglass/grub/contents/theme.txt` |
 | `"rainglass"` | One still frame of the rain behind a centred menu (`Claude/rainglass.md` → The GRUB menu) |
 | `"yorha"` | The NieR: Automata theme this machine booted with before |
 
@@ -164,6 +166,14 @@ and nine published themes (YoRHa, Elegant, Poly Dark, Dark Matter, Lain, CRT
 Amber, Fallout, VirtuaVerse; the colourful ones were dropped first).
 `gfxmodeEfi = "2560x1080,auto"` asks for DP-2's own size, which every theme here
 is laid out at, and falls back to GRUB's own pick if the firmware lacks it.
+
+**The constellation menu** was the last of four looks built closer to the splash (*"The
+last one with just some more stars"*). The figure is defined once for both, in
+`Modules/Boot/_constellation.nix`. The small stars come from a fixed sequence, so every
+build draws the same sky; `fieldStars` is how many. ⭐ **`splashImage` is the same
+`sky.png`**: it is what GRUB shows from Enter until the kernel draws, and NixOS's default
+there is a grey picture with its logo, which cut in between the menu and the splash. For the
+two to line up, the theme's `terminal-*` box is the whole screen.
 
 What rendering themes in real GRUB taught — none of it is an error, each just
 draws wrong:
@@ -194,7 +204,8 @@ the result to a FAT image with `mcopy`, add a `grub-mkimage` `BOOTX64.EFI`, and 
 loads `efi_gop`, `gfxterm`, `png`, `gfxmenu`, each `.pf2`, `set theme=…`, and
 copies of the real entries; `-device VGA,edid=on,xres=2560,yres=1080 -vga none`
 gives a true 2560x1080 GOP mode, and `screendump` on the QEMU monitor grabs it
-(wait ~10 s). ⚠ The BIOS route (`video_bochs`) tops out at 1600x1200 and fell
+(wait ~10 s). ⚠ Don't time a menu on one image: the same files took 5.6 or 22.6 s here
+depending only on where they sat on the FAT image. ⚠ The BIOS route (`video_bochs`) tops out at 1600x1200 and fell
 back to 800x600.
 
 ## Plymouth boot splash
@@ -251,7 +262,7 @@ is that page's.
 theme of ours fills every screen with that picture and breathes three dots under
 it. Pointed at the Rainglass GRUB background, GRUB and the splash are the same
 picture — what Sisyphus booted for a day (2026-12-15, the black-flash pass) before
-the merge put it back on the constellation + contents page; the commented block in
+the merge put it back on the constellation + a black menu; the commented block in
 `Hosts/Sisyphus/system.nix` brings it back with `my.grub.theme = "rainglass"`. ⚠
 Plymouth's script plugin stacks monitors **centred on one canvas**, not side by
 side, so one sprite covers both.

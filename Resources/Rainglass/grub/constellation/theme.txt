@@ -1,0 +1,101 @@
+# ============================================================================
+# Constellation: the GRUB menu
+# ============================================================================
+# The boot splash's seven stars, large on the right among fainter ones, and the
+# contents page's column on the left with its list drawn as stars on a thread.
+# "Big sky", picked 2026-12-25 to go with the constellation splash.
+#
+# Modules/Boot/_grub-constellation.nix draws every picture named here, at
+# 2560x1080, the mode grub.nix asks GRUB for first. On a smaller one the sky is
+# stretched to fit and the column keeps its size.
+#
+# The rules that make GRUB draw this right are in Claude/architecture.md, GRUB
+# themes: tracking typed in as spaces, the countdown as a label with id
+# __timeout__, fonts named "<family> Regular <size>".
+# ============================================================================
+
+title-text: ""
+desktop-color: "#000000"
+desktop-image: "sky.png"
+
+terminal-font: "Rainglass Mono Regular 16"
+# The whole screen, so that after Enter GRUB's own background (the same sky.png)
+# covers the menu exactly and only the words go.
+terminal-left: "0"
+terminal-top: "0"
+terminal-width: "100%"
+terminal-height: "100%"
+terminal-border: "0"
+
++ label {
+    left = 8%
+    top = 15%
+    width = 50%
+    height = 60
+    font = "Rainglass Head Regular 44"
+    color = "#e9edf0"
+    text = "S I S Y P H U S"
+}
+
++ image {
+    left = 8%
+    top = 15%+84
+    width = 520
+    height = 2
+    file = "bar.png"
+}
+
++ label {
+    left = 8%
+    top = 15%+104
+    width = 50%
+    height = 26
+    font = "Rainglass Regular 18"
+    color = "#6d777f"
+    text = "S E L E C T   A   S Y S T E M"
+}
+
+# An entry's star and the thread up to the one above are its left slices, *_w
+# and *_nw. item_height and item_spacing are repeated in
+# _grub-constellation.nix, which draws the thread to that length. Ten entries
+# fit, which is all _name-menu.nix ever lists.
++ boot_menu {
+    left = 8%-9
+    top = 38%-30
+    width = 820
+    height = 520
+    item_font = "Rainglass Regular 26"
+    item_color = "#77838c"
+    selected_item_font = "Rainglass Regular 26"
+    selected_item_color = "#f2f4f6"
+    item_height = 42
+    item_padding = 0
+    item_spacing = 6
+    item_icon_space = 0
+    icon_width = 0
+    icon_height = 0
+    scrollbar = false
+    item_pixmap_style = "item_*.png"
+    selected_item_pixmap_style = "sel_*.png"
+}
+
++ label {
+    id = "__timeout__"
+    left = 8%
+    top = 86%
+    width = 600
+    height = 26
+    font = "Rainglass Regular 18"
+    color = "#8d979f"
+    text = "B O O T I N G   I N   %d"
+}
+
++ label {
+    left = 8%
+    top = 86%+36
+    width = 900
+    height = 26
+    font = "Rainglass Regular 18"
+    color = "#4f5961"
+    text = "E   E D I T       C   C O N S O L E"
+}
