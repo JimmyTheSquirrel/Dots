@@ -75,7 +75,6 @@
       #   sops      — that module is keyed to rock's hand-copied age key
       #   wolf      — Docker + a render node hardcoded to Sisyphus's RX 9060 XT
       #   sunshine  — pins output_name=HDMI-A-1, a Sisyphus monitor
-      #   rpcs3     — large, needs firmware she may never want
     ];
   };
 }

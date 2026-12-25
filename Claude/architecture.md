@@ -16,7 +16,7 @@ Modules/
                      luciole (Sisyphus), thunar (Elektra), screenshot
   Shell/             zsh, starship, kitty, fastfetch, btop, git, navi, deploy-tools, sleepy-cat
   Apps/              helium, brave, vscodium, discord, spicetify
-  Gaming/            steam, rpcs3, sunshine, wolf, battlenet
+  Gaming/            steam, ryubing, sunshine, wolf, battlenet
   Server/            Asgard: the media stack split by service, home-assistant, marsbar
 Resources/           static files the modules reference (fonts, themes, scripts, images)
 Secrets/             sops-encrypted YAML (rules in the root .sops.yaml)

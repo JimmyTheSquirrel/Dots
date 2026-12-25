@@ -610,7 +610,7 @@ Steam has niri spawn issue (niri issue #2463 — apps launched via `niri msg act
 - `xdg.desktopEntries.steam` overrides the `.desktop` to call `steam-open %U`
 - Plain `steam` wrapper (with `-no-cef-sandbox`) remains for direct terminal use
 
-## Bluetooth (for RPCS3 / controller)
+## Bluetooth (controllers)
 
 Configured in `Modules/Desktop/desktop.nix` (shared with Elektra's Hyprland; it used to sit in `niri.nix`):
 - `hardware.bluetooth.powerOnBoot = true`

@@ -178,7 +178,7 @@ Second, narrower guard, set in `Modules/Gaming/wolf.nix` because it only exists
 for Wolf: `my.steam.extraEnv.SDL_GAMECONTROLLER_IGNORE_DEVICES = "0x054c/0x0ce6"`.
 `Modules/Gaming/steam.nix` passes `my.steam.extraEnv` into the host Steam
 package's FHS environment, so desktop Steam won't adopt a virtual DualSense even
-while one is live. RPCS3 and other apps launched outside Steam never see it.
+while one is live. Apps launched outside Steam never see it.
 (It used to sit inside steam.nix's Millennium-only build. The value is unchanged.
 It was verified present and auto-exported (`set -a`) in the built FHS profile,
 next to the known-working `MILLENNIUM_RUNTIME_PATH`.) Because wolf.nix sets an

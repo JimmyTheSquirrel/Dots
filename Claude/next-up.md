@@ -1000,8 +1000,8 @@ empty and ready, not populated. Nix owns images, ports, devices and paths only.
 ### Loose ends
 
 - ⚠️ **What it stored may still be there.** Taking the module out deletes nothing: the models,
-  engines and chats are in `/var/lib/odysseus`, and nothing here says they were ever cleared.
-  `sudo du -sh /var/lib/odysseus`; if it isn't coming back, `sudo rm -r /var/lib/odysseus`.
+  engines and chats are in `/var/lib/odysseus`, and nothing here says they were ever cleared
+  (*Opened 2026-12-25* below, item 4).
 - **Disk.** Sisyphus is at 80% (356 G free) before a single model is downloaded.
   Weights are tens of GB each; this is the thing most likely to bite.
 - **SearXNG's `secret_key`** is generated once into `/var/lib/odysseus/searxng/secret`
@@ -1675,5 +1675,29 @@ Not looked at yet. In this order:
    decoder**, and Hi10P H.264 is the classic thing that won't play. Run
    `Resources/Eclipse-Box/diagnostics/dv-sweep.py` too, for the invisible DV P5.
 3. Jellyfin's log around a play attempt (`TranscodeReasons`), and `kodi.log` on the Pi.
+
+---
+
+## Opened 2026-12-25 — Clean-up audit: what's left to do on the machines
+
+From the audit behind the new *Clean up* (`Claude/deploy.md` → *What Clean up deletes, and
+what it leaves*). None of it could be checked from the repo, so each item starts with a look.
+
+1. **Deploy all three once.** Sisyphus for the new *Clean up*; Elektra and Asgard for the
+   weekly collection that also rewrites the boot menu; Asgard for its limit of ten boot entries.
+2. **Then Clean up on each**, and read the list it ends with: every old version something still
+   holds, with the line that lets go of it. Expect other machines' versions on Sisyphus.
+3. **Asgard, 17.8 GiB** (last seen 2026-11-24):
+   `sudo rm /nix/var/nix/profiles/system-profiles/asgard{,-21-link}`, then Clean up. These are
+   steps 4 and 7 of the 2026-11-14 audit above.
+4. **Sisyphus, the Odysseus trial's models:** `sudo du -sh /var/lib/odysseus`. If it isn't coming
+   back, `sudo rm -r /var/lib/odysseus`.
+5. **Sisyphus, what RPCS3 left** when it was removed: `du -sh ~/.config/rpcs3 ~/.cache/rpcs3`.
+   ⚠️ The first holds installed games and saves; the second is only caches.
+6. **Asgard's old container images:** `sudo podman images`, then `sudo podman rmi <image id>` for
+   the ones nothing uses. Each image bump leaves the last one behind (`Claude/server-info.md`).
+7. **`df -h /boot` on Sisyphus and Elektra.** Never measured. Ten versions can take about 820 MB
+   on Sisyphus if each has a kernel and initrd of its own, and a full `/boot` stops every rebuild.
+   Clean up frees it, even when it's already full.
 
 ---

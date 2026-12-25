@@ -442,8 +442,8 @@
     # because the real pad lives on Eclipse (couch/TV box) and reaches
     # games through the stream, never through desktop Steam. If you ever
     # want to use a DualSense directly at the desk, remove this line and
-    # rely on the reaper alone. (Steam only: RPCS3 and anything else started
-    # outside Steam never see this variable.)
+    # rely on the reaper alone. (Steam only: anything started outside Steam
+    # never sees this variable.)
     #
     # ⚠️ UNVERIFIED as of 2026-10-03: this is the documented SDL ignore
     # list and games inherit it, but whether Steam's bundled SDL honours it

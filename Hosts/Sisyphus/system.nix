@@ -47,7 +47,7 @@
       # Two Moonlight hosts, both always on: Wolf is games on the TV, Sunshine is
       # this desktop on rock's phone, moved to port 48989 to stay clear of Wolf.
       self.nixosModules.wolf
-      self.nixosModules.rpcs3
+      self.nixosModules.ryubing
       # Battle.net under Proton with no Steam client in the loop (umu-run).
       # Modules/Gaming/battlenet.nix has the two things about it that are not
       # declarative, and why they cannot be.
