@@ -26,6 +26,7 @@
     nameDy = 231;   # the name's centre, below the middle of the screen
     barDy = 266;    # the loading bar under the name, its centre
     barW = 240;     # and its full width
+    lightW = 110;   # the light that runs along it, soft at both ends
     starColour = "#f1f6fa";
     lineColour = "#cfe6f3";   # at 0.6 opacity
     nameColour = "#b9c3cb";
@@ -55,6 +56,19 @@
       </svg>
     '';
 
+    lightSvg = pkgs.writeText "constellation-light.svg" ''
+      <svg xmlns="http://www.w3.org/2000/svg" width="${str lightW}" height="2">
+        <linearGradient id="g">
+          <stop offset="0" stop-color="${lineColour}" stop-opacity="0"/>
+          <stop offset="0.25" stop-color="${lineColour}" stop-opacity="0.25"/>
+          <stop offset="0.5" stop-color="${starColour}" stop-opacity="1"/>
+          <stop offset="0.75" stop-color="${lineColour}" stop-opacity="0.25"/>
+          <stop offset="1" stop-color="${lineColour}" stop-opacity="0"/>
+        </linearGradient>
+        <rect width="${str lightW}" height="2" fill="url(#g)"/>
+      </svg>
+    '';
+
     geometry = pkgs.writeText "constellation-geometry.script" (''
       # Written by Modules/Boot/plymouth.nix: the figure, in offsets from the
       # middle of the screen.
@@ -64,6 +78,7 @@
       name_dy = ${str nameDy};
       bar_dy = ${str barDy};
       bar_w = ${str barW};
+      light_w = ${str lightW};
     '' + lib.concatStrings (lib.imap0 (i: s: ''
       star_x[${str i}] = ${str s.x}; star_y[${str i}] = ${str s.y};
     '') stars) + lib.concatStrings (lib.imap0 (j: l: ''
@@ -93,16 +108,17 @@
         PNG32:$d/name.png
 
       # The loading bar under the name: one 2 px hairline in the lines'
-      # colour. The script shows it twice, as a faint track and as the pulse
-      # it crops out of the middle.
+      # colour, which the script shows as a faint track, and the light that
+      # runs along it: brightest in the middle, faded to nothing at both ends.
       magick -size ${str barW}x2 xc:'${lineColour}' PNG32:$d/bar.png
+      rsvg-convert ${lightSvg} -o $d/light.png
 
       cat ${geometry} ${../../Resources/Plymouth/constellation.script} > $d/constellation.script
 
       cat > $d/constellation.plymouth <<EOF
       [Plymouth Theme]
       Name=Constellation
-      Description=Seven stars joined by hairlines on black, the name beneath, a pulse under it
+      Description=Seven stars joined by hairlines on black, the name beneath, a light running along a bar
       ModuleName=script
 
       [script]

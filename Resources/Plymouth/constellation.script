@@ -13,7 +13,8 @@
 #   pad                               the margin round each line's picture
 #   name_dy                           the name's centre, below the middle
 #   bar_dy, bar_w                     the loading bar's centre and width
-# and star-<i>.png, link-<j>.png, name.png, bar.png beside it.
+#   light_w                           the width of the light that runs along it
+# and star-<i>.png, link-<j>.png, name.png, bar.png, light.png beside it.
 #
 # A line draws by CROPPING its picture. link-<j>.png is the whole line on a
 # canvas exactly its bounding box plus `pad`, and a straight line is monotonic
@@ -70,25 +71,26 @@ name.sprite.SetX(cx - name.image.GetWidth() / 2);
 name.sprite.SetY(cy + name_dy - name.image.GetHeight() / 2);
 name.sprite.SetZ(1);
 
-# The loading bar under the name (rock, 2026-12-18: "a bar under sisyphus
-# that just pulses like loading"). A faint track the full width, and over it
-# a pulse that opens out from the middle and fades as it reaches the ends,
-# again and again. It says only "still going": Plymouth's boot progress
-# guesses from the last boot's timings, and a bar that stalls or jumps back
-# reads worse than one that never claims a number.
+# The loading bar under the name. A faint track that never moves, and a soft
+# light running along it from right to left, again and again (rock,
+# 2026-12-25; the first one opened out from the middle). It says only "still
+# going": Plymouth's boot progress guesses from the last boot's timings, and a
+# bar that stalls or jumps back reads worse than one that never claims a number.
 bar.image = Image("bar.png");
+bar.x = cx - bar_w / 2;
 bar.y = cy + bar_dy - bar.image.GetHeight() / 2;
 bar.track = Sprite(bar.image);
-bar.track.SetX(cx - bar_w / 2);
+bar.track.SetX(bar.x);
 bar.track.SetY(bar.y);
 bar.track.SetZ(1);
 bar.track.SetOpacity(0.12);
-bar.pulse = Sprite();
-bar.pulse.SetY(bar.y);
-bar.pulse.SetZ(2);
-bar.pulse.SetOpacity(0);
-bar.shown = -1;
-bar_cycle = 1.8;    # seconds, one pulse out from the middle
+light.image = Image("light.png");
+light.sprite = Sprite();
+light.sprite.SetY(bar.y);
+light.sprite.SetZ(2);
+light.sprite.SetOpacity(0);
+light.cut = -1;     # how it was last cropped, so a whole light is not re-cut
+light_cycle = 1.8;  # seconds, one run from the right end to the left
 
 # ── the curves (the page's CSS keyframes) ───────────────────────────────────
 fun smooth (u) { return u * u * (3 - 2 * u); }       # ease-in-out
@@ -138,7 +140,7 @@ fun refresh () {
   t = global.frame / rate;
   global.frame++;
 
-  pulse(t);
+  run_light(t);
 
   for (i = 0; i < star_count; i++) {
     u = phase(t, i * star_step);
@@ -159,21 +161,26 @@ fun refresh () {
   }
 }
 
-# The pulse: grows from nothing to the full width over its cycle, eased out so
-# it leaves the middle quickly and slows into the ends, and fades as it goes.
-fun pulse (t) {
-  u = (t % bar_cycle) / bar_cycle;
-  w = Math.Int(bar_w * ease_out(u) / 2) * 2;
-  if (w < 2) {
-    bar.pulse.SetOpacity(0);
+# The light: starts wholly past the right end, leaves wholly past the left, at
+# one steady speed. Only the part over the track is drawn, so it slides in at
+# one end and out at the other and the loop has no jump in it. For left to
+# right, make `at` run the other way: (bar_w + light_w) * u - light_w.
+fun run_light (t) {
+  u = (t % light_cycle) / light_cycle;
+  at = Math.Int(bar_w - (bar_w + light_w) * u);   # its left edge, on the track
+  left = Math.Max(at, 0);
+  width = Math.Min(at + light_w, bar_w) - left;
+  if (width < 1) {
+    light.sprite.SetOpacity(0);
     return;
   }
-  if (w != bar.shown) {
-    bar.shown = w;
-    bar.pulse.SetImage(bar.image.Crop((bar_w - w) / 2, 0, w, bar.image.GetHeight()));
-    bar.pulse.SetX(cx - w / 2);
+  from = left - at;
+  if (from * 10000 + width != light.cut) {
+    light.cut = from * 10000 + width;
+    light.sprite.SetImage(light.image.Crop(from, 0, width, light.image.GetHeight()));
   }
-  bar.pulse.SetOpacity(0.85 * (1 - smooth(u)));
+  light.sprite.SetX(bar.x + left);
+  light.sprite.SetOpacity(1);
 }
 
 Plymouth.SetRefreshFunction(refresh);
