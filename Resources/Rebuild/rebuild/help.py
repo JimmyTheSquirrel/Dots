@@ -219,7 +219,7 @@ CLI = [
 
 WORDS = [
     ("item", "generation", "One numbered version of a machine's system. Every Switch or Next boot makes a new "
-             "one, and the boot menu lists them (Older versions on Sisyphus), so an older one can always be booted."),
+             "one, and the boot menu lists them by number and machine, so an older one can always be booted."),
     ("item", "profile", "A machine's list of generations. Sisyphus's is called sisyphus; the others use "
              "the default one, system."),
     ("item", "switch · next boot", "Make the new system live now · from the next reboot."),

@@ -28,7 +28,7 @@
     # generations from EVERY profile under /nix/var/nix/profiles, not just the
     # default system one: that includes the named system-profiles/ (`sisyphus`,
     # written by `system-rebuild` with `-p`, and listed as *Older versions* in
-    # the boot menu, Modules/Boot/grub.nix) and the per-user Home Manager
+    # the boot menu, Modules/Boot/_name-menu.nix) and the per-user Home Manager
     # profiles. That is fine — the CURRENT generation of a profile is never
     # deleted, so the machine always boots; only rollback history
     # older than 14 days goes. The `nix-gc` helper (Modules/Shell/navi.nix) is

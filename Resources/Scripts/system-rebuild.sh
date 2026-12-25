@@ -59,8 +59,7 @@ HOSTS=(Sisyphus Elektra Asgard Apollo)
 # host_info NAME — sets, for that machine:
 #   H_USER     flake user (the attr is H_USER-NAME) and its ssh login
 #   H_SSH      tailnet name, or "-" for none
-#   H_PROFILE  "system", or a named profile (-p). Sisyphus keeps its own, and
-#              tidyMenu in Modules/Boot/grub.nix knows it by this name
+#   H_PROFILE  "system", or a named profile (-p). Sisyphus keeps its own
 #   H_MODE     push     deployed from whichever machine runs this
 #              stick    a USB stick: built, never activated from here
 #   H_ROLE, H_ICON — how the menus show it
@@ -1065,7 +1064,7 @@ help_cli() {
 
 help_words() {
   hp_new "$UI_FG"
-  hp_item "generation" "One numbered version of a machine's system. Every Switch or Boot makes a new one, and the boot menu lists them (Older versions on Sisyphus), so an older one can always be booted."
+  hp_item "generation" "One numbered version of a machine's system. Every Switch or Boot makes a new one, and the boot menu lists them by number and machine, so an older one can always be booted."
   hp_item "profile" "A machine's list of generations. Sisyphus's is called sisyphus; the others use the default one, system."
   hp_item "switch · boot" "Make the new system live now · from the next reboot."
   hp_item "closure" "A system plus everything it needs: what gets built, and what's copied to another machine. The summary shows its size, and how much it grew or shrank."

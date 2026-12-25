@@ -14,8 +14,6 @@
   boot.kernelModules = [ "kvm-amd" ];
   boot.extraModulePackages = [ ];
 
-  # Modules/Boot/grub.nix hardcodes this root UUID for its profile entries —
-  # change both together.
   fileSystems."/" = {
     device = "/dev/disk/by-uuid/ee6c7638-4daf-4f37-aa05-bd6068c113f1";
     fsType = "ext4";

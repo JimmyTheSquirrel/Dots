@@ -5,8 +5,8 @@
 # disk; this box then took that slot as "Kit-Kat", and on 2026-10-09 got the name
 # Elektra back (the machine — her user is still kitkat). It is real hardware,
 # which is why:
-#   - Modules/Boot/grub.nix is NOT imported: it hardcodes Sisyphus's root UUID and
-#     emits Sisyphus's profile entries. She gets Modules/Boot/grub-celeste.nix.
+#   - Modules/Boot/grub.nix is NOT imported: its themes are drawn for
+#     Sisyphus's screen. She gets Modules/Boot/grub-celeste.nix.
 #   - the disks come from disko (./_disko.nix), not hand-written fileSystems.
 #   - the rest of the hardware comes from nixos-facter (./_hardware.nix +
 #     ./facter.json), generated over SSH during the install (see `apollo-deploy`).

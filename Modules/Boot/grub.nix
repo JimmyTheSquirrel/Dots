@@ -119,66 +119,8 @@
       '';
     };
 
-    # ── the menu itself ────────────────────────────────────────────────────
-    # Two lines: NixOS (what was last built) and Older versions (going back).
-    #
-    # NixOS's installer also writes a submenu for the default profile and one
-    # for every profile under system-profiles/, wanted or not, and has no option
-    # for it. On this disk that was four lines for one system: "All
-    # configurations" (the default profile, which nothing builds here), Profile
-    # 'elektra' (a desktop retired long ago) and Profile 'sisyphus'. rock,
-    # 2026-12-25: "remove the grub extra menus for each system".
-    #
-    # So once it has written the menu, this keeps the one submenu that is this
-    # machine's own history and drops the others. ⛔ Don't drop that one too: it
-    # is how a build that won't start is undone without the USB stick.
-    #
-    # `sisyphus` is the profile system-rebuild builds into (H_PROFILE in
-    # system-rebuild.sh, hosts.py). Until its first build there, on a fresh
-    # install, the history is the default profile's, and that one is kept.
-    #
-    # Nothing here can cost a boot: the new menu replaces NixOS's only if GRUB's
-    # own checker accepts it and the NixOS entry is still in it.
-    tidyMenu = pkgs.writeShellScript "tidy-grub-menu" ''
-      export PATH=${lib.makeBinPath [ pkgs.coreutils pkgs.gawk pkgs.gnugrep pkgs.grub2 ]}
-      menu=''${1:-/boot/grub/grub.cfg}
-
-      keep="NixOS - Profile 'sisyphus'"
-      grep -q "^submenu \"$keep\"" "$menu" || keep="NixOS - All configurations"
-
-      # A submenu ends at the brace that closes it; the entries inside have
-      # braces of their own, so count them. Inside the kept one, "NixOS -
-      # Configuration 512 (2026-12-24 - 26.05.…)" becomes "512   2026-12-24":
-      # the theme's column is too narrow for the long form.
-      if awk -v keep="$keep" '
-        !depth && /^submenu "NixOS - (All configurations|Profile .*)"/ {
-          depth = 1
-          drop = index($0, "submenu \"" keep "\"") != 1
-          if (!drop) print "submenu \"Older versions\" --class submenu {"
-          next
-        }
-        depth && /\{$/  { depth++ }
-        depth && /^\}$/ { depth-- }
-        depth && !drop  { $0 = gensub(/^(menuentry|submenu) "NixOS - Configuration ([0-9]+)([^(]*) \(([0-9-]+) - [^)]*\)"/, "\\1 \"\\2   \\4\\3\"", 1) }
-        !drop           { print }
-        !depth          { drop = 0 }
-        END             { exit depth != 0 }
-      ' "$menu" > "$menu.tidy" \
-        && grep -q '^menuentry "NixOS' "$menu.tidy" \
-        && grub-script-check "$menu.tidy" \
-        && mv "$menu.tidy" "$menu"
-      then :
-      else
-        rm -f "$menu.tidy"
-        echo "note: left the boot menu as NixOS wrote it (Modules/Boot/grub.nix, tidyMenu)" >&2
-      fi
-
-      # What was "System Select" (gone 2026-12-25). GRUB couldn't show it: it
-      # looked for this file on the boot partition, under the path it has on the
-      # running system.
-      rm -f /boot/grub/custom-profiles.cfg
-      exit 0
-    '';
+    # Every line of the menu says which version of which system it boots.
+    nameMenu = import ./_name-menu.nix { inherit pkgs lib; };
 
   in {
     options.my.grub.theme = lib.mkOption {
@@ -221,8 +163,14 @@
         # ",auto" is the fallback if the firmware's GOP does not offer it.
         gfxmodeEfi = "2560x1080,auto";
 
-        # Runs right after the installer has written grub.cfg.
-        extraInstallCommands = "${tidyMenu}\n";
+        # Runs right after the installer has written grub.cfg. The file it
+        # removes is the old "System Select" (gone 2026-12-25), which GRUB
+        # couldn't show: it looked for it on the boot partition under the path
+        # it has on the running system.
+        extraInstallCommands = ''
+          ${nameMenu}
+          ${pkgs.coreutils}/bin/rm -f /boot/grub/custom-profiles.cfg
+        '';
       };
 
       # No `environment.systemPackages = [ pkgs.os-prober ]`: with useOSProber on,

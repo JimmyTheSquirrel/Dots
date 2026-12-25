@@ -94,24 +94,48 @@ full nixpkgs evaluation each.
 
 nixos-facter + disko is the path for any new machine (see `Claude/deploy.md`).
 
-## GRUB on Sisyphus — two lines
+## The GRUB menu — version and machine on every line
 
-**NixOS** and **Older versions** (rock, 2026-12-25: *"remove the grub extra menus for
-each system"*). *NixOS* is whatever was last built, by Switch or by Next boot: the
-installer is handed that exact system, so nothing has to be picked after a Next boot.
-*Older versions* lists the last ten as `512   2026-12-24`, newest first. ⛔ Keep that
-one: it is how a build that won't start is undone without the USB stick.
+```
+Version 512 - Sisyphus
+Older versions
+  Version 511 - Sisyphus   20 Nov 2026
+  Version 12 - Elektra   1 Apr 2026
+```
+
+rock, 2026-12-25: *"remove the grub extra menus for each system"*, then *"i cant tell
+from that if that rebuild switch was for Sisyphus or if I locally built elektra or
+asgard"*. NixOS calls the first line `NixOS` whatever it boots, then writes one submenu
+for the default profile and one for **every** profile in `system-profiles/`, with no
+option for either. So `Modules/Boot/_name-menu.nix` runs right after its installer
+(`extraInstallCommands`) and rewrites the `grub.cfg` it has just written:
+
+- **The first line is whatever was last built**, by Switch or by Next boot: the installer
+  is handed that exact system, so nothing has to be picked after a Next boot.
+- ⭐ **The name is read off the system each entry boots** (`init=/nix/store/…-nixos-system-<name>-26.05…`),
+  never from the profile or the machine, so it is right for any system in any profile.
+- *Older versions* is every profile in **one list**, newest first, ten at most. ⛔ Keep it:
+  it is how a build that won't start is undone without the USB stick.
+- Entries from os-prober are left alone, and if the result doesn't pass
+  `grub-script-check`, NixOS's own menu stays.
+- ⚠ **Both** GRUB modules use it (`grub.nix`, `grub-celeste.nix`), because the menu is
+  written by the system being switched **to**: Elektra built on Sisyphus's disk writes
+  the menu there, in her theme.
+- ⚠ **Asgard is on systemd-boot and never writes this menu.** Built on Sisyphus,
+  its installer stops (*"Could not find any previously installed systemd-boot"*) and it
+  doesn't appear until the next Sisyphus or Elektra build there, and then it is listed
+  by name under *Older versions*.
+- ⚠ Elektra and Asgard look for their own disks (`by-partlabel/disk-main-root`,
+  `disk-nvme-root`). Sisyphus's are mounted by UUID and were not made by disko, so
+  expect either of them to be *listed* there but not to start.
+- The Celeste theme cut every line at the length of "Typical OS" until it was given a
+  `width`; `grub-celeste.nix` says how the ticket's room is worked out.
 
 `system-rebuild` builds Sisyphus into the named profile
 `/nix/var/nix/profiles/system-profiles/sisyphus` (`nixos-rebuild -p sisyphus`), left
-from when three desktops shared this disk. NixOS's installer writes a submenu for the
-default profile ("All configurations", which nothing builds here) and one for **every**
-profile in `system-profiles/`, with no option to turn it off. So `tidyMenu` in
-`Modules/Boot/grub.nix` runs right after it (`extraInstallCommands`), keeps the
-`sisyphus` one under its new name and drops the rest. On a fresh install, before the
-first `-p sisyphus` build, it keeps the default profile's instead. Entries from
-os-prober (another OS on another disk) are left alone. If the result doesn't pass
-`grub-script-check` or has lost its NixOS entry, NixOS's own menu stays.
+from when three desktops shared this disk; everything else uses the default profile.
+Each profile counts its own versions, so *Version 230 - Elektra* can be newer than
+*Version 512 - Sisyphus*: the order and the dates say which came last.
 
 - **Choosing an older generation in `system-rebuild`** runs *that* generation's
   installer, so one from before 2026-12-25 writes the old menu again until the next build.
@@ -119,11 +143,9 @@ os-prober (another OS on another disk) are left alone. If the result doesn't pas
   with a *System Select* submenu, and the tools said to pick Sisyphus there after a Next
   boot. GRUB couldn't show it: `/boot` is its own FAT partition, so GRUB knows that file
   as `/grub/custom-profiles.cfg` and the `[ -f /boot/grub/… ]` around it was always false.
-- **Elektra** (`grub-celeste`) has the same two lines from NixOS itself: *NixOS* and
-  *All configurations*. Asgard is headless, on systemd-boot.
 
-⚠️ Old `odysseus` / `elektra` profiles may still sit in `system-profiles/`. They are out
-of the menu but still hold GC roots. Nothing builds them any more:
+⚠️ Old `odysseus` / `elektra` profiles may still sit in `system-profiles/`. They are
+listed by name under *Older versions* and hold GC roots. Nothing builds them any more:
 `sudo nix-env -p /nix/var/nix/profiles/system-profiles/<name> --delete-generations old`,
 then remove the symlink.
 

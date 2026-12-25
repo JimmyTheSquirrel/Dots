@@ -175,8 +175,8 @@ Sisyphus or Asgard gets his password, and the existing machines are untouched.
   `font/Itim-Regular.ttf` inside the theme directory, which is exactly where its
   `FontLoader` looks. The FOT-Rodin step in `sddm.nix` runs for `nier-automata` only.
 - **`grub-celeste` is a separate module, not an option on `Modules/Boot/grub.nix`:**
-  that one is Sisyphus's, with themes drawn for its screen and a menu tidied around the
-  `sisyphus` profile. Hers has two lines from NixOS itself, *NixOS* and *All configurations*.
+  that one is Sisyphus's, with themes drawn for its screen. Both name every line the same
+  way, *Version 40 - Elektra*, through `Modules/Boot/_name-menu.nix` (`Claude/architecture.md`).
 - `useOSProber = false`: her only disk is disko's, so the one thing os-prober could
   find is the Apollo stick (or any drive) left plugged in during a rebuild — a boot
   entry that dangles once it is removed.
