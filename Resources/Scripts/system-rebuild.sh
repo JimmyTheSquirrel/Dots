@@ -658,7 +658,7 @@ clone_repo() {
 
 collect_garbage() {
   ui_banner "$UI_YELLOW" GC "garbage collect" "old generations · store · docker" "$(uname -n)"
-  ui_warn "deletes every old generation — you can't roll back past the current one"
+  ui_warn "deletes every generation but the newest, and the one this machine was started from"
   ui_confirm "Collect garbage now?" default-no || { ui_info "nothing done"; return 1; }
   local before after
   before=$(df -B1 --output=avail /nix/store | tail -1)
@@ -1007,7 +1007,7 @@ help_utils() {
   hp_item "Git sync" "Keep your changes and bring GitHub's in: commit every change (it asks for a message), pull --rebase (GitHub's new commits go underneath yours), push. Anything it can't commit is stashed and put back. The same as running git-sync."
   hp_item "Reset to GitHub" "The \"just overwrite it\" pull: fetch, then make ~/Dots exactly GitHub's main, throwing away whatever is different here. It lists what would go (changed files, files git doesn't track, commits that aren't on GitHub) and asks — twice if anything would be lost — and keeps a copy first: the files in a stash (git stash list), the commits on a backup/reset-<when> branch. Then it offers to rebuild."
   hp_item "Update inputs" "nix flake update: fetch the newest nixpkgs, home-manager and every other input, then list what moved (old → new, and how old each was). flake.lock changes but isn't committed. Then it offers to Switch, Build only (to see the diff), or leave it for later."
-  hp_item "Garbage collect" "Delete every old generation, then everything in the Nix store only they used; hard-link duplicate files; on Sisyphus also prune stopped Docker containers. Frees disk space, but you can't roll back past the current generation afterwards — it asks first."
+  hp_item "Garbage collect" "Delete every old generation, take them off the boot menu and /boot, then everything in the Nix store only they used; hard-link duplicate files; on Sisyphus also prune stopped Docker containers. It keeps the newest generation, and the one the machine was started from if that's another, and ends by listing whatever still holds on to the store. It asks first."
   hp_item "Check hosts" "Evaluate all four machines' configs without building anything. A fast \"did my edit break something\" check; a failure shows its error."
   hp_item "Get the repo" "Only on a machine without ~/Dots (Elektra, usually): clone it, so Git sync and Update inputs work there. Until then, rebuilds use GitHub's main."
   hp_note "A weekly automatic garbage collect runs anyway; this one is \"do it now, and delete every old generation\"."

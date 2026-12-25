@@ -16,6 +16,8 @@ from __future__ import annotations
 import asyncio
 import os
 import platform
+import shlex
+import shutil
 import tempfile
 import time
 from pathlib import Path, PurePosixPath
@@ -439,29 +441,12 @@ async def clone_repo(job) -> bool:
     return True
 
 
-# The same three steps as Resources/Scripts/nix-gc.sh, for a machine that is not
-# this one. ⚠ Kept in step with that script BY HAND: nix-gc is a deploy-tools
-# command and a remote host need not have deploy-tools at all (Asgard does not),
-# so the steps are sent over ssh rather than calling nix-gc there. Change both.
-#
-# One ssh, not one per step: sudo caches its timestamp per tty, so a single
-# remote shell asks for the password once instead of three times. The steps are
-# separated by `;` and each only sets rc — an `&&` chain would stop at the first
-# failure and silently skip the rest.
-REMOTE_GC = (
-    "set -u; rc=0; "
-    "echo '-> deleting every old generation, then collecting garbage'; "
-    "sudo nix-collect-garbage -d || rc=1; "
-    "echo; echo '-> optimising the store (hard-linking duplicates)'; "
-    "sudo nix-store --optimise || rc=1; "
-    "found=; for engine in docker podman; do "
-    "command -v $engine >/dev/null 2>&1 || continue; found=1; "
-    "echo; echo \"-> pruning stopped containers, dangling images, unused networks ($engine)\"; "
-    "sudo $engine system prune -f || rc=1; "
-    "done; "
-    "[ -n \"$found\" ] || { echo; echo '-> no container engine here, nothing to prune'; }; "
-    "exit $rc"
-)
+def remote_gc() -> str:
+    """The command that runs nix-gc on another machine: this machine's own copy of
+    it (Resources/Scripts/nix-gc.sh as packaged), sent as text, because Asgard has no
+    deploy-tools to call it from. In one ssh: sudo remembers you per terminal, so
+    the password is asked for once. ⚠ Quoted whole, as the shell over there is zsh."""
+    return "bash -c " + shlex.quote(Path(shutil.which("nix-gc") or "nix-gc").read_text())
 
 
 async def collect_garbage(job, host: H.Host | None = None) -> bool:
@@ -473,7 +458,8 @@ async def collect_garbage(job, host: H.Host | None = None) -> bool:
               kind="gc", host=name)
     pick = await job.choose(f"Collect garbage on {name} now?",
                             [("yes", "Yes — delete every old generation"), ("no", "No")],
-                            detail=f"You can't roll back past {name}'s current generation afterwards.", danger=True)
+                            detail=f"It keeps {name}'s newest generation, and the one it was started from if that's "
+                                   "another. You can't go back to the rest afterwards.", danger=True)
     if pick != "yes":
         job.card(False, "Nothing done", [])
         return False
@@ -489,7 +475,7 @@ async def collect_garbage(job, host: H.Host | None = None) -> bool:
                              f"{name} will ask for {host.user}'s sudo password — the one on {name}"))
         # -t gives a real tty on the far side so sudo can prompt and the app can
         # catch it; no BatchMode, for the same reason.
-        cmd = ["ssh", "-t", "-o", "ConnectTimeout=5", "-o", "LogLevel=QUIET", target, REMOTE_GC]
+        cmd = ["ssh", "-t", "-o", "ConnectTimeout=5", "-o", "LogLevel=QUIET", target, remote_gc()]
     job.cancellable = False                      # never stop a collection halfway
     rc = await job.run(sec, cmd, where=name)
     job.cancellable = True

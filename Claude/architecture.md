@@ -146,9 +146,11 @@ hour and rock had them off (*"Just the version number and the system"*).
   as `/grub/custom-profiles.cfg` and the `[ -f /boot/grub/… ]` around it was always false.
 
 ⚠️ Old `odysseus` / `elektra` profiles may still sit in `system-profiles/`. They are
-listed by name under *Older versions* and hold GC roots. Nothing builds them any more:
-`sudo nix-env -p /nix/var/nix/profiles/system-profiles/<name> --delete-generations old`,
-then remove the symlink.
+listed by name under *Older versions* and hold GC roots. Nothing builds them any more.
+*Clean up* ends by listing each one with the line that lets go of it
+(`sudo rm /nix/var/nix/profiles/system-profiles/<name>{,-N-link}`); run that, then clean up
+again. ⛔ Not `--delete-generations old` and then removing the symlink, as this used to say:
+that leaves the newest `-N-link` behind, still holding the store and in no menu.
 
 ## GRUB themes on Sisyphus
 

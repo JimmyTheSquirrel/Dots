@@ -615,6 +615,17 @@ local function maintNow(p)
   return ui.column({ gap = 8, key = "now" }, rows)
 end
 
+-- A clean-up ends by listing what still holds on to the store (nix-gc.sh), which is
+-- worth reading when it went well, too: how many of its last lines that is.
+local function leftOver(lines: { string }?): number
+  for i, line in ipairs(lines or {}) do
+    if string.find(line, "Still on the disk", 1, true) then
+      return #lines - i + 1
+    end
+  end
+  return 0
+end
+
 local function jobCard(j)
   local out = {}
   local running = j.running
@@ -671,6 +682,8 @@ local function jobCard(j)
   end
   if #(j.lines or {}) > 0 and (running or not fin.ok) then
     table.insert(out, U.log(j.lines, running and 8 or 12))
+  elseif j.kind == "gc" and leftOver(j.lines) > 0 then
+    table.insert(out, U.log(j.lines, leftOver(j.lines)))
   end
   if fin.tail and #fin.tail > 0 then
     table.insert(out, U.log(fin.tail, 12))
@@ -1667,7 +1680,7 @@ local function pageMaint()
   end
   table.insert(out, U.card({
     U.cardHead("trash", U.ACCENT, "Clean up", "delete old generations, optimise the store, prune docker", ui.row({ gap = 8 }, gcs)),
-    U.note("info-circle", "Asks before it deletes anything. Afterwards you can't roll back past the generation each machine runs."),
+    U.note("info-circle", "Asks before it deletes anything. Each machine keeps its newest generation, and the one it was started from."),
   }))
   table.insert(out, ui.row({ gap = 12 }, {
     action("list-check", "Check hosts", "every host evaluates · builds nothing", "Run", function()

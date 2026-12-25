@@ -90,8 +90,9 @@ DEPLOY = [
     ("item", "⏎  Build & review", "the three steps above (Review the changes, when a build is kept)"),
     ("item", "g  Generations", "every generation it has, newest first; ⏎ on an older one makes it the one the "
              "next boot starts — the way back from a bad deploy. It asks for the password."),
-    ("item", "x  Clean up", "garbage-collect that machine: delete its old generations, collect the store, "
-             "hard-link duplicates, prune Docker if it has any. It asks first."),
+    ("item", "x  Clean up", "garbage-collect that machine: delete its old generations and their boot menu "
+             "lines, collect the store, hard-link duplicates, prune Docker if it has any. It ends with "
+             "whatever still holds on to the store, and how to let go of it. It asks first."),
     ("item", "s  SSH", "a shell on it (the app steps aside until you log out)"),
     ("head", "When it doesn't work"),
     ("item", "the build fails", "the failing derivation's last lines. Nothing was activated anywhere; b builds "
@@ -126,9 +127,11 @@ MAINTAIN = [
              "input, drawn live — which input it's asking GitHub about, which new commit it's downloading and "
              "how much has come, which ones moved — then list what moved (old → new, and how old each was). "
              "flake.lock changes but isn't committed."),
-    ("item", "x  Clean up", "Garbage-collect this machine: delete every old generation, then everything in the "
-             "Nix store only they used; hard-link duplicate files; on Sisyphus also prune stopped Docker "
-             "containers. You can't roll back past the current generation afterwards — it asks first."),
+    ("item", "x  Clean up", "Garbage-collect this machine: delete every old generation, take them off the boot "
+             "menu and /boot, then everything in the Nix store only they used; hard-link duplicate files; on "
+             "Sisyphus also prune stopped Docker containers. It keeps the newest generation, and the one the "
+             "machine was started from if that's another (after a Next boot, until you restart), and ends by "
+             "listing whatever still holds on to the store. It asks first."),
     ("item", "c  Check hosts", "Evaluate all four machines' configs at once, building nothing. A fast \"did my "
              "edit break something\" check; a failure shows its error."),
     ("item", "k  Sync books", "Sisyphus only. Keeps ~/Server/Books as a FLAT copy of Asgard's ebook library — "
@@ -209,7 +212,7 @@ CLI = [
     ("cmd", "system-rebuild kitkat Elektra", "push to Elektra (on Elektra: rebuild in place)"),
     ("cmd", "system-rebuild rock Asgard", "push to Asgard"),
     ("cmd", 'git-sync ["message"]', "commit, pull --rebase, push"),
-    ("cmd", "nix-gc", "garbage collect now"),
+    ("cmd", "nix-gc", "clean up now: what Clean up runs"),
     ("cmd", "apollo-iso · apollo-key · apollo-connect", "build the stick's image · its tailnet key · SSH to it"),
     ("cmd", "apollo-deploy [--dry-run|--vm-test] kitkat-Elektra", "install a machine onto the computer booted "
             "from the stick"),

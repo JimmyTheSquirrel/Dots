@@ -5,6 +5,10 @@
 ## Installed Emulators
 
 - **`rpcs3`** — PS3 emulator (SSX 2012 and other PS3 games)
+  ⚠️ **Sisyphus compiles it**, again each time a library it uses changes. cache.nixos.org has no
+  copy of it, stable or unstable (checked 2026-12-25), and won't: nixpkgs marks it unfree over
+  wolfSSL's licence to keep its build farm off it. The way out would be upstream's own AppImage,
+  pinned here and bumped by hand. Not tried; rock's call.
 - **`ryubing`** — Nintendo Switch emulator (community Ryujinx fork; official Ryujinx was shut down Oct 2024). nixpkgs stable and unstable are both on 1.3.3.
   ⚠️ **The binaries are `Ryujinx`, `ryujinx` and `Ryujinx.sh` — there is no `ryubing` executable.** `rpcs3.nix` used to declare a desktop entry with `exec = "ryubing %f"` that could never have launched; the package ships its own `Ryujinx.desktop`.
 

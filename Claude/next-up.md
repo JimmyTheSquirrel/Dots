@@ -550,9 +550,8 @@ verified; what follows is what is genuinely still open.
     to work with modesetting on, but nothing has tested it. Nothing depends on it.
 11. **Stale Elektra profile on this disk.** `/nix/var/nix/profiles/system-profiles/elektra`
     still exists and still holds GC roots, but nothing builds it any more. Its entries
-    show in the boot menu's *Older versions* under their own name. Clean up with
-    `sudo nix-env -p /nix/var/nix/profiles/system-profiles/elektra --delete-generations old`
-    and remove the symlink.
+    show in the boot menu's *Older versions* under their own name. *Clean up* lists it at
+    the end with the line that lets go of it; run that, then clean up again.
 12. **This repo is public** (`visibility: public`). `Claude/server-info.md`,
     `streaming.md` and `marsbar.md` expose the tailnet name, every node's 100.x IP, the
     service/port tables, the `*.bifrost-vault.com` hostnames and a partner's email
@@ -1000,6 +999,9 @@ empty and ready, not populated. Nix owns images, ports, devices and paths only.
 
 ### Loose ends
 
+- ⚠️ **What it stored may still be there.** Taking the module out deletes nothing: the models,
+  engines and chats are in `/var/lib/odysseus`, and nothing here says they were ever cleared.
+  `sudo du -sh /var/lib/odysseus`; if it isn't coming back, `sudo rm -r /var/lib/odysseus`.
 - **Disk.** Sisyphus is at 80% (356 G free) before a single model is downloaded.
   Weights are tens of GB each; this is the thing most likely to bite.
 - **SearXNG's `secret_key`** is generated once into `/var/lib/odysseus/searxng/secret`
@@ -1185,9 +1187,8 @@ invisible to GC*:
 3. `sudo rm -rf /tmp/sonarr_backup` — ⚠️ **re-verified 2026-11-24: it is no longer empty** (3
    entries, last written 2026-11-22), so the `rmdir` this line used to say would just fail
 4. `sudo rm /nix/var/nix/profiles/system-profiles/asgard{,-21-link}` — unpins **17.8 GiB**
-5. `system-rebuild rock Asgard` — purges the stale `[asgard]` boot entry. ⚠️ This step is **only**
-   about the boot entry now: the Shelfarr icon fix and the Bleach TYBW profile it used to also
-   carry were deployed 2026-11-14/15. It still has to run *after* step 4, not before.
+5. ~~`system-rebuild rock Asgard`~~ — not needed since 2026-12-25: step 7 writes the boot menu
+   itself before it collects, which is what drops the stale `[asgard]` entry.
 6. ~~**Reboot**~~ — ✅ **DONE: the box rebooted 2026-11-23 ~19:08.** `it87` is loaded and
    healthy — `hwmon5 = it8689` with **three fan inputs reading real RPM** (1283 / 1108 / 1144
    on 2026-11-24), so fan monitoring and the dashboard fan card are alive again.
@@ -1196,8 +1197,7 @@ invisible to GC*:
 ⚠️ **The reboot happened out of order, which changes what is left.** It was step 6; it ran
 before steps 4–5. That costs nothing — it unpinned the old `booted-system` closure as intended
 — but the **named profile is still pinning its 17.8 GiB**, so a GC run *now* would recover only
-part of the ~29 GiB. The remaining sequence is therefore **4 → 5 → 7**, and the ordering between
-those three is still load-bearing.
+part of the ~29 GiB. The remaining sequence is therefore **4 → 7**, in that order.
 
 ✅ **Re-verified on the live box 2026-11-24** (what is genuinely still there):
 `/nix/var/nix/profiles/system-profiles/asgard → asgard-21-link →

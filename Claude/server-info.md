@@ -526,6 +526,11 @@ four containers came back `active` with `NRestarts=0`, and no unit failed — so
 digest from `podman images` does match the locally stored image and pins it without a re-fetch.
 That was the open question about the pin *form*, and it is now answered.
 
+⚠️ **A bump leaves the old image behind.** `podman system prune -f`, which *Clean up* runs, never
+removes an image that was pulled by digest (tried on 5.8.11, 2026-12-25), and all of these are. After
+one: `sudo podman images`, then `sudo podman rmi <image id>` for the old one. Not `prune -a`: that
+also takes the image of any Minecraft server that is stopped.
+
 ### ✅ FlareSolverr is native since 2026-11-24 (5 containers → 4) — LIVE
 
 > ✅ **Verified live 2026-11-24.** `flaresolverr.service` is `active`, `NRestarts=0`,

@@ -166,10 +166,11 @@ three cheats). It installs the commands below and `~/.config/navi/cheats/dots.ch
   pushes to the others. Build only is **Build** (`--build`, and the old `--test`). See
   `Claude/deploy.md` → "One command, not six".
 - `git-sync`: stash, pull --rebase, push.
-- `nix-gc`: the do-it-now cleanup: `nix-collect-garbage -d` (**every** old generation),
-  `nix-store --optimise`, and `docker system prune` where Docker exists. The routine
-  version is automatic: weekly nix.gc/optimise and a journald cap in `base.nix`, and
-  Docker autoPrune in `wolf.nix`.
+- `nix-gc`: the do-it-now cleanup: **every** old generation (Home Manager's too), their
+  boot menu lines and kernels, `nix-store --optimise`, `docker`/`podman system prune`,
+  then a list of whatever still holds on to the store. `Claude/deploy.md` → *What Clean
+  up deletes, and what it leaves*. The routine version is automatic: weekly
+  nix.gc/optimise and a journald cap in `base.nix`, and Docker autoPrune in `wolf.nix`.
 - `apollo-iso`, `apollo-key`, `apollo-connect`, `apollo-deploy`: see `Claude/deploy.md`.
   `apollo-connect` and `apollo-deploy` share one live-node lookup, `apollo-resolve`,
   which is their runtime input and not on PATH.

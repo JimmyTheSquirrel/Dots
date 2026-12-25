@@ -28,19 +28,32 @@
     # generations from EVERY profile under /nix/var/nix/profiles, not just the
     # default system one: that includes the named system-profiles/ (`sisyphus`,
     # written by `system-rebuild` with `-p`, and listed as *Older versions* in
-    # the boot menu, Modules/Boot/_name-menu.nix) and the per-user Home Manager
-    # profiles. That is fine — the CURRENT generation of a profile is never
-    # deleted, so the machine always boots; only rollback history
-    # older than 14 days goes. The `nix-gc` helper (Modules/Shell/navi.nix) is
-    # the manual, more aggressive version of the same thing.
+    # the boot menu, Modules/Boot/_name-menu.nix). That is fine — the CURRENT
+    # generation of a profile is never deleted, so the machine always boots; only
+    # rollback history older than 14 days goes. The `nix-gc` helper
+    # (Resources/Scripts/nix-gc.sh) is the do-it-now version: it keeps no
+    # fortnight, and lists whatever still holds on to the store.
     nix.gc = {
       automatic = true;
       dates = "weekly";
       options = "--delete-older-than 14d";
     };
+    # The boot menu is only written by a rebuild, so it would go on offering the
+    # versions that just went, which can't start, and keep their kernels on /boot.
+    # Write it again, from the version set last. ⚠ Not from the running one: that
+    # would undo a *Next boot*.
+    systemd.services.nix-gc.postStart = ''
+      last=$(ls -dt /nix/var/nix/profiles/system /nix/var/nix/profiles/system-profiles/* 2>/dev/null | grep -v -e '-link$' | head -n1)
+      "$last/bin/switch-to-configuration" boot
+    '';
     # Hard-links identical store files on a timer, rather than on every build
-    # (nix.settings.auto-optimise-store), which would slow builds down.
-    nix.optimise.automatic = true;
+    # (nix.settings.auto-optimise-store), which would slow builds down. Weekly,
+    # after the GC: the module's default is every night, and on a machine that is
+    # off at night that means every day, soon after it starts.
+    nix.optimise = {
+      automatic = true;
+      dates = "Mon 03:45";
+    };
 
     # The journal otherwise grows to 10% of the filesystem (capped at 4 GiB).
     services.journald.extraConfig = "SystemMaxUse=2G";

@@ -317,17 +317,36 @@ time does not catch it — only running the job does.
 
 ### Garbage collect on another machine
 
-Remote → *(machine)* → **Garbage collect** runs the same three steps as `nix-gc` on that
-machine and reports what it freed there. It is sent over ssh rather than calling `nix-gc`
-remotely, because `nix-gc` is a deploy-tools command and **Asgard has no deploy-tools**
-(only Sisyphus and Elektra import that module). So the steps live twice — in
-`Resources/Scripts/nix-gc.sh` and as `REMOTE_GC` in `Resources/Rebuild/rebuild/jobs.py`
-— and must be changed together.
+Remote → *(machine)* → **Garbage collect** runs `nix-gc` on that machine and reports what
+it freed there. **Asgard has no deploy-tools** (only Sisyphus and Elektra import that
+module), so the app sends the packaged script's own text over ssh (`remote_gc()` in
+`Resources/Rebuild/rebuild/jobs.py`) rather than calling it there. ⚠️ So
+`Resources/Scripts/nix-gc.sh` may need nothing but bash, coreutils, nix and sudo. Until
+2026-12-25 the steps lived twice, the second time as a string in `jobs.py`.
 
-Two details that are load-bearing: it is **one** ssh carrying all three steps, because
-sudo caches its timestamp per tty and three separate ssh calls would ask three times;
-and the steps are joined with `;` with each setting `rc` on failure, never `&&`, which
-would stop at the first failure and silently skip the rest.
+It is **one** ssh, because sudo caches its timestamp per tty and separate ones would each
+ask; and a step that fails sets `rc` and lets the rest run.
+
+### What Clean up deletes, and what it leaves
+
+rock noticed old versions still there after a garbage collect (2026-12-25). It was
+`nix-collect-garbage -d`, which leaves more than it sounds like:
+
+| Left behind | Why | Now |
+|---|---|---|
+| Home Manager's old versions (Sisyphus, from before 25.11) | root's `-d` never looks in a home directory | deleted |
+| The boot menu's lines for deleted versions, and their kernels on `/boot` | only the bootloader's installer clears those, so the menu offered versions that couldn't start until the next rebuild | the menu is written again before the store is collected. The weekly collection does it too, right after (`Modules/Core/base.nix`) |
+| The newest version of **every** profile, used or not | `-d` keeps each profile's current one | listed at the end, with the line that lets go of it |
+| Builds waiting at their review, `./result` links | they are GC roots | listed, the same way |
+
+It keeps the newest version and, if that's another, the one the machine was **started
+from**: after a *Next boot* that is the last one known to start.
+
+- ⚠️ The menu is written from the profile that was set **last**, never from
+  `/run/current-system`, which would undo a *Next boot*.
+- ⚠️ GRUB's installer copies new kernels to `/boot` before it deletes old ones, so on a full
+  `/boot` it fails, and so does every rebuild. The script then clears the kernels whose
+  store path is gone and writes the menu again.
 
 ### A retired **named profile** is invisible to GC — and it owns boot entries
 
@@ -335,10 +354,10 @@ Asgard still carries `/nix/var/nix/profiles/system-profiles/asgard → asgard-21
 closure from **2026-07-27**, left over from the retired self-managed mode (`H_MODE=managed`, dropped
 2026-09-12). Found during the 2026-11-13 audit.
 
-⚠️ **`nix-collect-garbage -d` will never remove it.** `-d` deletes *old* generations but keeps the
-**current** generation of **every** profile, and generation 21 is that profile's current one. So the
-closure is pinned forever by a profile nothing writes to any more, and no amount of GC touches it.
-Only deleting the profile links does:
+⚠️ **No garbage collection will ever remove it.** Each profile keeps its **current** generation, and
+generation 21 is that profile's current one. So the closure is pinned forever by a profile nothing
+writes to any more. *Clean up* lists it at the end (since 2026-12-25); only deleting the profile links
+lets go of it:
 
 ```bash
 sudo rm /nix/var/nix/profiles/system-profiles/asgard \
@@ -350,11 +369,12 @@ on its own — `get_profiles()` iterates `/nix/var/nix/profiles/system-profiles/
 name that doesn't end in `-link`, and `generation_dir()` resolves `{profile}-{generation}-link` — so
 it writes `… [asgard] - Configuration 21` entries just like the default profile's. Therefore:
 
-> **delete the profile → rebuild → *then* GC.**
+> **delete the profile → write the boot menu → *then* GC.**
 
-The rebuild's `remove_old_entries()` drops the `[asgard]` entries once `get_profiles()` stops
+The installer's `remove_old_entries()` drops the `[asgard]` entries once `get_profiles()` stops
 returning that name. **GC first and you get a menu entry pointing at a deleted store path** — an
-option that fails to boot.
+option that fails to boot. *Clean up* goes in that order by itself, so it needs no rebuild in between
+(tried 2026-12-25 with Asgard's own installer on a pretend Asgard).
 
 Read the builder rather than guessing; it is world-readable, and this was got wrong twice before
 checking it:
