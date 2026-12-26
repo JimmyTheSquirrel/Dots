@@ -95,6 +95,10 @@
         # Mod+H: noctalia's clipboard as a small popup (Claude/noctalia.md).
         my.noctalia.clipboardPopup = true;
 
+        # Notifications without the line at the bottom naming the app: mostly
+        # empty space, and the icon already says whose it is (rock).
+        my.noctalia.lockedSettingsExtra.notification.show_app_name = false;
+
         my.rainglass.greeter = {
           enable = true;
           # DP-2 is the primary, so the greeter shows what is on that one on

@@ -7,42 +7,24 @@ local logger     = require("logger")
 local millennium = require("millennium")
 local utils      = require("utils")
 
--- A store path, filled in by steam.nix. Millennium runs this inside Steam's
+-- Store paths, filled in by steam.nix. Millennium runs this inside Steam's
 -- container, which has no notify-send of its own but does see /nix.
 local NOTIFY_SEND = "@notifySend@"
+-- On every one of them, rather than the friend's picture, so that they are
+-- recognisably Steam's (rock).
+local STEAM_LOGO = "@steamLogo@"
 -- Steam's library paths would be picked up before notify-send's own.
 local CLEAN_ENV = "LD_LIBRARY_PATH= LD_PRELOAD= "
-
--- In the home folder, because noctalia opens the picture from outside the container.
-local ICON_DIR = (utils.getenv("HOME") or "/tmp") .. "/.cache/steam-notifications"
 
 local function quote(s)
     return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
 end
 
--- Avatars and game art, one file per address, so a friend's is saved once.
-local function save_icon(url, b64, ext)
-    if type(b64) ~= "string" or b64 == "" then return nil end
-    ext = (type(ext) == "string" and ext:match("^%w+$")) or "png"
-    local hash = 5381
-    for i = 1, #url do hash = (hash * 33 + url:byte(i)) % 4294967296 end
-    local path = string.format("%s/%08x.%s", ICON_DIR, hash, ext)
-    utils.exec("mkdir -p " .. quote(ICON_DIR))
-    local f = io.open(path, "wb")
-    if not f then return nil end
-    f:write((utils.base64_decode(b64)))
-    f:close()
-    return path
-end
-
 -- Returns whether it was sent: on false, Steam shows its own pop-up after all.
-function notify(summary, body, icon_url, icon_b64, icon_ext, icon_name)
-    local icon = save_icon(icon_url or "", icon_b64, icon_ext)
-        or (type(icon_name) == "string" and icon_name:match("^[%w%-]+$"))
-        or "steam"
+function notify(title, body)
     local out, status = utils.exec(CLEAN_ENV .. NOTIFY_SEND
-        .. " --app-name=Steam --hint=string:desktop-entry:steam --icon=" .. quote(icon)
-        .. " -- " .. quote(summary) .. " " .. quote(body or "") .. " 2>&1")
+        .. " --app-name=Steam --hint=string:desktop-entry:steam --icon=" .. quote(STEAM_LOGO)
+        .. " -- " .. quote(title) .. " " .. quote(body) .. " 2>&1")
     if status ~= 0 then
         logger:error("notify-send failed (" .. tostring(status) .. "): " .. tostring(out))
         return false

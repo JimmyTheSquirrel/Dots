@@ -444,12 +444,20 @@ The skwd daemon runs reload commands with a trimmed PATH covering `/etc/profiles
 
 **On v2 that PATH is ours, not upstream's.** NixOS renders `systemd.user.services.<n>.path` as `Environment=PATH=…`, which **replaces** the inherited PATH — upstream's module lists only its own renderer packages, which would drop the user profile entirely and make every reload exit 127. `Modules/Desktop/skwd.nix` re-adds both dirs. See `Claude/skwd-wall.md`.
 
-## Screenshot notification (noctalia 5.8.0)
+## Screenshots (Mod+Shift+S)
 
-A screenshot taken **by noctalia** (`noctalia msg screenshot-region`, `screenshot-fullscreen`)
-is saved to `~/Pictures`, copied, and shown in a notification with a preview and four
-buttons: open, show the folder, draw on it, delete. ⚠️ Mod+Shift+S is still `grim` + `slurp`
-(`Modules/Desktop/niri.nix`), which only copies, so it never shows one.
+noctalia's own since 2026-12-26 (`noctalia msg screenshot-region`, 5.8.0 or newer), in place
+of `grim` + `slurp`, which only copied. Drag a region: it is copied, saved to
+`~/Pictures/Screenshots`, and shown in a notification with a preview and four buttons (open,
+show the folder, draw on it, delete). The bind is niri's, so Apollo has it too. Elektra is on
+Hyprland and keeps `grim`/`slurp` (`Modules/Desktop/screenshot.nix`); Sisyphus no longer has
+them, so `nix shell nixpkgs#grim` for a one-off.
+
+## Notifications
+
+On Sisyphus `notification.show_app_name` is off (`Hosts/Sisyphus/system.nix`): the app's name
+had a line of its own at the bottom, mostly empty space (rock: *"a ton of space"*). A two-line
+one went from 84 to 70 px. The icon says whose it is; one sent without an icon shows a bell.
 
 ## Clipboard history (Mod+H)
 

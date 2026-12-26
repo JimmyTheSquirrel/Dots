@@ -31,8 +31,6 @@
     # duplicates sitting behind them in PATH.
     environment.systemPackages = with pkgs; [
       feh
-      grim
-      slurp
       wl-clipboard
       adw-gtk3
       bibata-cursors

@@ -382,7 +382,7 @@ There isn't an easy way. Millennium launches steamwebhelper with
 gives you **no TCP CDP port** to attach to. The practical loop is instead:
 
 1. edit `~/.config/millennium/quick.css` by hand with an unmistakable value
-2. `steam -shutdown`, relaunch, and screenshot with `grim -o DP-2 out.png`
+2. `steam -shutdown`, relaunch, and screenshot with `noctalia msg screenshot-fullscreen DP-2`
 
 That is how the accent behaviour above was established. Quick CSS is read at
 Steam start, so every iteration needs a full restart.
@@ -585,14 +585,14 @@ future is subject to the same trap.
 ## Notifications: Steam's pop-ups go to noctalia
 
 Steam's desktop pop-ups (a friend online or playing, a message, a controller) arrive as
-ordinary noctalia notifications, with the picture, and Steam's own windows stay hidden
+ordinary noctalia notifications with the Steam logo, and Steam's own windows stay hidden
 (2026-12-26, rock: they were *"popping up randomly on my screen"*). Steam has no setting for
 this and a niri rule can't match those windows, so it is a second small Millennium plugin,
 **`steam-notifications`**: `Resources/Steam-Notifications/`, installed and enabled by
 `Modules/Gaming/steam.nix` wherever Millennium is on (Sisyphus; Elektra has it off).
 
 - `main.lua` patches the one line of Steam's UI that shows each pop-up, so ours is asked
-  first; `index.js` reads the text and picture out of the hidden window; `main.lua` runs
+  first; `index.js` reads the text out of the hidden window; `main.lua` runs
   `notify-send` by store path (Steam's container has none, but it does see `/nix`).
 - **Steam's own pop-up still appears** when the plugin isn't loaded, `notify-send` fails, or
   there is nothing to read. Pop-ups inside a game's overlay are left alone.
@@ -602,7 +602,8 @@ this and a niri rule can't match those windows, so it is a second small Millenni
 - ⚠️ **If Steam's own pop-ups come back after a Steam update**, the patched line has changed:
   Millennium's log says `find pattern had no match` for `steam-notifications`. Compare the
   pattern with upstream's, `Nykorin/millennium-steam-toast-notify` (MIT), which this follows.
-- Pictures are kept in `~/.cache/steam-notifications/`, one per address; safe to delete.
+- **Always the Steam logo**, not the friend's picture (rock: so it is clear they are Steam's).
+  It is one file copied out of Papirus at build time, given by path.
 
 ## Steam account / Friends state — NOT managed by Nix
 

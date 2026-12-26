@@ -283,8 +283,11 @@ let
     install -m 0644 ${manifest}     "$out/plugin.json"
     install -m 0644 ${src}/index.js "$out/.millennium/Dist/index.js"
     install -m 0644 ${src}/LICENSE  "$out/LICENSE"
+    # One file out of the icon theme, by path: an icon name would depend on the theme.
+    install -m 0644 ${pkgs.papirus-icon-theme}/share/icons/Papirus/64x64/apps/steam.svg "$out/steam.svg"
     substitute ${src}/main.lua "$out/backend/main.lua" \
-      --replace-fail '@notifySend@' '${pkgs.libnotify}/bin/notify-send'
+      --replace-fail '@notifySend@' '${pkgs.libnotify}/bin/notify-send' \
+      --replace-fail '@steamLogo@' "$out/steam.svg"
   '';
 
   # Fallback for hosts with no skwd, and for first boot. Same ramp shape,

@@ -162,7 +162,7 @@ rather than your session — a config typo can't lock you out.
 | `Mod+Shift+Left/Right` | Move column left/right |
 | `Mod+Shift+Up/Down`, `Mod+Shift+1`–`5` | Move column to workspace (native `move-column-to-workspace*` actions — they used to `spawn-sh` a `niri msg action …` round-trip) |
 | `Mod+WheelScrollUp/Down` | Scroll columns left/right |
-| `Mod+Shift+S` | Screenshot region to clipboard |
+| `Mod+Shift+S` | Screenshot region: copied, and saved to `~/Pictures/Screenshots` (noctalia's) |
 | `Mod+Shift+Slash` | Niri's native hotkey overlay |
 
 Removed deliberately: `Mod+F11` (duplicate of `Mod+Shift+F`), `Mod+S` (full-screen capture — region only) and the old `Mod+Shift+R` (the rain overlay, retired with `rain-effect.nix`; the key came back in December 2026 for Rainglass, above).
@@ -497,7 +497,7 @@ noctalia msg panel-toggle kenn/keybind-cheatsheet:cheatsheet
 | `Workspace - Navigation` | Moving *focus* — Mod+arrows, Mod+1–5, WheelScroll |
 | `Workspace - Movement` | Moving the *focused column* — Mod+Shift+arrows, Mod+Shift+1–5 |
 | `Workspace - Management` | Column sizing within a workspace — Cycle Width, Reset Height |
-| `Screenshots` | grim region capture |
+| `Screenshots` | region capture (noctalia's) |
 | `Media` | Volume/playback keys |
 
 **Ordering convention inside each category:** plain `Mod` binds first, then `Mod+Shift`, then `Mod+WheelScroll` last. The generator emits binds in list order, so keep `mkKeybinds` sorted that way.
