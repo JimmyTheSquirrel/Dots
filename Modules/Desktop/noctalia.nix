@@ -40,6 +40,12 @@ let
       description = "Command the session menu's Lock runs; null keeps noctalia's lock screen.";
     };
 
+    # noctalia's clipboard panel redrawn as a small popup: one line per clip, 1-9
+    # to paste. A patch, because no setting changes that panel's layout; the
+    # package is compiled here anyway (no cache has it), so it adds no build.
+    # Claude/noctalia.md -> Clipboard history.
+    options.my.noctalia.clipboardPopup = lib.mkEnableOption "the clipboard panel as a small popup";
+
     options.my.noctalia.lockedSettingsExtra = lib.mkOption {
       type = lib.types.attrsOf lib.types.anything;
       default = { };
@@ -371,6 +377,11 @@ in {
     programs.noctalia = {
       enable = true;
       recommendedServices.enable = true;
+      package = lib.mkIf config.my.noctalia.clipboardPopup (
+        inputs.noctalia.packages.${pkgs.stdenv.hostPlatform.system}.default.overrideAttrs (old: {
+          patches = (old.patches or [ ]) ++ [ ../../Resources/Noctalia-Patches/clipboard-popup.patch ];
+        })
+      );
     };
 
     # ── Audio visualizer source: Spotify only ─────────────────────────────────

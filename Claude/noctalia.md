@@ -447,15 +447,28 @@ The skwd daemon runs reload commands with a trimmed PATH covering `/etc/profiles
 ## Clipboard history (Mod+H)
 
 noctalia's own (2026-12-26), `noctalia msg panel-toggle clipboard`: not a plugin, and on by
-default, so there is nothing to configure. Type to filter, arrows and Enter paste, the pin
-keeps an entry. 100 unpinned entries, encrypted at rest. Settings are the `clipboard_*` keys
-under `[shell]`.
+default. 100 unpinned entries, encrypted at rest. Settings are the `clipboard_*` keys under
+`[shell]`.
 
+**On Sisyphus it is a small popup** (`my.noctalia.clipboardPopup`), redrawn after Stashd's:
+a search line, then one line per clip with an icon for text, links, pictures and colours.
+`1`-`9` paste a row (until something is typed), arrows and Enter do too, typing filters,
+the pin keeps the selected clip, the bin clears the history, Delete removes one. No setting
+changes that panel's layout, so it is a patch: `Resources/Noctalia-Patches/clipboard-popup.patch`,
+all of it in `src/shell/clipboard/clipboard_panel.{cpp,h}`. The large preview is still built,
+only hidden, so most of the file stays upstream's.
+
+- ⚠️ **A noctalia update can stop the patch applying**, and then the build fails at
+  `patchPhase`. Turn `clipboardPopup` off to get a build at once (the stock panel comes back,
+  Mod+H still works), or redo the patch against the new version.
+- It adds no compile: noctalia is built from source here either way.
 - Text is pasted with **Ctrl+Shift+V** (`clipboard_auto_paste = "auto"`), pictures with
   Ctrl+V: right for kitty. An app that doesn't paste on Ctrl+Shift+V still has the entry on
   the clipboard, so Ctrl+V finishes it.
 - Copies with the password-manager hint are skipped, but a browser extension can't set that
   hint: a password copied from Bitwarden in Helium is recorded like any other text.
+- Looks that were tried with settings alone (glass, no borders, rounder, Inter): rock could
+  not tell them apart from the stock panel.
 
 **Stashd was built and tested first, then dropped** (rock: likes its look, but *"let's not
 put bloat on"*): a second recorder beside this one, a from-source Go + Qt build, an

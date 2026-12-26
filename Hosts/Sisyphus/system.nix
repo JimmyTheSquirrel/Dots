@@ -92,6 +92,9 @@
         my.plymouth.theme = "constellation";
         my.grub.theme = "constellation";
 
+        # Mod+H: noctalia's clipboard as a small popup (Claude/noctalia.md).
+        my.noctalia.clipboardPopup = true;
+
         my.rainglass.greeter = {
           enable = true;
           # DP-2 is the primary, so the greeter shows what is on that one on
