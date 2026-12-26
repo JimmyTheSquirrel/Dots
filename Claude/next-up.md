@@ -35,6 +35,23 @@ Tick them off, and delete this section when it's empty.
   paste what they say to Claude. Nothing gets changed until you've picked.
 - [ ] **Say if the boot menu should get the stag as well.** It still has the old seven stars, large
   on the right, and the boot screen that comes after it has the stag.
+- [ ] **Delete the 19 old branches on GitHub.** Nothing on them is needed: it's all in `main`
+  (checked one by one, 2026-12-26). Claude can't do it from the cloud, deleting branches isn't
+  allowed there. This leaves a branch alone if something new has been put on it since:
+  ```bash
+  cd ~/Dots && git fetch
+  for x in ccr-1f9674ca-l938db:687f3a8 ccr-10d53a2a-j5273s:7ebfd1e ccr-44e2f10e-c1u1qz:c477a0d \
+    ccr-959051cf-m69uad:9a116a1 ccr-ae61cb10-h14iqs:f48d019 claude/awesome-cray-9rna4m:e66facb \
+    claude/blissful-hamilton-82jyr5:2f60b87 claude/cool-cray-4iri52:9d38e23 \
+    claude/cool-gates-rvictn:3a1b187 claude/cool-knuth-1fwr75:6fe2ee2 \
+    claude/determined-hamilton-dioxbh:d369a40 claude/lock-drift-sync:da328f8 \
+    claude/nifty-archimedes-gwk3xs:4b610c3 claude/project-thread-6ricyn:11cd129 \
+    claude/project-thread-gzljqd:8e2943e claude/project-thread-k8lwzj:852a82d \
+    claude/sddm-handoff-revert:c3d7e8a claude/stoic-lovelace-0ji76z:0b813aa \
+    claude/zen-tesla-loumtp:4a45fa4; do
+    git push --force-with-lease="$x" origin ":${x%:*}"
+  done
+  ```
 
 ### Wallpapers
 
