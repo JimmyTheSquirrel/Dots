@@ -930,18 +930,24 @@ about one machine on its own page, and **no sentences explaining the screen**.
 **The figures** are pictures, all drawn by `stars/draw.py` while the panel is built
 (`rebuild-panel.nix` runs it; none is in the repo), along with `lib/figures.luau`, which
 tells `lib/stars.luau` how they fit together. White: nothing to do. Amber: it needs
-something. Hollow: it's off. Sisyphus is the boot splash's and the boot menu's own seven
-stars (`Modules/Boot/_constellation.nix`: move one there and it moves in all three).
-From numbered drawings on 2026-12-26 rock picked **Elektra** as a cat that has nearly
-caught a star (Kit-Kat wanted a more detailed cat) and **Apollo** as a key with a sun for
-its bow. **Asgard** is a tree, as asked, with stars for leaves: one of four that were
-drawn, and rock hasn't said yet whether it's the one.
+something. Hollow: it's off. From numbered drawings on 2026-12-26 rock picked **Elektra**
+as a cat that has nearly caught a star (Kit-Kat wanted a more detailed cat) and **Apollo**
+as a key with a sun for its bow. **Asgard** is a tree, as asked, with stars for leaves: one
+of four that were drawn, and rock hasn't said yet whether it's the one.
+
+**Sisyphus** is a winged scarab holding up the sun. It was the boot splash's seven stars
+until rock wanted something cooler, and not the man with his rock: *"more fantasy
+constalation I like the Egypt theme"*. Six were drawn: the scarab, the Eye of Horus, the
+sun's boat, Anubis, a winged sphinx and a phoenix. ⚠ **rock hasn't picked yet**, so all six
+are in `stars/sisyphus.py` and `PICK` there says which is used; once one is picked it goes
+into `draw.py` with the rest and that file goes. Each comes with a small drawing of its own
+for the bar and the logo (34 × 16, lines, dots and rings, drawn in boxes by `S.icon`), where
+the figure would be a smudge. The splash and the boot menu still have the seven stars.
 
 - **Bold, simple, and the same drawing at every size.** The first detailed ones had thin
   lines and many faint dots once they were large, and rock liked the small ones in the
   menu better. So each is one drawing made to work 76 px high, scaled up as it is: a star
-  on every corner, and no dot that isn't one of its stars. Only Sisyphus has three, for
-  small, middling and large, because rock wants that one left as it was.
+  on every corner, and no dot that isn't one of its stars.
 - **The light sets off star after star, from left to right, on a loop**, at a steady pace
   for as long as something is being done to a machine, and only the percent counts up. It
   took three goes. A band that swept across "looked wrong". Then a figure joined up piece
@@ -959,8 +965,7 @@ drawn, and rock hasn't said yet whether it's the one.
   the tree that's already there. `S.every()` says how often: 13 ms for a quick light, 20
   for a slow one. How long a crossing takes is `PACE` in `stars.luau`: 2 s, or 5.2.
 - **To change one**, edit its points in `draw.py`: a star is `(x, y, size)`. To look
-  at it without building: `mkdir -p /tmp/p/stars /tmp/p/lib`, `nix eval --json --file
-  Modules/Boot/_constellation.nix > /tmp/c.json`, `python3 draw.py /tmp/p /tmp/c.json`,
+  at it without building: `mkdir -p /tmp/p/stars /tmp/p/lib`, `python3 -B draw.py /tmp/p`,
   and open `/tmp/p/stars/Elektra-fine.svg`.
 - The stars behind a page are drawn there too, a sky for each page, and keep clear of the
   figure and the words on it. They know where those are: move a figure in `panel.luau` and

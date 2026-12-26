@@ -1,10 +1,8 @@
-"""The rebuild panel's pictures: python3 draw.py PLUGIN CONSTELLATION.json
+"""The rebuild panel's pictures: python3 draw.py PLUGIN
 
 Modules/Desktop/rebuild-panel.nix runs this as the panel is built, so nothing it
 makes is in the repo: PLUGIN/stars/*.svg, and PLUGIN/lib/figures.luau, which
-tells lib/stars.luau how they fit together. CONSTELLATION.json is Sisyphus's
-seven stars, from Modules/Boot/_constellation.nix: move one there and it moves
-on the splash, in the boot menu and here.
+tells lib/stars.luau how they fit together. Sisyphus's figure is in sisyphus.py.
 
 noctalia has no canvas, but it draws an SVG itself (librsvg), so a whole figure
 is one picture to it. The light that goes through it from left to right is a set
@@ -17,11 +15,12 @@ them:
     (x, y)              a bend
     (x, y, size)        a star, 1 small to 4 the brightest, 5 the four-pointed one
 """
-import json
 import sys
 from bisect import bisect_right
 from math import cos, dist, pi, radians, sin
 from pathlib import Path
+
+from sisyphus import ICON, sisyphus
 
 
 # ── the figures ───────────────────────────────────────────────────────────────
@@ -102,24 +101,16 @@ def apollo():
     }
 
 
-def sisyphus(boot):
-    """The boot splash's. Its own star sizes, and lines from one to the next."""
-    P = [(s["x"], s["y"], s["r"]) for s in boot["stars"]]
-    return {"lines": [(2, False, [P[a][:2], P[b][:2]]) for a, b in boot["links"]], "loose": P, "boot": boot}
-
-
-# ── how a figure is drawn at a size ───────────────────────────────────────────
-# Sisyphus is drawn three times, because the bigger it is, the smaller its stars
-# are for its size. The others are the same drawing at every size, on purpose.
-CUTS = {"Sisyphus": (94, 221, 424)}
+# ── how a figure is drawn ─────────────────────────────────────────────────────
+# One drawing for every size, on purpose: bold and simple, also where it's large.
 STEPS = 24                                                            # the pictures it takes the light to cross the lines
-HEIGHT = 124                                                          # the others are drawn this high
+HEIGHT = 124                                                          # a figure is drawn this high
 
 
 class Cut:
-    """One figure, drawn s wide. Everything here is in the picture's own pixels."""
+    """One figure, drawn. Everything here is in the picture's own pixels, and s is how wide the figure is in it."""
 
-    def __init__(self, fig, s=None):
+    def __init__(self, fig):
         t = radians(fig.get("tilt", 0))
         turn = lambda p: (p[0] * cos(t) - p[1] * sin(t), p[0] * sin(t) + p[1] * cos(t), *p[2:])
         lines = [(w, curved, [turn(p) for p in pts]) for w, curved, pts in fig["lines"]]
@@ -129,18 +120,11 @@ class Cut:
         x0, y0 = min(p[0] for p in every), min(p[1] for p in every)
         wide, high = max(p[0] for p in every) - x0, max(p[1] for p in every) - y0
         self.h = high / wide
-        self.s = s = s or HEIGHT / self.h
-        self.fig, self.boot = fig, "boot" in fig
-        if self.boot:
-            self.k = 1.1 * (s / 226) ** (0.8 if s < 226 else 0.35)
-            self.line = {2: 1.35 if s < 160 else 1.6 if s < 330 else 1.9}
-            self.pad = max(p[2] for p in loose) * self.k * 10
-        else:
-            self.k = (HEIGHT / 76) ** 0.9                             # 76 high, in the machines' menu, is where it was drawn
-            j = (HEIGHT / 76) ** 0.8
-            self.line = {1: 0.88 * j, 2: 1.05 * j}
-            self.pad = 22 * self.k
-        self.j = self.line[2] / 1.05
+        self.s = s = HEIGHT / self.h
+        self.k = (HEIGHT / 76) ** 0.9                                 # 76 high, in the machines' menu, is where it was drawn
+        self.j = (HEIGHT / 76) ** 0.8
+        self.line = {1: 0.88 * self.j, 2: 1.05 * self.j}
+        self.pad = 22 * self.k
         put = lambda p: (self.pad + (p[0] - x0) * s / wide, self.pad + (p[1] - y0) * s / wide, *p[2:])
         self.w, self.high = s + 2 * self.pad, s * self.h + 2 * self.pad
         self.lines = [(w, [put(p) for p in line]) for (w, _, _), line in zip(lines, drawn)]
@@ -162,7 +146,7 @@ class Cut:
         return (at + u + (v - u) * (at - a) / ((b - a) or 1)) / 2
 
     def radius(self, size):
-        return self.k * (size if self.boot else [0, 1.05, 1.4, 1.9, 2.4, 2.4][size])
+        return self.k * [0, 1.05, 1.4, 1.9, 2.4, 2.4][size]
 
     @staticmethod
     def trace(curved, pts, n=5):
@@ -289,20 +273,20 @@ def figure(c, look):
             cut = [i for i, p in enumerate(whole) if i in (0, len(whole) - 1) or len(p) > 2]
             pieces += [(w, reach(c, whole[a:b + 1])) for a, b in zip(cut, cut[1:])]
     data = {w: "".join(path(p) for v, p in pieces if v == w and len(p) > 1) for w in (1, 2)}
-    if light and not c.boot:
+    if light:
         out += [stroke(data[1] + data[2], light, w * c.j, a) for w, a in ((9, .018), (7, .024), (5.2, .03), (3.6, .04), (2.4, .06))]
-    out += [stroke(data[w], line, c.line.get(w, 0), (.48 if c.boot else {1: .44, 2: .58}[w]) * strong) for w in (1, 2)]
+    out += [stroke(data[w], line, c.line[w], {1: .44, 2: .58}[w] * strong) for w in (1, 2)]
     for x, y, z in c.stars:
         r = c.radius(z)
         if light:
-            out.append(ball(x, y, r * (6.5 if c.boot else [0, 5.5, 7, 7.5, 8, 8.5][z]), "url(#g)", ' fill-opacity=".85"'))
+            out.append(ball(x, y, r * [0, 5.5, 7, 7.5, 8, 8.5][z], "url(#g)", ' fill-opacity=".85"'))
     for x, y, z in c.stars:
         r = c.radius(z)
         if hollow and z == 5:
             out.append(points(x, y, r * 3.2, r * 0.4, "none", 0, f' stroke="{star}" stroke-width="1.1" stroke-opacity=".85" stroke-linejoin="round"'))
             continue
         if hollow:
-            out.append(ball(x, y, r * 0.9, "none", f' stroke="{star}" stroke-width="{1.4 if c.boot else 1.1}" stroke-opacity=".85"'))
+            out.append(ball(x, y, r * 0.9, "none", f' stroke="{star}" stroke-width="1.1" stroke-opacity=".85"'))
             continue
         if z == 5:
             out.append(points(x, y, r * 3.4, r * 0.36, star, .9))
@@ -324,9 +308,9 @@ def flare(c, stars, color):
     out = [glow(light, FLARE)]
     for x, y, z in stars:
         r = c.radius(z)
-        out.append(ball(x, y, max(r * 9.5, 10 * c.k) if not c.boot else r * 9, "url(#g)", f' fill-opacity="{strong}"'))
-        n, a = (2.9, .26) if c.boot else (4.6, .5) if z == 5 else (4, .3) if z > 2 else (3.4, .3)
-        out += [points(x, y, r * n, r * a, line, .75), ball(x, y, r * (1.08 if c.boot else 1.3), line)]
+        out.append(ball(x, y, max(r * 9.5, 10 * c.k), "url(#g)", f' fill-opacity="{strong}"'))
+        n, a = (4.6, .5) if z == 5 else (4, .3) if z > 2 else (3.4, .3)
+        out += [points(x, y, r * n, r * a, line, .75), ball(x, y, r * 1.3, line)]
     return svg(c.w, c.high, *out)
 
 
@@ -458,46 +442,41 @@ def hops(c):
     return sorted(out)
 
 
-def main(plugin, boot):
-    stars, boot = plugin / "stars", json.loads(boot.read_text())
-    figs = {"Sisyphus": sisyphus(boot), "Elektra": elektra(), "Asgard": asgard(), "Apollo": apollo()}
-    rows, first = [], {}
-    for name, fig in figs.items():
-        cuts = []
-        for s in CUTS.get(name, (None,)):
-            c = Cut(fig, s)
-            first.setdefault(name, c)
-            tag = f"{name}-{s}" if s else name
-            for look in LOOKS:
-                (stars / f"{tag}-{look}.svg").write_text(figure(c, look))
-            for color in HOT:
-                for i, (_, some) in enumerate(turns(c), 1):
-                    (stars / f"{tag}-{color}-{i}.svg").write_text(flare(c, some, color))
-                for i in range(STEPS + 1):
-                    (stars / f"{tag}-{color}-line-{i}.svg").write_text(run(c, i, color))
-            cuts.append(f'{{ s = {N(c.s)}, tag = "{tag}", w = {c.w / c.s:.5f}, h = {c.high / c.s:.5f}, pad = {c.pad / c.s:.5f}, '
-                        f"spark = {9.5 * c.k * (1.25 if c.boot else 1) / c.s:.5f} }}")
-        c = first[name]
+def lua(v):
+    return "{ " + ", ".join(map(lua, v)) + " }" if isinstance(v, (list, tuple)) else N(v)
+
+
+def main(plugin):
+    stars = plugin / "stars"
+    cuts = {name: Cut(fig) for name, fig in
+            {"Sisyphus": sisyphus(), "Elektra": elektra(), "Asgard": asgard(), "Apollo": apollo()}.items()}
+    rows = []
+    for name, c in cuts.items():
+        for look in LOOKS:
+            (stars / f"{name}-{look}.svg").write_text(figure(c, look))
+        for color in HOT:
+            for i, (_, some) in enumerate(turns(c), 1):
+                (stars / f"{name}-{color}-{i}.svg").write_text(flare(c, some, color))
+            for i in range(STEPS + 1):
+                (stars / f"{name}-{color}-line-{i}.svg").write_text(run(c, i, color))
         way = hops(c)
         most = max(sum(a <= t < b for a, b, *_ in way) for t in [i / 600 for i in range(600)])
-        row = [f"h = {c.h:.5f}, lights = {most}", f"cuts = {{ {', '.join(cuts)} }}",
+        row = [f"h = {c.h:.5f}, w = {c.w / c.s:.5f}, tall = {c.high / c.s:.5f}, pad = {c.pad / c.s:.5f}, "
+               f"spark = {9.5 * c.k / c.s:.5f}, lights = {most}",
                "turns = { " + ", ".join(f"{at:.4f}" for at, _ in turns(c)) + " }",
                "hops = { " + ", ".join("{ " + ", ".join(f"{v:.4f}" for v in q) + " }" for q in way) + " }"]
-        if c.boot:                                                    # the bar's icon is drawn from these (S.icon)
-            row += ["stars = { " + ", ".join(f"{{ {(x - c.pad) / c.s:.4f}, {(y - c.pad) / c.s:.4f}, {r}, {c.when((x, y)):.4f} }}" for x, y, r in c.stars) + " }",
-                    "lines = { " + ", ".join(f"{{ {a + 1}, {b + 1} }}" for a, b in boot["links"]) + " }"]
         rows.append(f"  {name} = {{\n    " + ",\n    ".join(row) + ",\n  },")
     for color, (line, light, strong) in HOT.items():                  # the light itself: a dot, and the glow round it
         (stars / f"spark-{color}.svg").write_text(svg(64, 64, glow(light, FLARE), ball(32, 32, 32, "url(#g)", f' fill-opacity="{strong}"'),
                                                       ball(32, 32, 4.8, line)))
-    names = skies(first)
+    names = skies(cuts)
     for name, text in names.items():
         (stars / f"sky-{name}.svg").write_text(text)
     (plugin / "lib/figures.luau").write_text(
         "--!nonstrict\n-- Written by stars/draw.py as the panel is built: how its pictures fit together.\n"
         f"return {{ steps = {STEPS}, figures = {{\n"
-        + "\n".join(rows) + "\n}, skies = { " + ", ".join(f'["{n}"] = true' for n in names) + " } }\n")
+        + "\n".join(rows) + "\n}, icon = { " + ", ".join(f"{k} = {lua(v)}" for k, v in ICON.items()) + " }, skies = { " + ", ".join(f'["{n}"] = true' for n in names) + " } }\n")
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]), Path(sys.argv[2]))
+    main(Path(sys.argv[1]))

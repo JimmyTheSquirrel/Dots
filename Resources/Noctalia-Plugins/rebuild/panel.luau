@@ -432,7 +432,7 @@ end
 local function sidebar()
   local out = {
     ui.row({ gap = 13, align = "center", paddingH = 10, height = 38 }, {
-      S.icon("Sisyphus", { w = 42, h = 22, color = U.TEXT }),
+      S.icon({ w = 42, h = 22, color = U.TEXT }),
       U.name("Rebuild", 17),
     }),
     press("n-home", page == "home", {

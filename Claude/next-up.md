@@ -26,9 +26,16 @@ Tick them off, and delete this section when it's empty.
   cd ~/Dots && git switch main && git pull
   system-rebuild rock Sisyphus
   ```
-  Then open the rebuild panel (Mod+R): Elektra is a cat catching a star now, Apollo a key with
-  a sun, Asgard a new tree, and the light goes from star to star. It's only been seen on a copy
-  of your desktop, so check that the light runs smoothly on your own screen.
+  Then open the rebuild panel (Mod+R): Sisyphus is a winged scarab now, Elektra a cat catching
+  a star, Apollo a key with a sun, Asgard a new tree, and the light goes from star to star. It's
+  only been seen on a copy of your desktop, so check that the light runs smoothly on your own
+  screen.
+- [ ] **Say which constellation Sisyphus gets.** It's the scarab until you do. The six: scarab,
+  Eye of Horus (`eye`), sun boat (`boat`), Anubis (`anubis`), winged sphinx (`sphinx`), phoenix
+  (`phoenix`). `PICK` in `Resources/Noctalia-Plugins/rebuild/stars/sisyphus.py` is the one in use,
+  so you can try another with one word and a rebuild. The boot screen and the boot menu still have
+  the old seven stars: say if they should change with it. *(Claude: once it's picked, move that one
+  into `draw.py`, delete `sisyphus.py`, and the note in `Claude/deploy.md`.)*
 
 ### Wallpapers
 

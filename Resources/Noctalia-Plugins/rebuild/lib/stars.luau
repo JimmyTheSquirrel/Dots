@@ -140,22 +140,17 @@ end
 --    look  fine · need (amber) · away (hollow)
 --    pulse nil · "quick" · "slow"
 function S.fig(name: string, o)
-  local f = D.figures[name] or D.figures.Sisyphus
+  name = D.figures[name] and name or "Sisyphus"
+  local f = D.figures[name]
   local w, h, px, py = o.w, o.h, o.px or 14, o.py or 14
   local s = math.min(w - 2 * px, (h - 2 * py) / f.h)
-  local cut = f.cuts[1]
-  for _, c in ipairs(f.cuts) do
-    if math.abs(c.s - s) < math.abs(cut.s - s) then
-      cut = c
-    end
-  end
-  local W, H = whole(cut.w * s), whole(cut.h * s)
-  local x = whole(px + (w - 2 * px - s) * (o.ax or 0.5) - cut.pad * s)
-  local y = whole(py + (h - 2 * py - s * f.h) / 2 - cut.pad * s)
+  local W, H = whole(f.w * s), whole(f.tall * s)
+  local x = whole(px + (w - 2 * px - s) * (o.ax or 0.5) - f.pad * s)
+  local y = whole(py + (h - 2 * py - s * f.h) / 2 - f.pad * s)
   local look, dark = o.look or "fine", noctalia.isDarkMode()
   local put, done = stage(w, h, H, o.key)
   local function lay(what: string, v: number)
-    local p = put(x, y, ui.image({ path = `stars/{cut.tag}-{what}.svg`, width = W, height = H }))
+    local p = put(x, y, ui.image({ path = `stars/{name}-{what}.svg`, width = W, height = H }))
     show(p, y, v)
     return p
   end
@@ -172,13 +167,13 @@ function S.fig(name: string, o)
       table.insert(parts, { p = lay(`{color}-{i}`, 0), at = at, tail = STAR, most = 1 })
     end
     -- turned, though it's round: noctalia keeps a straight picture on whole pixels
-    local size = whole(2 * cut.spark * s)
+    local size = whole(2 * f.spark * s)
     for i = 1, f.lights do
       local p, from = put(0, 0, ui.image({ path = `stars/spark-{color}.svg`, width = size, height = size, rotation = 45, opacity = 0 }))
       dots[i] = { p = p, from = from }
     end
     local pass, rest = table.unpack(PACE[o.pulse])
-    local light = { hops = f.hops, s = s, x = x + cut.pad * s - size / 2, y = y + cut.pad * s - size / 2, top = y,
+    local light = { hops = f.hops, s = s, x = x + f.pad * s - size / 2, y = y + f.pad * s - size / 2, top = y,
       parts = parts, dots = dots, pass = pass, every = pass + rest, quick = o.pulse == "quick" }
     table.insert(lights, light)
     shine(light)
@@ -186,32 +181,38 @@ function S.fig(name: string, o)
   return done()
 end
 
--- The plain one, all one colour: the logo, and the bar's icon.
+-- Sisyphus's own, small and all one colour: the logo, and the bar's icon.
 -- o: w, h, color, clock (ms, for the light while something is being done)
-function S.icon(name: string, o)
-  local f, w, h = D.figures[name], o.w, o.h
-  local put, done = stage(w, h)
-  local s = math.min(w - 4, (h - 4.4) / f.h)
-  local x0, y0 = (w - s) / 2, (h - s * f.h) / 2
+function S.icon(o)
+  local s = math.min(o.w / 34, o.h / 16) -- draw.py's ICON is 34 by 16
+  local x0, y0 = (o.w - 34 * s) / 2, (o.h - 16 * s) / 2
+  local put, done = stage(o.w, o.h)
   local t = o.clock and o.clock / PACE.quick[1] % 1
-  local function lit(at: number, on: number): number
+  local function lit(x: number, on: number): number
+    local at = x / 34
     return t and on * math.max(DIM, bright(t - at, STAR), bright(t + 1 - at, STAR), bright(t - 1 - at, STAR)) or on
   end
-  local P = {}
-  for i, p in ipairs(f.stars) do
-    P[i] = { x0 + p[1] * s, y0 + p[2] * s, (1.05 + p[3] * 0.1) * math.max(1, w / 34), p[4] }
+  local wide = 1.1 * s
+  for _, line in ipairs(D.icon.lines) do
+    for i = 2, #line do
+      local a, b = line[i - 1], line[i]
+      local dx, dy = (b[1] - a[1]) * s, (b[2] - a[2]) * s
+      local len = math.sqrt(dx * dx + dy * dy)
+      put(x0 + (a[1] + b[1]) / 2 * s - len / 2, y0 + (a[2] + b[2]) / 2 * s - wide / 2, ui.box({
+        width = len, height = wide, fill = o.color, rotation = math.deg(math.atan2(dy, dx)), opacity = lit((a[1] + b[1]) / 2, 0.8),
+      }))
+    end
   end
-  for _, l in ipairs(f.lines) do
-    local a, b = P[l[1]], P[l[2]]
-    local dx, dy = b[1] - a[1], b[2] - a[2]
-    local len = math.sqrt(dx * dx + dy * dy)
-    put((a[1] + b[1] - len) / 2, (a[2] + b[2]) / 2 - 0.55, ui.box({
-      width = len, height = 1.1, fill = o.color, rotation = math.deg(math.atan2(dy, dx)), opacity = lit((a[4] + b[4]) / 2, 0.66),
+  for _, r in ipairs(D.icon.rings) do -- x, y, wide, high
+    put(x0 + r[1] * s, y0 + r[2] * s, ui.box({
+      width = r[3] * s, height = r[4] * s, radius = math.min(r[3], r[4]) * s / 2, border = o.color, borderWidth = wide, rotation = 0,
+      opacity = lit(r[1] + r[3] / 2, 0.8),
     }))
   end
-  for _, p in ipairs(P) do
-    put(p[1] - p[3], p[2] - p[3], ui.box({
-      width = p[3] * 2, height = p[3] * 2, radius = p[3], fill = o.color, rotation = 0, opacity = lit(p[4], 1),
+  for _, d in ipairs(D.icon.dots) do -- x, y, how big
+    local r = d[3] * s
+    put(x0 + d[1] * s - r, y0 + d[2] * s - r, ui.box({
+      width = r * 2, height = r * 2, radius = r, fill = o.color, rotation = 0, opacity = lit(d[1], 1),
     }))
   end
   return done()
