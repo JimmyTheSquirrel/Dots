@@ -13,20 +13,56 @@ and the two bad files replaced).
 
 ---
 
-## ⭐ For rock — finish the Apollo stick (2026-12-26)
+## ⭐ For rock — what's left for you: wallpapers, then the Apollo stick (2026-12-26)
 
-Apollo is a full system on the USB stick now, not an ISO (`Claude/deploy.md`). These are the
-steps only you can do, in order. **1 to 3 get it working**; 4 and 5 are logins it does without
-until you add them. Delete this section when you're done with it.
+All the code is on `main`. These are the steps only you can do, on Sisyphus, in this order.
+Tick them off, and delete this section when it's empty.
 
-- [ ] **1. Get it onto Sisyphus.** This gives you `apollo-install`.
+### First
+
+- [ ] **1. Get it and rebuild.** One rebuild covers both lists below. Skwd looks empty after it,
+  until step 2.
   ```bash
   cd ~/Dots && git switch main && git pull
-  git merge origin/claude/determined-hamilton-dioxbh && git push
   system-rebuild rock Sisyphus
   ```
+  Then open the rebuild panel (Mod+R) and look at its **Apollo** page: its buttons were put
+  back onto the new constellation design without anyone seeing it on a screen.
 
-- [ ] **2. Look at the tailnet key.** It lasts 90 days at most, and the notes suggest it was
+### Wallpapers
+
+Pictures go in `~/Dots/Resources/Wallpapers`, videos in `~/Pictures/Wallpapers/Videos`, and skwd
+shows both.
+
+- [ ] **2. Move everything.** Each picture gets a number in front. If
+  `~/Dots/Resources/Wallpapers` already has pictures in it from an earlier try, don't run this
+  and don't delete them: ask Claude to sort out the doubles.
+  ```bash
+  cd ~/Pictures/Wallpapers
+  n=0; for f in *.*; do case "$f" in
+    *.mp4|*.webm|*.mkv|*.mov) mv -n "$f" Videos/ ;;
+    *) n=$((n+1)); mv -n "$f" ~/Dots/Resources/Wallpapers/"$n-$f" ;;
+  esac; done
+  ls -lh Videos ~/Dots/Resources/Wallpapers
+  ```
+- [ ] **3. Pick a wallpaper again on both screens**, and heart your favourites again: skwd knows
+  them by where they are and what they're called. Recoloured copies stay behind in the old
+  `effects` folder.
+- [ ] **4. Push them.** ⚠️ Dots is **public**, and git keeps a picture for good even if you
+  delete it later, so first move anything you wouldn't post into `Videos` (skwd shows pictures
+  from there too). The videos are not in git: back them up before a wipe.
+  ```bash
+  git-sync "wallpapers"
+  ```
+- [ ] **5. Tell Claude which number is Apollo's wallpaper.** It isn't set up yet: the stick shows
+  noctalia's own picture until then. Best before step 7, but `apollo-install` can add it later.
+
+### The Apollo stick
+
+A full system on the USB stick now, not an ISO (`Claude/deploy.md`). **6 and 7 get it working**;
+8 and 9 are logins it does without until you add them.
+
+- [ ] **6. Look at the tailnet key.** It lasts 90 days at most, and the notes suggest it was
   made around 2 October, so it may be about to run out. In the Tailscale admin console:
   *Settings → Keys*. If it's near its end, generate a new one (**reusable, ephemeral,
   pre-approved, tagged `tag:installer`**) and:
@@ -35,7 +71,7 @@ until you add them. Delete this section when you're done with it.
   sops set Secrets/secrets.yaml '["tailscale-installer-key"]' '"tskey-auth-…"'
   ```
 
-- [ ] **3. Put it on the stick.** ⚠️ **This wipes the whole stick, Ventoy and its ISOs
+- [ ] **7. Put it on the stick.** ⚠️ **This wipes the whole stick, Ventoy and its ISOs
   included.** Copy off any ISO you still want first. The stick's `keys/` folder is saved for
   you, it shows what is on the stick, and nothing is erased until you type `apollo`.
   ```bash
@@ -43,14 +79,14 @@ until you add them. Delete this section when you're done with it.
   ```
   Then boot from it (Secure Boot off, pick the USB drive in the firmware's boot menu).
 
-- [ ] **4. Claude Code on your subscription.** Until this is there it uses
+- [ ] **8. Claude Code on your subscription.** Until this is there it uses
   `anthropic-api-key`, which **bills the API account** (Claude asks before it does).
   ```bash
   claude setup-token        # opens the browser, prints a token good for a year
   sops set Secrets/secrets.yaml '["claude-oauth-token"]' '"sk-ant-oat01-…"'
   ```
 
-- [ ] **5. Deploying and pushing *from* the stick.** It needs a private key that the other
+- [ ] **9. Deploying and pushing *from* the stick.** It needs a private key that the other
   machines and GitHub accept. Without it the stick can still fix the machine it's plugged
   into, but `git-sync` can't push from it, and what isn't pushed is gone at shutdown.
   ```bash
@@ -61,52 +97,21 @@ until you add them. Delete this section when you're done with it.
   And in the Tailscale console's access rules, `tag:installer` must be allowed to reach
   Asgard, Elektra and Sisyphus on port 22. I can't see those rules from the repo.
 
-- [ ] **6. After any change to the secrets** (2, 4 or 5): commit and push them, then
+- [ ] **10. After any change to the secrets** (6, 8 or 9): commit and push them, then
   `apollo-install` again. The second time it updates the stick and wipes nothing.
 
-- [ ] **7. The first boot on real hardware.** It has only run in a virtual machine so far, with
+- [ ] **11. The first boot on real hardware.** It has only run in a virtual machine so far, with
   made-up secrets. Look for: the desktop comes up · `apollo-status` says **connected** · Wi-Fi
   joins by itself · clicking the network icon by the clock lists other networks (`nmtui` on a
-  text console) · `claude` opens without asking anything (once 4 is done) · `apollo-connect`
+  text console) · `claude` opens without asking anything (once 8 is done) · `apollo-connect`
   from Sisyphus gets in. Also never tried with real internet: the *rebuild* choice in
   `apollo-rescue`. On Elektra's machine look for the **desktop** too: NVIDIA's driver is on
   the stick now, but no NVIDIA card has run it yet. If her screens stay black, start it again
   and pick the **text-only** line in the stick's boot menu; everything works from there.
 
----
-
-## ⭐ For rock — split your wallpapers: pictures to Dots, videos to their own folder (2026-12-26)
-
-Pictures go in `~/Dots/Resources/Wallpapers`, videos in `~/Pictures/Wallpapers/Videos`, and skwd
-shows both. On Sisyphus, in this order:
-
-- [ ] **1. Get the change and rebuild** (skip the first two lines if you've just done them for
-  Apollo above). Skwd is empty until step 2:
-  ```bash
-  cd ~/Dots && git switch main && git pull
-  git merge origin/claude/determined-hamilton-dioxbh && git push
-  system-rebuild rock Sisyphus
-  ```
-- [ ] **2. Move everything.** Each picture gets a number in front:
-  ```bash
-  cd ~/Pictures/Wallpapers
-  n=0; for f in *.*; do case "$f" in
-    *.mp4|*.webm|*.mkv|*.mov) mv -n "$f" Videos/ ;;
-    *) n=$((n+1)); mv -n "$f" ~/Dots/Resources/Wallpapers/"$n-$f" ;;
-  esac; done
-  ls -lh Videos ~/Dots/Resources/Wallpapers
-  ```
-- [ ] **3. Pick a wallpaper again on both screens**, and heart your favourites again: skwd knows
-  them by where they are and what they're called.
-- [ ] **4. Push them.** ⚠️ Dots is **public**, and git keeps a picture for good even if you
-  delete it later, so first move anything you wouldn't post into `Videos` (skwd shows pictures
-  from there too).
-  ```bash
-  git-sync "wallpapers"
-  ```
-
-From then on *"make wallpaper 4 the default for Apollo"* is enough. A picture added to the Dots
-folder goes public with the next `git-sync`; one without a number goes by its name.
+⚠️ **Never run `apollo-deploy` for Asgard:** it erases every disk in the machine's layout, and
+Asgard's includes both media drives (`Hosts/Asgard/_disko.nix`). **Sisyphus** can't be installed
+fresh from the stick either: its disks aren't described in this repo. Elektra is the one it's for.
 
 ---
 
