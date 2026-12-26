@@ -1,17 +1,22 @@
 # Deploying — the Apollo USB
 
-One ISO, carried on the Ventoy stick (`Apollo`, exfat, 233 GB), that joins the
-tailnet by itself and then waits. Everything is initiated from Sisyphus.
+A full NixOS **installed on a USB stick**: boot any computer from it to fix the system on
+its disk, or to install one from Sisyphus. It comes up in the usual niri + noctalia
+desktop, signed in from the repo's secrets, on the tailnet, with this repo in `~/Dots` —
+and **forgets everything at shutdown**.
 
-Built from `Hosts/Apollo/system.nix` — still the rescue disk (full Niri desktop,
-gparted, claude-code), now also the deployment target.
+Built from `Hosts/Apollo/`: `system.nix` (what's on it), `_disko.nix` (the layout),
+`_hardware.nix` (every machine's hardware). Until 2026-12-26 it was an ISO on a Ventoy
+stick; rock asked for *"a full system just ready to go … returns to its boot state every
+time I shut down"* and for the ISO route to go.
 
 ## The whole workflow
 
 ```bash
-apollo-iso                        # build + copy the ISO onto the stick
-apollo-key                        # put the tailnet auth key on the stick
-# boot the stick on the target machine
+apollo-install                    # put Apollo on the USB stick, or update the one it's on
+# boot the stick on the target machine, then either fix it there:
+apollo-rescue                     # (on the stick) open the NixOS on its disk
+# or install it from Sisyphus:
 apollo-connect                    # waits for it to appear, then SSHes in
 apollo-deploy --vm-test kitkat-Elektra    # prove the disk layout, touch nothing
 apollo-deploy kitkat-Elektra              # install (ERASES the target's disks)
@@ -24,79 +29,115 @@ system-rebuild kitkat Elektra     # from Sisyphus: nixos-rebuild --target-host k
                                   # on Elektra itself: the same command rebuilds in place
 ```
 
-## Why this works at all
+## How it wipes itself
+
+**`/` is a tmpfs** (`_disko.nix`): it lives in RAM, so it is empty at every boot and gone
+at every shutdown. This is what people call *impermanence*, or "erase your darlings". NixOS
+needs only `/nix` and `/boot` to start and makes the rest again: `/etc`, the users, and the
+home folder through Home Manager. There is no list of things to clean, and no
+`impermanence` flake input, because there is nothing to persist by path.
+
+| Stays on the stick | |
+|---|---|
+| `/boot` | the boot menu and its kernels |
+| `/nix/store`, `/nix/var` | the system and its last three versions. A rebuild made on the stick is kept |
+| `/nix/keys/age-keys.txt` | the age key that opens `Secrets/secrets.yaml` |
+
+- ⚠️ **`~/Dots` goes too.** It is cloned fresh from GitHub at boot (`apollo-dots.service`),
+  so a change made on the stick is lost unless it is pushed before the shutdown.
+  `apollo-status` says so every time.
+- What a session built or `nix shell`ed is still in the store afterwards, with nothing
+  pointing at it. `apollo-tidy.service` sweeps it **as the stick next boots**. ⛔ Don't turn
+  `nix.gc.automatic` back on there: a sweep in the middle of an install could take a system
+  that is only half copied.
+- ⚠️ **Every boot is a first run.** Anything that greets a new user greets this one every time,
+  so what does is answered in `Hosts/Apollo/system.nix`: noctalia's welcome window
+  (`shell.setup_wizard_enabled`), Claude Code's first questions, and gnome-keyring's
+  "choose a password for the new keyring" (a keyring with no password is laid down at boot).
+  A new app on the stick may need the same.
+- The home folder can use half the RAM at most (`size=50%`). Builds don't count: Nix does
+  them in `/nix/var/nix/builds`, on the stick.
+
+## Signed in from the secrets
+
+The stick opens `Secrets/secrets.yaml` with **its own age key** (`&apollo` in `.sops.yaml`),
+which `apollo-install` carries over from the old stick's `keys/` folder, and gets:
+
+| From the secrets | For |
+|---|---|
+| `tailscale-installer-key` | joining the tailnet by itself (`tailscaled-autoconnect`) |
+| `wifi-ssid`, `wifi-password` | the house Wi-Fi |
+| `user-password-hash` | rock's password, for the lock screen |
+| `anthropic-api-key` | Claude Code, until there is a `claude-oauth-token`. ⚠️ This bills the API account, and Claude asks before using it |
+| `claude-oauth-token` (optional) | Claude Code on the subscription. From `claude setup-token`, good for a year |
+| `apollo-ssh-key` (optional) | a private key the other machines and GitHub accept: to deploy to them **from** the stick, and for `git-sync` to push. `~/Dots` is cloned over https and pushed over ssh |
+
+The two optional ones are looked for by name (`hasSecret` in `system.nix`), so the stick
+builds without them and picks them up at the next `apollo-install` once they are there.
+
+⚠️ **Whoever holds the stick can open every one of rock's secrets.** That was already true of
+the Ventoy stick, which carried the same key: possession of the stick is the control. The
+key is a file on it, mode 0600, and never in the Nix store.
+
+⚠️ **The tailnet key lasts 90 days at most.** A stick older than that boots fine but doesn't
+join by itself; `apollo-status` says *NOT CONNECTED*, and `sudo tailscale up` signs it in by
+hand. To renew: mint one **ephemeral + reusable + pre-approved + tagged `tag:installer`**,
+`sops set` it as `tailscale-installer-key`, then `apollo-install`.
+
+## `apollo-install`
+
+Finds the USB drive, and:
+
+- **Apollo is on it already** → updates it in place (`disko-install --mode mount`). Nothing is
+  wiped, and the version it had stays in its boot menu.
+- **Anything else, or `--wipe`** → shows what's on it, copies its `keys/` folder to
+  `~/.local/share/apollo/Apollo/keys`, checks that a key there really opens the secrets, and
+  only then asks you to type `apollo` before it erases the drive.
+
+It refuses anything that isn't a USB drive, and the drive the machine is running from. On the
+stick itself, `system-rebuild rock Apollo` rebuilds it in place like any other machine.
+
+⛔ **The disk is called `apollo` in `_disko.nix`, not `main`.** disko labels partitions
+`disk-<name>-<partition>` and Elektra's disk is `main`: with the stick in her machine there
+would be two `disk-main-ESP`, and each system could mount the other's as its `/boot`.
+
+## `apollo-rescue` — fixing a machine that won't boot
+
+On the stick. It looks through the machine's own disks for a NixOS, mounts it at `/mnt` with
+its `/boot`, and offers a **shell inside it** or a **rebuild from `~/Dots`**
+(`nixos-install`, so its files stay and its old version is still in its boot menu). Then
+`apollo-rescue close` and reboot. It never formats anything.
+
+- The system it opens is the one the machine **last switched to**, whichever profile that is
+  in. `profiles/system` alone would be wrong for Sisyphus, whose builds go in
+  `system-profiles/sisyphus`.
+- A rebuild lands in the default profile, so on Sisyphus it shows as a low version number in
+  the menu until the next `system-rebuild` there.
+- An encrypted disk has to be opened first (`cryptsetup open`). None of ours are.
+
+## Why deploying from Sisyphus works
 
 `nixos-anywhere` checks the target's `/etc/os-release` for `VARIANT_ID=installer`
-and, when it finds it, **skips the kexec phase**. The Apollo ISO has that marker,
-so nothing re-boots mid-install and the SSH session — along with the tailnet link
-carrying it — survives from start to finish. Without that, kexec would drop the
-connection the moment the install began.
+and, when it finds it, **skips the kexec phase**. Apollo sets that marker
+(`system.nixos.variant_id`), so nothing re-boots mid-install and the SSH session — along
+with the tailnet link carrying it — survives from start to finish. Without that, kexec would
+drop the connection the moment the install began.
 
-`nixos-anywhere` is already in `Modules/Desktop/desktop.nix` (Sisyphus, Elektra) and on the
-Apollo ISO, so it needs no flake input.
-
-## The auth key lives on the stick, not in the ISO
-
-The key file lives at **`<stick>/keys/ts-authkey`** (next to the age backup that was
-already there), and the boot unit also accepts it at the stick root.
-
-`apollo-tailscale-up` (in `Hosts/Apollo/system.nix`, modelled on
-`marsbar-tailscale-up` in `Modules/Server/marsbar.nix`) mounts the stick read-only at boot,
-pulls the key out of that file — **skipping comment lines, and requiring at least 8
-characters after `tskey-`** — and runs
-`tailscale up --authkey=file:… --hostname=apollo --ssh`.
-
-Both of those guards are load-bearing, and the second was found the hard way. The
-placeholder template shipped on the stick *explains the key format*, so it contains
-the literal string `tskey-` in its own comments. A plain `grep -m1 -o tskey-…`
-matched that comment instead of the pasted key and produced a 6-character "key",
-which would have failed at `tailscale up` with a thoroughly unhelpful error. Skipping
-`^#` lines also means a **commented placeholder is safe**: until the template is
-filled in the unit finds nothing, logs, and exits 0.
-
-Three reasons it is not baked into the image:
-
-1. An ISO's Nix store is world-readable and **this repo is public** — a key in the
-   store is a key on GitHub's doorstep if the image is ever shared.
-2. It keeps the repo's eval pure. There is no `builtins.getEnv` anywhere in this
-   tree and no `--impure` build.
-3. Auth keys expire at 90 days max. Rotating means re-running `apollo-key`, not
-   rebuilding and re-copying a 2 GB image.
-
-exFAT has no Unix permissions, so **physical possession of the stick is the
-control** — the same trust model as the age key already kept on Apollo.
-
-If the key is missing the unit logs and exits 0. It never fails the boot; you can
-always `sudo tailscale up` at the console.
-
-Source of record: sops `tailscale-installer-key`. Mint it
-**ephemeral + reusable + pre-approved + tagged `tag:installer`** so each boot is a
-throwaway node that self-removes when it goes offline.
+`nixos-anywhere` is already in `Modules/Desktop/desktop.nix` (Sisyphus, Elektra) and on
+Apollo, so it needs no flake input.
 
 ## Things that will bite
 
-- **Secure Boot must be off**, or Ventoy's shim MOK-enrolled — Microsoft revoked
-  Ventoy's signed shim in mid-2024.
-- **Keep a `dd`'d fallback stick.** NixOS-ISO-under-Ventoy is a known-flaky
-  combination (nixpkgs#245101, still open; "Find NixOS closure" stage-1 failures).
-  `dd if=apollo-deployer.iso of=/dev/sdX bs=4M conv=fdatasync` is the supported
-  path and always works.
-- **The ISO regenerates its SSH host key on every boot** (read-only root). A plain
+- **Secure Boot must be off** on the machine you boot. The stick's boot loader isn't signed.
+- **UEFI only.** Every machine here is; a BIOS-only one won't see the stick.
+- **The stick makes a new SSH host key on every boot** (it starts empty). A plain
   `ssh rock@apollo` therefore trips `REMOTE HOST IDENTIFICATION HAS CHANGED` every
   single time. `apollo-connect` and `apollo-deploy` pass
   `StrictHostKeyChecking=no` + `UserKnownHostsFile=/dev/null` for exactly this
   reason — a new identity each boot is expected, and the tailnet already
   authenticates the node.
-- **`nix.settings.trusted-users` must include `rock` on the ISO.**
-  `profiles/installation-device.nix` trusts only `nixos`, so `--build-on local`
-  (build on Sisyphus, `nix copy` over) fails on the copy without it.
-- **`isoImage.isoName` does not set the ISO filename.** It was renamed to
-  `image.fileName` in 25.05, and `iso-image.nix` passes
-  `"${config.image.baseName}.iso"` to `make-iso9660-image` regardless. The old
-  `isoImage.isoName = "nixos-rescue-rock.iso"` here was a silent no-op for years —
-  the image actually came out as `nixos-minimal-<label>-x86_64-linux.iso`. The
-  working knob is `image.baseName`, and it is set unconditionally upstream, so it
-  needs `lib.mkForce`.
+- **`nix.settings.trusted-users` must include `rock` on the stick**, or `--build-on local`
+  (build on Sisyphus, `nix copy` over) fails on the copy.
 - **`nixos-rebuild --store-path` dies on `<nixpkgs/nixos>` — ✅ FIXED 2026-10-04 (`--no-reexec`).**
   A remote switch to Elektra, and then a local one on Sisyphus, failed during
   *activation*, after a clean build, with
@@ -123,11 +164,9 @@ throwaway node that self-removes when it goes offline.
   `ssh -t` so sudo has a TTY to prompt on; the second `sudo` reuses the cached
   timestamp, so it is one password entry. (Sisyphus's profile is
   `/nix/var/nix/profiles/system-profiles/sisyphus`, not `system`.)
-- **No password on the ISO, by design.** `users.users.*.password` is written
-  verbatim into `/nix/store/*-users-groups.json` (mode 0444), so on an ISO it is
-  greppable out of the squashfs without booting it. Combined with sshd, passwordless
-  sudo, and a tailnet join, a baked password hands root to every tailnet node.
-  Console access does not need one: greetd autologins into niri.
+- **No password in the config, by design.** `users.users.*.password` is written verbatim into
+  `/nix/store/*-users-groups.json` (mode 0444). The stick's comes from sops, as on the other
+  machines, and SSH takes keys only.
 
 ## `--build-on local` vs `remote`
 
@@ -451,40 +490,32 @@ tailscale ssh rock@apollo                              # "requires an additional
 ```
 
 It was added here as a belt-and-braces "second way in" and was precisely what removed
-the first way in. The ISO now runs plain
-`tailscale up --authkey=file:… --hostname=apollo`, and access is OpenSSH plus the
+the first way in. Apollo runs a plain `tailscale up`, and access is OpenSSH plus the
 authorized key from `Modules/Core/base.nix`.
 
-## The console is text, deliberately
+## Console first, then the desktop
 
 The ISO used to greetd-autologin straight into niri. On unknown hardware a graphical
 session is the most fragile thing you can autostart, and when it fails you get black
 screens and no way to tell whether the machine is alive, still booting, or wedged —
 which is exactly what happened on the first real boot.
 
-It now autologins to a text console and prints `apollo-status`: tailnet state and IP,
-the exact ssh command, the disk list (which is what `installDisk` in `Hosts/<Host>/_disko.nix` needs), the GPU
-(which is what `hardware.nvidia.open` needs) and RAM. If the tailnet is down it says
-so in red along with the `journalctl` command and the fix. It prints on ssh login too.
+So there is still no greeter. tty1 logs in by itself, and its login shell starts niri **only
+if `apollo-gpu` finds a screen niri can draw on**: a graphics card with a render node and a
+monitor on it. Quit niri, or have no such screen, and you are at a console showing
+`apollo-status`: tailnet state and IP, the command for Sisyphus, the disk list (which is what
+`installDisk` in `Hosts/<Host>/_disko.nix` needs), the GPU (which is what
+`hardware.nvidia.open` needs) and RAM. It prints on ssh login too.
 
-`desktop` starts niri by hand when the graphical rescue tools are actually wanted.
-
-## Ventoy scans the whole partition, including the trash
-
-Deleting an old ISO in a file manager does **not** remove it from the Ventoy boot
-menu. It moves it to `.Trash-1000/files/` on the same stick, and Ventoy lists hidden
-directories too — so the "deleted" image keeps showing up, and you end up with two
-`apollo-deployer.iso` entries and no way to tell which is which from the menu.
-
-Hit on 2026-10-02: a stale copy sat in the trash for hours while the real one was
-being replaced in `ISOs/`. Check with:
-
-```bash
-find /run/media/rock/Apollo -iname "*.iso" -printf "%10s  %TH:%TM  %p\n"
-```
-
-and empty `.Trash-1000/{files,info}` properly. The trash had ~12 GB of old images in
-it, all of them still in the boot menu.
+- **Ctrl+Alt+F2 is always a logged-in console**, whatever the desktop is doing.
+- ⚠️ niri doesn't exit on a card it can't draw with. It runs on with the last text frozen on
+  the monitor, which looks like a crash. `desktop` (what tty1 runs, and what you type to
+  start niri by hand) gives it 30 tries to get a picture out, then stops it and says so.
+- ⚠️ **An NVIDIA machine (Elektra) gets the console, not the desktop.** nouveau is blacklisted
+  because it blacks out her card (`_hardware.nix`), and the proprietary driver isn't on the
+  stick. Everything works from there, Claude Code included.
+- ⚠️ `niri-session` starts itself again through a login shell, which reads the same lines.
+  `APOLLO_DESKTOP` is what stops that going round for ever.
 
 ## One command, not six
 
@@ -506,7 +537,7 @@ MACHINES panel: this machine's generation, every other machine's tailnet state
                 every machine         Switch · Boot · Build · Garbage collect · SSH
   Utilities   Git sync · Reset to GitHub · Update inputs (changelog, then offers a
               rebuild) · Garbage collect · Check hosts (the four-host drvPath eval)
-  Apollo      Deploy (host → Dry run / VM test / INSTALL) · SSH · Build ISO · Tailnet key
+  Apollo      Deploy (host → Dry run / VM test / INSTALL) · SSH · Put it on the stick
   Help        a page per section — what every row does — plus Getting around (the
               home screen, keys, colours), The machines, Command line and Words
 ```
@@ -735,7 +766,7 @@ review stop**: they diff and activate in one go, as before.
   Maintain, Apollo, The panel, The machines, Command line, Words. `?` opens it
   from anywhere. **A new key or button needs a line on its page.**
 - **Apollo** (last in the machine list) — d deploy a machine from the stick, s
-  SSH into it (`apollo-connect`), i build the ISO, k a fresh tailnet key. Its
+  SSH into it (`apollo-connect`), i put it on the stick (`apollo-install`). Its
   deploy menus keep a preview beside them (`panels.py`, the only previews left).
 
 **Questions are boxes** (`ui.ChoiceModal`). One that could hurt — reboot, clean
@@ -912,7 +943,7 @@ a glyph's `suppress()` uses it. There is no "none" colour token: `U.CLEAR` is
 Both hit on her RTX 3070 the first time the stick was used on real hardware, and
 both looked identical from the outside: monitors dark, machine apparently dead.
 
-**1. The ISO autostarted a graphical session.** Fixed by booting to a text console
+**1. The ISO autostarted a graphical session.** Fixed by booting to a text console first
 (see above). But fixing that alone was not enough.
 
 **2. The display-manager framework claimed tty1 and then had nothing to run.**
@@ -928,21 +959,16 @@ The fix needs all of:
 ```nix
 services.xserver.enable            = lib.mkForce false;
 services.displayManager.enable     = lib.mkForce false;
-services.displayManager.sddm.enable = lib.mkForce false;
 services.greetd.enable             = lib.mkForce false;
-services.getty.autologinUser       = lib.mkForce activeUser;
-systemd.services."getty@tty1" = { enable = true; wantedBy = [ "getty.target" ]; };
+services.getty.autologinUser       = activeUser;
 ```
 
-That last block is not redundant. `services.getty` only adds `autovt@tty1` to
-`getty.target.wants` when `displayManager.enable` is false — and on this ISO that
-want **still did not materialise**: `getty.target` came out as a bare symlink to
-systemd's upstream unit with nothing wanting a getty on it. Verified by checking for
-the symlink in the built system:
+With those, NixOS wires tty1 itself, through a drop-in (checked 2026-12-26; the ISO needed
+it done by hand):
 
 ```bash
-ls $(nix eval --raw .#nixosConfigurations.rock-Apollo.config.system.build.toplevel)/etc/systemd/system/getty.target.wants/
-# must list getty@tty1.service
+cat $(nix eval --raw .#nixosConfigurations.rock-Apollo.config.system.build.toplevel)/etc/systemd/system/getty.target.d/*
+# must say Wants=autovt@tty1.service
 ```
 
 Check that, not the option value, when the console is dead.

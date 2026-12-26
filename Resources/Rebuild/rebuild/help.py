@@ -155,9 +155,10 @@ MAINTAIN = [
 ]
 
 APOLLO = [
-    ("text", "Apollo is the deployer USB stick: a NixOS live system that joins the tailnet by itself when a "
-             "computer boots from it, so a machine can be installed from here. Its box says whether a computer "
-             "booted from it is on the tailnet, and whether the stick is plugged into THIS machine."),
+    ("text", "Apollo is the rescue USB stick: a full NixOS that boots on any computer, signed in and on the "
+             "tailnet, and forgets everything at shutdown. Boot it to fix a machine (apollo-rescue, on the "
+             "stick) or to install one from here. Its box says whether a computer booted from it is on the "
+             "tailnet, and whether the stick is plugged into THIS machine."),
     ("item", "d  Deploy", "Install one of the machines onto the computer booted from the stick. Pick the "
              "machine, then:"),
     ("item", "  Dry run", "print the script that will partition the disks. Read the disk name in it. Changes "
@@ -166,9 +167,11 @@ APOLLO = [
     ("item", "  INSTALL", "ERASES that computer's disks and installs the machine. You type its name to "
              "confirm."),
     ("item", "s  SSH", "connect to the booted stick (waits for it to appear first)"),
-    ("item", "i  Build ISO", "build the Apollo image and copy it onto the stick"),
-    ("item", "k  Tailnet key", "write the Tailscale auth key onto the stick so it can join the tailnet by "
-             "itself. Keys expire after 90 days: run this again then."),
+    ("item", "i  Put it on the stick", "update the Apollo stick that's plugged in here, keeping what it had in "
+             "its boot menu. A USB drive without Apollo is WIPED first: it shows what's on it and you type "
+             "apollo to go ahead."),
+    ("note", "The tailnet key comes from the secrets and lasts 90 days at most: put a new one there, then do i "
+             "again."),
     ("note", "These run as their own commands: the app steps aside while they do, and comes back after. They "
              "live on Sisyphus."),
 ]
@@ -194,7 +197,7 @@ def _machines():
     for h in HOSTS:
         mode = ("Deployed from whichever machine runs this (in place when it's this one)."
                 if h.mode == "push" else
-                "A USB stick: its image is built (Apollo, i), never switched to.")
+                "A USB stick: plug it in and update it (Apollo, i).")
         extra = "" if h.profile in ("system", "") else f" Its versions are kept in a profile of their own ({h.profile})."
         out.append(("item", f"{h.icon}  {h.name}", f"{h.role} · {h.key}. {mode}{extra}"))
     out.append(("note", "\"This machine\" is whichever one system-rebuild runs on: on Elektra, Elektra's ⏎ "
@@ -213,7 +216,8 @@ CLI = [
     ("cmd", "system-rebuild rock Asgard", "push to Asgard"),
     ("cmd", 'git-sync ["message"]', "commit, pull --rebase, push"),
     ("cmd", "nix-gc", "clean up now: what Clean up runs"),
-    ("cmd", "apollo-iso · apollo-key · apollo-connect", "build the stick's image · its tailnet key · SSH to it"),
+    ("cmd", "apollo-install", "put Apollo on the USB stick plugged in here, or update it"),
+    ("cmd", "apollo-connect", "SSH to the booted stick"),
     ("cmd", "apollo-deploy [--dry-run|--vm-test] kitkat-Elektra", "install a machine onto the computer booted "
             "from the stick"),
     ("note", "The command line deploys straight through — build, changes, switch — with no review stop. The "
@@ -260,7 +264,7 @@ BLURB = {
     "deploy": "build · review · switch, and the way back",
     "control": "rain · wallpaper · Wolf · Sunshine",
     "maintain": "sync · update · clean up · check · history",
-    "apollo": "the deployer USB",
+    "apollo": "the rescue USB",
     "panel": "the bar's hammer, on Sisyphus",
     "machines": "who's who, and how each is deployed",
     "cli": "the same jobs without the app",

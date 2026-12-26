@@ -171,7 +171,7 @@ three cheats). It installs the commands below and `~/.config/navi/cheats/dots.ch
   then a list of whatever still holds on to the store. `Claude/deploy.md` → *What Clean
   up deletes, and what it leaves*. The routine version is automatic: weekly
   nix.gc/optimise and a journald cap in `base.nix`, and Docker autoPrune in `wolf.nix`.
-- `apollo-iso`, `apollo-key`, `apollo-connect`, `apollo-deploy`: see `Claude/deploy.md`.
+- `apollo-install`, `apollo-connect`, `apollo-deploy`: see `Claude/deploy.md`.
   `apollo-connect` and `apollo-deploy` share one live-node lookup, `apollo-resolve`,
   which is their runtime input and not on PATH.
 - `sops ~/Dots/Secrets/secrets.yaml`, `ssh asgard`, `ssh kitkat@elektra`: cheats only.
@@ -366,7 +366,7 @@ applied", not like a broken client.
 (`Claude/luciole.md`) and no longer imports `Modules/Desktop/thunar.nix` at
 all, so everything in this section — the overlay, `programs.xfconf`, the
 `inode/directory` default, the niri opacity rule below — now describes *her*
-machine, plus the Thunar the Apollo rescue ISO still resolves `file-manager`
+machine, plus the Thunar Apollo still resolves `file-manager`
 to. Dolphin was trialled on 2026-09-26 and rejected the same day; see
 `Claude/dolphin.md`. Don't re-propose it.
 

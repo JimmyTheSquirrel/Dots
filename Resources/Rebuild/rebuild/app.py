@@ -86,7 +86,7 @@ class RebuildApp(App):
         self.tailnet = P.Tailnet()
         self.repo_st: P.RepoStatus | None = None
         self.free: int | None = None
-        self.mount_point = ""
+        self.stick_disk = ""
         self.has_apollo = shutil.which("apollo-deploy") is not None
 
     def reload_repo(self) -> None:
@@ -103,10 +103,10 @@ class RebuildApp(App):
 
     @work(exclusive=True, group="state")
     async def refresh_state(self) -> None:
-        ts, st, free, mnt = await asyncio.gather(
+        ts, st, free, stick = await asyncio.gather(
             P.tailnet(), P.repo_status(self.repo), P.store_free(),
-            P.apollo_mount() if self.has_apollo else asyncio.sleep(0, ""))
-        self.tailnet, self.repo_st, self.free, self.mount_point = ts, st, free, mnt or ""
+            P.apollo_disk() if self.has_apollo else asyncio.sleep(0, ""))
+        self.tailnet, self.repo_st, self.free, self.stick_disk = ts, st, free, stick or ""
         self.redraw_menus()
 
     def redraw_menus(self) -> None:
@@ -204,10 +204,10 @@ class RebuildApp(App):
         out.append(Action("go:history", I["history"], "History", "every job the app has run", YELLOW, "History",
                           "log runs"))
         if self.has_apollo:
-            out.append(Action("go:apollo", I["apollo"], "Apollo", "the deployer USB", PURPLE, "Apollo", "usb stick"))
+            out.append(Action("go:apollo", I["apollo"], "Apollo", "the rescue USB", PURPLE, "Apollo", "usb stick"))
             out.append(Action("go:apollo-deploy", I["deploy"], "Deploy from the stick", "install a machine", PURPLE,
                               "Apollo", "install nixos-anywhere disko"))
-            for k, cmd in (("iso", "apollo-iso"), ("key", "apollo-key"), ("ssh", "apollo-connect")):
+            for k, cmd in (("iso", "apollo-install"), ("ssh", "apollo-connect")):
                 out.append(Action(f"out:{cmd}", I[k], cmd, PN.APOLLO_TEXT[k][0][:60], PURPLE, "Apollo"))
         for k, (title, accent, icon, _) in HELP.PAGES.items():
             out.append(Action(f"help:{k}", icon, f"Help · {title}", "", accent, "Help"))

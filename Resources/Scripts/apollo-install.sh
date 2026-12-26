@@ -1,0 +1,109 @@
+# apollo-install [--wipe] [/dev/sdX] — put Apollo on the USB stick, or update it.
+# Packaged by Modules/Shell/deploy-tools.nix (see the Apollo overview there).
+#
+#   The stick already has Apollo   -> updated in place, nothing is wiped
+#   Anything else, or --wipe       -> THE WHOLE STICK IS WIPED, then installed
+#
+# Only ever a USB drive, and never one this machine is running from. The layout
+# is Hosts/Apollo/_disko.nix; disko-install does the partitioning and the copy.
+cd "$HOME/Dots" || { echo "❌ ~/Dots not found"; exit 1; }
+
+wipe=0 dev=""
+for a in "$@"; do
+  case "$a" in
+    --wipe) wipe=1 ;;
+    /dev/*) dev=$a ;;
+    *) echo "Usage: apollo-install [--wipe] [/dev/sdX]"; exit 2 ;;
+  esac
+done
+
+# ── which drive ───────────────────────────────────────────────────────────────
+list_usb() { lsblk -dnpbo NAME,TRAN,SIZE | awk '$2 == "usb" && $3 > 0 { print $1 }'; }
+describe() { lsblk -dno SIZE,VENDOR,MODEL "$1" | sed 's/^ *//; s/  */ /g'; }
+
+if [[ -z "$dev" ]]; then
+  mapfile -t usb < <(list_usb)
+  case ${#usb[@]} in
+    0) echo "❌ no USB drive plugged in."; exit 1 ;;
+    1) dev=${usb[0]} ;;
+    *) echo "More than one USB drive is plugged in. Say which:"
+       for d in "${usb[@]}"; do echo "   apollo-install $d     $(describe "$d")"; done
+       exit 1 ;;
+  esac
+fi
+dev=$(readlink -f "$dev")
+list_usb | grep -qxF "$dev" || { echo "❌ $dev is not a USB drive."; exit 1; }
+if lsblk -nro MOUNTPOINTS "$dev" | grep -qxE '/|/nix|/nix/store|/boot'; then
+  echo "❌ this machine is running from $dev."
+  echo "   On the stick itself, system-rebuild rock Apollo updates it."
+  exit 1
+fi
+echo -e "\033[1;34m==> $dev  $(describe "$dev")\033[0m"
+
+install=(sudo "$(command -v disko-install)" --flake "$HOME/Dots#rock-Apollo" --disk apollo "$dev")
+
+# ── already Apollo: update ────────────────────────────────────────────────────
+if (( ! wipe )) && lsblk -nro PARTLABEL "$dev" | grep -qx disk-apollo-nix; then
+  echo ":: Apollo is on it already: updating it. Nothing is wiped."
+  "${install[@]}" --mode mount
+  sync
+  echo -e "\033[1;32m==> Updated. The version it had is still in its boot menu.\033[0m"
+  exit 0
+fi
+
+# ── the age key it will open the secrets with ─────────────────────────────────
+# The stick's own (&apollo in .sops.yaml) lives in keys/ on it, and this is about
+# to wipe the stick. So that folder is copied here first, and kept.
+keep="$HOME/.local/share/apollo/Apollo"
+mkdir -p "$keep"; chmod 700 "$keep"
+probe=$(mktemp -d)
+trap 'mountpoint -q "$probe" && sudo umount "$probe"; rmdir "$probe" 2>/dev/null || true' EXIT
+
+echo -e "\n\033[1;33m==> On it now:\033[0m"
+found=0
+while read -r part; do
+  sudo mount -o ro "$part" "$probe" 2>/dev/null || continue
+  while IFS=$'\t' read -r size path; do
+    found=1
+    printf '   %8s  %s\n' "$size" "${path#"$probe"/}"
+  done < <(sudo find "$probe" -mindepth 1 -maxdepth 1 -exec du -sh {} + 2>/dev/null | sort -h)
+  if sudo test -d "$probe/keys"; then
+    sudo cp -r --no-preserve=mode,ownership "$probe/keys" "$keep/"
+    sudo chown -R "$(id -u):$(id -g)" "$keep/keys"
+    chmod -R u=rwX,go= "$keep/keys"
+    echo -e "\033[1;32m   keys/ copied to $keep/keys\033[0m"
+  fi
+  sudo umount "$probe"
+done < <(lsblk -lnpo NAME,FSTYPE "$dev" | awk 'NF == 2 { print $1 }')
+(( found )) || echo "   nothing that can be read"
+
+# opens KEYFILE — does this key open the secrets? An empty config folder,
+# because sops would otherwise try this machine's own key as well.
+opens() {
+  [[ -f "$1" ]] && env HOME=/var/empty XDG_CONFIG_HOME=/var/empty SOPS_AGE_KEY_FILE="$1" \
+    sops -d --extract '["user-password-hash"]' Secrets/secrets.yaml >/dev/null 2>&1
+}
+key=""
+for k in "$keep/keys/age-keys.txt" "${XDG_CONFIG_HOME:-$HOME/.config}/sops/age/keys.txt"; do
+  if opens "$k"; then key=$k; break; fi
+done
+if [[ -z "$key" ]]; then
+  echo "❌ no age key here opens Secrets/secrets.yaml, so Apollo couldn't sign in to anything."
+  echo "   Looked in $keep/keys and ~/.config/sops/age. Nothing was changed."
+  exit 1
+fi
+echo -e "\n:: secrets key: $key"
+
+# ── wipe and install ──────────────────────────────────────────────────────────
+echo -e "\033[1;31m==> This ERASES everything on $dev ($(describe "$dev")).\033[0m"
+read -r -p "Type 'apollo' to go ahead: " ok
+[[ "$ok" == apollo ]] || { echo "aborted. Nothing was changed."; exit 1; }
+
+while read -r part; do
+  while findmnt -n "$part" >/dev/null; do sudo umount "$part"; done
+done < <(lsblk -lnpo NAME "$dev")
+
+"${install[@]}" --mode format --extra-files "$key" nix/keys/age-keys.txt
+sync
+echo -e "\n\033[1;32m==> Apollo is on the stick. Boot from it: Secure Boot off, pick the USB drive in the\033[0m"
+echo -e "\033[1;32m    firmware's boot menu (F8, F11 or F12 on most boards).\033[0m"

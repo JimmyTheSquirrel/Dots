@@ -16,7 +16,8 @@ Uses **sops-nix** with age keys. Secrets decrypted at system activation, availab
 ## Key Locations
 
 - PC key: `~/.config/sops/age/keys.txt`
-- Apollo USB backup: `/run/media/rock/Apollo/keys/age-keys.txt`
+- Apollo's own (`&apollo`): `/nix/keys/age-keys.txt` on the stick, and the copy `apollo-install`
+  keeps on Sisyphus, `~/.local/share/apollo/Apollo/keys/age-keys.txt`
 
 ## Adding a Secret
 
@@ -65,8 +66,9 @@ Also: never `git diff` a sops file — the output is noise.
 ## ⚠ Two secrets that are deliberately NOT system secrets — `wifi-ssid` / `wifi-password`
 
 The house Wi-Fi credentials live in `Secrets/secrets.yaml` but are **not** declared in
-`Modules/Core/sops.nix`, so they never appear under `/run/secrets` on any machine. The only
-consumer is `Resources/ESPHome/flash.sh`, which reads them on the *workstation* when
+`Modules/Core/sops.nix`, so they never appear under `/run/secrets` on an installed machine.
+Apollo declares them for itself (`Hosts/Apollo/system.nix`): the rescue stick has to get online
+in the house, and it already carries a key that opens this file. The only other consumer is `Resources/ESPHome/flash.sh`, which reads them on the *workstation* when
 building bulb firmware:
 
 ```bash
@@ -143,6 +145,5 @@ machine by hand). The ssh-host-key approach above is the better one; rock's host
 not been migrated to it.
 
 ⚠️ Never put the age **private** key in an ISO or any other world-readable store path.
-It decrypts everything in `secrets.yaml`. The Apollo installer deliberately carries no
-age key at all — its tailnet auth key is a plain file on the USB stick instead
-(`Claude/deploy.md`).
+It decrypts everything in `secrets.yaml`. Apollo's is a file on the stick, outside the store and
+mode 0600, put there by `apollo-install` (`Claude/deploy.md`).

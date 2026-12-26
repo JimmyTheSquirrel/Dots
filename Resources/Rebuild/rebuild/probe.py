@@ -208,8 +208,9 @@ async def store_free(target: str | None = None) -> int | None:
         return None
 
 
-async def apollo_mount() -> str:
-    rc, out, _ = await run(["findmnt", "-rn", "-o", "TARGET", "-S", "LABEL=Apollo"], timeout=3)
+async def apollo_disk() -> str:
+    """The stick (/dev/sdX), when one with Apollo on it is plugged in here."""
+    rc, out, _ = await run(["lsblk", "-ndpo", "PKNAME", "/dev/disk/by-partlabel/disk-apollo-nix"], timeout=3)
     return out.strip() if rc == 0 else ""
 
 

@@ -576,7 +576,7 @@ class HomeScreen(Screen):
             return Text("●", f"bold {GREEN}")
         p = self.app.tailnet.peer(h.ssh or h.name)
         # the stick is there to use when it's booted on the tailnet or plugged in here
-        if p.state == "online" or (h.mode == "stick" and getattr(self.app, "mount_point", "")):
+        if p.state == "online" or (h.mode == "stick" and getattr(self.app, "stick_disk", "")):
             return Text("●", f"bold {GREEN}")
         if p.state == "offline" or h.mode == "stick":
             return Text("●", f"bold {RED}")
@@ -790,27 +790,26 @@ class HomeScreen(Screen):
 
     def pane_apollo(self, w: int):
         p = self.app.tailnet.peer("apollo")
-        mnt = getattr(self.app, "mount_point", "")
+        disk = getattr(self.app, "stick_disk", "")
         out = [lr(Text.assemble(("● " if p.state == "online" else "○ ", GREEN if p.state == "online" else FAINT),
                                 ("booted · on the tailnet" if p.state == "online" else
                                  f"not booted · {p.seen_text()}", DIM)),
-                  Text(f"stick mounted at {mnt}" if mnt else "stick not plugged in", FAINT), w),
+                  Text(f"stick plugged in · {disk}" if disk else "stick not plugged in", FAINT), w),
                Text(""),
-               Text("The deployer stick. Boot it on the machine you're installing;", DIM),
-               Text("it joins the tailnet by itself and turns up here as online.", DIM),
+               Text("The rescue stick: boot any machine from it to fix or install it.", DIM),
+               Text("It joins the tailnet by itself and turns up here as online.", DIM),
                Text("")]
         if not getattr(self.app, "has_apollo", False):
             out.append(Text("The apollo tools live on Sisyphus.", FAINT))
-            return out, [], "deployer USB"
+            return out, [], "rescue USB"
         for k, name, d in (("d", "Deploy a machine", "install Asgard or Elektra from the stick"),
                            ("s", "SSH into the stick", "apollo-connect"),
-                           ("i", "Build the ISO", "and write it to the stick"),
-                           ("k", "Tailnet key", "a fresh auth key on the stick")):
+                           ("i", "Put it on the stick", "update the one plugged in, or make one")):
             out.append(cut(Text.assemble((f" {k} ", f"bold {YELLOW} on {LINE}"), ("  ", ""), (f"{name:<21}", f"bold {FG}"),
                                          (d, DIM)), w))
             out.append(Text(""))
         out.append(Text("Installing wipes its disks, so it asks you to type the machine's name.", FAINT))
-        return out, [], "deployer USB"
+        return out, [], "rescue USB"
 
     def pane_control(self, w: int):
         out: list = []
@@ -1291,8 +1290,8 @@ class HomeScreen(Screen):
             return
         if key == "d":
             self.app.do_action("go:apollo-deploy")
-        elif key in ("s", "i", "k"):
-            self.app.do_action({"s": "out:apollo-connect", "i": "out:apollo-iso", "k": "out:apollo-key"}[key])
+        elif key in ("s", "i"):
+            self.app.do_action({"s": "out:apollo-connect", "i": "out:apollo-install"}[key])
 
     def control_key(self, key: str) -> None:
         rain = self.ctl.get("rain")

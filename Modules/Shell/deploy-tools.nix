@@ -38,19 +38,18 @@
 # command line (`system-rebuild rock Asgard --boot`), `system-rebuild help`,
 # and the old inline menus as `system-rebuild --classic`.
 #
-# ── Apollo: the deployer USB ───────────────────────────────────────────────────
-# Hosts/Apollo/system.nix builds the ISO. These four commands are the whole
-# workflow from this side; nothing is ever initiated by the stick itself.
+# ── Apollo: the rescue and deployer USB ────────────────────────────────────────
+# Hosts/Apollo/system.nix is the system on it. These three commands are the whole
+# workflow from this side.
 #
-#   apollo-iso      build the ISO and copy it onto the Ventoy stick
-#   apollo-key      put the tailnet auth key on the stick (from sops)
+#   apollo-install  put Apollo on the USB stick, or update the one it is on
 #   apollo-connect  wait for the booted stick to appear, then SSH in
 #   apollo-deploy   install a host onto the booted machine (WIPES ITS DISK)
 #
 # plus apollo-resolve, the "which tailnet node is the live stick" lookup that
 # apollo-connect and apollo-deploy share. It is only their runtime input, not a
 # command on PATH.
-{ ... }: {
+{ inputs, ... }: {
   flake.nixosModules.deploy-tools = { config, lib, pkgs, activeUser, ... }:
   let
     admin = config.my.deploy-tools.admin;
@@ -80,8 +79,17 @@
 
     git-sync = uiScript "git-sync" [ pkgs.git ];
     nix-gc = uiScript "nix-gc" [ ];
-    apollo-iso = script "apollo-iso" [ pkgs.coreutils pkgs.util-linux ];
-    apollo-key = script "apollo-key" [ pkgs.coreutils pkgs.util-linux pkgs.sops ];
+    # disko-install writes the stick (partitions, copy, boot loader), from the
+    # same disko input the layout in Hosts/Apollo/_disko.nix is read with.
+    apollo-install = script "apollo-install" [
+      pkgs.coreutils
+      pkgs.findutils
+      pkgs.gawk
+      pkgs.gnugrep
+      pkgs.sops
+      pkgs.util-linux
+      inputs.disko.packages.${pkgs.stdenv.hostPlatform.system}.disko-install
+    ];
     apollo-connect = script "apollo-connect" [ pkgs.coreutils pkgs.openssh apollo-resolve ];
 
     # Keeps a Prism instance's mods in step with an Asgard Minecraft server —
@@ -103,7 +111,7 @@
     # clears it. Tailnet-only, like the backend. See Claude/requests.md.
     requests = script "requests" [ pkgs.coreutils pkgs.curl pkgs.jq ];
 
-    apollo = [ apollo-iso apollo-key apollo-connect apollo-deploy ];
+    apollo = [ apollo-install apollo-connect apollo-deploy ];
 
     # The full-screen app. Only dix, git, ssh, findmnt and notify-send (a job
     # that ends while you're in another window) come from here, in
@@ -146,7 +154,7 @@
       pkgs.gnused
       pkgs.git
       pkgs.openssh
-      pkgs.util-linux        # findmnt: is the Apollo stick mounted
+      pkgs.util-linux
       pkgs.nix-output-monitor
       pkgs.dix
       git-sync
@@ -232,8 +240,12 @@
         # Asgard — media server
         ssh asgard
 
+        % Dots
+        # Put Apollo on the USB stick that's plugged in, or update it
+        apollo-install
+
         % SSH
-        # Apollo — the booted deployer USB (waits for it to appear)
+        # Apollo — the booted rescue USB (waits for it to appear)
         apollo-connect
 
         % SSH

@@ -21,7 +21,7 @@ minutes idle the phone meets Rainlock first, so the password is typed from there
 **Modules (Sisyphus only):**
 - `Modules/Gaming/wolf.nix`: Wolf, games on the TV
 - `Modules/Gaming/sunshine.nix`: Sunshine user service, the desktop on the phone
-- `Modules/Core/tailscale.nix`: Tailscale VPN. **Enable only; no auth key.** The module is just `services.tailscale` (enable + `openFirewall`, which opens UDP 41641) and trusting `tailscale0`. Joining is `sudo tailscale up` by hand, except on the Apollo installer ISO and the marsbar node, which read a key from elsewhere.
+- `Modules/Core/tailscale.nix`: Tailscale VPN. **Enable only; no auth key.** The module is just `services.tailscale` (enable + `openFirewall`, which opens UDP 41641) and trusting `tailscale0`. Joining is `sudo tailscale up` by hand, except on the Apollo stick and the marsbar node, which read a key from elsewhere.
 
 `moonlight-qt` is in `base.nix`, so every host that imports `base.nix` has it.
 

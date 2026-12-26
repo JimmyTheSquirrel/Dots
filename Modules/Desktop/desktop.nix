@@ -1,6 +1,6 @@
 # Desktop — everything a machine with a screen needs and a headless server does
 # not. Imported by Sisyphus and Elektra; NOT by Asgard (headless) and NOT by
-# Apollo (the deployer ISO carries its own trimmed-down set).
+# Apollo (the rescue stick carries its own trimmed-down set).
 #
 # Split out of Modules/Core/base.nix, which every host imports — before the
 # split Asgard, a media server with no display, was building LibreOffice, Prism

@@ -61,8 +61,8 @@
       # These binds are baked into the wrapped niri package at `perSystem` (see
       # the header of this file), and that single package is shared by Sisyphus
       # and Apollo. A store path here lands in BOTH closures, so pointing this
-      # at Luciole directly would make `apollo-iso` compile a C++ file manager
-      # plus its Rust librsvg rebuild into a rescue ISO that has no use for one.
+      # at Luciole directly would make Apollo compile a C++ file manager plus its
+      # Rust librsvg rebuild into a rescue stick that has no use for one.
       #
       # So each host that imports this module says what `file-manager` is:
       #   Sisyphus -> Luciole      (Modules/Desktop/luciole.nix)
@@ -119,9 +119,9 @@
       category = "Applications";
       # Rainlock, the rain lock screen (Modules/Desktop/rainglass.nix, Sisyphus
       # only). A bare command like Mod+Shift+R's, so nothing lands in Apollo's
-      # closure, where this bind does nothing: the live ISO has no password to
-      # unlock with. The power menu's Lock (Mod+Shift+Delete, then 1) runs the
-      # same command, through my.noctalia.lockCommand.
+      # closure, where this bind does nothing. The power menu's Lock
+      # (Mod+Shift+Delete, then 1) runs the same command, through
+      # my.noctalia.lockCommand.
       action.spawn-sh = "rainlock";
     }
     {
@@ -130,7 +130,7 @@
       category = "Applications";
       # A bare command for the same reason as Mod+E's `file-manager`: these binds
       # are baked into the niri package Apollo shares, so a store path here would
-      # drag Quickshell into the rescue ISO. `rainglass` exists on Sisyphus only
+      # drag Quickshell into the rescue stick. `rainglass` exists on Sisyphus only
       # (Modules/Desktop/rainglass.nix); on Apollo this bind does nothing.
       action.spawn-sh = "rainglass toggle";
     }
@@ -460,7 +460,7 @@ in {
     # Ungated, the steam wrapper's `config.programs.steam.package` (which
     # defaults to pkgs.steam whether or not Steam is enabled) and the Spotify
     # .desktop icon's `pkgs.spotify` store path dragged BOTH clients into the
-    # deployer ISO, behind launchers for programs it does not have.
+    # rescue stick, behind launchers for programs it does not have.
     steamEnabled = config.programs.steam.enable;
     # programs.spicetify is a Home Manager option, declared only when
     # Modules/Apps/spicetify.nix is imported — hence `or false`.
@@ -794,7 +794,7 @@ in {
 
         # Shared by every host that runs niri, and this package is per-system, not
         # per-host — so Apollo's config spawns spotify-startup too, finds no such
-        # command (Modules/Apps/spicetify.nix is not on the ISO), and niri just
+        # command (Modules/Apps/spicetify.nix is not on Apollo), and niri just
         # logs it. Harmless.
         spawn-at-startup = [
           # Before anything can draw: on a machine that boots straight into its
@@ -971,7 +971,7 @@ in {
           // Sisyphus runs Luciole now (Modules/Desktop/luciole.nix) and no
           // longer imports Modules/Desktop/thunar.nix at all, so on this
           // machine the rule below is dead config. It stays because the rescue
-          // ISO still resolves `file-manager` to Thunar — and because the two
+          // stick still resolves `file-manager` to Thunar — and because the two
           // ⚠️s under it are the kind of thing that costs an afternoon twice.
           //
           // There is deliberately NO rule for ^dev\.noctalia\.luciole$.

@@ -191,7 +191,7 @@ end
 -- on the tailnet (the terminal's dot says the same: home.py's machine_glyph).
 local function netColor(h)
   if h.mode == "stick" then
-    return ((h.mount and h.mount ~= "") or h.online) and U.good() or U.BAD
+    return ((h.disk and h.disk ~= "") or h.online) and U.good() or U.BAD
   end
   if h.state == "here" or h.state == "online" then
     return U.good()
@@ -206,7 +206,7 @@ end
 local function netPill(h)
   local c = netColor(h)
   if h.mode == "stick" then
-    if h.mount and h.mount ~= "" then
+    if h.disk and h.disk ~= "" then
       return U.pill("Plugged in", c)
     end
     return U.pill(h.online and "Booted · on the tailnet" or "Not plugged in", c)
@@ -247,7 +247,7 @@ local function hostState(h)
     end
   end
   if h.mode == "stick" then
-    return "Boot it to install", U.MUTED, "moon"
+    return "Boot it to fix or install", U.MUTED, "moon"
   end
   if M.kept(h) then
     return "Built · not switched yet", U.warn(), "eye"
@@ -1303,11 +1303,11 @@ end
 -- ── Apollo: the stick ───────────────────────────────────────────────────────
 local function pageApollo(h)
   local out = {
-    U.pageHead("usb", U.MUTED, "Apollo", "The deployer and rescue stick · rock-Apollo", netPill(h)),
-    U.callout("info-circle", U.ACCENT, "Boot the stick on the machine you're installing",
+    U.pageHead("usb", U.MUTED, "Apollo", "The rescue and deployer stick · rock-Apollo", netPill(h)),
+    U.callout("info-circle", U.ACCENT, "Boot the stick on the machine you're fixing or installing",
       "It joins the tailnet by itself. Installing wipes that machine's disks, so it happens in a terminal, where you type the machine's name to go ahead."),
   }
-  if noctalia.commandExists("apollo-iso") then
+  if noctalia.commandExists("apollo-install") then
     local function row(glyph, title, text, label, cmd)
       return ui.row({ gap = 12, align = "center" }, {
         U.tile(glyph, U.ACCENT, 32),
@@ -1318,9 +1318,8 @@ local function pageApollo(h)
       })
     end
     table.insert(out, U.card({
-      U.cardHead("usb", U.ACCENT, "The stick", h.mount and h.mount ~= "" and `mounted at {h.mount}` or "not plugged in"),
-      row("download", "Write the ISO", "Build Apollo and copy it onto the Ventoy stick", "Run", "apollo-iso"),
-      row("key", "Put the tailnet key on it", "From sops, so the booted stick joins by itself", "Run", "apollo-key"),
+      U.cardHead("usb", U.ACCENT, "The stick", h.disk and h.disk ~= "" and `plugged in at {h.disk}` or "not plugged in"),
+      row("download", "Put Apollo on it", "Updates the stick plugged in here. A drive without Apollo is wiped first, after asking", "Run", "apollo-install"),
       row("plug-connected", "Connect to it", "Wait for the booted stick, then ssh in", "Connect", "apollo-connect"),
       row("device-desktop", "Install a machine from it", "In the terminal app's Apollo menu (wipes that machine)", "Open", CFG.tui),
     }))
@@ -1400,7 +1399,7 @@ local function machineCard(h)
   local key = "mc-" .. h.name
   local rows
   if h.mode == "stick" then
-    rows = { { "Stick", h.mount and h.mount ~= "" and "plugged in" or h.online and "booted · on the tailnet" or "not plugged in" } }
+    rows = { { "Stick", h.disk and h.disk ~= "" and "plugged in" or h.online and "booted · on the tailnet" or "not plugged in" } }
   else
     rows = {
       { "Generation", h.generation and tostring(h.generation) or "–" },

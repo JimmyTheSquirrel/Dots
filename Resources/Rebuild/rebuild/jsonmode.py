@@ -198,7 +198,7 @@ async def host_status(h: H.Host, net: P.Tailnet, local_only: bool) -> dict:
          "target": h.target if h.ssh else ""}
     if h.mode == "stick":
         d["state"] = "stick"
-        d["mount"] = await P.apollo_mount()
+        d["disk"] = await P.apollo_disk()
         # booted somewhere and on the tailnet, where apollo-connect can reach it
         d["online"] = net.peer(h.name).state == "online"
         return d

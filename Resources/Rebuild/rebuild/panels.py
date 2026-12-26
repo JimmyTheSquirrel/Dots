@@ -23,8 +23,7 @@ APOLLO_TEXT = {
     "deploy": ("Install a machine from scratch: it boots from the stick, joins the tailnet, and nixos-anywhere "
                "partitions and installs over SSH. Dry run and a VM test come first.", "apollo-deploy <host>"),
     "ssh": ("A shell on the booted stick, wherever it is on the tailnet.", "apollo-connect"),
-    "iso": ("Build the Apollo image and copy it onto the stick (Ventoy).", "apollo-iso"),
-    "key": ("Write a fresh tailnet auth key onto the stick so it joins by itself when it boots.", "apollo-key"),
+    "iso": ("Put Apollo on the USB stick plugged in here, or update the one it's on.", "apollo-install"),
 }
 
 

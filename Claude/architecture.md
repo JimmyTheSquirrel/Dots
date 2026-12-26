@@ -90,7 +90,7 @@ full nixpkgs evaluation each.
 | Sisyphus | `_hardware.nix` (hand-written, by UUID) | `_hardware.nix` | GRUB named profile `sisyphus` |
 | Elektra | `_hardware.nix` → nixos-facter `facter.json` | `_disko.nix` | GRUB (Celeste theme), default profile |
 | Asgard | `_hardware.nix` (+ it87 fan driver) | `_disko.nix` (never run the format script) | systemd-boot, default profile |
-| Apollo | live ISO | — | ISO |
+| Apollo | `_hardware.nix` (any machine's) | `_disko.nix`, a USB stick, `/` in RAM | systemd-boot, default profile |
 
 nixos-facter + disko is the path for any new machine (see `Claude/deploy.md`).
 
@@ -313,5 +313,5 @@ does **not** — it uses the noctalia flake's own NixOS module.
 
 Elektra and Asgard are separate hardware on the tailnet, deployed with
 `nixos-rebuild --target-host` and the default system profile (no `-p`).
-Apollo is an ISO (`nix build .#apollo-iso`). `system-rebuild` and the `apollo-*`
-helpers handle all of it — see `Claude/deploy.md`.
+Apollo is a USB stick, written and updated by `apollo-install`. `system-rebuild` and the
+`apollo-*` helpers handle all of it — see `Claude/deploy.md`.

@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import os
 import platform
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 
@@ -18,8 +18,8 @@ class Host:
     name: str
     user: str       # flake user (the attr is user-name) and its ssh login
     ssh: str        # tailnet name, or "" for none
-    profile: str    # "system", a named profile (-p), or "" for a stick
-    mode: str       # "push" (deployed from whichever machine runs this) or "stick"
+    profile: str    # "system", or a named profile (-p)
+    mode: str       # "push" (deployed from whichever machine runs this) or "stick" (apollo-install)
     role: str
     icon: str       # Nerd Font
 
@@ -36,12 +36,15 @@ HOSTS: list[Host] = [
     Host("Sisyphus", "rock", "sisyphus", "sisyphus", "push", "rock's desktop", ""),
     Host("Elektra", "kitkat", "elektra", "system", "push", "her machine", ""),
     Host("Asgard", "rock", "asgard", "system", "push", "media server", ""),
-    Host("Apollo", "rock", "", "", "stick", "deployer USB", ""),
+    Host("Apollo", "rock", "", "system", "stick", "rescue USB", ""),
 ]
+# Booted from it, the stick is the machine this runs on, and rebuilds in place
+# like any other.
+_me = os.environ.get("DOTS_HOST") or platform.node()
+HOSTS = [replace(h, mode="push") if h.name.lower() == _me.lower() else h for h in HOSTS]
 BY_NAME = {h.name: h for h in HOSTS}
 
 # The machine this runs on, if it is one of ours (DOTS_HOST overrides).
-_me = os.environ.get("DOTS_HOST") or platform.node()
 THIS: Host | None = next((h for h in HOSTS if h.name.lower() == _me.lower()), None)
 
 DOTS_FLAKE = "github:JimmyTheSquirrel/Dots"

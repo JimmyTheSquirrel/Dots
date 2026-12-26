@@ -13,6 +13,60 @@ and the two bad files replaced).
 
 ---
 
+## ⭐ For rock — finish the Apollo stick (2026-12-26)
+
+Apollo is a full system on the USB stick now, not an ISO (`Claude/deploy.md`). These are the
+steps only you can do, in order. **1 to 3 get it working**; 4 and 5 are logins it does without
+until you add them. Delete this section when you're done with it.
+
+- [ ] **1. Get it onto Sisyphus.** Merge the branch `claude/determined-hamilton-dioxbh` into
+  `main`, pull, then `system-rebuild rock Sisyphus`. That gives you `apollo-install`.
+
+- [ ] **2. Look at the tailnet key.** It lasts 90 days at most, and the notes suggest it was
+  made around 2 October, so it may be about to run out. In the Tailscale admin console:
+  *Settings → Keys*. If it's near its end, generate a new one (**reusable, ephemeral,
+  pre-approved, tagged `tag:installer`**) and:
+  ```bash
+  cd ~/Dots
+  sops set Secrets/secrets.yaml '["tailscale-installer-key"]' '"tskey-auth-…"'
+  ```
+
+- [ ] **3. Put it on the stick.** ⚠️ **This wipes the whole stick, Ventoy and its ISOs
+  included.** Copy off any ISO you still want first. The stick's `keys/` folder is saved for
+  you, it shows what is on the stick, and nothing is erased until you type `apollo`.
+  ```bash
+  apollo-install
+  ```
+  Then boot from it (Secure Boot off, pick the USB drive in the firmware's boot menu).
+
+- [ ] **4. Claude Code on your subscription.** Until this is there it uses
+  `anthropic-api-key`, which **bills the API account** (Claude asks before it does).
+  ```bash
+  claude setup-token        # opens the browser, prints a token good for a year
+  sops set Secrets/secrets.yaml '["claude-oauth-token"]' '"sk-ant-oat01-…"'
+  ```
+
+- [ ] **5. Deploying and pushing *from* the stick.** It needs a private key that the other
+  machines and GitHub accept. Without it the stick can still fix the machine it's plugged
+  into, but `git-sync` can't push from it, and what isn't pushed is gone at shutdown.
+  ```bash
+  ssh -T git@github.com     # should say "Hi JimmyTheSquirrel!"; if not, add the .pub at github.com/settings/keys
+  sops set Secrets/secrets.yaml '["apollo-ssh-key"]' "$(jq -Rs . < ~/.ssh/id_ed25519)"
+  ```
+  And in the Tailscale console's access rules, `tag:installer` must be allowed to reach
+  Asgard, Elektra and Sisyphus on port 22. I can't see those rules from the repo.
+
+- [ ] **6. After any change to the secrets** (2, 4 or 5): commit and push them, then
+  `apollo-install` again. The second time it updates the stick and wipes nothing.
+
+- [ ] **7. The first boot on real hardware.** It has only run in a virtual machine so far, with
+  made-up secrets. Look for: the desktop comes up · `apollo-status` says **connected** · Wi-Fi
+  joins by itself · `claude` opens without asking anything · `apollo-connect` from Sisyphus
+  gets in. ⚠️ On Elektra's machine expect the **text console**, not the desktop: her NVIDIA
+  card blacks out with the driver a stick can carry. Everything works from there.
+
+---
+
 ## 1. Wallpapers into the repo ⭐ planned
 
 **Goal:** curated wallpapers live in `Resources/Wallpapers/`, and a fresh install
@@ -502,8 +556,8 @@ verified; what follows is what is genuinely still open.
    ```bash
    sops set Secrets/secrets.yaml '["tailscale-installer-key"]' '"tskey-auth-…"'
    ```
-   `apollo-key` reads exactly that key. Max validity is 90 days; rotating means
-   re-running `apollo-key`, not rebuilding the ISO.
+   The stick reads exactly that key. Max validity is 90 days; after a new one, run
+   `apollo-install` again.
 3. **Confirm `installDisk`** in `Hosts/Elektra/system.nix` (currently `/dev/nvme0n1`).
    Everything on that device is destroyed. `apollo-connect` then
    `lsblk -o NAME,SIZE,MODEL`.
@@ -1249,7 +1303,7 @@ Both need a human in a web UI; nothing retries either automatically.
 
 Done and building: `Modules/Desktop/luciole.nix`, flake input `luciole`, Mod+E via the
 `file-manager` shim. Full picture in `Claude/luciole.md`. Sisyphus **no longer imports
-`Modules/Desktop/thunar.nix`**; Elektra kept Thunar, Apollo keeps it for the ISO's Mod+E.
+`Modules/Desktop/thunar.nix`**; Elektra kept Thunar, Apollo keeps it for the stick's Mod+E.
 
 **Not yet exercised on real hardware.** The build is proven (Sisyphus toplevel exit 0,
 `luciole-0.1.0` compiled, `luciole config validate` passed over the generated
