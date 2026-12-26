@@ -38,6 +38,14 @@ if lsblk -nro MOUNTPOINTS "$dev" | grep -qxE '/|/nix|/nix/store|/boot'; then
   echo "   On the stick itself, system-rebuild rock Apollo updates it."
   exit 1
 fi
+# disko finds the stick's partitions by NAME, and every Apollo stick has the same
+# ones: with two plugged in it could format or fill the other.
+other=$(lsblk -nrpo PKNAME,PARTLABEL | awk -v dev="$dev" '$2 ~ /^disk-apollo-/ && $1 != dev { print $1; exit }')
+if [[ -n "$other" ]]; then
+  echo "❌ $other has Apollo on it as well, and the two can't be told apart by name."
+  echo "   Unplug it, then run this again."
+  exit 1
+fi
 echo -e "\033[1;34m==> $dev  $(describe "$dev")\033[0m"
 
 install=(sudo "$(command -v disko-install)" --flake "$HOME/Dots#rock-Apollo" --disk apollo "$dev")

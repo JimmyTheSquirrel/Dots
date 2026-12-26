@@ -94,8 +94,9 @@ Finds the USB drive, and:
   `~/.local/share/apollo/Apollo/keys`, checks that a key there really opens the secrets, and
   only then asks you to type `apollo` before it erases the drive.
 
-It refuses anything that isn't a USB drive, and the drive the machine is running from. On the
-stick itself, `system-rebuild rock Apollo` rebuilds it in place like any other machine.
+It refuses anything that isn't a USB drive, the drive the machine is running from, and to run
+with **two Apollo sticks plugged in**: disko finds partitions by name, theirs are the same, and
+it could write to the wrong one. On the stick itself, `system-rebuild rock Apollo` rebuilds it in place like any other machine.
 
 ⛔ **The disk is called `apollo` in `_disko.nix`, not `main`.** disko labels partitions
 `disk-<name>-<partition>` and Elektra's disk is `main`: with the stick in her machine there
