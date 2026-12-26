@@ -1,0 +1,231 @@
+diff --git a/src/shell/notification/notification_toast.cpp b/src/shell/notification/notification_toast.cpp
+index 5bfe05d..3f4b0e0 100644
+--- a/src/shell/notification/notification_toast.cpp
++++ b/src/shell/notification/notification_toast.cpp
+@@ -51,15 +51,15 @@ namespace {
+   constexpr float kPaddingBottom = Style::spaceMd;
+   constexpr int kFallbackVisibleCards = 5;
+   constexpr float kQueuedY = -1.0F;
+-  constexpr float kCardInnerPad = Style::spaceMd;
++  constexpr float kCardInnerPad = Style::spaceSm;
+   constexpr float kCloseButtonSize = 20.0F;
+   constexpr float kCloseGlyphSize = 12.0F;
+-  constexpr float kNotificationIconSize = 45.0F;
+-  constexpr float kNotificationIconSizeCompact = 38.0F;
++  constexpr float kNotificationIconSize = 36.0F;
++  constexpr float kNotificationIconSizeCompact = 36.0F;
+   constexpr float kNotificationIconGlyphSize = 24.0F;
+   constexpr float kNotificationIconGlyphSizeCompact = 20.0F;
+   constexpr float kNotificationIconReferenceSize = 36.0F;
+-  constexpr float kPreviewMaxHeight = 140.0F;
++  constexpr float kPreviewMaxHeight = 200.0F;
+   constexpr float kTopProgressInset = Style::spaceMd;
+   constexpr auto kExitFallbackGrace = std::chrono::milliseconds(50);
+ 
+@@ -69,6 +69,7 @@ namespace {
+   }
+   constexpr std::string_view kNoctaliaGlyphIconPrefix = "noctalia-glyph:";
+   constexpr float kIconTextGap = Style::spaceSm;
++  constexpr float kActionTextHeight = 28.0F;
+   constexpr float kActionGap = Style::spaceXs;
+   constexpr float kActionRowGap = Style::spaceSm;
+   std::string fallbackActionLabel() { return i18n::tr("notifications.actions.fallback"); }
+@@ -340,8 +341,8 @@ namespace {
+     if (icon) {
+       auto button = ui::button({
+           .glyph = std::string(actionKey),
+-          .glyphSize = Style::fontSizeBody * scale,
+-          .variant = ButtonVariant::Default,
++          .glyphSize = Style::fontSizeTitle * scale,
++          .variant = ButtonVariant::Ghost,
+           .padding = Style::spaceXs * scale,
+           .styleRadius = Style::radiusMd,
+           .styleRadiusScale = scale,
+@@ -352,43 +353,45 @@ namespace {
+     return ui::button({
+         .text = std::string(label),
+         .fontSize = Style::fontSizeCaption * scale,
+-        .variant = ButtonVariant::Default,
++        .variant = ButtonVariant::Ghost,
++        .minHeight = kActionTextHeight * scale,
++        .paddingV = 0.0F,
+     });
+   }
+ 
+-  // Preview size inside the text column: full width at the image's aspect, capped in height.
+-  std::pair<float, float> previewSize(const NotificationPreview& preview, float maxWidth, float scale) {
+-    if (preview.width <= 0 || preview.height <= 0 || maxWidth <= 0.0F) {
++  // Preview across the whole card, edge to edge: cropped when tall, never blown up past twice its size.
++  std::pair<float, float> previewSize(const NotificationPreview& preview, float cardW, float scale) {
++    if (preview.width <= 0 || preview.height <= 0 || cardW <= 0.0F) {
+       return {0.0F, 0.0F};
+     }
+     const float aspect = static_cast<float>(preview.width) / static_cast<float>(preview.height);
+-    float height = maxWidth / aspect;
+-    float width = maxWidth;
+-    const float maxHeight = kPreviewMaxHeight * scale;
+-    if (height > maxHeight) {
+-      height = maxHeight;
+-      width = height * aspect;
+-    }
+-    return {std::round(width), std::round(height)};
++    const float width = std::min(cardW, static_cast<float>(preview.width) * 2.0F);
++    return {std::round(width), std::round(std::min(width / aspect, kPreviewMaxHeight * scale))};
+   }
+ 
+-  std::unique_ptr<Flex>
+-  makePreviewRow(Renderer& renderer, const NotificationPreview& preview, float maxWidth, float scale, bool load) {
+-    const auto [width, height] = previewSize(preview, maxWidth, scale);
++  std::unique_ptr<Flex> makePreviewRow(
++      Renderer& renderer, const NotificationPreview& preview, float cardW, float scale, bool load, bool lastRow
++  ) {
++    const auto [width, height] = previewSize(preview, cardW, scale);
+     auto row = ui::row({
+         .align = FlexAlign::Start,
+-        .paddingV = Style::spaceXs * scale,
+-        .width = maxWidth,
++        .justify = FlexJustify::Center,
++        .width = cardW,
++        .configure = [lastRow, scale](Flex& flex) {
++          flex.setPadding(0.0F, 0.0F, lastRow ? cardInnerPad(scale) : 0.0F, 0.0F);
++        },
+     });
+     auto image = ui::image({
+         .fit = ImageFit::Cover,
+-        .radius = Style::scaledRadius(Style::radiusMd, scale),
+         .width = width,
+         .height = height,
+     });
+     if (load) {
++      // Cropped from the long side, so ask for enough pixels to fill the short one.
++      const float cover = std::max(width / static_cast<float>(preview.width), height / static_cast<float>(preview.height));
+       image->setSourceFile(
+-          renderer, preview.path, {.targetSize = static_cast<int>(std::ceil(std::max(width, height)))}
++          renderer, preview.path,
++          {.targetSize = static_cast<int>(std::ceil(cover * static_cast<float>(std::max(preview.width, preview.height))))}
+       );
+     }
+     row->addChild(std::move(image));
+@@ -433,15 +436,13 @@ namespace {
+   }
+ 
+   float layoutNotificationActionsRow(
+-      Renderer& renderer, Flex& container, std::vector<std::unique_ptr<Button>>& buttons, float scale, float width
++      Renderer& renderer, Flex& container, std::vector<std::unique_ptr<Button>>& buttons, float scale, float maxRowWidth
+   ) {
+     container.setDirection(FlexDirection::Vertical);
+     container.setAlign(FlexAlign::Stretch);
+     container.setJustify(FlexJustify::Start);
+     container.setGap(actionGap(scale));
+ 
+-    const float maxRowWidth = notificationTextMaxWidth(scale, width, true);
+-
+     auto rows = wrapButtonsIntoRows(renderer, buttons, maxRowWidth, actionGap(scale));
+     populateRowContainer(container, std::move(rows), maxRowWidth, actionGap(scale));
+ 
+@@ -466,6 +467,7 @@ namespace {
+         ? std::max(0.0F, textMaxWidth - closeButtonSize(scale) - Style::spaceSm * scale)
+         : textMaxWidth;
+     const bool showAppName = shouldShowNotificationAppName(config, appName);
++    const float actionsMaxWidth = preview.has_value() ? cardW - Style::spaceXs * 2.0F * scale : textMaxWidth;
+ 
+     auto card = ui::column({.maxHeight = maxCardHeight, .clipChildren = true, .width = cardW});
+     if (showToastProgressAccent(config, urgency, displayDurationMs)) {
+@@ -522,18 +524,19 @@ namespace {
+       );
+     }
+ 
+-    if (preview.has_value()) {
+-      textColumn->addChild(makePreviewRow(renderer, *preview, textMaxWidth, scale, false));
+-    }
+-
++    std::unique_ptr<Flex> previewActionsRow;
+     auto buttons = shouldShowNotificationActions(config) ? collectNotificationActionButtons(actions, actionIcons, scale)
+                                                          : std::vector<std::unique_ptr<Button>>{};
+     if (!buttons.empty()) {
+       auto actionsRow = ui::column({
+           .padding = Style::spaceXs * scale,
+       });
+-      layoutNotificationActionsRow(renderer, *actionsRow, buttons, scale, width);
+-      textColumn->addChild(std::move(actionsRow));
++      layoutNotificationActionsRow(renderer, *actionsRow, buttons, scale, actionsMaxWidth);
++      if (preview.has_value()) {
++        previewActionsRow = std::move(actionsRow);
++      } else {
++        textColumn->addChild(std::move(actionsRow));
++      }
+     }
+ 
+     if (showAppName) {
+@@ -559,6 +562,12 @@ namespace {
+ 
+     content->addChild(std::move(textColumn));
+     card->addChild(std::move(content));
++    if (preview.has_value()) {
++      card->addChild(makePreviewRow(renderer, *preview, cardW, scale, false, previewActionsRow == nullptr));
++    }
++    if (previewActionsRow != nullptr) {
++      card->addChild(std::move(previewActionsRow));
++    }
+     card->layout(renderer);
+     return std::ceil(std::min(maxCardHeight, card->height()));
+   }
+@@ -2662,6 +2671,7 @@ InputArea* NotificationToast::buildCard(
+       ? std::max(0.0F, textMaxWidth - closeButtonSize(scale) - Style::spaceSm * scale)
+       : textMaxWidth;
+   const bool showAppName = shouldShowNotificationAppName(m_config, entry.appName);
++  const float actionsMaxWidth = entry.preview.has_value() ? cardW - Style::spaceXs * 2.0F * scale : textMaxWidth;
+ 
+   auto viewport = ui::inputArea({});
+   viewport->setAcceptedButtons(InputArea::buttonMask({BTN_LEFT, BTN_RIGHT}));
+@@ -2711,8 +2721,9 @@ InputArea* NotificationToast::buildCard(
+     );
+   }
+ 
++  const bool titleOnly = StringUtils::isBlank(entry.body) && (!showActions || entry.actions.empty()) && !showAppName;
+   auto contentRow = ui::row({
+-      .align = FlexAlign::Start,
++      .align = titleOnly ? FlexAlign::Center : FlexAlign::Start,
+       .gap = iconTextGap(scale),
+       .padding = cardInnerPad(scale),
+       .width = cardW,
+@@ -2914,7 +2925,7 @@ InputArea* NotificationToast::buildCard(
+         actionsRow = ui::column({
+             .padding = Style::spaceXs * scale,
+         });
+-        layoutNotificationActionsRow(renderer, *actionsRow, buttons, scale, width);
++        layoutNotificationActionsRow(renderer, *actionsRow, buttons, scale, actionsMaxWidth);
+       }
+     }
+ 
+@@ -3016,13 +3027,12 @@ InputArea* NotificationToast::buildCard(
+   });
+   textColumn->addChild(std::move(body));
+ 
+-  if (entry.preview.has_value()) {
+-    textColumn->addChild(makePreviewRow(renderer, *entry.preview, textMaxWidth, scale, true));
+-  }
+-
++  // With a preview the buttons go under it, across the card; without one they stay beside the icon.
+   if (actionsRow != nullptr) {
+     *outActionsRow = actionsRow.get();
+-    textColumn->addChild(std::move(actionsRow));
++    if (!entry.preview.has_value()) {
++      textColumn->addChild(std::move(actionsRow));
++    }
+   } else {
+     *outActionsRow = nullptr;
+   }
+@@ -3058,6 +3068,12 @@ InputArea* NotificationToast::buildCard(
+ 
+   contentRow->addChild(std::move(textColumn));
+   foreground->addChild(std::move(contentRow));
++  if (entry.preview.has_value()) {
++    foreground->addChild(makePreviewRow(renderer, *entry.preview, cardW, scale, true, actionsRow == nullptr));
++  }
++  if (actionsRow != nullptr) {
++    foreground->addChild(std::move(actionsRow));
++  }
+   foreground->layout(renderer);
+ 
+   const float cardHeight = std::min(maxCardHeight, foreground->height());

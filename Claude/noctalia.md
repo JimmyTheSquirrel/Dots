@@ -455,9 +455,20 @@ them, so `nix shell nixpkgs#grim` for a one-off.
 
 ## Notifications
 
-On Sisyphus `notification.show_app_name` is off (`Hosts/Sisyphus/system.nix`): the app's name
-had a line of its own at the bottom, mostly empty space (rock: *"a ton of space"*). A two-line
-one went from 84 to 70 px. The icon says whose it is; one sent without an icon shows a bell.
+rock, 2026-12-26: *"so much free space … the gray border is killing me"*. On Sisyphus they are
+redrawn (`my.noctalia.compactNotifications`), a two-line one from 84 to 55 px:
+
+- **Settings** (`Hosts/Sisyphus/system.nix`): `show_app_name`, `border` and
+  `append_mode_suffix` off, `width = 320`. The app's name had a line of its own at the bottom;
+  the icon says whose it is, and one sent without an icon shows a bell.
+- **A patch**, `Resources/Noctalia-Patches/compact-notifications.patch`, all in
+  `src/shell/notification/notification_toast.cpp`: less padding, a 36 px icon, a preview
+  picture across the whole card (cropped at 200 px tall, never past twice its size) with its
+  buttons underneath, and buttons with no box until hovered.
+- ⚠️ A card is laid out **twice** there, once to measure it (`measureToastCardHeight`) and once
+  to draw it. Change both or the card is cut off.
+- Same as the clipboard patch: a noctalia update can stop it applying, and turning the option
+  off gets a build at once.
 
 ## Clipboard history (Mod+H)
 
