@@ -90,7 +90,8 @@ let
     <circle cx="${str dotX}" cy="${str dotY}" r="${str r}" fill="${colour}" fill-opacity="${str opacity}"/>
   '';
 
-  # The splash's loading bar, still, with the light on it.
+  # A loading bar, still, with the light on it: the one the splash had when it
+  # had the seven stars.
   bar = svg "bar" 520 2 ''
     <linearGradient id="light">
       <stop offset="0" stop-color="${lineColour}" stop-opacity="0"/>

@@ -1,223 +1,325 @@
 # ============================================================================
 # Constellation: the boot splash
 # ============================================================================
-# The machine's own constellation on black, the same drawing as in the rebuild
-# panel (Sisyphus's is a stag, 2026-12-26), its name small underneath and a
-# loading bar under that. A light goes through it from left to right, star after
-# star, again and again. The first time, it leaves the figure behind it; from
-# then on the figure is always whole.
+# The stag, a constellation, standing in a night of its own. It is whole from the
+# first moment; a light goes through it from left to right, star after star, again
+# and again, and a small star runs along the loading bar the same way. Around it
+# the night is alive: stars twinkle, one falls now and then, and there is mist,
+# northern lights or fireflies, whatever the scene has. All that travels goes to
+# the right (rock, 2026-12-26).
 #
-# Modules/Boot/plymouth.nix puts two headers in front of this file:
-#   name_dy          the name's centre, below the middle of the screen
-#   bar_dy, bar_w    the loading bar's centre and width
-#   light_w          the width of the light that runs along it
-# and, from constellation.py, which draws the pictures (offsets are from the
-# middle of the screen):
-#   steps                           how many steps the light takes across
-#   figure_x, figure_y              the whole figure, figure.png
-#   part_x[i], part_y[i]            the light: part-<i>.png. The first line_count
-#   part_at[i]                      are bits of line, the rest stars; at is when
-#                                   the light gets there, 0 to 1 across
-#   cover_x[i], cover_spare         where cover.png is at each step of the first
-#                                   light, starting that many steps early
-# Every picture is cut to what is on it, so only what changes is painted again.
+# constellation.py paints it all when the splash is built, and writes the header
+# that Modules/Boot/plymouth.nix puts in front of this file, layout.script: how
+# many of everything there are, where, and when. Its places are the pixels of the
+# painting (picture_w x picture_h), which is made as large as it has to be to cover
+# every screen; on Sisyphus's two it is its own size.
 #
-# Plymouth's script language: a variable that already exists at the top level
-# is found from inside a function, but `global.` is spelled out wherever one
-# is assigned, so nothing quietly becomes a local.
+# Plymouth paints a picture's whole box again when it moves, or when it gets
+# brighter or fainter by more than a hundredth, with everything that lies over and
+# under it there. So the light is many small pictures, and the wide ones are slow.
+#
+# Plymouth's script language: a name that exists at the top level is the one a
+# function finds, also when it assigns to it, so nothing here is named after
+# something else. `global.` is spelled out where a function sets one.
 # ============================================================================
 
 Window.SetBackgroundTopColor(0, 0, 0);
 Window.SetBackgroundBottomColor(0, 0, 0);
 
-rate = 50;          # Plymouth's refresh rate, frames a second
-pass = 2.4;         # seconds the light takes across, one straight after the other
-dim = 0.6;          # the figure under it, so that the light is what shows
-edge = 1 / 24;      # how far ahead of itself it starts to show,
+rate = 50;          # Plymouth's refresh rate, frames a second at best
+rise = 0.6;         # seconds it takes to come up out of black
+pass = 2.4;         # seconds the light takes across the stag, one straight after the other
+bar_pass = 1.8;     # and the star along the loading bar
+ahead = 1 / 24;     # how far ahead of itself the light starts to show,
 star_tail = 0.14;   # and how long a star
 line_tail = 0.06;   # and a line stay lit, all as parts of the way across
+shot_every = 6;     # seconds from one falling star to the next
+shot_long = 0.9;    # and how long it can be seen
+turn = 2 * Math.Pi;
 
 # ── the pictures ─────────────────────────────────────────────────────────────
-figure.sprite = Sprite(Image("figure.png"));
-figure.sprite.SetZ(1);
-figure.sprite.SetOpacity(dim);
-cover.sprite = Sprite(Image("cover.png"));
-cover.sprite.SetZ(2);
-cover.on = 1;
+layer = []; layer_twin = []; layer_now = [];
+part = []; part_now = [];
+star = []; star_now = [];
+twinkle = []; mote = [];
+ring = []; ring_now = []; ring_pic = [];
+bar = [];
+size = 0;           # how large the painting is shown; 0 is not yet
 
-for (i = 0; i < part_count; i++) {
-  part[i].sprite = Sprite(Image("part-" + i + ".png"));
-  part[i].sprite.SetZ(3);
-  part[i].sprite.SetOpacity(0);
-  part[i].shown = 0;
-  part[i].tail = star_tail;
-  part[i].most = 1;
-  if (i < line_count) {
-    part[i].tail = line_tail;
-    part[i].most = 0.8;
-  }
+fun picture (file, scale) {
+  loaded = Image(file + ".png");
+  if (scale == 1) return loaded;
+  return loaded.Scale(Math.Int(loaded.GetWidth() * scale + 0.5), Math.Int(loaded.GetHeight() * scale + 0.5));
 }
 
-name.image = Image("name.png");
-name.sprite = Sprite(name.image);
-name.sprite.SetZ(3);
+fun sprite (shown, z, opacity) {
+  made = Sprite(shown);
+  made.SetZ(z);
+  made.SetOpacity(opacity);
+  return made;
+}
 
-# The loading bar under the name. A faint track that never moves, and a soft
-# light running along it from right to left, again and again (rock,
-# 2026-12-25; the first one opened out from the middle). It says only "still
-# going": Plymouth's boot progress guesses from the last boot's timings, and a
-# bar that stalls or jumps back reads worse than one that never claims a number.
-bar.image = Image("bar.png");
-bar.track = Sprite(bar.image);
-bar.track.SetZ(3);
-bar.track.SetOpacity(0.12);
-light.image = Image("light.png");
-light.sprite = Sprite();
-light.sprite.SetZ(4);
-light.sprite.SetOpacity(0);
-light.cut = -1;     # how it was last cropped, so a whole light is not re-cut
-light_cycle = 1.8;  # seconds, one run from the right end to the left
+# A sprite with its middle, or its corner, at a place on the painting.
+fun middle (it, x, y) {
+  it.SetX(Math.Int(left + x * size - it.GetImage().GetWidth() / 2 + 0.5));
+  it.SetY(Math.Int(top + y * size - it.GetImage().GetHeight() / 2 + 0.5));
+}
 
-# ── where it all goes ───────────────────────────────────────────────────────
-# With no index these are the space every monitor shares, and each monitor shows
-# the middle of it, so the figure is centred on every screen. That space grows if
-# another monitor turns up while the splash is up, so it is looked at every frame.
+fun corner (it, x, y) {
+  it.SetX(Math.Int(left + x * size));
+  it.SetY(Math.Int(top + y * size));
+}
+
+fun build () {
+  painting = Image("back.bmp");        # a BMP is copied, not blended
+  if (size != 1) painting = painting.Scale(Math.Int(picture_w * size + 0.5), Math.Int(picture_h * size + 0.5));
+  global.back = sprite(painting, 0, 1);
+  global.front = sprite(picture("front", size), 3, 1);
+  for (i = 0; i < layer_count; i++) {
+    layer[i] = sprite(picture("layer-" + i, layer_scale[i] * size), 1, layer_speed[i] > 0);
+    if (layer_speed[i]) layer_twin[i] = sprite(layer[i].GetImage(), 1, 1);
+    layer_now[i] = -1;
+  }
+  for (i = 0; i < part_count; i++) {
+    part[i] = sprite(picture("part-" + i, size), 4, 0);
+    part_now[i] = 0;
+  }
+  for (i = 1; i <= 3; i++) flare[i] = picture("flare-" + i, size);
+  for (i = 0; i < star_count; i++) {
+    star[i] = sprite(flare[star_size[i]], 5, 0);
+    star_now[i] = 0;
+  }
+  for (i = 0; i < 2; i++) glimmer[i] = picture("twinkle-" + i, size);
+  for (i = 0; i < twinkle_count; i++) twinkle[i] = sprite(glimmer[twinkle_size[i]], 2, 0);
+  global.north = sprite(picture("north", size), 5, 0);
+  global.shooting = sprite(picture("shooting", size), 2, 0);
+  glow = picture("mote", size);
+  for (i = 0; i < mote_count; i++) mote[i] = sprite(glow, 6, 0);
+  for (i = 0; i < ring_steps; i++) ring_pic[i] = picture("ring-" + i, size);
+  for (i = 0; i < ring_count; i++) {
+    ring[i] = sprite(ring_pic[0], 2, 0);
+    ring_now[i] = -1;
+  }
+  bar.whole = picture("tail", size);
+  bar.tail = sprite(bar.whole, 6, 0);
+  bar.head = sprite(picture("head", size), 7, 0);
+  bar.cut = -1;
+}
+
+# With no index these are the space every monitor shares, and each monitor shows the
+# middle of it. That space grows if another one turns up while the splash is up, so it
+# is looked at every frame. (And it's nothing at all while there is no monitor, as when
+# the real graphics driver takes over from the first one.)
 wide = 0;
 high = 0;
 
 fun place () {
   if (Window.GetWidth() == wide && Window.GetHeight() == high) return;
+  if (Window.GetWidth() < 1 || Window.GetHeight() < 1) return;
   global.wide = Window.GetWidth();
   global.high = Window.GetHeight();
-  global.cx = Math.Int(Window.GetX() + wide / 2);
-  global.cy = Math.Int(Window.GetY() + high / 2);
-  figure.sprite.SetX(cx + figure_x);
-  figure.sprite.SetY(cy + figure_y);
-  cover.sprite.SetY(cy + figure_y);
-  for (i = 0; i < part_count; i++) {
-    part[i].sprite.SetX(cx + part_x[i]);
-    part[i].sprite.SetY(cy + part_y[i]);
+  fits = Math.Max(wide / picture_w, high / picture_h);
+  global.left = Math.Int(Window.GetX() + (wide - picture_w * fits) / 2);
+  global.top = Math.Int(Window.GetY() + (high - picture_h * fits) / 2);
+  if (fits != size) {
+    global.size = fits;
+    build();
   }
-  name.sprite.SetX(cx - name.image.GetWidth() / 2);
-  name.sprite.SetY(cy + name_dy - name.image.GetHeight() / 2);
-  bar.x = cx - bar_w / 2;
-  bar.y = cy + bar_dy - bar.image.GetHeight() / 2;
-  bar.track.SetX(bar.x);
-  bar.track.SetY(bar.y);
-  light.sprite.SetY(bar.y);
+  corner(back, 0, 0);
+  corner(front, front_x, front_y);
+  for (i = 0; i < layer_count; i++) {
+    corner(layer[i], layer_x[i], layer_y[i]);
+    layer_now[i] = -1;
+  }
+  for (i = 0; i < part_count; i++) corner(part[i], part_x[i], part_y[i]);
+  for (i = 0; i < star_count; i++) middle(star[i], star_x[i], star_y[i]);
+  for (i = 0; i < twinkle_count; i++) middle(twinkle[i], twinkle_x[i], twinkle_y[i]);
+  for (i = 0; i < ring_count; i++) middle(ring[i], ring_x[i], ring_y[i]);
+  middle(north, north_x, north_y);
+  if (night) {
+    night.SetImage(Image("black.png").Tile(wide, high));
+    night.SetX(Window.GetX());
+    night.SetY(Window.GetY());
+  }
 }
+night = sprite(Image("black.png"), 9, 1);
 place();
 
-# ── the light through the figure ────────────────────────────────────────────
+# ── the light through the stag ──────────────────────────────────────────────
 # How bright a thing is, d after the light got to it: quickly up, slowly down.
-# (The panel's curve, lib/stars.luau. There is no Math.Exp here, so its series.)
+# (The rebuild panel's curve, lib/stars.luau. There is no Math.Exp, so its series.)
 fun bright (d, tail) {
-  if (d <= -edge) return 0;
-  if (d < 0) return 1 + d / edge;
+  if (d <= -ahead) return 0;
+  if (d < 0) return 1 + d / ahead;
   d = d / tail;
   if (d > 3) return 0;
   d = d * Math.Sqrt(Math.Sqrt(d));
   return 1 / (1 + d * (1 + d * (1 / 2 + d * (1 / 6 + d / 24))));
 }
 
-# The cover moves off to the right as the first light goes through.
-fun uncover (u) {
-  u = Math.Max(u * steps + cover_spare, 0);
-  n = Math.Int(u);
-  if (n >= cover_count - 1) {
-    cover.sprite.SetOpacity(0);
-    cover.on = 0;
-    return;
-  }
-  cover.sprite.SetX(cx + cover_x[n] + (cover_x[n + 1] - cover_x[n]) * (u - n));
+# How long ago the light was at a place: from the pass before, if this one isn't there yet.
+fun since (at) {
+  if (now - at > -ahead || t < pass) return now - at;
+  return now - at + 1;
 }
 
-fun run_figure (t) {
-  u = t / pass;
-  now = u % 1 - edge;      # how far across it is
-  if (cover.on) uncover(u - edge);
+fun run_light () {
+  global.now = t / pass % 1 - ahead;
+  last = now + 1;           # when the pass before would be
+  if (t < pass) last = -1;
   for (i = 0; i < part_count; i++) {
-    v = bright(now - part_at[i], part[i].tail);
-    if (u >= 1) v = Math.Max(v, bright(now + 1 - part_at[i], part[i].tail));   # the one before, still fading
-    v = v * part[i].most;
-    if (v != part[i].shown) {
-      part[i].shown = v;
-      part[i].sprite.SetOpacity(v);
+    d = now - part_at[i];
+    if (d <= -ahead) d = last - part_at[i];
+    v = 0;
+    if (d > -ahead && d < 3 * line_tail) v = bright(d, line_tail) * 0.85;
+    if (v != part_now[i]) {
+      part_now[i] = v;
+      part[i].SetOpacity(v);
+    }
+  }
+  for (i = 0; i < star_count; i++) {
+    d = now - star_at[i];
+    if (d <= -ahead) d = last - star_at[i];
+    v = 0;
+    if (d > -ahead && d < 3 * star_tail) v = bright(d, star_tail);
+    if (v != star_now[i]) {
+      star_now[i] = v;
+      star[i].SetOpacity(v);
+    }
+  }
+  # the big star between its antlers breathes, and has its turn too
+  north.SetOpacity(Math.Max(0.3 - 0.2 * Math.Cos(turn * t / 3.6), bright(since(north_at), 0.2)));
+  # and rings go out over the water from each foot as the light gets there
+  for (i = 0; i < ring_count; i++) {
+    v = Math.Int(since(ring_at[i]) / 0.8 * ring_steps);
+    if (since(ring_at[i]) < 0 || v >= ring_steps) v = -1;
+    if (v != ring_now[i]) {
+      ring_now[i] = v;
+      ring[i].SetOpacity(v >= 0);
+      if (v >= 0) {
+        ring[i].SetImage(ring_pic[v]);
+        middle(ring[i], ring_x[i], ring_y[i]);
+      }
     }
   }
 }
 
+# ── the loading bar ─────────────────────────────────────────────────────────
+# A small star with a tail, from the left end to the right, again and again. It says
+# only "still going": Plymouth's boot progress guesses from the last boot's timings, and
+# a bar that stalls or jumps back reads worse than one that never claims a number.
+fun run_bar () {
+  tail_w = bar.whole.GetWidth();
+  track = bar_w * size;
+  at = Math.Int((t / bar_pass % 1) * (track + tail_w));       # the star, from the left end
+  from = Math.Max(tail_w - at, 0);                            # what of the tail is on the bar
+  shown = tail_w - Math.Max(at - track, 0) - from;
+  if (shown < 1) bar.tail.SetOpacity(0);
+  else {
+    if (from * 10000 + shown != bar.cut) {
+      bar.cut = from * 10000 + shown;
+      bar.tail.SetImage(bar.whole.Crop(from, 0, shown, bar.whole.GetHeight()));
+    }
+    bar.tail.SetX(Math.Int(left + bar_x * size) + at - tail_w + from);
+    bar.tail.SetY(Math.Int(top + bar_y * size));
+    bar.tail.SetOpacity(1);
+  }
+  middle(bar.head, bar_x + at / size, bar_y + 1);
+  bar.head.SetOpacity(Math.Clamp(Math.Min(at, track - at) / (18 * size), 0, 1));
+}
+
+# ── the night ───────────────────────────────────────────────────────────────
+fun run_night () {
+  for (i = 0; i < layer_count; i++) {
+    if (layer_speed[i]) {                                     # drifts to the right, two pixels at a time, with another like it behind
+      at = Math.Int(t * layer_speed[i] % picture_w * size / 2) * 2;
+      if (at != layer_now[i]) {
+        layer_now[i] = at;
+        layer[i].SetX(left + at);
+        layer_twin[i].SetX(left + at - layer[i].GetImage().GetWidth());
+        layer_twin[i].SetY(layer[i].GetY());
+      }
+    } else {                                                  # comes and goes
+      v = Math.Max(Math.Cos(turn * (t / layer_every[i] + layer_from[i])), 0);
+      layer[i].SetOpacity(v * v);
+    }
+  }
+  for (i = 0; i < twinkle_count; i++) {
+    v = Math.Max(Math.Cos(turn * (t / twinkle_every[i] + twinkle_from[i])), 0);
+    twinkle[i].SetOpacity(v * v * v);
+  }
+  for (i = 0; i < mote_count; i++) {
+    u = (t / mote_life[i] + mote_from[i]) % 1;
+    middle(mote[i], mote_x[i] + mote_dx[i] * u, mote_y[i] + mote_dy[i] * u + mote_sway[i] * Math.Sin(9 * u));
+    v = Math.Sin(Math.Pi * u);
+    mote[i].SetOpacity(v * v * mote_most[i]);
+  }
+  u = (t + shot_every - 2) % shot_every / shot_long;          # the first one 2 seconds in
+  if (u < 1) {
+    k = Math.Int((t + shot_every - 2) / shot_every) % shot_count;
+    middle(shooting, shot_x[k] + 160 + 600 * u, shot_y[k] + 60 + 208 * u);
+    shooting.SetOpacity(Math.Sin(Math.Pi * u));
+  } else shooting.SetOpacity(0);
+}
+
+# Plymouth has no clock to look at, but it says how long it has been up, some thirty times a
+# second. Counting frames instead, everything would run slow whenever the machine is busy.
 frame = 0;
+t = 0;              # seconds since it began
+clock = 0;
+began = 0;
+
+fun keep_time (seconds, share) {
+  if (clock == 0 || seconds - clock > 1) global.began = seconds - t;
+  global.clock = seconds;
+}
 
 fun refresh () {
-  t = global.frame / rate;
+  global.t = t + Math.Clamp(1 / rate + (clock - began - t) * 0.1, 1 / rate, 0.08);
   global.frame++;
   place();
-  run_figure(t);
-  run_light(t);
+  if (night && frame % 2) {                                   # the whole screen, so every other time
+    if (t < rise) night.SetOpacity(1 - t / rise);
+    else global.night = NULL;
+  }
+  run_light();
+  run_bar();
+  if (frame % 2) run_night();
 }
 
-# ── the loading bar ─────────────────────────────────────────────────────────
-# The light: starts wholly past the right end, leaves wholly past the left, at
-# one steady speed. Only the part over the track is drawn, so it slides in at
-# one end and out at the other and the loop has no jump in it. For left to
-# right, make `at` run the other way: (bar_w + light_w) * u - light_w.
-fun run_light (t) {
-  u = (t % light_cycle) / light_cycle;
-  at = Math.Int(bar_w - (bar_w + light_w) * u);   # its left edge, on the track
-  left = Math.Max(at, 0);
-  width = Math.Min(at + light_w, bar_w) - left;
-  if (width < 1) {
-    light.sprite.SetOpacity(0);
-    return;
-  }
-  from = left - at;
-  if (from * 10000 + width != light.cut) {
-    light.cut = from * 10000 + width;
-    light.sprite.SetImage(light.image.Crop(from, 0, width, light.image.GetHeight()));
-  }
-  light.sprite.SetX(bar.x + left);
-  light.sprite.SetOpacity(1);
-}
-
+Plymouth.SetBootProgressFunction(keep_time);
 Plymouth.SetRefreshFunction(refresh);
 
 # ── a password or a message, should anything ever ask ───────────────────────
 # Nothing on Sisyphus does (no encrypted disk), but a splash that cannot show
 # a prompt leaves the person typing blind. Plain text in the initrd's font,
-# under the name.
+# under the loading bar.
+fun line (text, y, light) {
+  words = Image.Text(text, light, light, light);
+  said = sprite(words, 8, 1);
+  middle(said, bar_x + bar_w / 2, bar_y + y);
+  return said;
+}
+
 fun show_password (prompt, bullets) {
-  text = prompt;
-  if (text == "") text = "Password";
-  typed = "";    # not `dots`: that is the sprite below, from the second key on
+  if (prompt == "") prompt = "Password";
+  typed = "";
   for (k = 0; k < bullets; k++) typed = typed + "*";
-  global.ask.image = Image.Text(text, 0.73, 0.76, 0.8);
-  global.ask.sprite = Sprite(global.ask.image);
-  global.ask.sprite.SetX(cx - global.ask.image.GetWidth() / 2);
-  global.ask.sprite.SetY(cy + bar_dy + 30);
-  global.ask.sprite.SetZ(3);
-  global.dots.image = Image.Text(typed + " ", 0.93, 0.96, 0.97);
-  global.dots.sprite = Sprite(global.dots.image);
-  global.dots.sprite.SetX(cx - global.dots.image.GetWidth() / 2);
-  global.dots.sprite.SetY(cy + bar_dy + 60);
-  global.dots.sprite.SetZ(3);
+  global.asked = line(prompt, 34, 0.8);
+  global.answer = line(typed + " ", 62, 1);
 }
 
 fun show_normal () {
-  global.ask = NULL;
-  global.dots = NULL;
+  global.asked = NULL;
+  global.answer = NULL;
 }
 
 fun show_message (text) {
-  global.note.image = Image.Text(text, 0.6, 0.65, 0.7);
-  global.note.sprite = Sprite(global.note.image);
-  global.note.sprite.SetX(cx - global.note.image.GetWidth() / 2);
-  global.note.sprite.SetY(Window.GetY() + Window.GetHeight() - 80);
-  global.note.sprite.SetZ(3);
+  global.message = line(text, 92, 0.7);
 }
 
 fun hide_message (text) {
-  global.note = NULL;
+  global.message = NULL;
 }
 
 Plymouth.SetDisplayPasswordFunction(show_password);

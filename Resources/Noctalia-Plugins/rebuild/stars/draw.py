@@ -2,8 +2,8 @@
 
 Modules/Desktop/rebuild-panel.nix runs this as the panel is built, so nothing it
 makes is in the repo: PLUGIN/stars/*.svg, and PLUGIN/lib/figures.luau, which
-tells lib/stars.luau how they fit together. Resources/Plymouth/constellation.py
-draws the boot splash with it too, so a figure is the same drawing in both.
+tells lib/stars.luau how they fit together. (The stag on Sisyphus's boot splash
+is another drawing, a finer one: Resources/Plymouth/constellation.py.)
 
 noctalia has no canvas, but it draws an SVG itself (librsvg), so a whole figure
 is one picture to it. The light that goes through it from left to right is a set
@@ -147,14 +147,12 @@ ICON = {
 # One drawing for every size, on purpose: bold and simple, also where it's large.
 STEPS = 24                                                            # the pictures it takes the light to cross the lines
 HEIGHT = 124                                                          # a figure is drawn this high
-LEAN = 0.3                                                            # the light is a little sooner higher up: it goes down an upright line, not all of it at once
 
 
 class Cut:
-    """One figure, drawn `size` high. Everything here is in the picture's own pixels, and s is how wide the figure is in it.
-    bold is for its stars and lines, steps for the light's. (The boot splash's are larger, finer and more.)"""
+    """One figure, drawn. Everything here is in the picture's own pixels, and s is how wide the figure is in it."""
 
-    def __init__(self, fig, size=HEIGHT, bold=1, steps=STEPS):
+    def __init__(self, fig):
         t = radians(fig.get("tilt", 0))
         turn = lambda p: (p[0] * cos(t) - p[1] * sin(t), p[0] * sin(t) + p[1] * cos(t), *p[2:])
         lines = [(w, curved, [turn(p) for p in pts]) for w, curved, pts in fig["lines"]]
@@ -164,10 +162,9 @@ class Cut:
         x0, y0 = min(p[0] for p in every), min(p[1] for p in every)
         wide, high = max(p[0] for p in every) - x0, max(p[1] for p in every) - y0
         self.h = high / wide
-        self.s = s = size / self.h
-        self.steps = steps
-        self.k = bold * (size / 76) ** 0.9                            # 76 high, in the machines' menu, is where it was drawn
-        self.j = bold * (size / 76) ** 0.8
+        self.s = s = HEIGHT / self.h
+        self.k = (HEIGHT / 76) ** 0.9                                 # 76 high, in the machines' menu, is where it was drawn
+        self.j = (HEIGHT / 76) ** 0.8
         self.line = {1: 0.88 * self.j, 2: 1.05 * self.j}
         self.pad = 22 * self.k
         put = lambda p: (self.pad + (p[0] - x0) * s / wide, self.pad + (p[1] - y0) * s / wide, *p[2:])
@@ -175,7 +172,7 @@ class Cut:
         self.lines = [(w, [put(p) for p in line]) for (w, _, _), line in zip(lines, drawn)]
         self.stars = [put(p) for p in [q for _, _, pts in lines for q in pts if len(q) > 2] + loose]
         self.leaps = [[put(turn(p)) for p in leap] for leap in fig.get("leaps", ())]
-        lean = lambda p: p[0] + LEAN * p[1]
+        lean = lambda p: p[0] + 0.3 * p[1]                            # a little sooner higher up: down an upright line, not all of it at once
         ends = [lean(p) for p in [q for _, line in self.lines for q in line] + self.stars]
         first, far = min(ends), max(ends) - min(ends)
         self.place = lambda p: (lean(p) - first) / far
@@ -343,7 +340,7 @@ def turns(c):
     """The stars in the order the light gets to them, the ones that are close together as one: when, and which."""
     some = {}
     for star in c.stars:
-        some.setdefault(round(c.when(star) * c.steps), []).append(star)
+        some.setdefault(round(c.when(star) * STEPS), []).append(star)
     return [(sum(map(c.when, group)) / len(group), group) for _, group in sorted(some.items())]
 
 
@@ -364,8 +361,8 @@ def run(c, i, color, levels=5):
     line, light, strong = HOT[color]
     out, uses = [], []
     for n in range(levels):                                           # shorter and shorter pieces, one on another
-        half = (1 - (n + 0.5) / levels) / c.steps
-        d = "".join(path(bit) for _, whole in c.lines for bit in c.between(whole, i / c.steps - half, i / c.steps + half))
+        half = (1 - (n + 0.5) / levels) / STEPS
+        d = "".join(path(bit) for _, whole in c.lines for bit in c.between(whole, i / STEPS - half, i / STEPS + half))
         if not d:
             continue
         uses.append(f'<path id="p{n}" d="{d}"/>')

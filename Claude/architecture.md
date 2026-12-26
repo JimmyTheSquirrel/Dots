@@ -224,8 +224,8 @@ vt.global_cursor_default=0` (no blinking console cursor in the gaps; getty's
 `/etc/issue` turns it back on for a Ctrl+Alt+F2 login).
 
 `my.plymouth.theme`: `"spinner"` (Plymouth's own, the default, and Elektra's),
-`"constellation"` (**Sisyphus, 2026-12-15**; the stag since 2026-12-26) or
-`"picture"` (below; the default
+`"constellation"` (**Sisyphus, 2026-12-15**; the stag in a painted night since
+2026-12-26, `my.plymouth.scene`) or `"picture"` (below; the default
 once `my.plymouth.picture` is set). NixOS also ships `bgrt`, `fade-in`,
 `solar`, `tribar`; the 80 adi1090x themes are `pkgs.adi1090x-plymouth-themes`
 (on the *Boot looks* page rock compared ten of them before picking the
@@ -233,49 +233,79 @@ constellation).
 
 ### The constellation
 
-The machine's own constellation, the one it has in the rebuild panel, 400 px high on
-pure black, the host's name small underneath in Orbitron Light, and a loading bar under
-that. A light goes through the figure from left to right, star after star, 2.4 s a
-crossing, one straight after the other. The first one leaves the figure behind it; from
-then on the figure is always whole. It ends where the black veil and Rainlock begin
-(`Claude/rainglass.md` → Booting into the lock).
+A stag, as a constellation, in a painted night: the host's name in Anurati underneath, and
+a loading bar under that. A light goes through the stag from star to star, 2.4 s a crossing,
+one straight after the other, and a small star with a tail runs along the bar in 1.8 s.
 
-Sisyphus's is the **stag with a star between its antlers** (rock, 2026-12-26: *"Ok love the
-dear lock it in and also change the Plymouth to have the dear as well"*). Before it, seven
-stars drew themselves into a figure, held and faded: splash H of the *Boot looks* page, in
-git at `59c85f9`.
+**Three nights, `my.plymouth.scene`** (`Hosts/Sisyphus/system.nix`):
 
-- **One drawing for the panel and the splash.** `Resources/Plymouth/constellation.py` runs
-  the panel's `stars/draw.py` (`Claude/deploy.md` → The figures) as the splash is built,
-  larger, with finer lines and twice the steps. Move a star in `draw.py` and it moves in
-  both. It draws the figure named after the host, so the theme works on any machine that
-  has one there.
-- **The light is 84 small pictures over the whole figure**: one for each step along the
-  lines, one for each star or few that go off together. `constellation.script` only changes
-  how bright each is. Plymouth paints a picture's whole box again, on every monitor, when
-  that changes, so each is cut to what is on it.
-- **`cover.png`** hides what the first light hasn't reached yet: black, with a soft edge at
-  the light's own slant, moving off to the right with it.
-- The sizes and places are in `plymouth.nix` (`figureH`, `figureDy`, `nameDy`, `barDy`),
-  the speed and the brightness at the top of `constellation.script`.
-- It adds about 630 KB to each version's initrd (the seven stars were ~10), and took about
-  a sixth of one core while it was up (2560x1080, drawn without a GPU).
-- **A light runs along a bar under the name**, right to left (rock, 2026-12-25;
-  until then it pulsed out of the middle): a faint 240 px track (`barW`, `barDy`
-  in `plymouth.nix`) and a soft-ended light (`lightW`, `light.png`) crossing it
-  every 1.8 s (`light_cycle` in the script), cropped at the track's ends. It
-  shows no real progress on purpose: Plymouth's progress is a guess from the
-  last boot's timings, and a bar that stalls or jumps reads worse. The light in
-  the figure above it goes the other way, left to right, as rock wants it there.
-- The name is a **PNG, not `Image.Text`** — the initrd carries one font
-  (`boot.plymouth.font`, DejaVu Sans), and it is not Orbitron.
-- With no index, `Window.GetWidth()` is the space every monitor shares and each
-  monitor shows its middle, so the figure is centred on both screens. `place()` puts
-  everything again if that space grows, which it does when a monitor turns up late.
-- It has password and message handlers in plain text, though Sisyphus has no
-  encrypted disk: a script theme without them leaves a prompt invisible. ⚠ Don't name a
-  local there `dots` or `ask`: those are the prompt's sprites, and a name that exists at
-  the top level is the one a function finds (the password's dots drew as `#(0x…)`).
+- `"lake"`, the default: the stag stands on the water of a mountain lake under northern
+  lights, all of it mirrored, and rings go out from its feet as the light gets to them.
+- `"moon"`: dark, its stars and lines in gold inside it, in front of a big orange moon.
+- `"forest"`: in misty firs under the Milky Way, with fireflies.
+
+In the lake and the forest it's made of light, with another sky inside it. Once rock has
+picked, the other two can go.
+
+**What rock asked for, to keep to** (2026-12-26). The one before (`e503c08`) was the rebuild
+panel's own drawing on plain black: *"dont love the dear tbh on the splash screen"*, *"the
+loading bar is going right to left not left to right like it should be"*, *"the entire splash
+is super basic"*.
+
+- **Everything that travels goes left to right**: the light, the bar, the mist, the falling
+  stars, the fireflies.
+- **The stag is whole from the first frame.** The picture comes up out of black in 0.6 s,
+  and that is all: nothing joins itself up, and no band sweeps across. The light sets off
+  star after star, as in the panel (`Claude/deploy.md` → The figures).
+- The bar shows no real progress on purpose: Plymouth's is a guess from the last boot's
+  timings, and a bar that stalls or jumps reads worse.
+- It's a finer stag than the panel's, with an outline of its own. The one in the panel and
+  the bar stays as it is: rock loves that one.
+
+**How it's made.** Nothing is a picture in the repo. `Resources/Plymouth/constellation.py`
+paints it all as the theme is built (numpy and Pillow, about 15 s; `paint.py` has the
+brushes), at 2560x1080, cuts it into what moves and what doesn't, and writes
+`layout.script`: how many of everything there are, where, and when. `plymouth.nix` puts that
+in front of `constellation.script`, which moves it. The random numbers have fixed seeds, so a
+build always paints the same picture. On a screen of another size the painting is scaled
+until it covers it; each monitor shows its middle, so the stag, the name and the bar keep to
+the middle 1920.
+
+To change something: `python3 Resources/Plymouth/constellation.py lake SISYPHUS
+Resources/Fonts/Anurati-Regular.otf OUT` paints one into the folder `OUT`; then look at it
+moving (*Seeing a theme without rebooting*, below). The speeds are at the top of
+`constellation.script`.
+
+What it costs: 3.7 MB more in each version's initrd for the lake, 2.3 MB for the others
+(the stag on black was 0.6), and about 40% of one core at 2.3 GHz while it's up, at some 30
+frames a second (2560x1080, no GPU).
+
+What Plymouth does with a script's pictures (26.134, from its source and a profiler):
+
+- It paints a picture's **whole box again**, on every monitor, when the picture moves or
+  gets brighter or fainter by more than a hundredth, along with everything over and under it
+  there. So the light is a hundred small pictures, each cut to what is on it, and the mist
+  moves two pixels at a time. Whole columns of light and full-height northern lights took
+  76% of a core and left 12 frames a second.
+- **A BMP loads as well**, counts as solid, and is copied where a PNG is blended: the
+  background is one. **PNGs with a palette load too**: every light is one, a quarter of the
+  size.
+- **There is no clock**, but `Plymouth.SetBootProgressFunction` says how long Plymouth has
+  been up, some 30 times a second. Counting frames instead, everything ran slow as soon as
+  frames were dropped.
+- `Image.Scale` takes what is outside a picture for clear. So a picture that is scaled up
+  fades at its edges (the northern lights have a spare pixel all round), and a small black
+  one can't be made into a cover: `Image.Tile` can.
+- It can't fade out: the quit function gets a single frame. So it's cut to black, and the
+  black veil and Rainlock take over (`Claude/rainglass.md` → Booting into the lock).
+- With no index, `Window.GetWidth()` is the space every monitor shares. That grows when a
+  monitor turns up late, so `place()` looks every frame and puts everything again.
+- The name is a **PNG, not `Image.Text`**: the initrd carries one font
+  (`boot.plymouth.font`, DejaVu Sans).
+- It has password and message handlers in plain text, though Sisyphus has no encrypted
+  disk: a script theme without them leaves a prompt invisible. ⚠ A name that exists at the
+  top level is the one a function finds, also when it assigns to it: a local called `dots`
+  once took the place of the prompt's own (the password's dots drew as `#(0x…)`).
 
 ### The picture splash
 

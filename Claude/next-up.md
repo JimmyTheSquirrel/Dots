@@ -28,8 +28,11 @@ Tick them off, and delete this section when it's empty.
   ```
   Then open the rebuild panel (Mod+R): Sisyphus is the stag, in the bar as well, Elektra a cat
   catching a star, Apollo a key with a sun, Asgard a new tree, and the light goes from star to
-  star. Restart once too: the stag is on the boot screen now, with the same light. Both have only
-  been seen on a copy, so check that they run smoothly on your own screen.
+  star. Restart once too: the boot screen is a stag by a lake under northern lights now. Both have
+  only been seen on a copy, so check that they run smoothly on your own screen.
+- [ ] **Pick the boot screen's night.** It's the lake now. `my.plymouth.scene` in
+  `Hosts/Sisyphus/system.nix` takes `"lake"`, `"moon"` or `"forest"`; tell Claude which one stays,
+  and the other two go.
 - [ ] **Say if the boot menu should get the stag as well.** It still has the old seven stars, large
   on the right, and the boot screen that comes after it has the stag.
 

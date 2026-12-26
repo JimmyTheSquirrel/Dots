@@ -3,83 +3,33 @@
     cfg = config.my.plymouth;
 
     # ── the constellation ─────────────────────────────────────────────────────
-    # The machine's own constellation, the one it has in the rebuild panel, large
-    # on black with a light going through it, its name small underneath and a
-    # loading bar under that. (Sisyphus's is a stag, 2026-12-26. It was seven
-    # stars drawing into a figure until then, splash H of the "Boot looks" page,
-    # and its GRUB menu still has those: ./_constellation.nix.)
+    # A stag, as a constellation, in a night of its own: the host's name in
+    # Anurati underneath, and a loading bar under that. A light goes through the
+    # stag from star to star, left to right, and a small star runs along the bar
+    # the same way. There are three nights, my.plymouth.scene. (rock, 2026-12-26.
+    # The one before was the rebuild panel's drawing on plain black, "super
+    # basic", with a bar that went right to left; before that, seven stars, which
+    # the GRUB menu still has: ./_constellation.nix.)
     #
-    # The figures and the light are the panel's: its stars/draw.py draws both, and
-    # Resources/Plymouth/constellation.py cuts them up for here.
-    # Resources/Plymouth/constellation.script moves the pictures. The numbers
-    # below are real pixels from the middle of the screen.
-    figureH = 400;  # how high the figure is
-    figureDy = -62; # its middle, above the middle of the screen
-    nameDy = 231;   # the name's centre, below it
-    barDy = 266;    # the loading bar under the name, its centre
-    barW = 240;     # and its full width
-    lightW = 110;   # the light that runs along it, soft at both ends
-    starColour = "#f1f6fa";
-    lineColour = "#cfe6f3";
-    nameColour = "#b9c3cb";
-
-    str = toString;
-
-    lightSvg = pkgs.writeText "constellation-light.svg" ''
-      <svg xmlns="http://www.w3.org/2000/svg" width="${str lightW}" height="2">
-        <linearGradient id="g">
-          <stop offset="0" stop-color="${lineColour}" stop-opacity="0"/>
-          <stop offset="0.25" stop-color="${lineColour}" stop-opacity="0.25"/>
-          <stop offset="0.5" stop-color="${starColour}" stop-opacity="1"/>
-          <stop offset="0.75" stop-color="${lineColour}" stop-opacity="0.25"/>
-          <stop offset="1" stop-color="${lineColour}" stop-opacity="0"/>
-        </linearGradient>
-        <rect width="${str lightW}" height="2" fill="url(#g)"/>
-      </svg>
-    '';
-
-    layout = pkgs.writeText "constellation-layout.script" ''
-      # Written by Modules/Boot/plymouth.nix: what goes under the figure.
-      name_dy = ${str nameDy};
-      bar_dy = ${str barDy};
-      bar_w = ${str barW};
-      light_w = ${str lightW};
-    '';
-
+    # None of it is a picture in the repo: Resources/Plymouth/constellation.py
+    # paints it all as the theme is built, about a quarter of a minute, and writes
+    # down where everything goes (layout.script). constellation.script moves it.
     constellation = pkgs.runCommand "plymouth-constellation" {
-      nativeBuildInputs = [ pkgs.python3 pkgs.librsvg pkgs.imagemagick ];
+      nativeBuildInputs = [ (pkgs.python3.withPackages (p: [ p.numpy p.pillow ])) ];
     } ''
-      export HOME=$TMPDIR
       d=$out/share/plymouth/themes/constellation
-      mkdir -p $d drawn
+      mkdir -p $d
 
-      python3 -B ${../../Resources/Plymouth/constellation.py} \
-        ${../../Resources/Noctalia-Plugins/rebuild/stars} ${hostName} ${str figureH} ${str figureDy} drawn
-      cp ${lightSvg} drawn/light.svg
-      for f in drawn/*.svg; do
-        rsvg-convert $f -o $d/$(basename $f .svg).png
-      done
+      python3 -B ${../../Resources/Plymouth}/constellation.py ${cfg.scene} \
+        ${lib.escapeShellArg (lib.toUpper hostName)} ${../../Resources/Fonts/Anurati-Regular.otf} $d
 
-      # The name as the lock screen sets small type: Orbitron Light, tracked
-      # wide. A picture, not Image.Text: the initrd carries one font, and it is
-      # not this one. (-kerning is ImageMagick's letter-spacing.)
-      magick -background none -fill '${nameColour}' \
-        -font "${pkgs.orbitron}/share/fonts/opentype/Orbitron Light.otf" \
-        -pointsize 18 -kerning 14 label:${lib.escapeShellArg (lib.toUpper hostName)} \
-        PNG32:$d/name.png
-
-      # The loading bar under the name: one 2 px hairline in the lines'
-      # colour, which the script shows as a faint track. The light that runs
-      # along it is light.svg: brightest in the middle, faded to nothing at
-      # both ends.
-      magick -size ${str barW}x2 xc:'${lineColour}' PNG32:$d/bar.png
-
-      cat ${layout} drawn/geometry.script ${../../Resources/Plymouth/constellation.script} > $d/constellation.script
+      cat $d/layout.script ${../../Resources/Plymouth}/constellation.script > $d/constellation.script
+      rm $d/layout.script
 
       cat > $d/constellation.plymouth <<EOF
       [Plymouth Theme]
       Name=Constellation
-      Description=The machine's constellation on black with a light going through it, its name beneath, a light running along a bar
+      Description=A stag made of stars, in a night of its own
       ModuleName=script
 
       [script]
@@ -104,8 +54,8 @@
     # grow while the splash is up (a second GPU output appears), so the scale
     # is redone whenever Window.GetWidth()/GetHeight() change.
     #
-    # Only PNG loads (ply-image), and the file lands in the initrd, so it is
-    # re-encoded without alpha to keep it small.
+    # Plymouth loads PNG and BMP, and the file lands in the initrd, so it is
+    # re-encoded as a PNG without alpha to keep it small.
     pictureTheme = pkgs.runCommand "plymouth-theme-picture" {
       nativeBuildInputs = [ pkgs.imagemagick ];
     } ''
@@ -218,13 +168,23 @@
         default = if cfg.picture == null then "spinner" else "picture";
         defaultText = lib.literalExpression ''if config.my.plymouth.picture == null then "spinner" else "picture"'';
         description = ''
-          The boot splash. "spinner" is Plymouth's own. "constellation" is the
-          host's own constellation from the rebuild panel on black, a light
-          going through it, with the host's name underneath
-          (Resources/Plymouth/constellation.script), picked to sit in front of
-          Rainlock: it ends on black, and the lock rises out of black.
+          The boot splash. "spinner" is Plymouth's own. "constellation" is a
+          stag made of stars in a painted night, my.plymouth.scene, a light
+          going through it, with the host's name and a loading bar underneath
+          (Resources/Plymouth/constellation.script).
           "picture" is my.plymouth.picture filling every screen with three
           dots breathing under it, and is the default once a picture is set.
+        '';
+      };
+
+      scene = lib.mkOption {
+        type = lib.types.enum [ "lake" "moon" "forest" ];
+        default = "lake";
+        description = ''
+          The night the stag stands in, for theme "constellation". "lake": on
+          the water of a mountain lake, under northern lights. "moon": dark, in
+          front of a big orange moon. "forest": in misty firs, under the Milky
+          Way.
         '';
       };
 
