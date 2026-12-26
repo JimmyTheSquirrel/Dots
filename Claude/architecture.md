@@ -172,7 +172,7 @@ is laid out at, and falls back to GRUB's own pick if the firmware lacks it.
 **The constellation menu** was the last of four looks built closer to the splash (*"The
 last one with just some more stars"*). The figure is defined once, in
 `Modules/Boot/_constellation.nix`, for both of them. (Sisyphus in the rebuild panel was
-the same seven stars until 2026-12-26; there it's an Egyptian figure now,
+the same seven stars until 2026-12-26; there it has a figure of its own now,
 `Claude/deploy.md`.) The small stars come from a fixed sequence, so every
 build draws the same sky; `fieldStars` is how many. ⭐ **`splashImage` is the same
 `sky.png`**: it is what GRUB shows from Enter until the kernel draws, and NixOS's default

@@ -935,14 +935,17 @@ as a cat that has nearly caught a star (Kit-Kat wanted a more detailed cat) and 
 as a key with a sun for its bow. **Asgard** is a tree, as asked, with stars for leaves: one
 of four that were drawn, and rock hasn't said yet whether it's the one.
 
-**Sisyphus** is a winged scarab holding up the sun. It was the boot splash's seven stars
-until rock wanted something cooler, and not the man with his rock: *"more fantasy
-constalation I like the Egypt theme"*. Six were drawn: the scarab, the Eye of Horus, the
-sun's boat, Anubis, a winged sphinx and a phoenix. ⚠ **rock hasn't picked yet**, so all six
-are in `stars/sisyphus.py` and `PICK` there says which is used; once one is picked it goes
-into `draw.py` with the rest and that file goes. Each comes with a small drawing of its own
-for the bar and the logo (34 × 16, lines, dots and rings, drawn in boxes by `S.icon`), where
-the figure would be a smudge. The splash and the boot menu still have the seven stars.
+**Sisyphus** was the boot splash's seven stars until rock wanted something cooler, and not
+the man with his rock: *"more fantasy constalation I like the Egypt theme"*. ⚠ **rock hasn't
+picked one yet.** Of the first six, all Egyptian, rock hated the winged scarab (no beetles)
+and asked for *"a few random options"*: a dragon, a nine-tailed fox, a stag with a star
+between its antlers, a snake in an endless loop with its tail in its mouth, an anglerfish
+with a star for its light, and a d20. They are all in `stars/sisyphus.py` but the scarab,
+with the numbers they had on the pictures rock was sent, and `PICK` there says which is used:
+the stag, until rock says. Once one is picked it goes into `draw.py` with the other machines'
+and that file goes. Each comes with a small drawing of its own for the bar and the logo
+(34 × 16, lines, dots and rings, drawn in boxes by `S.icon`), where the figure would be a
+smudge. The splash and the boot menu still have the seven stars.
 
 - **Bold, simple, and the same drawing at every size.** The first detailed ones had thin
   lines and many faint dots once they were large, and rock liked the small ones in the
