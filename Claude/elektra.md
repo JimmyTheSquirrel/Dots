@@ -361,7 +361,7 @@ utilisation means "nothing is holding it back", never "this card is outmatched".
 
 ## Known-wrong-but-harmless
 
-Her skwd wallpaper library starts **empty** — `~/Pictures/Wallpapers` is not in the
+Her skwd wallpaper library starts **empty** — her `~/Pictures/Wallpapers` is not in the
 repo. See `Claude/next-up.md`.
 
 ## Hyprland, not niri

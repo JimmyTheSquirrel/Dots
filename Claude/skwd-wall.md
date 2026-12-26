@@ -134,7 +134,7 @@ change, check `display.outputLocks` in `config.json` before anything else —
 to unlock; clear the key in `config.json` or toggle it in the settings UI.
 
 Note the theme designer (`ui open theme`) applies recoloured variants **as you
-browse**, writing `~/Pictures/Wallpapers/effects/<name>-theme-<palette>.<ext>`
+browse**, writing `effects/<name>-theme-<palette>.<ext>`
 and switching outputs to them. It is not a preview-only panel.
 
 ## Layer-shell namespaces
@@ -402,6 +402,22 @@ ls -l --time-style=+%H:%M:%S ~/.config/btop/themes/dots.theme        # must be n
 ```
 
 The stale `~/.config/skwd-wall-v2/data/` tree is inert and can be deleted.
+
+## The library is in Dots (Sisyphus)
+
+Since 2026-12-26 `paths.wallpaper` and `paths.videoWallpaper` are
+`~/Dots/Resources/Wallpapers` on Sisyphus, **forced** on every rebuild (`dotsLibrary` in
+`Modules/Desktop/skwd.nix`). Elektra keeps `~/Pictures/Wallpapers`. rock's idea: one folder
+instead of a copy, so "wallpaper 4" is the file `4-…` both in skwd and in the repo.
+
+- ⚠️ **Dots is public.** Whatever skwd downloads lands in that folder, and `git-sync` adds
+  everything it finds. `.gitignore` leaves out `effects/`, skwd's hidden state, and videos
+  (GitHub refuses a file over 100 MB).
+- ⚠️ skwd knows a picture **by its file name** (`static:4-lake.jpg`), so renaming one loses
+  its favourite. The folder can move without that.
+- ⚠️ Switching `~/Dots` to a branch without the pictures takes them out of the folder, and
+  out of skwd, until you switch back.
+- A running skwd follows the changed path at once, and it creates the folder if it is missing.
 
 ## Daemon
 

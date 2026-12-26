@@ -155,7 +155,8 @@ Resources/                # static files the modules reference:
                           #   Eclipse-Box/ (the Pi's hand-made state: units, addon patches,
                           #     the Moonlight fork, keymaps; NOT applied automatically),
                           #   Plymouth/ (the constellation splash's script),
-                          #   Wallpapers/ (rock's, numbered: "wallpaper 4" is the file 4-...),
+                          #   Wallpapers/ (rock's, numbered: "wallpaper 4" is the file 4-...; it IS skwd's
+                          #     library on Sisyphus, so skwd writes here),
                           #   Fonts/, Spicetify-Text-Theme/, Steam-Glass-Theme/, Terminal-Images/
 Secrets/                  # secrets.yaml (rock's hosts), kit-kat.yaml (her machine only),
                           #   phone-apps.yaml (the Android apps' signing key)

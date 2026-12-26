@@ -77,77 +77,47 @@ until you add them. Delete this section when you're done with it.
 
 ## ⭐ For rock — your wallpapers into Dots (2026-12-26)
 
-- [ ] **On Sisyphus, paste this.** It copies the folder and numbers the pictures; the originals
-  stay where skwd wants them.
+Skwd reads its wallpapers straight from `~/Dots/Resources/Wallpapers` now, so there is one
+folder. On Sisyphus, in this order:
+
+- [ ] **1. Get the change** (harmless to run again if you did it for Apollo above):
   ```bash
-  cd ~/Dots && mkdir -p Resources/Wallpapers
+  cd ~/Dots && git switch main && git pull
+  git merge origin/claude/determined-hamilton-dioxbh && git push
+  ```
+- [ ] **2. Copy your pictures in**, each with a number in front:
+  ```bash
+  cd ~/Dots
   n=0; for f in ~/Pictures/Wallpapers/*.*; do n=$((n+1)); cp "$f" "Resources/Wallpapers/$n-${f##*/}"; done
   ls -lh Resources/Wallpapers
   ```
-  Look down that list before you push. ⚠️ Dots is **public**, and git keeps a picture for good
-  even if you delete it later, so remove anything you wouldn't post. GitHub refuses a file over
-  100 MB (a video, say). Then:
+  ⚠️ Dots is **public**, and git keeps a picture for good even if you delete it later. Remove
+  anything on that list you wouldn't post.
+- [ ] **3. Push them, and rebuild** so skwd looks there:
   ```bash
   git-sync "wallpapers"
+  system-rebuild rock Sisyphus
   ```
+- [ ] **4. Pick a wallpaper again on both screens**, and heart your favourites again (skwd knows
+  them by file name, and the names have changed). After that `~/Pictures/Wallpapers` is only a
+  spare copy, yours to delete.
 
-After that it's just *"make wallpaper 4 the default for Apollo"*. Paste it **once only**: a
-second time would number them again from 1. For a new picture, copy it in with the next number.
+From then on *"make wallpaper 4 the default for Apollo"* is enough. A picture added or
+downloaded in skwd lands in Dots by itself and goes public with the next `git-sync`; it has no
+number until someone gives it one, so say its name. Videos stay on Sisyphus, out of git.
 
 ---
 
-## 1. Wallpapers into the repo ⭐ planned
+## 1. Wallpapers on a fresh install: Elektra's is left
 
-**Goal:** curated wallpapers live in `Resources/Wallpapers/`, and a fresh install
-gets them automatically.
+**Sisyphus is done** (2026-12-26): skwd's library is the folder in Dots, so a fresh clone
+brings the pictures with it (`Claude/skwd-wall.md`, *The library is in Dots*). Videos are
+not in git and still need backing up.
 
-The pictures themselves are rock's step above; what is left here is the fresh install.
-
-Today `~/Pictures/Wallpapers` (46 MB) is **not in the repo and not referenced by
-it**, so a fresh install brings up a working selector with an empty library.
-
-### ⚠️ It must be a COPY, not a symlink
-
-skwd writes *into* the wallpaper directory:
-
-```
-~/Pictures/Wallpapers/effects/          recoloured theme-designer variants
-~/Pictures/Wallpapers/.skwd-wall-v2/    skwd's own state — 13 MB
-```
-
-So `home.file."Pictures/Wallpapers"` (a read-only store symlink) would break the
-theme designer and the effects workbench. Use an activation script with
-**no-clobber** semantics instead, so repo wallpapers seed the directory while
-anything added later by hand survives:
-
-```nix
-home.activation.seedWallpapers = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-  mkdir -p "$HOME/Pictures/Wallpapers"
-  # -n: never overwrite. Repo is the seed, not the authority — skwd and the user
-  # both write here, and a rebuild must not clobber that.
-  ${pkgs.coreutils}/bin/cp -rn ${../Resources/Wallpapers}/. "$HOME/Pictures/Wallpapers/" || true
-  # Store files are 0444; make the copies writable or skwd cannot manage them.
-  ${pkgs.findutils}/bin/find "$HOME/Pictures/Wallpapers" -type f ! -writable \
-    -exec ${pkgs.coreutils}/bin/chmod u+w {} +
-'';
-```
-
-The `chmod` is not optional — files copied out of the nix store keep mode 0444,
-and skwd needs to write alongside them.
-
-### Before committing the images
-
-- **Size.** Current set is 5 files / 35 MB, four of them ~8–9 MB JPGs. `.git` is
-  already 68 MB. Git stores every version forever, so each future
-  add/remove/recompress is permanent weight. Consider downscaling to display
-  resolution (2560×1080 / 1920×1080) first — likely 10× smaller with no visible
-  loss. If the library is going to churn a lot, prefer git-lfs or a separate
-  wallpapers repo as a flake input.
-- **Rename `wallpaper.jpg`.** A generically-named file directly in the wallpaper
-  dir is exactly what `Claude/skwd-wall.md` warns about — skwd may create copies
-  and produce duplicate library entries.
-- **Do not commit `effects/` or `.skwd-wall-v2/`** — generated state. Add both to
-  `.gitignore` if the directory is ever symlinked or mirrored.
+**Elektra still starts empty.** Her library is `~/Pictures/Wallpapers`, hers alone. If she
+wants some to start with, copy them in on activation, only where a file is missing (`cp -n`),
+and make them writable (`chmod u+w`: a file from the store is 0444). Never a symlink into
+the store: skwd writes `effects/` and `.skwd-wall-v2/` into that folder.
 
 ---
 
@@ -543,7 +513,7 @@ Back these up, or land items 1–3 first:
 
 ```bash
 ~/.config/skwd-wall-v2/config.json        # theme, display, transition, motion
-~/Pictures/Wallpapers/                    # 46 MB, not in the repo
+~/Dots/Resources/Wallpapers/              # videos and effects/ only; the pictures are in git
 /etc/wolf/cfg/config.toml                 # ALL Wolf config — see the Wolf section
 /etc/wolf/10376776459688695541/Steam/.config/sway/custom-cfg
 ```
@@ -629,7 +599,7 @@ verified; what follows is what is genuinely still open.
 8. **`hardware.nvidia.open = false`** is the safe-everywhere choice. Once `facter.json`
    names her GPU, flip it to `true` if it is Turing or later (RTX, GTX 16xx).
 9. **Her wallpaper library starts empty** — same root cause as item 1 at the top of this
-   file (`~/Pictures/Wallpapers` is not in the repo). Worth landing that item before she
+   file (her `~/Pictures/Wallpapers` is not in the repo). Worth landing that item before she
    first boots, or her first login has a blank wall.
 10. ~~**`rain-effect` on NVIDIA is unverified.**~~ Moot: rain-effect was retired 2026-10-03. GLES2 `wlr-layer-shell` overlay; expected
     to work with modesetting on, but nothing has tested it. Nothing depends on it.

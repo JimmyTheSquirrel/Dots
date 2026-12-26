@@ -11,3 +11,13 @@ $
 
 # Python bytecode from local syntax checks
 __pycache__/
+
+# skwd's library is Resources/Wallpapers. Not its own state, not the recoloured
+# copies its theme designer writes as you browse, and not videos: GitHub refuses
+# a push with a file over 100 MB in it.
+Resources/Wallpapers/.*
+Resources/Wallpapers/effects/
+Resources/Wallpapers/*.mp4
+Resources/Wallpapers/*.webm
+Resources/Wallpapers/*.mkv
+Resources/Wallpapers/*.mov

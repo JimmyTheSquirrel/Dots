@@ -133,6 +133,17 @@
       seedMonitor = { Sisyphus = "DP-2"; }.${hostName} or null;
       monitorSeed = if seedMonitor == null then "" else "  \"monitor\": \"${seedMonitor}\",";
       configPath = "${config.home.homeDirectory}/.config/skwd-wall-v2";
+      # rock's library IS the folder in Dots, so what skwd shows and what the repo
+      # has are one set of files (Claude/skwd-wall.md, "The library is in Dots").
+      # Everyone else keeps the ordinary folder, which stays theirs to change.
+      dotsLibrary = hostName == "Sisyphus";
+      library = if dotsLibrary then "~/Dots/Resources/Wallpapers" else "~/Pictures/Wallpapers";
+      # Forced, not a default: a machine that already has a config.json has the
+      # old folder in it.
+      libraryPath = lib.optionalString dotsLibrary ''
+          | .paths.wallpaper = "${library}"
+          | .paths.videoWallpaper = "${library}"
+      '';
       # NOT data/matugen/templates. `data/` is the layout inside the *package*
       # (share/skwd-wall-v2/data/matugen/templates); the daemon's own seeder
       # writes user templates to ~/.config/skwd-wall-v2/matugen/templates and
@@ -156,8 +167,8 @@
         {
         ${monitorSeed}
           "paths": {
-            "wallpaper": "~/Pictures/Wallpapers",
-            "videoWallpaper": "~/Pictures/Wallpapers",
+            "wallpaper": "${library}",
+            "videoWallpaper": "${library}",
             "steam": "~/.local/share/Steam"
           },
           "features": {
@@ -390,6 +401,8 @@
           | setdefault(["sources","pexels","enabled"];   true)
           | setdefault(["sources","youtube","enabled"];  true)
           | setdefault(["postProcessOnRestore"]; true)
+
+        ${libraryPath}
 
           # noctalia is the fan-out hub: skwd-iris is the only palette generator,
           # and noctalia re-renders its own UI plus every template it has enabled
