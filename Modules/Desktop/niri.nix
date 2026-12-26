@@ -114,6 +114,13 @@
       action.spawn-sh = "noctalia msg panel-toggle rock/rebuild:panel";
     }
     {
+      key = "Mod+H";
+      title = "Clipboard History";
+      category = "Applications";
+      # noctalia's own, built in and on by default (Claude/noctalia.md).
+      action.spawn-sh = "noctalia msg panel-toggle clipboard";
+    }
+    {
       key = "Mod+L";
       title = "Lock Screen";
       category = "Applications";
@@ -317,15 +324,13 @@
     }
 
     # ── Screenshots ──
-    # `grim` needs the `-` operand to write to stdout, and `$(slurp)` must stay
-    # quoted: slurp prints "x,y WxH", so an unquoted expansion word-splits and
-    # grim reads the "WxH" half as an output filename instead.
-    # Full-screen capture (was Mod+S) removed — region capture only.
+    # noctalia's: drag a region, and it is copied, saved to ~/Pictures/Screenshots
+    # and shown in a notification with a preview (Claude/noctalia.md). Region only.
     {
       key = "Mod+Shift+S";
       title = "Screenshot Region";
       category = "Screenshots";
-      action.spawn-sh = "grim -g \"$(slurp)\" - | wl-copy";
+      action.spawn-sh = "noctalia msg screenshot-region --directory ~/Pictures/Screenshots";
     }
 
     # ── Media ──
