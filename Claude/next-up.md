@@ -19,8 +19,12 @@ Apollo is a full system on the USB stick now, not an ISO (`Claude/deploy.md`). T
 steps only you can do, in order. **1 to 3 get it working**; 4 and 5 are logins it does without
 until you add them. Delete this section when you're done with it.
 
-- [ ] **1. Get it onto Sisyphus.** Merge the branch `claude/determined-hamilton-dioxbh` into
-  `main`, pull, then `system-rebuild rock Sisyphus`. That gives you `apollo-install`.
+- [ ] **1. Get it onto Sisyphus.** This gives you `apollo-install`.
+  ```bash
+  cd ~/Dots && git switch main && git pull
+  git merge origin/claude/determined-hamilton-dioxbh && git push
+  system-rebuild rock Sisyphus
+  ```
 
 - [ ] **2. Look at the tailnet key.** It lasts 90 days at most, and the notes suggest it was
   made around 2 October, so it may be about to run out. In the Tailscale admin console:
@@ -53,6 +57,7 @@ until you add them. Delete this section when you're done with it.
   ssh -T git@github.com     # should say "Hi JimmyTheSquirrel!"; if not, add the .pub at github.com/settings/keys
   sops set Secrets/secrets.yaml '["apollo-ssh-key"]' "$(jq -Rs . < ~/.ssh/id_ed25519)"
   ```
+  (`~/.ssh/id_ed25519` is a guess at the file's name. It is the one you `ssh asgard` with.)
   And in the Tailscale console's access rules, `tag:installer` must be allowed to reach
   Asgard, Elektra and Sisyphus on port 22. I can't see those rules from the repo.
 
@@ -61,8 +66,9 @@ until you add them. Delete this section when you're done with it.
 
 - [ ] **7. The first boot on real hardware.** It has only run in a virtual machine so far, with
   made-up secrets. Look for: the desktop comes up · `apollo-status` says **connected** · Wi-Fi
-  joins by itself · `claude` opens without asking anything · `apollo-connect` from Sisyphus
-  gets in. ⚠️ On Elektra's machine expect the **text console**, not the desktop: her NVIDIA
+  joins by itself · `claude` opens without asking anything (once 4 is done) ·
+  `apollo-connect` from Sisyphus gets in. Also never tried with real internet: the *rebuild*
+  choice in `apollo-rescue`. ⚠️ On Elektra's machine expect the **text console**, not the desktop: her NVIDIA
   card blacks out with the driver a stick can carry. Everything works from there.
 
 ---
