@@ -7,121 +7,112 @@ seven stars, from Modules/Boot/_constellation.nix: move one there and it moves
 on the splash, in the boot menu and here.
 
 noctalia has no canvas, but it draws an SVG itself (librsvg), so a whole figure
-is one picture to it. The light is a set of them, one for every half beat: what
-is lit just then, fading out to its neighbours either side. Lit one after
-another they are a light that goes from star to star.
+is one picture to it. The light that goes through it from left to right is a set
+of them too: one for every star or few that have their turn together, and one for
+every STEPS-th of the way with the bits of line the light is on just then. Lit
+one after another they are a steady light, going from star to star.
 
 A line is a list of points, straight from one to the next, or a curve through
 them:
     (x, y)              a bend
-    (x, y, size, beat)  a star, 1 small to 4 the brightest, 5 the four-pointed
-                        one, and the beat the light gets there on
-    (x, y, 0, beat)     a star another line has drawn, or a line's bare end
-The light goes to the higher beat. Two that meet on a line meet in its middle.
+    (x, y, size)        a star, 1 small to 4 the brightest, 5 the four-pointed one
 """
 import json
 import sys
-from math import atan2, cos, dist, hypot, pi, radians, sin
+from bisect import bisect_right
+from math import cos, dist, pi, radians, sin
 from pathlib import Path
 
 
 # ── the figures ───────────────────────────────────────────────────────────────
 
 def elektra():
-    """A cat that has nearly caught a star. The light starts there, comes down its
-    paw, and ends at the tip of its tail."""
+    """A cat that has nearly caught a star. A leap is where the light goes without a
+    line: from that star to its paw."""
     return {
         "lines": [
-            (2, False, [(-32, -88, 1, 7), (-26, -100, 1, 8), (-19, -117, 3, 9), (-7, -102.5, 1, 10), (9, -110, 3, 11),
-                        (9, -89, 1, 12), (8, -69, 1, 13), (18, -53, 2, 13), (28, -34, 1, 12), (32, -15, 1, 11), (28, -1, 2, 10),
-                        (46, 3, 1, 11), (63, -2, 1, 12), (74, -15, 2, 13), (74, -28, 1, 14), (64, -35, 3, 15)]),
-            (2, False, [(-32, -88, 0, 7), (-28, -77, 1, 6), (-17, -72, 1, 5), (-19, -61, 1, 4), (-37, -72, 1, 3), (-48, -90, 1, 2),
-                        (-56, -98, 2, 1), (-61, -87, 1, 2), (-46, -62, 2, 3), (-29, -47, 1, 4), (-24, -28, 2, 5), (-25, -8, 1, 6),
-                        (-34, 0, 2, 7), (-14, 1, 1, 8), (-11, -20, 1, 9), (-1, -39, 1, 10)]),
-            (1, False, [(28, -1, 0, 10), (-3, 2, 2, 9), (4, -10, 1, 10), (3, -24, 1, 11), (12, -36, 2, 12), (28, -34, 0, 12)]),
+            (2, False, [(-32, -88, 1), (-26, -100, 1), (-19, -117, 3), (-7, -102.5, 1), (9, -110, 3),
+                        (9, -89, 1), (8, -69, 1), (18, -53, 2), (28, -34, 1), (32, -15, 1), (28, -1, 2),
+                        (46, 3, 1), (63, -2, 1), (74, -15, 2), (74, -28, 1), (64, -35, 3)]),
+            (2, False, [(-32, -88), (-28, -77, 1), (-17, -72, 1), (-19, -61, 1), (-37, -72, 1), (-48, -90, 1),
+                        (-56, -98, 2), (-61, -87, 1), (-46, -62, 2), (-29, -47, 1), (-24, -28, 2), (-25, -8, 1),
+                        (-34, 0, 2), (-14, 1, 1), (-11, -20, 1), (-1, -39, 1)]),
+            (1, False, [(28, -1), (-3, 2, 2), (4, -10, 1), (3, -24, 1), (12, -36, 2), (28, -34)]),
         ],
-        "loose": [(-76, -119, 5, 0), (-17, -91, 2, 8)],
-        "leaps": [(-76, -119, 0, -56, -98, 1), (-14, 1, 8, -3, 2, 9)],
-        "beats": 15, "hop": True,
+        "loose": [(-76, -119, 5), (-17, -91, 2)],
+        "leaps": [[(-76, -119), (-56, -98)]],
     }
 
 
 def asgard():
-    """The world tree. The light comes in by the roots and climbs, and the leaves
-    are lit from left to right."""
+    """The world tree, with stars for leaves."""
     limbs = [
-        (2, [(-96, 17, 2, 0), (-80, 13), (-63, 8, 0, 2.1), (-46, 3), (-30, -4), (-17, -15), (-11, -31), (-12, -48), (-23, -61),
-             (-38, -71), (-54, -77, 0, 8.7), (-71, -80), (-88, -82, 1, 10)]),
-        (1, [(-54, -77, 0, 8.7), (-72, -107, 1, 10)]),
-        (1, [(-63, 8, 0, 2.1), (-75, 29, 2, 1)]),
-        (2, [(-53, 32, 2, 1.5), (-40, 22), (-27, 12), (-14, 1), (-9, -15), (-6, -31), (-6, -48), (-11, -64), (-20, -78),
-             (-30, -92, 0, 9), (-40, -105), (-50, -118, 1, 10.5)]),
-        (1, [(-30, -92, 0, 9), (-62, -109, 1, 10.5)]),
-        (2, [(-13, 37, 2, 3), (-11, 20), (-5, 4), (-3, -13), (-2, -30), (-2, -47), (-4, -64), (-5, -82), (-8, -99), (-13, -115),
-             (-19, -131, 1, 11)]),
-        (2, [(94, 17, 2, 12), (78, 13), (61, 8, 0, 9.9), (45, 3), (30, -4), (17, -15, 0, 6.7), (11, -31), (12, -47), (22, -60),
-             (36, -70), (52, -77, 0, 11.3), (68, -81), (85, -83, 1, 13.5)]),
-        (1, [(52, -77, 0, 11.3), (69, -104, 1, 13)]),
-        (1, [(61, 8, 0, 9.9), (71, 29, 2, 11)]),
-        (2, [(55, 32, 2, 10), (41, 22), (28, 13), (15, 2), (9, -14, 0, 6.3), (6, -30), (6, -47), (10, -63), (19, -77),
-             (29, -91, 0, 10.6), (40, -104), (51, -116, 1, 12.5)]),
-        (1, [(29, -91, 0, 10.6), (62, -110, 1, 13)]),
-        (2, [(16, 37, 2, 8.5), (11, 20), (5, 4), (3, -13, 0, 5.9), (2, -31), (2, -48), (3, -65), (7, -82), (12, -99), (15, -116),
-             (19, -133, 1, 12)]),
+        (2, [(-96, 17, 2), (-80, 13), (-63, 8), (-46, 3), (-30, -4), (-17, -15), (-11, -31), (-12, -48), (-23, -61),
+             (-38, -71), (-54, -77), (-71, -80), (-88, -82, 1)]),
+        (1, [(-54, -77), (-72, -107, 1)]),
+        (1, [(-63, 8), (-75, 29, 2)]),
+        (2, [(-53, 32, 2), (-40, 22), (-27, 12), (-14, 1), (-9, -15), (-6, -31), (-6, -48), (-11, -64), (-20, -78),
+             (-30, -92), (-40, -105), (-50, -118, 1)]),
+        (1, [(-30, -92), (-62, -109, 1)]),
+        (2, [(-13, 37, 2), (-11, 20), (-5, 4), (-3, -13), (-2, -30), (-2, -47), (-4, -64), (-5, -82), (-8, -99), (-13, -115),
+             (-19, -131, 1)]),
+        (2, [(94, 17, 2), (78, 13), (61, 8), (45, 3), (30, -4), (17, -15), (11, -31), (12, -47), (22, -60),
+             (36, -70), (52, -77), (68, -81), (85, -83, 1)]),
+        (1, [(52, -77), (69, -104, 1)]),
+        (1, [(61, 8), (71, 29, 2)]),
+        (2, [(55, 32, 2), (41, 22), (28, 13), (15, 2), (9, -14), (6, -30), (6, -47), (10, -63), (19, -77),
+             (29, -91), (40, -104), (51, -116, 1)]),
+        (1, [(29, -91), (62, -110, 1)]),
+        (2, [(16, 37, 2), (11, 20), (5, 4), (3, -13), (2, -31), (2, -48), (3, -65), (7, -82), (12, -99), (15, -116),
+             (19, -133, 1)]),
     ]
     leaves = [
-        (-53, -61, 1, 7.5), (-68, -52, 2, 7.5), (-64, -71, 1, 8), (-102, -71, 3, 8), (-116, -78, 1, 8.5), (-32, -87, 1, 8.5),
-        (-52, -90, 3, 8.5), (-90, -92, 1, 9), (-102, -94, 2, 9), (-121, -103, 2, 9.5), (-15, -84, 2, 9.5), (-106, -122, 3, 9.5),
-        (-25, -99, 1, 10), (-82, -116, 1, 10), (-71, -129, 1, 10), (-88, -129, 1, 10.5), (-32, -111, 1, 10.5), (-17, -110, 1, 10.5),
-        (5, -99, 2, 11), (-72, -150, 1, 11), (-48, -143, 3, 11), (14, -87, 1, 11.5), (20, -72, 1, 11.5), (-60, -146, 1, 11.5),
-        (0, -123, 2, 12), (-30, -148, 1, 12), (-23, -159, 1, 12), (38, -65, 2, 12.5), (28, -106, 1, 12.5), (-9, -153, 1, 12.5),
-        (39, -92, 2, 13), (4, -148, 1, 13), (28, -121, 2, 13), (0, -161, 4, 13.5), (49, -81, 1, 13.5), (60, -75, 1, 13.5),
-        (65, -59, 3, 14), (30, -153, 2, 14), (68, -93, 1, 14), (60, -144, 2, 14.5), (82, -50, 1, 14.5), (83, -105, 3, 14.5),
-        (73, -134, 1, 14.5), (96, -79, 2, 15), (83, -126, 1, 15), (101, -97, 1, 15), (91, -140, 1, 15.5), (108, -107, 1, 15.5),
-        (118, -80, 1, 15.5), (114, -118, 1, 16), (127, -98, 3, 16),
+        (-53, -61, 1), (-68, -52, 2), (-64, -71, 1), (-102, -71, 3), (-116, -78, 1), (-32, -87, 1),
+        (-52, -90, 3), (-90, -92, 1), (-102, -94, 2), (-121, -103, 2), (-15, -84, 2), (-106, -122, 3),
+        (-25, -99, 1), (-82, -116, 1), (-71, -129, 1), (-88, -129, 1), (-32, -111, 1), (-17, -110, 1),
+        (5, -99, 2), (-72, -150, 1), (-48, -143, 3), (14, -87, 1), (20, -72, 1), (-60, -146, 1),
+        (0, -123, 2), (-30, -148, 1), (-23, -159, 1), (38, -65, 2), (28, -106, 1), (-9, -153, 1),
+        (39, -92, 2), (4, -148, 1), (28, -121, 2), (0, -161, 4), (49, -81, 1), (60, -75, 1),
+        (65, -59, 3), (30, -153, 2), (68, -93, 1), (60, -144, 2), (82, -50, 1), (83, -105, 3),
+        (73, -134, 1), (96, -79, 2), (83, -126, 1), (101, -97, 1), (91, -140, 1), (108, -107, 1),
+        (118, -80, 1), (114, -118, 1), (127, -98, 3),
     ]
-    return {"lines": [(w, True, p) for w, p in limbs], "loose": leaves, "leaps": [], "beats": 16, "hop": False}
+    return {"lines": [(w, True, p) for w, p in limbs], "loose": leaves}
 
 
 def apollo():
-    """A key with the sun for its bow. The light goes round the sun both ways, along
-    the shaft and round the teeth, and ends on the tip."""
+    """A key with the sun for its bow."""
     at = lambda r, a: (r * cos(radians(a)), r * sin(radians(a)))
     rays = []
     for i in range(12):
-        a, long = 30 * i, i % 2 == 0
-        rays += [(*at(47 if long else 38, a), 3 if i == 6 else 2 if long else 1, 6 - min(i, 12 - i)), at(27, a + 15)]
-    rays.append((*at(47, 0), 0, 6))
-    ring = [(*at(18.5, 15 + 30 * i), 0, 6 - min(15 + 30 * i, 345 - 30 * i) / 30) for i in range(12)]
-    end = (60.5, 0, 0, 7.5)                   # where the collar opens into the shaft's two sides
+        rays += [(*at(38 if i % 2 else 47, 30 * i), 3 if i == 6 else 1 if i % 2 else 2), at(27, 30 * i + 15)]
+    ring = [at(18.5, 15 + 30 * i) for i in range(12)]
+    end = (60.5, 0)                                                   # where the collar opens into the shaft's two sides
     return {
         "lines": [
-            (2, False, rays),
+            (2, False, [*rays, rays[0][:2]]),
             (1, True, [*ring, ring[0]]),
-            (2, False, [(47, 0, 0, 6), (49.5, 0, 0, 6.2), (55, -9, 1, 7), end]),
-            (2, False, [(49.5, 0, 0, 6.2), (55, 9, 1, 7), end]),
-            (2, False, [end, (67.5, -4.2), (98, -4.2, 1, 8), (134, -4.2, 1, 9), (172, -4.2, 1, 12), (196, -4.2), (201, 0, 3, 14)]),
-            (2, False, [end, (67.5, 4.2), (116, 4.2, 1, 8.5), (152, 4.2, 1, 9.5), (152, 40.2, 2, 10.5), (165, 40.2, 1, 11),
-                        (165, 4.2, 1, 11.5), (176, 4.2, 1, 12), (176, 29.2, 1, 12.5), (189, 29.2, 2, 13), (189, 4.2, 1, 13.5),
-                        (196, 4.2), (201, 0, 0, 14)]),
+            (2, False, [(47, 0), (49.5, 0), (55, -9, 1), end]),
+            (2, False, [(49.5, 0), (55, 9, 1), end]),
+            (2, False, [end, (67.5, -4.2), (98, -4.2, 1), (134, -4.2, 1), (172, -4.2, 1), (196, -4.2), (201, 0, 3)]),
+            (2, False, [end, (67.5, 4.2), (116, 4.2, 1), (152, 4.2, 1), (152, 40.2, 2), (165, 40.2, 1), (165, 4.2, 1),
+                        (176, 4.2, 1), (176, 29.2, 1), (189, 29.2, 2), (189, 4.2, 1), (196, 4.2), (201, 0)]),
         ],
-        "loose": [(0, 0, 5, 3)], "leaps": [], "quiet": {1},          # no light of its own runs on the ring
-        "beats": 14, "hop": True, "tilt": -30,
+        "loose": [(0, 0, 5)], "tilt": -30,
     }
 
 
 def sisyphus(boot):
     """The boot splash's. Its own star sizes, and lines from one to the next."""
-    beats = [0, 1, 2, 3, 4, 5, 6]
-    P = [(s["x"], s["y"], s["r"], b) for s, b in zip(boot["stars"], beats)]
-    return {"lines": [(2, False, [P[a][:2] + (0, beats[a]), P[b][:2] + (0, beats[b])]) for a, b in boot["links"]],
-            "loose": P, "leaps": [], "beats": 6, "hop": True, "boot": boot}
+    P = [(s["x"], s["y"], s["r"]) for s in boot["stars"]]
+    return {"lines": [(2, False, [P[a][:2], P[b][:2]]) for a, b in boot["links"]], "loose": P, "boot": boot}
 
 
 # ── how a figure is drawn at a size ───────────────────────────────────────────
 # Sisyphus is drawn three times, because the bigger it is, the smaller its stars
 # are for its size. The others are the same drawing at every size, on purpose.
 CUTS = {"Sisyphus": (94, 221, 424)}
+STEPS = 24                                                            # the pictures it takes the light to cross the lines
 HEIGHT = 124                                                          # the others are drawn this high
 
 
@@ -153,16 +144,29 @@ class Cut:
         put = lambda p: (self.pad + (p[0] - x0) * s / wide, self.pad + (p[1] - y0) * s / wide, *p[2:])
         self.w, self.high = s + 2 * self.pad, s * self.h + 2 * self.pad
         self.lines = [(w, [put(p) for p in line]) for (w, _, _), line in zip(lines, drawn)]
-        self.stars = [put(p) for p in [q for _, _, pts in lines for q in pts if len(q) > 2 and q[2]] + loose]
-        self.runs = [(i, w, run) for i, (w, line) in enumerate(self.lines) for run in self.time(line)]
-        self.leaps = [[(*put(turn((x, y))), a), (*put(turn((u, v))), b)] for x, y, a, u, v, b in fig["leaps"]]
+        self.stars = [put(p) for p in [q for _, _, pts in lines for q in pts if len(q) > 2] + loose]
+        self.leaps = [[put(turn(p)) for p in leap] for leap in fig.get("leaps", ())]
+        lean = lambda p: p[0] + 0.3 * p[1]                            # a little sooner higher up: down an upright line, not all of it at once
+        ends = [lean(p) for p in [q for _, line in self.lines for q in line] + self.stars]
+        first, far = min(ends), max(ends) - min(ends)
+        self.place = lambda p: (lean(p) - first) / far
+        turns = sorted(map(self.place, self.stars))
+        self.even = [(0, 0), *((at, (i + 0.5) / len(turns)) for i, at in enumerate(turns)), (1, 1)]
+
+    def when(self, p):
+        """When the light gets to a place, 0 at the left to 1 at the right: half by where it is, and half by how
+        many stars have had their turn by then, so they come at an even beat."""
+        at = self.place(p)
+        i = min(bisect_right(self.even, (at, 2)), len(self.even) - 1)
+        (a, u), (b, v) = self.even[i - 1], self.even[i]
+        return (at + u + (v - u) * (at - a) / ((b - a) or 1)) / 2
 
     def radius(self, size):
         return self.k * (size if self.boot else [0, 1.05, 1.4, 1.9, 2.4, 2.4][size])
 
     @staticmethod
     def trace(curved, pts, n=5):
-        """A line as the points it is drawn through; the ones it was given keep their size and beat."""
+        """A line as the points it is drawn through; the ones it was given keep their size."""
         if not curved:
             return pts
         shut, last = pts[0][:2] == pts[-1][:2], len(pts) - 1
@@ -189,39 +193,25 @@ class Cut:
                 out.append(tuple(v ** 3 * a[q] + 3 * v * v * u * c[q] + 3 * v * u * u * e[q] + u ** 3 * b[q] for q in (0, 1)))
         return out + [pts[-1]]
 
-    @staticmethod
-    def time(line):
-        """A line cut up where its beats are known, each piece as (x, y, beat) in the way the light goes."""
-        known = [i for i, p in enumerate(line) if len(p) > 2]
-        for a, b in zip(known, known[1:]):
-            piece, ta, tb = [p[:2] for p in line[a:b + 1]], line[a][3], line[b][3]
-            if tb < ta:
-                piece, ta, tb = piece[::-1], tb, ta
-            far = [0.0]
-            for p, q in zip(piece, piece[1:]):
-                far.append(far[-1] + dist(p, q))
-            part = [f / (far[-1] or 1) for f in far]
-            if tb > ta:
-                yield [(*p, ta + (tb - ta) * u) for p, u in zip(piece, part)]
+    def between(self, line, t0, t1):
+        """The bits of a line the light is on from t0 to t1."""
+        bits, last = [], None
+        for p, q in zip(line, line[1:]):
+            a, b = self.when(p), self.when(q)
+            if a == b:
+                u, v = (0, 1) if t0 <= a <= t1 else (0, 0)
+            else:
+                u, v = sorted((min(1, max(0, (t0 - a) / (b - a))), min(1, max(0, (t1 - a) / (b - a)))))
+            if v - u < 1e-6:
+                last = None
                 continue
-            i = next(i for i, u in enumerate(part) if u >= 0.5)       # from both ends at once: half a beat each
-            r = (0.5 - part[i - 1]) / (part[i] - part[i - 1])
-            mid = tuple(piece[i - 1][q] + (piece[i][q] - piece[i - 1][q]) * r for q in (0, 1))
-            for way, share in ((piece, part), (piece[::-1], [1 - u for u in part[::-1]])):
-                yield [(*p, ta + u) for p, u in zip(way, share) if u < 0.5] + [(*mid, ta + 0.5)]
-
-    @staticmethod
-    def between(run, t0, t1):
-        """The part of a run the light is on from t0 to t1."""
-        out = []
-        for (x0, y0, a), (x1, y1, b) in zip(run, run[1:]):
-            if b <= t0 or a >= t1 or b <= a:
-                continue
-            for u in (max(0, (t0 - a) / (b - a)), min(1, (t1 - a) / (b - a))):
-                p = (x0 + (x1 - x0) * u, y0 + (y1 - y0) * u)
-                if not out or dist(p, out[-1]) > 0.01:
-                    out.append(p)
-        return out if len(out) > 1 else []
+            c, d = [(p[0] + (q[0] - p[0]) * w, p[1] + (q[1] - p[1]) * w) for w in (u, v)]
+            if last and dist(last, c) < 0.01:
+                bits[-1].append(d)
+            else:
+                bits.append([c, d])
+            last = d
+        return bits
 
 
 # ── drawing ───────────────────────────────────────────────────────────────────
@@ -260,13 +250,13 @@ def points(x, y, n, a, fill, alpha, more=""):
 
 
 # How a figure looks: its stars, its lines and how strong, the light round it.
-# fine · need (it needs something) · away (hollow) · wait (a build hasn't got there yet)
+# fine · need (it needs something) · away (hollow)
 LOOKS = {
     "fine": ("#f1f6fa", "#cfe6f3", 1, "#cfe6f3"), "need": ("#ffdf9c", "#f2c46d", .8, "#f2c46d"),
-    "away": ("#76858f", "#cfe6f3", .42, None), "wait": ("#76858f", "#cfe6f3", .5, None),
+    "away": ("#76858f", "#cfe6f3", .42, None),
     # and on a light theme, where nothing glows
     "fine-day": ("#24313b", "#3d5160", 1, None), "need-day": ("#8a5a08", "#a8741a", 1, None),
-    "away-day": ("#94a1ab", "#3d5160", .42, None), "wait-day": ("#94a1ab", "#3d5160", .5, None),
+    "away-day": ("#94a1ab", "#3d5160", .42, None),
 }
 # The light at its brightest: its lines, and what is round them.
 HOT = {"ice": ("#ffffff", "#cfe6f3", 1), "amber": ("#fff0cc", "#f2c46d", 1), "ink": ("#0b1118", "#24313b", .25),
@@ -274,10 +264,10 @@ HOT = {"ice": ("#ffffff", "#cfe6f3", 1), "amber": ("#fff0cc", "#f2c46d", 1), "in
 
 
 def reach(c, line):
-    """A line cut short at the edge of the stars it ends on, for where it would show through them or over them."""
+    """A line cut short at the edge of the stars it ends on, where it would show through them."""
     line = [p[:2] for p in line]
     for i, step in ((0, 1), (-1, -1)):
-        r = next((c.radius(z) * 0.9 for x, y, z, _ in c.stars if dist((x, y), line[i]) < 0.1), 0)
+        r = next((c.radius(z) * 0.9 for x, y, z in c.stars if dist((x, y), line[i]) < 0.1), 0)
         while r and len(line) > 1:
             a, b = line[i], line[i + step]
             d = dist(a, b)
@@ -302,11 +292,11 @@ def figure(c, look):
     if light and not c.boot:
         out += [stroke(data[1] + data[2], light, w * c.j, a) for w, a in ((9, .018), (7, .024), (5.2, .03), (3.6, .04), (2.4, .06))]
     out += [stroke(data[w], line, c.line.get(w, 0), (.48 if c.boot else {1: .44, 2: .58}[w]) * strong) for w in (1, 2)]
-    for x, y, z, _ in c.stars:
+    for x, y, z in c.stars:
         r = c.radius(z)
         if light:
             out.append(ball(x, y, r * (6.5 if c.boot else [0, 5.5, 7, 7.5, 8, 8.5][z]), "url(#g)", ' fill-opacity=".85"'))
-    for x, y, z, _ in c.stars:
+    for x, y, z in c.stars:
         r = c.radius(z)
         if hollow and z == 5:
             out.append(points(x, y, r * 3.2, r * 0.4, "none", 0, f' stroke="{star}" stroke-width="1.1" stroke-opacity=".85" stroke-linejoin="round"'))
@@ -320,34 +310,33 @@ def figure(c, look):
     return svg(c.w, c.high, *out)
 
 
-def lit(c, t0, t1, day):
-    """What a build has joined up from beat t0 to t1."""
-    star, line, light = ("#0b1118", "#24313b", None) if day else ("#ffffff", "#e8f3fa", "#cfe6f3")
-    parts = lambda before: [(w, p) for _, w, run in c.runs if (p := c.between(run, t0 - before, t1))]
-    out = [light and glow(light)]
-    if light and not c.boot:                                          # end to end: lapped over, it would show as ribs
-        halo = "".join(path(p) for _, p in parts(0))
-        out += [stroke(halo, light, w * c.j, a, "") for w, a in ((7, .03), (4.6, .06), (3, .1))]
-    data = {w: "".join(path(reach(c, p)) for v, p in parts(0.02) if v == w) for w in (1, 2)}
-    out += [stroke(data[w], line, c.line.get(w, 0) + 0.3, .88 if w == 2 else .7, "") for w in (1, 2)]
-    here = [(x, y, z, c.radius(z)) for x, y, z, t in c.stars if t0 < t <= t1]
-    if light:
-        out += [ball(x, y, r * (6.5 if c.boot else 8), "url(#g)", ' fill-opacity=".95"') for x, y, _, r in here]
-    for x, y, z, r in here:
-        if z == 5:
-            out.append(points(x, y, r * 3.4, r * 0.36, star, .95))
-        out.append(ball(x, y, r * (0.8 if z == 5 else 1.04), star))
+def turns(c):
+    """The stars in the order the light gets to them, the ones that are close together as one: when, and which."""
+    some = {}
+    for star in c.stars:
+        some.setdefault(round(c.when(star) * STEPS), []).append(star)
+    return [(sum(map(c.when, group)) / len(group), group) for _, group in sorted(some.items())]
+
+
+def flare(c, stars, color):
+    """Stars as they are lit."""
+    line, light, strong = HOT[color]
+    out = [glow(light, FLARE)]
+    for x, y, z in stars:
+        r = c.radius(z)
+        out.append(ball(x, y, max(r * 9.5, 10 * c.k) if not c.boot else r * 9, "url(#g)", f' fill-opacity="{strong}"'))
+        n, a = (2.9, .26) if c.boot else (4.6, .5) if z == 5 else (4, .3) if z > 2 else (3.4, .3)
+        out += [points(x, y, r * n, r * a, line, .75), ball(x, y, r * (1.08 if c.boot else 1.3), line)]
     return svg(c.w, c.high, *out)
 
 
-def hot(c, i, per, color, levels=5):
-    """What the light is on at step i, strongest there and gone by the steps either side."""
+def run(c, i, color, levels=5):
+    """The lines at step i of the light's way, strongest where it is and gone by the steps either side."""
     line, light, strong = HOT[color]
-    at, reach = i / per, 1 / per
-    out, uses = [glow(light, FLARE)], []
+    out, uses = [], []
     for n in range(levels):                                           # shorter and shorter pieces, one on another
-        half = reach * (1 - (n + 0.5) / levels)
-        d = "".join(path(p) for _, _, run in c.runs if (p := c.between(run, at - half, at + half)))
+        half = (1 - (n + 0.5) / levels) / STEPS
+        d = "".join(path(bit) for _, whole in c.lines for bit in c.between(whole, i / STEPS - half, i / STEPS + half))
         if not d:
             continue
         uses.append(f'<path id="p{n}" d="{d}"/>')
@@ -355,13 +344,6 @@ def hot(c, i, per, color, levels=5):
             before, now = 1 - a * n / levels, 1 - a * (n + 1) / levels
             out.append(f'<use href="#p{n}" fill="none" stroke="{line if width < 2 else light}" stroke-width="{N(width * c.j)}" '
                        f'stroke-opacity="{1 - now / before:.4f}" stroke-linejoin="round"/>')
-    for x, y, z, t in c.stars:
-        if abs(t - at) > 1e-6:
-            continue
-        r = c.radius(z)
-        out.append(ball(x, y, max(r * 9.5, 10 * c.k) if not c.boot else r * 9, "url(#g)", f' fill-opacity="{strong}"'))
-        n, a = (2.9, .26) if c.boot else (4.6, .5) if z == 5 else (4, .3) if z > 2 else (3.4, .3)
-        out += [points(x, y, r * n, r * a, line, .75), ball(x, y, r * (1.08 if c.boot else 1.3), line)]
     return svg(c.w, c.high, uses and "<defs>" + "".join(uses) + "</defs>", *out)
 
 
@@ -451,18 +433,28 @@ def skies(cuts):
 # ── all of it ─────────────────────────────────────────────────────────────────
 
 def hops(c):
-    """Every straight bit a light runs along: from beat, to beat, from x y, to x y, as parts of the figure's width."""
+    """Every straight bit a dot runs along ahead of the light: from when, to when, from x y, to x y, as parts of the figure's width."""
     at = lambda p: ((p[0] - c.pad) / c.s, (p[1] - c.pad) / c.s)
     out = []
-    for run in [r for i, _, r in c.runs if i not in c.fig.get("quiet", ())] + c.leaps:
-        keep = [run[0]]
-        for i in range(1, len(run) - 1):                              # leave out what is nearly straight
-            a, b, e = keep[-1], run[i], run[i + 1]
-            d = dist(a[:2], e[:2]) or 1
-            if abs((e[0] - a[0]) * (b[1] - a[1]) - (e[1] - a[1]) * (b[0] - a[0])) / d > 0.35:
-                keep.append(b)
-        keep.append(run[-1])
-        out += [(a[2], b[2], *at(a), *at(b)) for a, b in zip(keep, keep[1:])]
+    for line in [line for _, line in c.lines] + c.leaps:
+        ways, i = [], 0                                               # the parts of it that go one way, each from left to right
+        when = [c.when(p) for p in line]
+        while i < len(line) - 1:
+            j, up = i + 1, when[i + 1] > when[i]
+            while j < len(line) - 1 and (when[j + 1] > when[j]) == up:
+                j += 1
+            ways.append([(*line[k][:2], when[k]) for k in (range(i, j + 1) if up else range(j, i - 1, -1))])
+            i = j
+        for way in ways:
+            keep = [way[0]]
+            for i in range(1, len(way) - 1):                          # leave out what is nearly straight, and nearly even
+                a, b, e = keep[-1], way[i], way[i + 1]
+                d, u = dist(a[:2], e[:2]) or 1, dist(a[:2], b[:2]) / (dist(a[:2], b[:2]) + dist(b[:2], e[:2]) or 1)
+                if (abs((e[0] - a[0]) * (b[1] - a[1]) - (e[1] - a[1]) * (b[0] - a[0])) / d > 0.35
+                        or abs(a[2] + (e[2] - a[2]) * u - b[2]) > 0.008):
+                    keep.append(b)
+            keep.append(way[-1])
+            out += [(a[2], b[2], *at(a), *at(b)) for a, b in zip(keep, keep[1:]) if b[2] - a[2] > 0.01]
     return sorted(out)
 
 
@@ -471,29 +463,28 @@ def main(plugin, boot):
     figs = {"Sisyphus": sisyphus(boot), "Elektra": elektra(), "Asgard": asgard(), "Apollo": apollo()}
     rows, first = [], {}
     for name, fig in figs.items():
-        per, cuts = 4 if "boot" in fig else 2, []
+        cuts = []
         for s in CUTS.get(name, (None,)):
             c = Cut(fig, s)
             first.setdefault(name, c)
             tag = f"{name}-{s}" if s else name
             for look in LOOKS:
                 (stars / f"{tag}-{look}.svg").write_text(figure(c, look))
-            for i in range(fig["beats"] * per + 1):
-                for color in HOT:
-                    (stars / f"{tag}-{color}-{i}.svg").write_text(hot(c, i, per, color))
-                for day in ("", "-day"):                              # all a build has joined up by then, and only what's new
-                    (stars / f"{tag}-lit{day}-{i}.svg").write_text(lit(c, -1, i / per, day))
-                    (stars / f"{tag}-new{day}-{i}.svg").write_text(lit(c, (i - 1) / per, i / per, day))
+            for color in HOT:
+                for i, (_, some) in enumerate(turns(c), 1):
+                    (stars / f"{tag}-{color}-{i}.svg").write_text(flare(c, some, color))
+                for i in range(STEPS + 1):
+                    (stars / f"{tag}-{color}-line-{i}.svg").write_text(run(c, i, color))
             cuts.append(f'{{ s = {N(c.s)}, tag = "{tag}", w = {c.w / c.s:.5f}, h = {c.high / c.s:.5f}, pad = {c.pad / c.s:.5f}, '
                         f"spark = {9.5 * c.k * (1.25 if c.boot else 1) / c.s:.5f} }}")
         c = first[name]
         way = hops(c)
-        most = max(sum(a <= t < b for a, b, *_ in way) for t in [i / 40 + 0.0125 for i in range(fig["beats"] * 40)])
-        row = [f"h = {c.h:.5f}, beats = {fig['beats']}, per = {per}, hop = {str(fig['hop']).lower()}, lights = {most}",
-               f"cuts = {{ {', '.join(cuts)} }}",
-               "hops = { " + ", ".join("{ " + ", ".join(N(round(v, 4)) if i < 2 else f"{v:.4f}" for i, v in enumerate(q)) + " }" for q in way) + " }"]
+        most = max(sum(a <= t < b for a, b, *_ in way) for t in [i / 600 for i in range(600)])
+        row = [f"h = {c.h:.5f}, lights = {most}", f"cuts = {{ {', '.join(cuts)} }}",
+               "turns = { " + ", ".join(f"{at:.4f}" for at, _ in turns(c)) + " }",
+               "hops = { " + ", ".join("{ " + ", ".join(f"{v:.4f}" for v in q) + " }" for q in way) + " }"]
         if c.boot:                                                    # the bar's icon is drawn from these (S.icon)
-            row += ["stars = { " + ", ".join(f"{{ {(x - c.pad) / c.s:.4f}, {(y - c.pad) / c.s:.4f}, {r}, {t} }}" for x, y, r, t in c.stars) + " }",
+            row += ["stars = { " + ", ".join(f"{{ {(x - c.pad) / c.s:.4f}, {(y - c.pad) / c.s:.4f}, {r}, {c.when((x, y)):.4f} }}" for x, y, r in c.stars) + " }",
                     "lines = { " + ", ".join(f"{{ {a + 1}, {b + 1} }}" for a, b in boot["links"]) + " }"]
         rows.append(f"  {name} = {{\n    " + ",\n    ".join(row) + ",\n  },")
     for color, (line, light, strong) in HOT.items():                  # the light itself: a dot, and the glow round it
@@ -503,7 +494,8 @@ def main(plugin, boot):
     for name, text in names.items():
         (stars / f"sky-{name}.svg").write_text(text)
     (plugin / "lib/figures.luau").write_text(
-        "--!nonstrict\n-- Written by stars/draw.py as the panel is built: how its pictures fit together.\nreturn { figures = {\n"
+        "--!nonstrict\n-- Written by stars/draw.py as the panel is built: how its pictures fit together.\n"
+        f"return {{ steps = {STEPS}, figures = {{\n"
         + "\n".join(rows) + "\n}, skies = { " + ", ".join(f'["{n}"] = true' for n in names) + " } }\n")
 
 

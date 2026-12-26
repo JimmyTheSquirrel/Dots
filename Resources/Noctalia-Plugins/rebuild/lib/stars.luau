@@ -1,12 +1,14 @@
 --!nonstrict
 -- The constellations, one a machine, and the light that goes through them from
--- star to star: quick while a machine builds, slow on its own page.
+-- left to right, star after star, again and again: quick while something is being
+-- done to a machine, slow on its own page.
 --
 -- noctalia has no canvas, but it draws an SVG, so a figure is a picture. They are
 -- all drawn by stars/draw.py as the panel is built (none is in the repo), and
 -- figures.luau, written with them, says how they fit together. The light is a set
--- of pictures laid over the figure, one for each half beat of its way, each as
--- bright as the light is near, and a dot that runs ahead of it along the lines.
+-- of pictures laid over the figure, each with the stars or the bits of line that
+-- have their turn together, as bright as the light is near, and a dot that runs
+-- along the lines from one star to the next.
 --
 -- They sit in a "stage", a row whose children are all moved by translateX/Y,
 -- which only changes where a thing is painted. The page is built once, when
@@ -41,26 +43,17 @@ local function whole(v: number): number
 end
 
 -- ── the light ───────────────────────────────────────────────────────────────
--- Every star has its beat, and a figure of few stars takes longer over each hop.
--- quick or slow: how much longer again, and the ms before the next one sets off.
-local PACE = { quick = { 1, 350 }, slow = { 2.5, 2200 } }
-local EDGE = 0.35 -- how many beats ahead of itself the light starts to show
-local AHEAD = 0.4 -- how bright it still is where a build hasn't got to yet
+-- It crosses every figure in the same time, so all that move do it together. The
+-- ms for that, and before the next one sets off: none while something is being
+-- done, one light straight after the other.
+local PACE = { quick = { 2000, 0 }, slow = { 5200, 1800 } }
+local DIM = 0.55 -- the figure itself under a quick light, so the light is what shows
+local STAR, LINE = 0.14, 0.06 -- how long each stays lit, as a part of the way across
+local EDGE = 1 / D.steps -- how far ahead of itself the light starts to show
 local lights = {}
 local clock = 0
 
-local function beat(f): number
-  return 90 + 1100 / f.beats
-end
-
--- The time in beats, resting a moment on each star.
-local function hop(t: number): number
-  local n = math.floor(t)
-  local u = math.clamp((t - n - 0.08) / 0.84, 0, 1)
-  return n + u * u * (3 - 2 * u)
-end
-
--- How bright a thing is, d beats after the light got to it.
+-- How bright a thing is, this long after the light got to it.
 local function bright(d: number, tail: number): number
   if d <= 0 then
     return math.max(0, 1 + d / EDGE)
@@ -75,39 +68,38 @@ local function show(p, y: number, v: number)
   p.opacity, p.translateY = v, v > 0 and y or -9999
 end
 
--- Puts a light's dots where it is on each line at beat t, as bright as v, the rest away.
-local function run(l, dots, t: number, v: number)
+-- Puts a light's dots where it is on each line, the rest away.
+local function run(l, t: number)
   local n = 0
-  for _, q in ipairs(l.f.hops) do -- { from beat, to beat, from x, y, to x, y }
+  for _, q in ipairs(l.hops) do -- { from when, to when, from x, y, to x, y }
     if q[1] > t then
       break
     elseif t < q[2] then
-      local u = (t - q[1]) / (q[2] - q[1])
-      local d = dots[n + 1]
+      local d = l.dots[n + 1]
       if not d then
         break
       end
       n += 1
+      local u = (t - q[1]) / (q[2] - q[1])
       d.p.translateX = l.x + (q[3] + (q[5] - q[3]) * u) * l.s - d.from
-      show(d.p, l.y + (q[4] + (q[6] - q[4]) * u) * l.s, v)
+      show(d.p, l.y + (q[4] + (q[6] - q[4]) * u) * l.s, 1)
     end
   end
-  for i = n + 1, #dots do
-    show(dots[i].p, 0, 0)
+  for i = n + 1, #l.dots do
+    show(l.dots[i].p, 0, 0)
   end
 end
 
 local function shine(l): boolean
-  local t = clock % l.every / l.beat - EDGE
-  local before = hop(t + l.every / l.beat) -- the last one, still fading
-  t = l.f.hop and hop(t) or t
+  local t = clock % l.every / l.pass - EDGE
+  local before = t + l.every / l.pass -- the last one, still fading
   local any = false
-  for _, q in ipairs(l.steps) do
-    local v = q.on * math.max(bright(t - q.at, l.tail), bright(before - q.at, l.tail))
+  for _, q in ipairs(l.parts) do
+    local v = q.most * math.max(bright(t - q.at, q.tail), bright(before - q.at, q.tail))
     show(q.p, l.top, v)
     any = any or v > 0
   end
-  run(l, l.dots, t, t < l.upto and 1 or AHEAD)
+  run(l, t)
   if any or not l.dark then
     l.dark = not any
     return true
@@ -145,8 +137,7 @@ end
 
 -- ── a figure ────────────────────────────────────────────────────────────────
 -- o: w, h (its room), px, py (kept clear at the edges), ax (0 left … 1 right),
---    look  fine · need (amber) · build (joined up as far as pct) · away (hollow)
---    pct   0–1, for build
+--    look  fine · need (amber) · away (hollow)
 --    pulse nil · "quick" · "slow"
 function S.fig(name: string, o)
   local f = D.figures[name] or D.figures.Sisyphus
@@ -162,7 +153,6 @@ function S.fig(name: string, o)
   local x = whole(px + (w - 2 * px - s) * (o.ax or 0.5) - cut.pad * s)
   local y = whole(py + (h - 2 * py - s * f.h) / 2 - cut.pad * s)
   local look, dark = o.look or "fine", noctalia.isDarkMode()
-  local day, build = dark and "" or "-day", look == "build"
   local put, done = stage(w, h, H, o.key)
   local function lay(what: string, v: number)
     local p = put(x, y, ui.image({ path = `stars/{cut.tag}-{what}.svg`, width = W, height = H }))
@@ -170,43 +160,26 @@ function S.fig(name: string, o)
     return p
   end
 
-  lay((build and "wait" or look) .. day, 1)
-  local last, steps = f.beats * f.per, {}
-  local far = (build and o.pct or 1) * last -- how many steps a build has got
-  local upto = math.ceil(far) / f.per
-  if build then -- what's joined up, and the next step coming up bit by bit
-    local n = math.floor(far)
-    lay(`lit{day}-{n}`, 1)
-    lay(`new{day}-{math.min(n + 1, last)}`, far - n)
-    lay(`lit{day}-{math.min(n + 1, last)}`, 0) -- not shown yet: loaded for when its turn comes
-  end
-  for i = 0, last do
-    steps[i + 1] = { at = i / f.per, on = math.clamp(far - i + 1, AHEAD, 1) }
-  end
-
+  lay(look .. (dark and "" or "-day"), o.pulse == "quick" and DIM or 1)
   if o.pulse and look ~= "away" then
     local need = look == "need"
     local color = dark and (need and "amber" or "ice") or need and "umber" or "ink"
-    for _, q in ipairs(steps) do
-      q.p = lay(`{color}-{q.at * f.per}`, 0)
+    local parts, dots = {}, {}
+    for i = 0, D.steps do
+      table.insert(parts, { p = lay(`{color}-line-{i}`, 0), at = i / D.steps, tail = LINE, most = 0.8 })
+    end
+    for i, at in ipairs(f.turns) do
+      table.insert(parts, { p = lay(`{color}-{i}`, 0), at = at, tail = STAR, most = 1 })
     end
     -- turned, though it's round: noctalia keeps a straight picture on whole pixels
     local size = whole(2 * cut.spark * s)
-    local function some(n: number)
-      local out = {}
-      for i = 1, n do
-        local p, from = put(0, 0, ui.image({ path = `stars/spark-{color}.svg`, width = size, height = size, rotation = 45, opacity = 0 }))
-        out[i] = { p = p, from = from }
-      end
-      return out
+    for i = 1, f.lights do
+      local p, from = put(0, 0, ui.image({ path = `stars/spark-{color}.svg`, width = size, height = size, rotation = 45, opacity = 0 }))
+      dots[i] = { p = p, from = from }
     end
-    local ms = beat(f) * PACE[o.pulse][1]
-    local light = { f = f, s = s, x = x + cut.pad * s - size / 2, y = y + cut.pad * s - size / 2, top = y, upto = upto, steps = steps,
-      dots = some(f.lights), tail = 0.175 * f.beats, beat = ms, every = (f.beats + EDGE) * ms + PACE[o.pulse][2],
-      quick = o.pulse == "quick" }
-    if build then -- and one that stays where it has got to
-      run(light, some(f.lights), upto, 1)
-    end
+    local pass, rest = table.unpack(PACE[o.pulse])
+    local light = { hops = f.hops, s = s, x = x + cut.pad * s - size / 2, y = y + cut.pad * s - size / 2, top = y,
+      parts = parts, dots = dots, pass = pass, every = pass + rest, quick = o.pulse == "quick" }
     table.insert(lights, light)
     shine(light)
   end
@@ -214,16 +187,15 @@ function S.fig(name: string, o)
 end
 
 -- The plain one, all one colour: the logo, and the bar's icon.
--- o: w, h, color, pct (nil: not building), clock (ms, for the light while it works)
+-- o: w, h, color, clock (ms, for the light while something is being done)
 function S.icon(name: string, o)
   local f, w, h = D.figures[name], o.w, o.h
   local put, done = stage(w, h)
   local s = math.min(w - 4, (h - 4.4) / f.h)
   local x0, y0 = (w - s) / 2, (h - s * f.h) / 2
-  local t = o.clock and hop(o.clock / beat(f) % (f.beats + 2) - EDGE)
-  local function lit(at: number, on: number, off: number): number
-    local v = o.pct and at > o.pct * f.beats and off or on
-    return t and math.max(0.7 * v, bright(t - at, 1.1)) or v
+  local t = o.clock and o.clock / PACE.quick[1] % 1
+  local function lit(at: number, on: number): number
+    return t and on * math.max(DIM, bright(t - at, STAR), bright(t + 1 - at, STAR), bright(t - 1 - at, STAR)) or on
   end
   local P = {}
   for i, p in ipairs(f.stars) do
@@ -234,12 +206,12 @@ function S.icon(name: string, o)
     local dx, dy = b[1] - a[1], b[2] - a[2]
     local len = math.sqrt(dx * dx + dy * dy)
     put((a[1] + b[1] - len) / 2, (a[2] + b[2]) / 2 - 0.55, ui.box({
-      width = len, height = 1.1, fill = o.color, rotation = math.deg(math.atan2(dy, dx)), opacity = lit((a[4] + b[4]) / 2, 0.66, 0.3),
+      width = len, height = 1.1, fill = o.color, rotation = math.deg(math.atan2(dy, dx)), opacity = lit((a[4] + b[4]) / 2, 0.66),
     }))
   end
   for _, p in ipairs(P) do
     put(p[1] - p[3], p[2] - p[3], ui.box({
-      width = p[3] * 2, height = p[3] * 2, radius = p[3], fill = o.color, rotation = 0, opacity = lit(p[4], 1, 0.4),
+      width = p[3] * 2, height = p[3] * 2, radius = p[3], fill = o.color, rotation = 0, opacity = lit(p[4], 1),
     }))
   end
   return done()

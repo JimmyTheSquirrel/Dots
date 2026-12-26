@@ -911,8 +911,8 @@ about one machine on its own page, and **no sentences explaining the screen**.
   are at the foot, under the repo's state and when everything was last looked at.
   While a job runs that isn't any machine's (new inputs, a sync), the foot says so
   instead.
-- **Home**: whatever wants doing, drawn large. A build that runs: its figure joins up
-  as far as the build is, with the percent, the time, what it's building, *Stop* and
+- **Home**: whatever wants doing, drawn large. A build that runs: its figure with the
+  light going through it, the percent, the time, what it's building, *Stop* and
   *Open*. Else the machines that need something, each with its button. Else all
   three. Under it a table of every machine (version, switched, kernel, up, services,
   disk), the last things done, and the repo with *Git sync* and *Update inputs*.
@@ -942,16 +942,23 @@ drawn, and rock hasn't said yet whether it's the one.
   menu better. So each is one drawing made to work 76 px high, scaled up as it is: a star
   on every corner, and no dot that isn't one of its stars. Only Sisyphus has three, for
   small, middling and large, because rock wants that one left as it was.
-- **The light goes from star to star, like something loading.** The first one was a band
-  that swept across from left to right, and rock said it "looked wrong". Every star has
-  its beat in `draw.py`: the light gets there on it, rests a moment, and a short tail fades
-  out behind. Quick while a machine builds, slow on its own page. In a build it's bright
-  as far as the build is and fainter ahead. The bar's icon does the same, in boxes.
-- For each half beat there is a picture of what's lit just then. The page is built once,
-  when something changes; between those, `S.frame()` only writes how bright each picture
-  is, and where the dots are, into the tree that's already there. `S.every()` says how
-  often: 13 ms for a quick light, 20 for a slow one.
-- **To change one**, edit its points in `draw.py`: a star is `(x, y, size, beat)`. To look
+- **The light sets off star after star, from left to right, on a loop**, at a steady pace
+  for as long as something is being done to a machine, and only the percent counts up. It
+  took three goes. A band that swept across "looked wrong". Then a figure joined up piece
+  by piece as far as its build was, and rock: *"i dont think it should like load in
+  segments just a steady left to right trigger on a loop"*. So the figure is **always
+  whole**, a little dimmer under a quick light so that the light is what shows, and each
+  star flares as its turn comes and lets go, about a quarter of a second. Slow, on a
+  figure at full strength, on a machine's own page. The bar's icon does the same, in boxes.
+- **When a star has its turn** is worked out from where it is (`Cut.when` in `draw.py`):
+  half by how far across it is, half by how many stars come before it, so the beat stays
+  even where they're crowded. Nothing is set by hand.
+- There is a picture for every star, or few, that go off together, and one for every
+  24th of the way for the lines. The page is built once, when something changes; between
+  those, `S.frame()` only writes how bright each picture is, and where the dots are, into
+  the tree that's already there. `S.every()` says how often: 13 ms for a quick light, 20
+  for a slow one. How long a crossing takes is `PACE` in `stars.luau`: 2 s, or 5.2.
+- **To change one**, edit its points in `draw.py`: a star is `(x, y, size)`. To look
   at it without building: `mkdir -p /tmp/p/stars /tmp/p/lib`, `nix eval --json --file
   Modules/Boot/_constellation.nix > /tmp/c.json`, `python3 draw.py /tmp/p /tmp/c.json`,
   and open `/tmp/p/stars/Elektra-fine.svg`.
@@ -970,7 +977,7 @@ The three parts:
 - **bar** (`bar.luau`) — first in the bar's end section, ahead of volume: Sisyphus's
   constellation. Plain when all is quiet; amber with words when something wants doing
   (*Rebuild Asgard*, *2 to rebuild*, *Reboot Sisyphus*, *Sisyphus built*, *Password*);
-  joining up with the light in it while a machine builds (*Sisyphus 44%*); red for
+  the light going through it while a machine builds (*Sisyphus 44%*); red for
   *Sisyphus failed*; green for five minutes after a job went well. A click opens the
   window, a right click looks at everything again.
 - **panel** (`panel.luau`) — the window.

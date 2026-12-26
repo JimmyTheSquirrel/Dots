@@ -362,7 +362,7 @@ local function press(key: string, sel: boolean, props, children)
 end
 
 local function machineCard(h)
-  local look, pct, pulse = M.figure(status, job, h)
+  local look, pulse = M.figure(status, job, h)
   local word, ink = doing(h)
   local sel = page == h.name
   return press("m-" .. h.name, sel, {
@@ -376,7 +376,7 @@ local function machineCard(h)
       go(h.name)
     end,
   }, {
-    S.fig(h.name, { key = "fig", w = 122, h = 104, look = look, pct = pct, pulse = pulse }),
+    S.fig(h.name, { key = "fig", w = 122, h = 104, look = look, pulse = pulse }),
     ui.column({ gap = 4, flexGrow = 1 }, kids(
       U.name(h.name, 15),
       net(h),
@@ -1282,7 +1282,7 @@ local function facts(h)
 end
 
 local function banner(h, height: number)
-  local look, pct, pulse = M.figure(status, job, h)
+  local look, pulse = M.figure(status, job, h)
   local word, ink = doing(h)
   sky = "machine-" .. h.name
   return ui.row({ key = "banner-" .. h.name, height = height, align = "center" }, {
@@ -1295,7 +1295,7 @@ local function banner(h, height: number)
       )),
       ui.row({ gap = 14, align = "center" }, kids(net(h, 15), word ~= "" and U.bold(word, { size = 16, color = ink })))
     )),
-    S.fig(h.name, { key = "fig-" .. h.name, w = 560, h = height, px = 40, py = 22, ax = 0.62, look = look, pct = pct, pulse = pulse or "slow" }),
+    S.fig(h.name, { key = "fig-" .. h.name, w = 560, h = height, px = 40, py = 22, ax = 0.62, look = look, pulse = pulse or "slow" }),
   })
 end
 
@@ -1468,10 +1468,10 @@ local BIG = 262
 
 -- One machine across the whole width: its figure, and what's going on beside it.
 local function big(h, words)
-  local look, pct, pulse = M.figure(status, job, h)
+  local look, pulse = M.figure(status, job, h)
   sky = "home-" .. h.name
   return ui.row({ key = "big-" .. h.name, height = BIG, align = "center" }, {
-    S.fig(h.name, { key = "fig-" .. h.name, w = 512, h = BIG, px = 40, py = 34, look = look, pct = pct, pulse = pulse or "slow" }),
+    S.fig(h.name, { key = "fig-" .. h.name, w = 512, h = BIG, px = 40, py = 34, look = look, pulse = pulse or "slow" }),
     ui.column({ gap = 7, width = 340 }, words),
   })
 end
@@ -1570,13 +1570,13 @@ local function quiet()
   sky = "home"
   for _, h in ipairs(list) do
     sky ..= "-" .. h.name
-    local look, pct, pulse = M.figure(status, job, h)
+    local look, pulse = M.figure(status, job, h)
     local word, ink = doing(h)
     local button = not all and todo(h, { any = true }) or nil
     local words = ui.column({ gap = 5, flexGrow = #list < 3 and 1 or nil, align = #list < 3 and "start" or "center" }, {
       U.name(h.name, #list < 3 and 22 or 19), U.bold(word, { size = 16, color = ink }) })
     table.insert(cells, ui.column({ key = "cell-" .. h.name, width = w, gap = #list < 3 and 8 or 12, align = #list < 3 and "stretch" or "center" }, kids(
-      S.fig(h.name, { key = "fig", w = #list < 3 and w - 20 or w, h = #list < 3 and 176 or all and 172 or 134, px = 34, py = 24, look = look, pct = pct,
+      S.fig(h.name, { key = "fig", w = #list < 3 and w - 20 or w, h = #list < 3 and 176 or all and 172 or 134, px = 34, py = 24, look = look,
         pulse = pulse or "slow" }),
       #list < 3 and ui.row({ gap = 12, align = "center", paddingH = 24 }, kids(words, button)) or words,
       #list >= 3 and button

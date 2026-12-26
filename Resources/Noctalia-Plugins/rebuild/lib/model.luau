@@ -247,24 +247,22 @@ function M.doing(status, job, h): (string, string)
   return "", "dim"
 end
 
--- How its constellation is drawn: the look, how far a build is, and the pulse
--- while something happens on it (nil: none). Amber words, amber stars.
-function M.figure(status, job, h): (string, number, string?)
+-- How its constellation is drawn: the look, and the light while something is being
+-- done to it (nil: none). Amber words, amber stars.
+function M.figure(status, job, h): (string, string?)
   local ph = job and M.jobHost(job, status) == h.name and M.phase(job) or nil
-  if ph == "build" then
-    return "build", M.progress(job), "quick"
-  elseif ph == "activate" or ph == "running" then
-    return "fine", 1, "quick"
+  if ph == "build" or ph == "activate" or ph == "running" then
+    return "fine", "quick"
   end
   local off = h.state == "offline" or h.state == "unknown" or h.state == "missing"
   if h.mode == "stick" then
     off = not h.online and (h.stick or "") == ""
   end
   if off then
-    return "away", 1, nil
+    return "away", nil
   end
   local _, tone = M.doing(status, job, h)
-  return (tone == "warn" or tone == "bad") and "need" or "fine", 1, nil
+  return (tone == "warn" or tone == "bad") and "need" or "fine", nil
 end
 
 -- The whole picture in one line, for the bar and the overview's hero.

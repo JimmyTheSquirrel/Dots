@@ -1,8 +1,8 @@
 --!nonstrict
 -- The bar button: Sisyphus's own constellation. Plain while everything is quiet,
 -- amber with a word or two when something wants doing (a machine to rebuild, a
--- build to read, a password). While a machine builds it joins up as far as the
--- build is, with a light running through it, and says which machine and how far.
+-- build to read, a password). While something is being done a light goes through it,
+-- left to right, again and again, and beside it is which machine and how far.
 -- Never a bare number: the count of commits it used to show said nothing about
 -- what it counted. Click opens the panel, right-click looks at every machine again.
 
@@ -23,8 +23,8 @@ local clock, pace = 0, 0
 local DOING = { activate = "switching", gc = "cleaning up", reboot = "rebooting", bootgen = "setting next boot" }
 local ALONE = { update = "Updating inputs", sync = "Git sync", check = "Checking", books = "Syncing books", reset = "Resetting" }
 
--- What it says and how it looks: words, colour, tooltip, and how far a build is.
--- `moving` runs the light through it.
+-- What it says and how it looks: words, colour, tooltip. `moving` runs the light
+-- through it.
 local function now()
   local kind, host, text = M.headline(status, job)
   if kind == "done" and F.now() - (job.finT or 0) > DONE_FOR then
@@ -34,7 +34,7 @@ local function now()
   if kind == "ask" then
     return { words = job.ask and job.ask.kind == "password" and "Password" or "Answer", color = U.warn(), tip = text }
   elseif kind == "build" then
-    return { words = `{host} {F.pct(M.progress(job))}`, tip = text, pct = M.progress(job), moving = true }
+    return { words = `{host} {F.pct(M.progress(job))}`, tip = text, moving = true }
   elseif kind == "activate" or kind == "running" then
     local verb = job.verb or ""
     return { words = ALONE[verb] or who and `{who} {DOING[verb] or "working"}`, tip = text, moving = true }
@@ -57,7 +57,7 @@ end
 local function render()
   local n = now()
   local color = n.color or "on_surface" -- the colour the widget is set to
-  local icon = S.icon("Sisyphus", { w = 34, h = 16, color = color, pct = n.pct, clock = n.moving and clock or nil })
+  local icon = S.icon("Sisyphus", { w = 34, h = 16, color = color, clock = n.moving and clock or nil })
   local box = barWidget.isVertical() and ui.column or ui.row
   barWidget.render(U.settle(box({ gap = 7, align = "center" }, F.kids(icon,
     n.words and ui.label({ text = n.words, color = color, maxLines = 1 })))))
