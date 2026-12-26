@@ -370,12 +370,17 @@
   function watchItems() {
     var items = [];
     (st.stats && st.stats.streams || []).forEach(function (p) {
-      var how = p.method === "Transcode" ? "transcode" : p.method === "DirectStream" ? "stream" : "direct";
+      // Jellyfin's PlayMethod is wrong until something plays: a client that says
+      // "Transcode" with no transcode running for it is written down as
+      // DirectPlay, so a TV stuck before its first frame read "direct"
+      // (2026-12-26, Claude/server-info.md). At 0 nothing has played, so say that.
+      var idle = p.progress === 0 && p.method !== "Transcode";
+      var how = idle ? "not started" : p.method === "Transcode" ? "transcode" : p.method === "DirectStream" ? "stream" : "direct";
       items.push({
         poster: p.poster ? jf() + "/Items/" + encodeURIComponent(p.poster) + "/Images/Primary?fillHeight=150&quality=80" : "",
         icon: "play", title: p.title, tag: how, warn: how === "transcode",
         who: p.user || "", whoIcon: "user", dev: p.device || "", line: p.sub || "",
-        pct: 100 * (p.progress || 0), end: p.paused ? "paused" : p.remaining_s != null ? left(p.remaining_s) + " left" : "", paused: p.paused
+        pct: 100 * (p.progress || 0), end: p.paused ? (idle ? "" : "paused") : p.remaining_s != null ? left(p.remaining_s) + " left" : "", paused: p.paused
       });
     });
     (st.wolf && st.wolf.wolf === "up" && st.wolf.sessions || []).forEach(function (x) {

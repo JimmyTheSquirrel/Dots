@@ -2023,6 +2023,42 @@ every sibling is `0775`. **Follow-up:** `chgrp -R media` those two trees (files 
 
 ---
 
+## Jellyfin on a 2025 Samsung TV — nothing plays until the TV is updated (2026-12-26)
+
+**Symptom:** a Samsung The Frame (LS03F, 2025) at another house, *Jellyfin for Tizen* 1.1.0 over
+the public address. Browsing worked, but every title ended in "can't play this media". Phones on
+the same Wi-Fi were fine.
+
+**Cause:** the TV's own firmware, **`0090-1301.0`**. **Fix:** on the TV, Settings → All Settings →
+Support → **Software Update**. It then played first try, direct, with nothing changed on Asgard.
+Someone else on `1301` has the same fault:
+[jellyfin-tizen#436](https://github.com/jellyfin/jellyfin-tizen/issues/436), where a factory reset,
+a reinstall and forced transcoding all failed to help.
+
+**Fingerprint, in Jellyfin's log** (`User policy for "<name>"` is written at every attempt):
+- attempts **31 s apart**, two or three in a row, then *Playback stopped … at "0" ms*
+- **no ffmpeg start at all**. The app does retry as a transcode by itself, but ffmpeg only starts
+  when the player asks for the first segment, and this one never asked for anything.
+
+So the app reached the server and the TV's built-in player did not. It was intermittent: one
+episode played in full the day before.
+
+⚠️ **"direct" did not mean direct play.** A client that reports *Transcode* while the server has no
+transcode running for it is recorded as `DirectPlay` (`ValidatePlayMethod` in Jellyfin's
+`PlaystateController.cs`). That read as "it refuses to transcode", and it wasn't refusing. The
+Asgard app now says **not started** while a stream is still at 0.
+
+**To force a transcode as a test:** Dashboard → Users → the account → *Internet streaming bitrate
+limit*, set below the file's bitrate, then clear it again (it applies to that account on every
+remote device). *Force transcoding of remote media sources* is not it: that is for sources like
+Live TV, not files on the pool.
+
+Ruled out on the way: ping (324 ms), account permissions, Cloudflare blocking the player, and
+transcoding itself. Found on the way, and still to do: Cloudflare's cache, in `Claude/next-up.md` →
+*For rock — Cloudflare*.
+
+---
+
 ## Cloudflare Tunnel Setup (one-time)
 
 ```bash
