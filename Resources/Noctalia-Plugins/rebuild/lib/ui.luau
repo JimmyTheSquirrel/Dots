@@ -43,7 +43,7 @@ end
 -- itself when its name doesn't resolve.
 local DEFAULTS = {
   box = { translateX = 0, translateY = 0, rotation = 0 },
-  image = { translateX = 0, translateY = 0 },
+  image = { translateX = 0, translateY = 0, rotation = 0 },
   button = { variant = "default", enabled = true, selected = false },
   -- lib/render/scene/text_node.h: no line limit, no width limit, start-aligned
   label = { maxLines = 0, maxWidth = 0, textAlign = "start" },

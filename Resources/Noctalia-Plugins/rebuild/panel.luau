@@ -39,6 +39,7 @@ local answered = "" -- the answer file just written, until the job moves on
 local seeded = ""
 local controlBusy = false
 local seq = 0
+local sky = "page" -- the stars under the page, which keep clear of the figures on it: whoever draws those says which
 
 local render, fetch -- below
 
@@ -1283,6 +1284,7 @@ end
 local function banner(h, height: number)
   local look, pct, pulse = M.figure(status, job, h)
   local word, ink = doing(h)
+  sky = "machine-" .. h.name
   return ui.row({ key = "banner-" .. h.name, height = height, align = "center" }, {
     ui.column({ gap = 9, width = 308 }, kids(
       U.name(h.name, 36),
@@ -1467,6 +1469,7 @@ local BIG = 262
 -- One machine across the whole width: its figure, and what's going on beside it.
 local function big(h, words)
   local look, pct, pulse = M.figure(status, job, h)
+  sky = "home-" .. h.name
   return ui.row({ key = "big-" .. h.name, height = BIG, align = "center" }, {
     S.fig(h.name, { key = "fig-" .. h.name, w = 512, h = BIG, px = 40, py = 34, look = look, pct = pct, pulse = pulse or "slow" }),
     ui.column({ gap = 7, width = 340 }, words),
@@ -1564,7 +1567,9 @@ local function quiet()
     ))
   end
   local w, cells = MAIN / #list, {}
+  sky = "home"
   for _, h in ipairs(list) do
+    sky ..= "-" .. h.name
     local look, pct, pulse = M.figure(status, job, h)
     local word, ink = doing(h)
     local button = not all and todo(h, { any = true }) or nil
@@ -1765,16 +1770,13 @@ end
 
 -- What lies under the page: the stars, the darker side, the line beside it.
 local function under()
-  local h = M.host(status, page)
-  local jh = job and M.host(status, M.jobHost(job, status)) or nil
-  local sky = h and "machine" or page == "home" and (jh and "building" or "quiet") or "page"
   return ui.row({ key = "under", height = 1, gap = 0, align = "start" }, {
     ui.row({ key = "shade", width = SIDE, height = 820, clip = true, translateX = -PAD, translateY = -PAD }, {
       ui.box({ width = SIDE + 40, height = 820, radius = CFG.radius or 12, fill = "#00000030" }) }),
     ui.box({ key = "line", width = 1, height = 820, fill = U.LINE, translateX = -PAD, translateY = -PAD }),
     -- in a row of its own, or it's squeezed into this one's height
     ui.row({ key = "sky-" .. sky, width = 1240, height = 820, align = "start", translateX = -PAD - SIDE - 1, translateY = -PAD }, {
-      ui.image({ path = `stars/{sky}.svg`, width = 1240, height = 820 }) }),
+      ui.image({ path = S.sky(sky), width = 1240, height = 820 }) }),
   })
 end
 
@@ -1789,6 +1791,7 @@ render = function()
     answered = ""
   end
   S.reset()
+  sky = "page"
   local middle
   if not status then
     middle = waiting()

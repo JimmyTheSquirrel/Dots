@@ -1,9 +1,9 @@
 # The constellation: seven stars and the hairlines between them.
 # (A helper, imported by path: import-tree skips paths containing "/_".)
 #
-# One definition for both places that draw it, the boot splash (plymouth.nix)
-# and Sisyphus's GRUB menu (_grub-constellation.nix): move a star here and it
-# moves in both.
+# One definition for every place that draws it: the boot splash (plymouth.nix),
+# Sisyphus's GRUB menu (_grub-constellation.nix) and the rebuild panel
+# (../Desktop/rebuild-panel.nix). Move a star here and it moves in all three.
 #
 # Offsets from the middle of the figure, in the splash's real pixels (the "Boot
 # looks" page drew it at half size on a 1280 x 540 frame; these are its numbers

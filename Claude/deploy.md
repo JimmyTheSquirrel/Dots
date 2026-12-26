@@ -899,7 +899,7 @@ own default for it). 1240×820, floating, mid-screen, with the keyboard (exclusi
 focus), so a password can be typed the moment it's asked for. Esc, ✕ or a click
 outside shuts it, and nothing that runs stops with it.
 
-**Every machine is a constellation**, and light runs through it from left to right.
+**Every machine is a constellation**, and light goes through it from star to star.
 rock picked this one ("The machines are the menu") from three layouts, 2026-12-26,
 after asking for the look of one and the information of the panel before it. What
 he asked for, to keep to: no information lost against the old panel, a side panel
@@ -927,22 +927,42 @@ about one machine on its own page, and **no sentences explaining the screen**.
 - **Repo**: the branch, the inputs one by one with their dates, and *Git sync*, *Update
   inputs*, *Check every machine*, *Reset to GitHub*.
 
-**The figures** are `lib/stars.luau`. Sisyphus's is the boot splash's and the boot
-menu's (`Modules/Boot/_constellation.nix`): move a star there and move it here. White:
-nothing to do. Amber: it needs something. Hollow: it's off. The light is quick while a
-machine builds and slow on its own page. noctalia has no canvas, so a figure is turned
-boxes for lines, round ones for stars, and small pictures for what has to be soft
-(`stars/*.svg`, and the sky behind each page), all written by `stars/sky.py`: change it
-there and run it again, by hand.
+**The figures** are pictures, all drawn by `stars/draw.py` while the panel is built
+(`rebuild-panel.nix` runs it; none is in the repo), along with `lib/figures.luau`, which
+tells `lib/stars.luau` how they fit together. White: nothing to do. Amber: it needs
+something. Hollow: it's off. Sisyphus is the boot splash's and the boot menu's own seven
+stars (`Modules/Boot/_constellation.nix`: move one there and it moves in all three).
+From numbered drawings on 2026-12-26 rock picked **Elektra** as a cat that has nearly
+caught a star (Kit-Kat wanted a more detailed cat) and **Apollo** as a key with a sun for
+its bow. **Asgard** is a tree, as asked, with stars for leaves: one of four that were
+drawn, and rock hasn't said yet whether it's the one.
 
+- **Bold, simple, and the same drawing at every size.** The first detailed ones had thin
+  lines and many faint dots once they were large, and rock liked the small ones in the
+  menu better. So each is one drawing made to work 76 px high, scaled up as it is: a star
+  on every corner, and no dot that isn't one of its stars. Only Sisyphus has three, for
+  small, middling and large, because rock wants that one left as it was.
+- **The light goes from star to star, like something loading.** The first one was a band
+  that swept across from left to right, and rock said it "looked wrong". Every star has
+  its beat in `draw.py`: the light gets there on it, rests a moment, and a short tail fades
+  out behind. Quick while a machine builds, slow on its own page. In a build it's bright
+  as far as the build is and fainter ahead. The bar's icon does the same, in boxes.
+- For each half beat there is a picture of what's lit just then. The page is built once,
+  when something changes; between those, `S.frame()` only writes how bright each picture
+  is, and where the dots are, into the tree that's already there. `S.every()` says how
+  often: 13 ms for a quick light, 30 for a slow one.
+- **To change one**, edit its points in `draw.py`: a star is `(x, y, size, beat)`. To look
+  at it without building: `mkdir -p /tmp/p/stars /tmp/p/lib`, `nix eval --json --file
+  Modules/Boot/_constellation.nix > /tmp/c.json`, `python3 draw.py /tmp/p /tmp/c.json`,
+  and open `/tmp/p/stars/Elektra-fine.svg`.
+- The stars behind a page are drawn there too, a sky for each page, and keep clear of the
+  figure and the words on it. They know where those are: move a figure in `panel.luau` and
+  move its room in `skies()`.
 - ⚠ **Every step of the light lays the whole panel out again** (`panel.render` takes the
   tree entire, and noctalia remembers nothing between two layouts). Measured on
   2026-12-26: about 1.5 ms a step for an ordinary page, 6.7 with a hundred rows in the
   list. So the changes go **50 to a page** (*Back* / *More*), and nothing moves on a
   page without a light. Don't put a long list on a page with a figure.
-- The page is built once when something changes. `S.frame()` only writes opacities into
-  the pieces the light touches, in the tree that's already there. `S.every()` says how
-  often: 13 ms for a quick light, 30 for a slow one.
 - A script gets 25 ms a callback before noctalia stops it (100 while it loads).
 
 The three parts:
@@ -988,8 +1008,8 @@ noctalia's state.
 **How it gets in.** A `path` plugin source: noctalia scans a read-only directory
 for subdirectories named after the id (`rock/rebuild` → `rebuild/`).
 `rebuild-panel.nix` builds that directory, `noctalia-plugins-dots`: a copy of
-the plugin plus a generated `config.luau` holding the store paths of
-`system-rebuild-tui` (which isn't on PATH) and `tail`. It then adds the
+the plugin, its pictures (above), and a generated `config.luau` holding the store
+paths of `system-rebuild-tui` (which isn't on PATH) and `tail`. It then adds the
 directory through `my.noctalia.plugins.sources`, enables the id through
 `my.noctalia.plugins.enabled`, and puts the widget first via
 `my.noctalia.barEndFirst` + `lockedSettingsExtra.widget.rebuild.type =
@@ -1020,6 +1040,12 @@ More about a panel's UI, learned drawing the constellations (5.6.0):
   is a picture.
 - An image in a row is squeezed to the row's height. To lay one over a page, give it a
   row of its own with its real size, and move that (`under()` in `panel.luau`).
+- An image at opacity 0 is still drawn. One that's dark most of the time is moved outside
+  the window as well (`show()` in `lib/stars.luau`).
+- An image is kept on whole pixels, which shows when a small one moves slowly. A turned one
+  isn't, so the light's round dots are turned by 45°.
+- Pictures are kept by path and size. A file that changes under the same path isn't read
+  again (in the store the path changes with it).
 - `ui.scroll` keeps 4 px at the sides and 8 above and below; `pane()` makes up for it.
 - **`update()` in a panel runs only after `panel.setWantsSecondTicks(true)`**, once a
   second. `noctalia.setUpdateInterval` is for the bar and the service: in a panel it
@@ -1054,7 +1080,8 @@ More about a panel's UI, learned drawing the constellations (5.6.0):
     online, load a copy of the plugin whose `config.luau` points `tui` at a
     wrapper with stand-ins first on PATH.
   - There is no hot reload. To pick up an edited copy, run `noctalia msg plugins
-    disable rock/rebuild`, then `enable` it again.
+    disable rock/rebuild`, then `enable` it again. A copy of the repo's folder has no
+    pictures: run `stars/draw.py` into it, and give `stars/` a new name each time.
   - The headless seat has no pointer and no keyboard. A client that keeps one plugged in
     through `zwlr_virtual_pointer_manager_v1` and `zwp_virtual_keyboard_manager_v1` gives
     it both, so clicks, hover and passwords can be tried (2026-12-26). `wlrctl` unplugs
