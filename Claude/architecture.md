@@ -224,8 +224,8 @@ vt.global_cursor_default=0` (no blinking console cursor in the gaps; getty's
 `/etc/issue` turns it back on for a Ctrl+Alt+F2 login).
 
 `my.plymouth.theme`: `"spinner"` (Plymouth's own, the default, and Elektra's),
-`"constellation"` (**Sisyphus, 2026-12-15**; the stag in a painted night since
-2026-12-26, `my.plymouth.scene`) or `"picture"` (below; the default
+`"constellation"` (**Sisyphus, 2026-12-15**; the stag in a misty forest since
+2026-12-26) or `"picture"` (below; the default
 once `my.plymouth.picture` is set). NixOS also ships `bgrt`, `fade-in`,
 `solar`, `tribar`; the 80 adi1090x themes are `pkgs.adi1090x-plymouth-themes`
 (on the *Boot looks* page rock compared ten of them before picking the
@@ -233,19 +233,14 @@ constellation).
 
 ### The constellation
 
-A stag, as a constellation, in a painted night: the host's name in Anurati underneath, and
-a loading bar under that. A light goes through the stag from star to star, 2.4 s a crossing,
-one straight after the other, and a small star with a tail runs along the bar in 1.8 s.
+A stag, as a constellation, in a misty forest under the Milky Way, with fireflies: the host's
+name in Anurati underneath, and a loading bar under that. The stag is made of light, with
+another sky inside it. A light goes through it from star to star, 2.4 s a crossing, one
+straight after the other, and a small star with a tail runs along the bar in 1.8 s.
 
-**Three nights, `my.plymouth.scene`** (`Hosts/Sisyphus/system.nix`):
-
-- `"lake"`, the default: the stag stands on the water of a mountain lake under northern
-  lights, all of it mirrored, and rings go out from its feet as the light gets to them.
-- `"moon"`: dark, its stars and lines in gold inside it, in front of a big orange moon.
-- `"forest"`: in misty firs under the Milky Way, with fireflies.
-
-In the lake and the forest it's made of light, with another sky inside it. Once rock has
-picked, the other two can go.
+rock picked it out of three nights (*"Ok love it lets go with forest"*, 2026-12-26). The
+other two are in git at `a7c494d`: the stag on a lake under northern lights, and dark in
+front of a big orange moon.
 
 **What rock asked for, to keep to** (2026-12-26). The one before (`e503c08`) was the rebuild
 panel's own drawing on plain black: *"dont love the dear tbh on the splash screen"*, *"the
@@ -271,22 +266,22 @@ build always paints the same picture. On a screen of another size the painting i
 until it covers it; each monitor shows its middle, so the stag, the name and the bar keep to
 the middle 1920.
 
-To change something: `python3 Resources/Plymouth/constellation.py lake SISYPHUS
-Resources/Fonts/Anurati-Regular.otf OUT` paints one into the folder `OUT`; then look at it
+To change something: `python3 Resources/Plymouth/constellation.py SISYPHUS
+Resources/Fonts/Anurati-Regular.otf OUT` paints it into the folder `OUT`; then look at it
 moving (*Seeing a theme without rebooting*, below). The speeds are at the top of
 `constellation.script`.
 
-What it costs: 3.7 MB more in each version's initrd for the lake, 2.3 MB for the others
-(the stag on black was 0.6), and about 40% of one core at 2.3 GHz while it's up, at some 30
-frames a second (2560x1080, no GPU).
+What it costs: 2.3 MB more in each version's initrd (the stag on black was 0.6), and a bit
+under 40% of one core at 2.3 GHz while it's up, at some 30 frames a second (2560x1080, no
+GPU).
 
 What Plymouth does with a script's pictures (26.134, from its source and a profiler):
 
 - It paints a picture's **whole box again**, on every monitor, when the picture moves or
   gets brighter or fainter by more than a hundredth, along with everything over and under it
   there. So the light is a hundred small pictures, each cut to what is on it, and the mist
-  moves two pixels at a time. Whole columns of light and full-height northern lights took
-  76% of a core and left 12 frames a second.
+  moves two pixels at a time. Whole columns of light, and the lake's northern lights at
+  full height, took 76% of a core and left 12 frames a second.
 - **A BMP loads as well**, counts as solid, and is copied where a PNG is blended: the
   background is one. **PNGs with a palette load too**: every light is one, a quarter of the
   size.
@@ -294,8 +289,8 @@ What Plymouth does with a script's pictures (26.134, from its source and a profi
   been up, some 30 times a second. Counting frames instead, everything ran slow as soon as
   frames were dropped.
 - `Image.Scale` takes what is outside a picture for clear. So a picture that is scaled up
-  fades at its edges (the northern lights have a spare pixel all round), and a small black
-  one can't be made into a cover: `Image.Tile` can.
+  fades at its edges unless it has a spare pixel all round, and a small black one can't be
+  made into a cover: `Image.Tile` can.
 - It can't fade out: the quit function gets a single frame. So it's cut to black, and the
   black veil and Rainlock take over (`Claude/rainglass.md` → Booting into the lock).
 - With no index, `Window.GetWidth()` is the space every monitor shares. That grows when a

@@ -100,17 +100,14 @@ def dither(img, seed=5):
 
 # ── shapes ────────────────────────────────────────────────────────────────────
 class Shape:
-    """Filled shapes and lines, drawn k times as large and made small again: done() is how much of each pixel they cover."""
+    """Filled shapes, drawn k times as large and made small again: done() is how much of each pixel they cover."""
 
     def __init__(self, k=3):
         self.k, self.im = k, Image.new("L", (W * k, H * k))
         self.pen = ImageDraw.Draw(self.im)
 
-    def poly(self, pts, v=255):
-        self.pen.polygon([(p[0] * self.k, p[1] * self.k) for p in pts], fill=v)
-
-    def line(self, pts, w, v=255):
-        self.pen.line([(p[0] * self.k, p[1] * self.k) for p in pts], fill=v, width=max(1, int(w * self.k)), joint="curve")
+    def poly(self, pts):
+        self.pen.polygon([(p[0] * self.k, p[1] * self.k) for p in pts], fill=255)
 
     def done(self):
         return np.asarray(self.im.resize((W, H), Image.BOX), np.float32) / 255
@@ -149,14 +146,14 @@ def taper(line, w0, w1):
     return one + other[::-1]
 
 
-def ridge(seed, y, rough, wide, n=5, fall=.5):
+def ridge(seed, y, rough, wide, n):
     """A skyline: how far down it is at every x."""
     r, out, size, all_ = seeded(seed), 0, 1.0, 0
     for s in (wide / 2 ** i for i in range(n)):
         k, t = r.rand(int(W / s) + 4), np.arange(W) / s + 1
         j = t.astype(int)
         u = (t - j) ** 2 * (3 - 2 * (t - j))
-        out, all_, size = out + size * (k[j] * (1 - u) + k[j + 1] * u - .5), all_ + size, size * fall
+        out, all_, size = out + size * (k[j] * (1 - u) + k[j + 1] * u - .5), all_ + size, size / 2
     return y + rough * 2 * out / all_
 
 

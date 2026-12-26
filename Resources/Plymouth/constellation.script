@@ -1,12 +1,12 @@
 # ============================================================================
 # Constellation: the boot splash
 # ============================================================================
-# The stag, a constellation, standing in a night of its own. It is whole from the
-# first moment; a light goes through it from left to right, star after star, again
-# and again, and a small star runs along the loading bar the same way. Around it
-# the night is alive: stars twinkle, one falls now and then, and there is mist,
-# northern lights or fireflies, whatever the scene has. All that travels goes to
-# the right (rock, 2026-12-26).
+# The stag, a constellation, standing in a misty forest under the Milky Way. It is
+# whole from the first moment; a light goes through it from left to right, star
+# after star, again and again, and a small star runs along the loading bar the same
+# way. Around it the night is alive: stars twinkle, one falls now and then, mist
+# drifts between the trees and there are fireflies. All that travels goes to the
+# right (rock, 2026-12-26).
 #
 # constellation.py paints it all when the splash is built, and writes the header
 # that Modules/Boot/plymouth.nix puts in front of this file, layout.script: how
@@ -42,14 +42,13 @@ layer = []; layer_twin = []; layer_now = [];
 part = []; part_now = [];
 star = []; star_now = [];
 twinkle = []; mote = [];
-ring = []; ring_now = []; ring_pic = [];
 bar = [];
 size = 0;           # how large the painting is shown; 0 is not yet
 
-fun picture (file, scale) {
+fun picture (file) {
   loaded = Image(file + ".png");
-  if (scale == 1) return loaded;
-  return loaded.Scale(Math.Int(loaded.GetWidth() * scale + 0.5), Math.Int(loaded.GetHeight() * scale + 0.5));
+  if (size == 1) return loaded;
+  return loaded.Scale(Math.Int(loaded.GetWidth() * size + 0.5), Math.Int(loaded.GetHeight() * size + 0.5));
 }
 
 fun sprite (shown, z, opacity) {
@@ -74,35 +73,30 @@ fun build () {
   painting = Image("back.bmp");        # a BMP is copied, not blended
   if (size != 1) painting = painting.Scale(Math.Int(picture_w * size + 0.5), Math.Int(picture_h * size + 0.5));
   global.back = sprite(painting, 0, 1);
-  global.front = sprite(picture("front", size), 3, 1);
+  global.front = sprite(picture("front"), 3, 1);
   for (i = 0; i < layer_count; i++) {
-    layer[i] = sprite(picture("layer-" + i, layer_scale[i] * size), 1, layer_speed[i] > 0);
-    if (layer_speed[i]) layer_twin[i] = sprite(layer[i].GetImage(), 1, 1);
+    layer[i] = sprite(picture("layer-" + i), 1, 1);
+    layer_twin[i] = sprite(layer[i].GetImage(), 1, 1);
     layer_now[i] = -1;
   }
   for (i = 0; i < part_count; i++) {
-    part[i] = sprite(picture("part-" + i, size), 4, 0);
+    part[i] = sprite(picture("part-" + i), 4, 0);
     part_now[i] = 0;
   }
-  for (i = 1; i <= 3; i++) flare[i] = picture("flare-" + i, size);
+  for (i = 1; i <= 3; i++) flare[i] = picture("flare-" + i);
   for (i = 0; i < star_count; i++) {
     star[i] = sprite(flare[star_size[i]], 5, 0);
     star_now[i] = 0;
   }
-  for (i = 0; i < 2; i++) glimmer[i] = picture("twinkle-" + i, size);
+  for (i = 0; i < 2; i++) glimmer[i] = picture("twinkle-" + i);
   for (i = 0; i < twinkle_count; i++) twinkle[i] = sprite(glimmer[twinkle_size[i]], 2, 0);
-  global.north = sprite(picture("north", size), 5, 0);
-  global.shooting = sprite(picture("shooting", size), 2, 0);
-  glow = picture("mote", size);
+  global.north = sprite(picture("north"), 5, 0);
+  global.shooting = sprite(picture("shooting"), 2, 0);
+  glow = picture("mote");
   for (i = 0; i < mote_count; i++) mote[i] = sprite(glow, 6, 0);
-  for (i = 0; i < ring_steps; i++) ring_pic[i] = picture("ring-" + i, size);
-  for (i = 0; i < ring_count; i++) {
-    ring[i] = sprite(ring_pic[0], 2, 0);
-    ring_now[i] = -1;
-  }
-  bar.whole = picture("tail", size);
+  bar.whole = picture("tail");
   bar.tail = sprite(bar.whole, 6, 0);
-  bar.head = sprite(picture("head", size), 7, 0);
+  bar.head = sprite(picture("head"), 7, 0);
   bar.cut = -1;
 }
 
@@ -128,13 +122,13 @@ fun place () {
   corner(back, 0, 0);
   corner(front, front_x, front_y);
   for (i = 0; i < layer_count; i++) {
-    corner(layer[i], layer_x[i], layer_y[i]);
+    corner(layer[i], 0, layer_y[i]);
+    corner(layer_twin[i], 0, layer_y[i]);
     layer_now[i] = -1;
   }
   for (i = 0; i < part_count; i++) corner(part[i], part_x[i], part_y[i]);
   for (i = 0; i < star_count; i++) middle(star[i], star_x[i], star_y[i]);
   for (i = 0; i < twinkle_count; i++) middle(twinkle[i], twinkle_x[i], twinkle_y[i]);
-  for (i = 0; i < ring_count; i++) middle(ring[i], ring_x[i], ring_y[i]);
   middle(north, north_x, north_y);
   if (night) {
     night.SetImage(Image("black.png").Tile(wide, high));
@@ -157,14 +151,8 @@ fun bright (d, tail) {
   return 1 / (1 + d * (1 + d * (1 / 2 + d * (1 / 6 + d / 24))));
 }
 
-# How long ago the light was at a place: from the pass before, if this one isn't there yet.
-fun since (at) {
-  if (now - at > -ahead || t < pass) return now - at;
-  return now - at + 1;
-}
-
 fun run_light () {
-  global.now = t / pass % 1 - ahead;
+  now = t / pass % 1 - ahead;
   last = now + 1;           # when the pass before would be
   if (t < pass) last = -1;
   for (i = 0; i < part_count; i++) {
@@ -188,20 +176,9 @@ fun run_light () {
     }
   }
   # the big star between its antlers breathes, and has its turn too
-  north.SetOpacity(Math.Max(0.3 - 0.2 * Math.Cos(turn * t / 3.6), bright(since(north_at), 0.2)));
-  # and rings go out over the water from each foot as the light gets there
-  for (i = 0; i < ring_count; i++) {
-    v = Math.Int(since(ring_at[i]) / 0.8 * ring_steps);
-    if (since(ring_at[i]) < 0 || v >= ring_steps) v = -1;
-    if (v != ring_now[i]) {
-      ring_now[i] = v;
-      ring[i].SetOpacity(v >= 0);
-      if (v >= 0) {
-        ring[i].SetImage(ring_pic[v]);
-        middle(ring[i], ring_x[i], ring_y[i]);
-      }
-    }
-  }
+  d = now - north_at;
+  if (d <= -ahead) d = last - north_at;
+  north.SetOpacity(Math.Max(0.3 - 0.2 * Math.Cos(turn * t / 3.6), bright(d, 0.2)));
 }
 
 # ── the loading bar ─────────────────────────────────────────────────────────
@@ -230,18 +207,12 @@ fun run_bar () {
 
 # ── the night ───────────────────────────────────────────────────────────────
 fun run_night () {
-  for (i = 0; i < layer_count; i++) {
-    if (layer_speed[i]) {                                     # drifts to the right, two pixels at a time, with another like it behind
-      at = Math.Int(t * layer_speed[i] % picture_w * size / 2) * 2;
-      if (at != layer_now[i]) {
-        layer_now[i] = at;
-        layer[i].SetX(left + at);
-        layer_twin[i].SetX(left + at - layer[i].GetImage().GetWidth());
-        layer_twin[i].SetY(layer[i].GetY());
-      }
-    } else {                                                  # comes and goes
-      v = Math.Max(Math.Cos(turn * (t / layer_every[i] + layer_from[i])), 0);
-      layer[i].SetOpacity(v * v);
+  for (i = 0; i < layer_count; i++) {                         # to the right, two pixels at a time, with another like it behind
+    at = Math.Int(t * layer_speed[i] % picture_w * size / 2) * 2;
+    if (at != layer_now[i]) {
+      layer_now[i] = at;
+      layer[i].SetX(left + at);
+      layer_twin[i].SetX(left + at - layer[i].GetImage().GetWidth());
     }
   }
   for (i = 0; i < twinkle_count; i++) {

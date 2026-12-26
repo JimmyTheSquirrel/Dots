@@ -1,10 +1,9 @@
-"""The boot splash's pictures: python3 constellation.py SCENE NAME FONT OUT
+"""The boot splash's pictures: python3 constellation.py NAME FONT OUT
 
-Modules/Boot/plymouth.nix runs this as the splash is built. SCENE is the night the stag stands
-in: forest, moon or lake. paint.py has the brushes. OUT gets
+Modules/Boot/plymouth.nix runs this as the splash is built. paint.py has the brushes. OUT gets
     back.bmp       what is behind everything that moves (a BMP, which plymouth can simply copy)
     front.png      what is in front of it: the stag, the ground, the nearest firs, the name
-    layer-*.png    what drifts or glows between the two
+    layer-*.png    the mist that drifts between the two
     part-*.png     the light on the stag's lines, a picture for each step from left to right
     …              a star as the light gets to it, one in the sky, a firefly, and so on
     layout.script  where they all go and when, in the picture's own pixels
@@ -45,12 +44,6 @@ NORTH = MID, -566                                                     # the big 
 RIM_STARS = [(-205, -341, 2), (-150, -380, 1), (-66, -418, 1), (-52, -304, 2), (8, -281, 1), (70, -271, 1), (136, -276, 2), (189, -214, 2),
              (183, -112, 1), (157, -2, 2), (113, -106, 1), (84, -2, 1), (22, -150, 1), (-24, -86, 1), (-37, -2, 2), (-116, -126, 2),
              (-91, -50, 1), (-108, -206, 1), (-118, -270, 1), (-148, -316, 1), (-156, -359, 1)]
-# the same stag as a constellation: stars inside it, and the lines between them
-BONES = [[(-196, -338, 2), (-150, -371, 1), (-118, -384, 2), (-82, -334, 1), (-50, -293, 2), (8, -271, 1), (72, -262, 1), (134, -266, 2),
-          (178, -220, 2), (163, -148, 1), (173, -112, 1), (161, -58), (157, -5, 2)],
-         [(-196, -338), (-146, -326, 1), (-118, -384)], [(-146, -326), (-106, -272, 1), (-97, -208, 2), (-42, -168, 1), (26, -160, 1), (102, -172, 1), (178, -220)],
-         [(-50, -293), (-97, -208), (-104, -120, 2), (-90, -52, 1)], [(-42, -168), (-32, -88, 1), (-37, -5, 2)], [(102, -172), (104, -108, 1), (90, -58), (84, -5, 1)],
-         [(-118, -384), (-72, -411, 1)]]
 
 
 class Stag:
@@ -58,17 +51,14 @@ class Stag:
 
     def __init__(self, x, y, k):
         self.x, self.y, self.k = x, y, k
-        body, horns, bones = Shape(4), Shape(4), Shape(4)
+        body, horns = Shape(4), Shape(4)
         for part in (*LEGS, BODY, *EARS, TAIL):
             body.poly(self.at(curve(part, True)))
         for side in (-1, 1):
             for line, w0, w1 in ((BEAM, 18, 3), *((line, w, 2) for line, w in TINES)):
                 line = curve([(MID + side * x, y) for x, y in line])
                 horns.poly(self.at(taper(line, w0, w1)))
-                bones.line(self.at(line), 1.8)
-        for line in BONES:
-            bones.line(self.at(line), 1.8)
-        self.body, self.horns, self.bones = body.done(), horns.done(), bones.done()
+        self.body, self.horns = body.done(), horns.done()
         self.all = np.maximum(self.body, self.horns)
         b = blur(self.all, 1.5)
         self.rim = clip(4 * b * (1 - b)) ** 1.4
@@ -77,17 +67,16 @@ class Stag:
     def at(self, pts):
         return [(self.x + p[0] * self.k, self.y + p[1] * self.k, *p[2:]) for p in pts]
 
-    def stars(self, body):
-        antlers = [(MID + side * x, y, z) for side in (-1, 1) for x, y, z in ANTLER_STARS]
-        return self.at([p for p in body if len(p) > 2] + antlers)
+    def stars(self):
+        return self.at(RIM_STARS + [(MID + side * x, y, z) for side in (-1, 1) for x, y, z in ANTLER_STARS])
 
 
-def shine(img, places, soft, white, small=1.0):
+def shine(img, places, soft, white):
     """The stag's stars."""
     for x, y, z in places:
-        spot(img, x, y, small * (8 + 7 * z), soft, .6, 2.2)
-        spot(img, x, y, small * (2.2 + 1.25 * z), white, 1, .55)
-        glint(img, x, y, small * (9 + 7 * z), white, .95)
+        spot(img, x, y, 8 + 7 * z, soft, .6, 2.2)
+        spot(img, x, y, 2.2 + 1.25 * z, white, 1, .55)
+        glint(img, x, y, 9 + 7 * z, white, .95)
 
 
 def big(img, x, y, soft, warm, white, a=1.0):
@@ -125,7 +114,7 @@ def of_light(img, s, inside, far, near, soft, white):
     return np.maximum(solid, horns)
 
 
-# ── what the scenes are made of ───────────────────────────────────────────────
+# ── what the forest is made of ────────────────────────────────────────────────
 def wood(img, seed, y, rough, small, tall, step, color, mist, a, keep=lambda x: 1):
     """A forest with mist at its foot."""
     r, line, shape, x = seeded(seed), ridge(seed + 1, y, rough, 420, 6), Shape(), -40
@@ -162,14 +151,14 @@ def ground(img, seed, grass, dark, firs):
     return all_
 
 
-def mist(seed, high, color, a, cx=520, cy=70, thin=.38, n=5):
-    """A strip of mist or cloud as wide as the picture, whose right end meets its left."""
-    m = clip((cloud(seed, cx, cy, n, .55, W, high, loop=True) - thin) / (1 - thin)) ** 1.25
+def mist(seed, high, color, a, cx=520, cy=70):
+    """A strip of mist as wide as the picture, whose right end meets its left."""
+    m = clip((cloud(seed, cx, cy, 5, .55, W, high, loop=True) - .38) / .62) ** 1.25
     return m * np.sin(np.linspace(0, np.pi, high))[:, None] ** 1.5 * a, rgb(color)
 
 
-# ── the three nights ──────────────────────────────────────────────────────────
-# Each paints what is behind, says what moves in front of that, and then paints the rest on a
+# ── the night ─────────────────────────────────────────────────────────────────
+# It paints what is behind, says what moves in front of that, and then paints the rest on a
 # copy; what the copy has more of is the front.
 def forest():
     """Misty blue forest under the Milky Way, the stag made of stars, fireflies."""
@@ -194,206 +183,15 @@ def forest():
     inside = galaxy(s, "#071a33", (91, 190, 130, .35, 1.7, "#1f7fb8", .8), (92, 150, 110, .5, 2.2, "#7b5cf0", .75),
                     (118, 110, 70, .64, 3, "#ff9fd6", .5), (94, 90, 60, .7, 3, "#9ff0ff", .5))
     solid = np.maximum(solid, of_light(img, s, inside, "#2f8fc0", "#6cc4e0", soft, white))
-    places = s.stars(RIM_STARS)
+    places = s.stars()
     shine(img, places, soft, white)
     r = seeded(5)
     return dict(
-        back=back, img=img, solid=solid, stag=s, line=s.rim, places=places, bright=bright, soft=soft, white=white,
+        back=back, img=img, solid=solid, stag=s, places=places, bright=bright, soft=soft, white=white,
         north=(gold, rgb("#ffe9bd"), rgb("#fffaf0")),
-        layers=[(mist(71, 150, "#5b9aa6", .50), 0, 664, 1, 13, 0, 0), (mist(72, 120, "#6fb0ba", .42, 420, 60), 0, 728, 1, 26, 0, 0)],
+        layers=[(mist(71, 150, "#5b9aa6", .50), 664, 13), (mist(72, 120, "#6fb0ba", .42, 420, 60), 728, 26)],
         mote=(22, 2.6, rgb("#ffc766"), rgb("#fff1cf")),
         motes=[(W / 2 + (r.rand() - .5) * 1750, 812 - r.rand() ** 1.4 * 230, 70 + 80 * r.rand(), -46 * r.rand() + 12, 5 + 4 * r.rand(), r.rand(), 8 + 10 * r.rand(), .55 + .45 * r.rand()) for _ in range(26)])
-
-
-def moon():
-    """A harvest moon behind the hill, the stag dark against it with its stars inside, embers."""
-    img = sky((0, "#070512"), (.25, "#170f29"), (.45, "#33203f"), (.6, "#5e3446"), (.72, "#935547"), (.8, "#ba764c"), (1, "#ba764c"))
-    mx, my, mr = 1262, 452, 322
-    d = np.hypot(X - mx, Y - my)
-    bright = stars(img, 22, 5200, .8, lambda x, y: max(0, min(1, (600 - y) / 420)) ** .8 * (np.hypot(x - mx, y - my) > 440))
-    beyond = np.exp(-clip(d - mr, 9999) / 190) * .46 + np.exp(-clip(d - mr, 9999) / 34) * .34
-    light(img, rgb("#ff9446"), beyond * (d > mr - 2))
-    seas = clip((cloud(301, 250, 220, 4, .5) - .5) * 2.6) * clip(1.25 - (d / mr) ** 3)
-    face = np.array([1.0, .80, .52]) * (1 - np.array([.02, .10, .20]) * (d / mr)[..., None] ** 2.6)          # warmer, not greener, to the edge
-    face = face * (1 - np.array([.13, .20, .27]) * seas[..., None]) * (1 - np.array([.05, .16, .26]) * clip((Y - my + 60) / mr)[..., None])
-    face = face * (1 + .05 * (cloud(302, 46, 46, 4, .6) - .5))[..., None]
-    lay_in(img, clip(face), clip(mr - d + .5))
-    wood(img, 131, 738, 50, 40, 90, 15, "#83493f", "#c98054", .5)
-    wood(img, 141, 760, 70, 70, 165, 24, "#4f2b34", "#965545", .5, aside(60, 420))
-    wood(img, 151, 800, 70, 130, 300, 44, "#271623", "#573138", .5, aside(260, 380))
-    back = img.copy()
-
-    soft, white = rgb("#ffcf8a"), rgb("#fff6e4")
-    solid = ground(img, 161, "#0e0912", "#040207", "#08050c")
-    s = Stag(1322, 792, .92)
-    light(img, rgb("#ffb765"), clip(blur(s.all, 9) * (1 - s.all) * .5))
-    lay(img, rgb("#0d0813"), s.all)
-    light(img, rgb("#7a4a6a"), s.all * (.05 + .35 * cloud(191, 130, 90, 6, .6)) * .5)
-    light(img, rgb("#ffbe73"), s.rim * s.all * .6)
-    light(img, soft, clip(blur(s.bones, 5) * 1.7) * s.all)
-    light(img, white, s.bones * .85)
-    places = s.stars([p for line in BONES for p in line])
-    shine(img, places, soft, white, .85)
-    r = seeded(6)
-    return dict(
-        back=back, img=img, solid=np.maximum(solid, s.all), stag=s, line=s.bones, places=places, bright=bright, soft=soft, white=white,
-        north=(rgb("#fff0cc"), rgb("#fff0cc"), white),
-        layers=[(mist(303, 90, "#3b2036", .62, 760, 34, .42), 0, 286, 1, 9, 0, 0), (mist(304, 100, "#4a2638", .66, 900, 36, .40), 0, 520, 1, 15, 0, 0),
-                (mist(305, 130, "#c4805a", .40), 0, 690, 1, 24, 0, 0)],
-        mote=(18, 2.1, rgb("#ff8f3c"), rgb("#ffe2b0")),
-        motes=[(W / 2 + (r.rand() - .5) * 1750, 850 - r.rand() * 90, 90 + 110 * r.rand(), -170 - 240 * r.rand(), 5 + 5 * r.rand(), r.rand(), 6 + 12 * r.rand(), .5 + .5 * r.rand()) for _ in range(30)])
-
-
-def lay_in(img, other, a):
-    """Another picture, a of it."""
-    img *= 1 - a[..., None]
-    img += other * a[..., None]
-
-
-def curtain(seed, play, y0, y1, fold, loop, wave, high, x0=-300, x1=W + 300, fine=1.0, b=4):
-    """Northern lights: a ribbon that winds towards us and away again, with a ray going up from every bit of it. How
-    bright it is, and its colour, everywhere. play is which of its rays are lit; the ribbon stays where it is."""
-    n = 14000
-    p, q, u = seeded(seed).rand(14) * 2 * np.pi, seeded(seed + 1000 + play).rand(14) * 2 * np.pi, np.linspace(0, 1, n)
-    sway = lambda f, a: np.sin(2 * np.pi * f * u + a)
-    near = .62 * sway(2.6, p[0] + np.pi / 2) + .3 * sway(6.7, p[1] + np.pi / 2) + .08 * sway(15, p[2] + np.pi / 2)
-    x = (x0 + (x1 - x0) * u + fold * (sway(2.6, p[0]) + .42 * sway(6.7, p[1]) + .13 * sway(15, p[2]))) / b
-    y = y0 + (y1 - y0) * u + wave * (sway(1.1, p[3]) + .35 * sway(3.1, p[4])) + loop * near
-    lit = np.clip(.62 + .42 * sway(1.7, q[6]) + .3 * sway(4.3, q[7]), .05, 1.4) * np.clip(np.minimum(u, 1 - u) * 9, 0, 1) * (1 + .35 * near)
-    lit *= np.clip(.66 + .42 * sway(53 * fine, q[8]) * sway(19 * fine, q[9]) + .26 * sway(117 * fine, q[10]) + .16 * sway(211 * fine, q[12]), .12, 1.5)
-    tall = high * (1 + .4 * near) * np.clip(.85 + .3 * sway(5.1, q[11]) + .22 * sway(37 * fine, q[2]) + .12 * sway(90 * fine, q[13]), .35, 1.6)
-    much, far = np.zeros((2, W // b, H // b))
-    ok = np.flatnonzero((x >= 0) & (x < W // b - 1))
-    ok = ok[np.argsort(x[ok].astype(int), kind="stable")]             # column by column
-    at, first = np.unique(x[ok].astype(int), return_index=True)
-    part, tall = (x[ok] % 1)[:, None], tall[ok][:, None]
-    up = clip(y[ok][:, None] - np.arange(H // b)[None, :] * b, 9999)
-    ray = (1 - np.exp(-up / 9)) * (.66 * np.exp(-up / (tall * .3)) + .34 * np.exp(-up / tall)) * lit[ok][:, None]
-    for step, share in ((0, 1 - part), (1, part)):
-        much[at + step] += np.add.reduceat(ray * share, first)
-        far[at + step] += np.add.reduceat(ray * share * clip(up / high / 1.5, 1.4), first)
-    far = grow((far / np.maximum(much, 1e-6)).T, W, H)[..., None]
-    green, blue, violet = rgb("#7dffb4"), rgb("#2fbfc9"), rgb("#9a62ff")
-    color = np.where(far < .45, green + (blue - green) * clip(far / .45), blue + (violet - blue) * clip((far - .45) / .5))
-    return clip(grow(much.T * (x1 - x0) / n / b, W, H), 9), color
-
-
-def peak(img, r, x, foot, high, left, right, colors, cap):
-    """A mountain: a lit side and one in shade, snow on both, and the line between them zigzagging down. Where it is."""
-    top = x, foot - high
-
-    def edge(to, n=16):
-        out = [top]
-        for t in (i / n for i in range(1, n)):
-            k = high * .075 * (1 - .5 * t)
-            out.append((top[0] + (to[0] - top[0]) * t + (r.rand() - .5) * k, top[1] + (to[1] - top[1]) * t + (r.rand() - .5) * k))
-        return out + [to]
-
-    def snow(side, deep):
-        low = foot - high * (1 - deep)
-        a, b = ([p for p in line if p[1] < low] for line in (side, crest))
-        n = 13
-        rag = [(a[-1][0] + (b[-1][0] - a[-1][0]) * i / n, low + (high * .12 * r.rand() ** 1.5 + high * .02 if i % 2 else -high * .05 * r.rand())) for i in range(1, n)]
-        return a + rag + b[::-1]
-
-    one, other = edge((x - left, foot + 30)), edge((x + right, foot + 30))
-    crest = [top] + [(x + (right * .22 - left * .05) * t + (1 if i % 2 else -1) * high * .055 * (.4 + t) * (.6 + .8 * r.rand()), foot - high * (1 - t * 1.1)) for i, t in ((i, i / 11) for i in range(1, 12))]
-    all_ = np.zeros((H, W), np.float32)
-    for pts, color in zip((one + crest[::-1], other + crest[::-1], snow(one, cap), snow(other, cap * .86)), colors):
-        shape = Shape(2)
-        shape.poly(pts)
-        a = shape.done()
-        lay(img, rgb(color), a)
-        all_ = np.maximum(all_, a)
-    return all_
-
-
-SHORE, HOOF = 640, 726
-
-
-def lake():
-    """Northern lights over mountains and a still lake, and the stag standing on the water."""
-    img = sky((0, "#02030a"), (.25, "#060f22"), (.45, "#0b2036"), (.6, "#123549"), (1, "#123549"))
-    bright = stars(img, 23, 8000, .8, lambda x, y: max(0, min(1, (640 - y) / 380)) ** .7)
-    sheets = (421, 455, 290, 190, 70, 56, 270), (439, 540, 520, 120, 26, 20, 110)
-
-    def glow(play, a, small):
-        """The lights as a colour and how much of it."""
-        color, much = np.zeros((H, W, 3), np.float32), np.zeros((H, W), np.float32)
-        for (seed, *rest), k in zip(sheets, (a, a * small)):
-            m, c = curtain(seed, play, *rest)
-            m = (1 - np.exp(-m * k)).astype(np.float32)
-            for m, c in ((m, c), (blur(m, 40) * .26, rgb("#7dffb4")), (blur(m, 110) * .25, rgb("#2fbfc9"))):
-                all_ = 1 - (1 - much) * (1 - m)
-                color, much = (color * (much * (1 - m))[..., None] + c * m[..., None]) / np.maximum(all_, 1e-4)[..., None], all_
-        return color, much
-
-    lay_in(img, *glow(0, 1.5, .55))
-    back = img.copy()
-    r, solid = seeded(77), np.zeros((H, W), np.float32)
-    far, near = ("#1c4657", "#123140", "#8fc3cc", "#3f7482"), ("#143847", "#0b2230", "#79b0bb", "#2f6170")
-    for x, h, a, b in ((-60, 250, 330, 330), (330, 205, 280, 300), (690, 150, 240, 260), (1890, 165, 260, 250), (2240, 235, 310, 300), (2600, 270, 330, 300), (1010, 86, 190, 210), (1600, 98, 200, 200)):
-        solid = np.maximum(solid, peak(img, r, x, SHORE, h, a, b, far, .44))
-    lay(img, rgb("#2c7f86"), clip((Y - SHORE + 150) / 150) * .42)
-    for x, h, a, b in ((120, 170, 250, 270), (520, 118, 220, 230), (2060, 130, 230, 240), (2430, 175, 260, 260), (860, 62, 170, 170), (1760, 70, 170, 180)):
-        solid = np.maximum(solid, peak(img, r, x, SHORE, h, a, b, near, .36))
-    lay(img, rgb("#2c7f86"), clip((Y - SHORE + 70) / 70) * .4)
-    r, trees, line, x = seeded(521), Shape(), ridge(522, SHORE - 5, 6, 300, 6), -40
-    while x < W + 40:
-        side = min(1, max(0, (abs(x - W / 2) - 60) / 760))
-        fir(trees, r, x, line[min(W - 1, max(0, int(x)))] + 6, 20 + 34 * r.rand() + 120 * side * r.rand(), .21)
-        x += 13 * (.5 + r.rand())
-    trees = np.maximum(trees.done(), under(line))
-    lay(img, rgb("#04111a"), trees)
-    solid = np.maximum(solid, trees)
-
-    # the lake: all of it upside down and darker, pulled sideways by the ripples
-    def mirror(pic, from_, squash, seed, near_, far_, cx):
-        n = H - from_
-        row = np.arange(n)
-        pull = (cloud(seed, cx, 6.5, 4, .6, W, n) - .5) * (near_ + far_ * row / n)[:, None] * 2
-        pic = pic[np.maximum(0, from_ - 1 - (row * squash).astype(int))[:, None], np.clip(np.arange(W)[None, :] + pull.astype(int), 0, W - 1)]
-        return np.dstack([blur(pic[..., i], 1.6) for i in range(3)]), row / n
-
-    pic, deep = mirror(img, SHORE, 1.32, 601, 2, 22, 360)
-    k = (.74 - .46 * deep ** .8)[:, None, None]
-    water = (pic * k + rgb("#03101a") * (1 - k) * .5).astype(np.float32)
-    light(water, rgb("#8ff0dc"), clip((cloud(602, 300, 4, 4, .6, W, H - SHORE) - .62) * 3) * np.exp(-np.arange(H - SHORE) / 120)[:, None] * .2)
-    img[SHORE:] = water
-    light(img, rgb("#9ff2e2"), np.exp(-((Y - SHORE) / 2.6) ** 2) * .2)
-
-    # the stag: northern lights in its shape, in the water first
-    soft, white = rgb("#9ff5dd"), rgb("#f3fffb")
-    s = Stag(1318, HOOF, .86)
-    inside = galaxy(s, "#051d30", (741, 190, 130, .34, 1.8, "#12a98c", .8), (742, 150, 110, .5, 2.2, "#4a6cff", .7),
-                    (743, 120, 80, .62, 2.8, "#a45cff", .6), (744, 90, 60, .68, 3, "#a8ffdc", .5))
-    places = s.stars(RIM_STARS)
-    north = rgb("#c9fff0"), rgb("#c9fff0"), white
-    alone = np.zeros_like(img)
-    of_light(alone, s, inside, "#2fd6b0", "#6ff0d0", soft, white)
-    shine(alone, places, soft, white)
-    pic, deep = mirror(alone, HOOF, 1.05, 603, 2, 34, 240)
-    img[HOOF:] = 1 - (1 - img[HOOF:]) * (1 - pic * (clip(1 - deep * (H - HOOF) / 235) ** 1.1 * .62)[:, None, None])
-    lay(img, rgb("#02070c"), clip((Y - 820) / 170) * .66)
-    back[SHORE + 4:] = img[SHORE + 4:]                                # nothing moves behind the water
-    solid[SHORE + 4:] = 0
-    solid = np.maximum(solid, of_light(img, s, inside, "#2fd6b0", "#6ff0d0", soft, white))
-    shine(img, places, soft, white)
-    r = seeded(8)
-    layers, plays = [], [glow(play, 2.2, .7) for play in (1, 2, 3)]
-    for i, x in enumerate(range(180, W, 365)):                        # rays that light up, here and there along them
-        c, m = plays[i % 3]
-        m = clip(m * np.cos(clip(abs(X - x) / 200) * np.pi / 2) ** 2 * 1.1 - .08)
-        ys, xs = edges(m[:SHORE - 40])
-        y0, x0 = ys.start // 4 * 4, xs.start // 4 * 4
-        small = np.uint8(np.dstack([c, m])[y0:ys.stop, x0:xs.stop] * 255 + .5)
-        small = np.asarray(Image.fromarray(small, "RGBA").resize((small.shape[1] // 4, small.shape[0] // 4), Image.BOX), np.float32) / 255
-        layers.append((np.pad(small, ((1, 1), (1, 1), (0, 0)), mode="edge"), x0 - 4, y0 - 4, 4, 0, 4.2 + 2.6 * r.rand(), r.rand()))
-    return dict(
-        back=back, img=img, solid=solid, stag=s, line=s.rim, places=places, bright=bright, soft=soft, white=white, north=north,
-        layers=layers, mote=(17, 2, rgb("#7dffcf"), rgb("#f0fff9")),
-        motes=[(1290 + (r.rand() - .5) * 1100, 770 - r.rand() * 60, 50 + 60 * r.rand(), -90 - 170 * r.rand(), 5 + 4 * r.rand(), r.rand(), 5 + 9 * r.rand(), .4 + .5 * r.rand()) for _ in range(22)],
-        rings=[s.at([p])[0] for p in ((-37, 0), (84, -4), (157, 0))])
 
 
 # ── cutting it up ─────────────────────────────────────────────────────────────
@@ -444,8 +242,8 @@ def edges(a):
     return slice(ys[0], ys[-1] + 1), slice(xs[0], xs[-1] + 1)
 
 
-def main(scene, name, font, folder):
-    out, t = Out(folder), {"forest": forest, "moon": moon, "lake": lake}[scene]()
+def main(name, font, folder):
+    out, t = Out(folder), forest()
     s, soft, white, img = t["stag"], t["soft"], t["white"], t["img"]
 
     # the light: when it gets to a place, half by where that is and half by how many stars have had
@@ -475,14 +273,14 @@ def main(scene, name, font, folder):
     out.picture("front", front[ys, xs])
     out.value(picture_w=W, picture_h=H, front_x=xs.start, front_y=ys.start, bar_x=x, bar_y=BAR_Y, bar_w=BAR_W)
 
-    # what is between them: where, how much larger, how fast it drifts, or how long it takes to come and go, and where in that it starts
+    # the mist between them: how far down, and how fast it drifts
     for i, (pic, *_) in enumerate(t["layers"]):
-        out.light(f"layer-{i}", *pic) if isinstance(pic, tuple) else out.picture(f"layer-{i}", pic)
-    out.table("layer", "x y scale speed every from", [rest for _, *rest in t["layers"]])
+        out.light(f"layer-{i}", *pic)
+    out.table("layer", "y speed", [rest for _, *rest in t["layers"]])
 
     # the light along the lines, then the stars
     u, rows = when(X, Y), []
-    much = 1 - (1 - clip(t["line"] * 1.1)) * (1 - clip(blur(t["line"], 5) * 1.1))
+    much = 1 - (1 - clip(s.rim * 1.1)) * (1 - clip(blur(s.rim, 5) * 1.1))
     for i in range(STEPS):
         here = much * clip(1 - abs(u * (STEPS - 1) - i))
         high = np.flatnonzero((here > 1.5 / 255).any(1))
@@ -529,26 +327,13 @@ def main(scene, name, font, folder):
     out.light("shooting", pic, soft, white)
     out.table("shot", "x y", [(1500, 30), (40, 40), (1560, 110), (0, 150)])
 
-    # fireflies, embers
+    # the fireflies
     r, core, *colors = t["mote"]
     pic = dark(2 * r + 1, 2 * r + 1)
     spot(pic, r, r, r, 1, .6, 2.4)
     spot(pic, r, r, core, 1, .95, .7)
     out.light("mote", pic, *colors)
     out.table("mote", "x y dx dy life from sway most", t["motes"])
-
-    # rings on the water, from where it stands
-    n = 14 if "rings" in t else 0
-    for i in range(n):
-        k = (i + .5) / n
-        rx = 8 + 112 * k ** .8
-        ry = rx * .2
-        yy, xx = np.mgrid[-int(ry + 6):int(ry + 6) + 1, -int(rx + 6):int(rx + 6) + 1]
-        d = np.hypot(xx / rx, yy / ry)
-        steep = np.hypot(xx / rx ** 2, yy / ry ** 2) / np.maximum(d, 1e-3)      # so that the line is as wide all the way round
-        out.light(f"ring-{i}", np.exp(-((d - 1) / np.maximum(steep, 1e-4) / 1.3) ** 2) * (1 - k) ** 1.3 * .8, soft)
-    out.value(ring_steps=n)
-    out.table("ring", "x y at", [(round(x), round(y) + 2, float(when(x, y))) for x, y in t.get("rings", [])])
 
     # the loading bar's light: a small star and the tail behind it
     out.light("tail", np.repeat(np.linspace(0, 1, 170)[None] ** 2, 2, 0), soft, white)

@@ -3,13 +3,14 @@
     cfg = config.my.plymouth;
 
     # ── the constellation ─────────────────────────────────────────────────────
-    # A stag, as a constellation, in a night of its own: the host's name in
-    # Anurati underneath, and a loading bar under that. A light goes through the
-    # stag from star to star, left to right, and a small star runs along the bar
-    # the same way. There are three nights, my.plymouth.scene. (rock, 2026-12-26.
-    # The one before was the rebuild panel's drawing on plain black, "super
-    # basic", with a bar that went right to left; before that, seven stars, which
-    # the GRUB menu still has: ./_constellation.nix.)
+    # A stag, as a constellation, in a misty forest under the Milky Way: the
+    # host's name in Anurati underneath, and a loading bar under that. A light
+    # goes through the stag from star to star, left to right, and a small star
+    # runs along the bar the same way. (rock, 2026-12-26, out of three nights; the
+    # other two are in git at a7c494d. The one before was the rebuild panel's
+    # drawing on plain black, "super basic", with a bar that went right to left;
+    # before that, seven stars, which the GRUB menu still has:
+    # ./_constellation.nix.)
     #
     # None of it is a picture in the repo: Resources/Plymouth/constellation.py
     # paints it all as the theme is built, about a quarter of a minute, and writes
@@ -20,7 +21,7 @@
       d=$out/share/plymouth/themes/constellation
       mkdir -p $d
 
-      python3 -B ${../../Resources/Plymouth}/constellation.py ${cfg.scene} \
+      python3 -B ${../../Resources/Plymouth}/constellation.py \
         ${lib.escapeShellArg (lib.toUpper hostName)} ${../../Resources/Fonts/Anurati-Regular.otf} $d
 
       cat $d/layout.script ${../../Resources/Plymouth}/constellation.script > $d/constellation.script
@@ -29,7 +30,7 @@
       cat > $d/constellation.plymouth <<EOF
       [Plymouth Theme]
       Name=Constellation
-      Description=A stag made of stars, in a night of its own
+      Description=A stag made of stars, in a misty forest
       ModuleName=script
 
       [script]
@@ -169,22 +170,11 @@
         defaultText = lib.literalExpression ''if config.my.plymouth.picture == null then "spinner" else "picture"'';
         description = ''
           The boot splash. "spinner" is Plymouth's own. "constellation" is a
-          stag made of stars in a painted night, my.plymouth.scene, a light
-          going through it, with the host's name and a loading bar underneath
+          stag made of stars in a misty forest at night, a light going through
+          it, with the host's name and a loading bar underneath
           (Resources/Plymouth/constellation.script).
           "picture" is my.plymouth.picture filling every screen with three
           dots breathing under it, and is the default once a picture is set.
-        '';
-      };
-
-      scene = lib.mkOption {
-        type = lib.types.enum [ "lake" "moon" "forest" ];
-        default = "lake";
-        description = ''
-          The night the stag stands in, for theme "constellation". "lake": on
-          the water of a mountain lake, under northern lights. "moon": dark, in
-          front of a big orange moon. "forest": in misty firs, under the Milky
-          Way.
         '';
       };
 

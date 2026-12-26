@@ -86,11 +86,10 @@
         my.sddm.theme = "rainglass";
         # The boot: a menu with seven joined stars large in a sky of small ones
         # (rock, 2026-12-25), then the splash: Sisyphus's stag as a constellation,
-        # in a painted night (rock, 2026-12-26). The menus before it are one word
+        # in a misty forest (rock, 2026-12-26). The menus before it are one word
         # away: my.grub.theme = "contents" (the same column with no stars) or
         # "rainglass" (a frame of the rain).
         my.plymouth.theme = "constellation";
-        my.plymouth.scene = "lake"; # or "moon", or "forest"
         my.grub.theme = "constellation";
 
         my.rainglass.greeter = {

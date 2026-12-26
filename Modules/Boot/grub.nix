@@ -139,7 +139,7 @@
         name in Anurati over the entries in Orbitron; it has no picture.
         "constellation" is that column beside seven joined stars, large in a
         sky of small ones. (The boot splash had the same seven until it became
-        a stag in a painted night, my.plymouth.theme.)
+        a stag in a misty forest, my.plymouth.theme.)
       '';
     };
 
