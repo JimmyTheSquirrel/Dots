@@ -68,7 +68,7 @@ exact nixpkgs commit because the Bun dependency is a fixed-output derivation
 whose hash is sensitive to version drift. Overriding it changes the bun version
 and breaks the FOD hash.
 
-Millennium is currently **3.5.0** (bumped 2026-09-27 from 3.4.0-beta.7). It
+Millennium is currently **3.6.3** (3.5.0 on 2026-09-27). It
 patches the live Steam client, so if it breaks Steam, roll back the generation.
 
 ### ⚠️ Millennium goes stale silently — and Steam updates break it
@@ -581,6 +581,28 @@ ls -l ~/.local/share/Steam/ubuntu12_32/libXtst.so.6     # must be a store symlin
 A missing `libXtst.so.6` means Millennium's `extraProfile` never ran, which means
 the wrong Steam launched. Anything else you add to `programs.steam.package` in
 future is subject to the same trap.
+
+## Notifications: Steam's pop-ups go to noctalia
+
+Steam's desktop pop-ups (a friend online or playing, a message, a controller) arrive as
+ordinary noctalia notifications, with the picture, and Steam's own windows stay hidden
+(2026-12-26, rock: they were *"popping up randomly on my screen"*). Steam has no setting for
+this and a niri rule can't match those windows, so it is a second small Millennium plugin,
+**`steam-notifications`**: `Resources/Steam-Notifications/`, installed and enabled by
+`Modules/Gaming/steam.nix` wherever Millennium is on (Sisyphus; Elektra has it off).
+
+- `main.lua` patches the one line of Steam's UI that shows each pop-up, so ours is asked
+  first; `index.js` reads the text and picture out of the hidden window; `main.lua` runs
+  `notify-send` by store path (Steam's container has none, but it does see `/nix`).
+- **Steam's own pop-up still appears** when the plugin isn't loaded, `notify-send` fails, or
+  there is nothing to read. Pop-ups inside a game's overlay are left alone.
+- Clicking the notification does not open the chat or game. Steam's sound isn't played.
+- They carry the app name `Steam`, so `[notification.filter.<name>]` with `match = "steam"`
+  can quieten them in noctalia, or keep them out of its history.
+- ⚠️ **If Steam's own pop-ups come back after a Steam update**, the patched line has changed:
+  Millennium's log says `find pattern had no match` for `steam-notifications`. Compare the
+  pattern with upstream's, `Nykorin/millennium-steam-toast-notify` (MIT), which this follows.
+- Pictures are kept in `~/.cache/steam-notifications/`, one per address; safe to delete.
 
 ## Steam account / Friends state — NOT managed by Nix
 

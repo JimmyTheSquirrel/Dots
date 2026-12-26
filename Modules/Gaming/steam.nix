@@ -258,6 +258,35 @@ let
     install -m 0644 ${index}    "$out/.millennium/Dist/index.js"
   '';
 
+  # ============================================================
+  # STEAM NOTIFICATIONS PLUGIN
+  # ============================================================
+  # Steam's desktop pop-ups (a friend online, a message, a controller) go to
+  # noctalia as ordinary notifications instead of Steam's own windows. Steam has
+  # no setting for this and a niri rule can't reach those windows, so a second
+  # small plugin takes each one just before Steam shows it. The files say how:
+  # Resources/Steam-Notifications/, and Claude/steam.md -> Notifications.
+  notifyPluginName = "steam-notifications";
+
+  mkNotifyPlugin = pkgs:
+  let
+    src = ../../Resources/Steam-Notifications;
+    manifest = pkgs.writeText "plugin.json" (builtins.toJSON {
+      name = notifyPluginName;
+      common_name = "Steam Notifications";
+      description = "Sends Steam's desktop pop-ups to the desktop's own notifications. Managed by Modules/Gaming/steam.nix.";
+      useBackend = true;
+      backendType = "lua";
+    });
+  in pkgs.runCommand "millennium-${notifyPluginName}" { } ''
+    mkdir -p "$out/.millennium/Dist" "$out/backend"
+    install -m 0644 ${manifest}     "$out/plugin.json"
+    install -m 0644 ${src}/index.js "$out/.millennium/Dist/index.js"
+    install -m 0644 ${src}/LICENSE  "$out/LICENSE"
+    substitute ${src}/main.lua "$out/backend/main.lua" \
+      --replace-fail '@notifySend@' '${pkgs.libnotify}/bin/notify-send'
+  '';
+
   # Fallback for hosts with no skwd, and for first boot. Same ramp shape,
   # rendered from the Material You palette of #80d5d3.
   fallbackAccent = {
@@ -593,8 +622,11 @@ in {
       quickCssSeedMarker = "${config.xdg.configHome}/millennium/.quick.css.seed";
       # Plugins live under XDG_DATA_HOME, unlike themes (Steam dir) and config
       # (XDG_CONFIG_HOME). Three different roots — see Claude/steam.md.
-      pluginDir = "${config.xdg.dataHome}/millennium/plugins/${pluginName}";
-      watcherPlugin = mkQuickCssWatcherPlugin pkgs;
+      pluginsRoot = "${config.xdg.dataHome}/millennium/plugins";
+      plugins = {
+        ${pluginName} = mkQuickCssWatcherPlugin pkgs;
+        ${notifyPluginName} = mkNotifyPlugin pkgs;
+      };
 
       quickCssSeed = pkgs.writeText "millennium-quick.css" (mkQuickCss fallbackAccent);
 
@@ -628,6 +660,7 @@ in {
           fi
         '';
       installTheme = name: src: installDir "${themesRoot}/${name}" src;
+      installPlugin = name: src: installDir "${pluginsRoot}/${name}" src;
     in {
       # Skipped entirely when Millennium is off — it installs themes into
       # ~/.steam/.../millennium/themes and patches Millennium's own settings JSON,
@@ -646,8 +679,9 @@ in {
         fi
         run install -m 0644 ${quickCssSeed} "${quickCssSeedMarker}"
 
-        # Quick CSS watcher plugin — see the long comment in this module.
-        ${installDir pluginDir watcherPlugin}
+        # The Quick CSS watcher and the notifications plugin — see the long
+        # comments in this module.
+        ${lib.concatStrings (lib.mapAttrsToList installPlugin plugins)}
         ${lib.concatStrings (lib.mapAttrsToList installTheme themes)}
         # Millennium fills in every other key from its own defaults on first
         # start, so a partial config here is safe.
@@ -663,17 +697,18 @@ in {
         # INTO the file), so this write is guarded by hand — the same DRY_RUN
         # idiom Home Manager's own modules use.
         if [[ -v DRY_RUN ]]; then
-          echo "would patch ${configFile}: activeTheme, forced conditions, ${pluginName}"
+          echo "would patch ${configFile}: activeTheme, forced conditions, ${toString (lib.attrNames plugins)}"
         else
           [ -f "${configFile}" ] || echo '{}' > "${configFile}"
-          ${pkgs.jq}/bin/jq --argjson forced ${lib.escapeShellArg (builtins.toJSON conditionsForced)} '
+          ${pkgs.jq}/bin/jq --argjson forced ${lib.escapeShellArg (builtins.toJSON conditionsForced)} \
+            --argjson plugins ${lib.escapeShellArg (builtins.toJSON (lib.attrNames plugins))} '
             .themes = (.themes // {}) |
             .themes.activeTheme = "${activeTheme}" |
             .themes.conditions = (.themes.conditions // {}) |
             reduce ($forced | keys[]) as $t (.;
               .themes.conditions[$t] = ((.themes.conditions[$t] // {}) + $forced[$t])) |
             .plugins = (.plugins // {}) |
-            .plugins.enabledPlugins = (((.plugins.enabledPlugins // []) + ["${pluginName}"]) | unique)
+            .plugins.enabledPlugins = (((.plugins.enabledPlugins // []) + $plugins) | unique)
           ' "${configFile}" > "${configFile}.tmp" && mv "${configFile}.tmp" "${configFile}"
         fi
       '');
