@@ -427,8 +427,6 @@ in {
           hicolor-icon-theme
           xdg-utils
           wl-clipboard
-          grim
-          slurp
           # rescue
           gparted
           ntfs3g

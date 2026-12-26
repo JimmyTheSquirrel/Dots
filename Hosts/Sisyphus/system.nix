@@ -92,6 +92,19 @@
         my.plymouth.theme = "constellation";
         my.grub.theme = "constellation";
 
+        # Mod+H: noctalia's clipboard as a small popup (Claude/noctalia.md).
+        my.noctalia.clipboardPopup = true;
+
+        # Notifications with no empty space (rock): tighter cards, no grey
+        # outline, narrower, and no line at the bottom naming the app, as the
+        # icon already says whose it is.
+        my.noctalia.compactNotifications = true;
+        my.noctalia.lockedSettingsExtra = {
+          notification = { show_app_name = false; border = false; width = 320; };
+          # So the file's name fits on one line there.
+          shell.screenshot.append_mode_suffix = false;
+        };
+
         my.rainglass.greeter = {
           enable = true;
           # DP-2 is the primary, so the greeter shows what is on that one on

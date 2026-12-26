@@ -40,6 +40,17 @@ let
       description = "Command the session menu's Lock runs; null keeps noctalia's lock screen.";
     };
 
+    # noctalia's clipboard panel redrawn as a small popup: one line per clip, 1-9
+    # to paste. A patch, because no setting changes that panel's layout; the
+    # package is compiled here anyway (no cache has it), so it adds no build.
+    # Claude/noctalia.md -> Clipboard history.
+    options.my.noctalia.clipboardPopup = lib.mkEnableOption "the clipboard panel as a small popup";
+
+    # Notification pop-ups without the empty space: less padding, a smaller icon,
+    # a preview picture from edge to edge, plain buttons. A patch for the same
+    # reason. Claude/noctalia.md -> Notifications.
+    options.my.noctalia.compactNotifications = lib.mkEnableOption "tighter notification pop-ups";
+
     options.my.noctalia.lockedSettingsExtra = lib.mkOption {
       type = lib.types.attrsOf lib.types.anything;
       default = { };
@@ -365,12 +376,21 @@ in {
           f.write(tomlkit.dumps(live))
       os.replace(tmp_path, live_path)
     '';
+
+    ownPatches =
+      lib.optional config.my.noctalia.clipboardPopup ../../Resources/Noctalia-Patches/clipboard-popup.patch
+      ++ lib.optional config.my.noctalia.compactNotifications ../../Resources/Noctalia-Patches/compact-notifications.patch;
   in {
     imports = [ inputs.noctalia.nixosModules.default noctaliaOptions ];
 
     programs.noctalia = {
       enable = true;
       recommendedServices.enable = true;
+      package = lib.mkIf (ownPatches != [ ]) (
+        inputs.noctalia.packages.${pkgs.stdenv.hostPlatform.system}.default.overrideAttrs (old: {
+          patches = (old.patches or [ ]) ++ ownPatches;
+        })
+      );
     };
 
     # ── Audio visualizer source: Spotify only ─────────────────────────────────
