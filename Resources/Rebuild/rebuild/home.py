@@ -369,7 +369,9 @@ class HomeScreen(Screen):
         self.gsel = 1
         self.looks: dict[str, D.State] = {}
         self.looked: dict[str, float] = {}
-        self.waiting: dict[str, list | None] = {}
+        self.waiting: dict[str, list | None] = {}         # the commits since it was last switched
+        self.verdicts: dict[str, D.Verdict] = {}          # …and whether it needs anything
+        self.asking = ""                                  # the machine Nix is working out
         self.kept: dict[str, D.Kept | None] = {}
         self.gens: dict[str, list[D.Generation]] = {}
         self.ctl: dict = {}
@@ -437,12 +439,14 @@ class HomeScreen(Screen):
             if st.ok or h.name not in self.looks:
                 self.looks[h.name] = st
             self.looked[h.name] = now
+        key = await D.tree_key(self.app.repo)
         for h in H.HOSTS:
             if h.mode == "stick":
                 continue
-            st = self.looks.get(h.name)
+            st = self.looks.get(h.name) or D.State()
             self.kept[h.name] = D.load_kept(h.name)
-            self.waiting[h.name] = await D.waiting(self.app.repo, h, st.current) if st and st.current else None
+            self.waiting[h.name] = await D.waiting(self.app.repo, h, st)
+            self.verdicts[h.name] = D.verdict(h, st, key)
         self.ctl = await C.status()
         try:
             du = shutil.disk_usage("/nix/store")
@@ -451,6 +455,29 @@ class HomeScreen(Screen):
             self.disk = None
         self.query_one(Logo).raining = bool((self.ctl.get("rain") or {}).get("raining"))
         self.redraw()
+        if not self.asking and not self.flow:
+            self.work_out()
+
+    @work(group="home-needs")
+    async def work_out(self) -> None:
+        """Whatever the look couldn't say needs a rebuild or not, one machine at
+        a time. The answer is kept until the repo changes (deploy.check)."""
+        for h in H.HOSTS:
+            if self.need(h.name) != "checking" or self.asking:
+                continue
+            self.asking = h.name
+            try:
+                await D.check(self.app.repo, h)
+            finally:
+                self.asking = ""
+            st = self.looks.get(h.name) or D.State()
+            self.verdicts[h.name] = D.verdict(h, st, await D.tree_key(self.app.repo))
+            self.redraw()
+
+    def need(self, name: str) -> str:
+        """rebuild · reboot · fine · checking · unsure · "" (deploy.Verdict)."""
+        v = self.verdicts.get(name)
+        return v.needs if v else ""
 
     # the frame ────────────────────────────────────────────────────────────────
     def tick(self) -> None:
@@ -515,33 +542,41 @@ class HomeScreen(Screen):
                 return (Text.assemble(("✘ ", RED), (f.title + ".", f"bold {FG}")),
                         Text("Nothing changed on any machine." if not f.act else
                              "The build is kept; nothing it would change has changed.", DIM))
-        waiting = [(h, self.waiting.get(h.name)) for h in H.HOSTS if self.waiting.get(h.name)]
+        need = {w: [h.name for h in H.HOSTS if self.need(h.name) == w] for w in ("rebuild", "reboot", "checking", "unsure")}
         kept = [n for n, k in self.kept.items() if k]
-        unknown = [h.name for h in H.HOSTS if h.mode != "stick" and h.name in self.looks
-                   and self.looks[h.name].ok and self.waiting.get(h.name) is None]
-        stale = [n for n, st in self.looks.items() if st.kernel_stale]
-        if waiting:
-            h, w = waiting[0]
-            first = Text.assemble(("▲ ", ORANGE), (f"{h.name} has {len(w)} commit{'s' if len(w) > 1 else ''} waiting.",
-                                                  f"bold {FG}"))
-            if len(waiting) > 1:
-                second = f"So {'does' if len(waiting) == 2 else 'do'} {', '.join(x.name for x, _ in waiting[1:])}."
+        if need["rebuild"]:
+            n, *more = need["rebuild"]
+            first = Text.assemble(("▲ ", ORANGE), (f"{n} needs a rebuild.", f"bold {FG}"))
+            if more:
+                second = f"So {'does' if len(more) == 1 else 'do'} {' and '.join(more)}."
             elif kept:
                 second = f"{kept[0]}'s build is kept: ⏎ on it goes straight back to the changes."
+            elif need["checking"]:
+                second = "Still checking the rest."
+            elif need["reboot"]:
+                second = f"{need['reboot'][0]} needs a reboot."
             else:
-                second = "Everything else is up to date."
+                second = "⏎ on it builds it here, then shows what would change."
             return first, Text(second, DIM)
         if kept:
             return (Text.assemble(("◉ ", YELLOW), (f"{kept[0]} is built and waiting for you.", f"bold {FG}")),
                     Text("⏎ on it goes straight back to the changes.", DIM))
-        if stale:
-            return (Text.assemble(("▲ ", ORANGE), (f"{stale[0]}'s new kernel waits for a reboot.", f"bold {FG}")),
-                    Text("Everything else is live.", DIM))
-        if unknown:
-            return (Text.assemble(("✔ ", GREEN), ("Nothing is waiting that I know of.", f"bold {FG}")),
-                    Text("A machine's waiting commits show once it's been deployed from here.", DIM))
+        if need["reboot"]:
+            n = need["reboot"][0]
+            return (Text.assemble(("▲ ", ORANGE), (f"{n} needs a reboot.", f"bold {FG}")),
+                    Text("Its new build starts at the next boot." if self.looks[n].next_boot else
+                         "Its new kernel waits for one; everything else is live.", DIM))
+        if need["unsure"]:
+            return (Text.assemble(("▲ ", ORANGE), (f"Couldn't tell whether {need['unsure'][0]} needs a rebuild.", f"bold {FG}")),
+                    Text("Its box says why.", DIM))
+        if need["checking"]:
+            return (Text.assemble(("◌ ", AQUA), ("Checking what needs a rebuild.", f"bold {FG}")),
+                    Text("Nix works each one out: ten seconds or so a machine.", DIM))
+        if not any(self.need(h.name) for h in H.HOSTS):
+            return (Text.assemble(("✔ ", GREEN), ("Nothing to do that I know of.", f"bold {FG}")),
+                    Text("" if self.app.repo.path else "There's no checkout here to compare the machines with.", DIM))
         return (Text.assemble(("✔ ", GREEN), ("Everything is up to date.", f"bold {FG}")),
-                Text("Nothing waiting on any machine.", DIM))
+                Text("Building any machine it could reach would change nothing.", DIM))
 
     def draw_top(self) -> None:
         tt = self.query_one(TopText)
@@ -595,16 +630,17 @@ class HomeScreen(Screen):
                 return Text("online" if p.state == "online" else "asleep", GREEN if p.state == "online" else FAINT)
             if self.kept.get(key):
                 return Text("◉ built", YELLOW)
-            w = self.waiting.get(key)
-            if w:
-                return Text(f"▲ {len(w)} waiting", f"bold {ORANGE}")
+            need = self.need(key)
+            if need == "rebuild":
+                return Text("▲ rebuild", f"bold {ORANGE}")
             st = self.looks.get(key)
             if not st or not st.ok:
                 p = self.app.tailnet.peer(h.ssh)
                 return Text("asleep" if p.state == "offline" else "", FAINT)
-            if st.kernel_stale:
-                return Text("reboot pending", ORANGE)
-            return Text("up to date" if w is not None else f"gen {st.generation}", FAINT)
+            if need == "reboot":
+                return Text("▲ reboot", ORANGE)
+            return Text({"fine": "up to date", "checking": "checking", "unsure": "couldn't check"}.get(
+                need, f"gen {st.generation}"), FAINT)
         if key == "Control":
             r = self.ctl.get("rain") or {}
             return Text("≋ raining", BLUE) if r.get("raining") else Text("dry" if self.ctl.get("rain") is not None
@@ -654,7 +690,7 @@ class HomeScreen(Screen):
         elif h:
             body, buttons, note = (self.pane_apollo(w) if h.mode == "stick" else self.pane_machine(h, w))
             title = f"{h.icon}  {key}"
-            colour = mix(LINE, ORANGE, 0.5) if self.waiting.get(key) else LINE
+            colour = mix(LINE, ORANGE, 0.5) if self.need(key) in ("rebuild", "reboot") else LINE
             tcol = AQUA
         else:
             body, buttons, note = {"Control": self.pane_control, "Maintain": self.pane_maint,
@@ -724,24 +760,28 @@ class HomeScreen(Screen):
             return self.pane_gens(h, w, out)
         k = self.kept.get(h.name)
         wait = self.waiting.get(h.name)
-        dep = D.load_deployed(h.name)
-        if wait:
-            out.append(lr(Text.assemble(("waiting   ", FAINT), (f"{len(wait)} commit{'s' if len(wait) > 1 else ''}"
-                                                                 f" since generation {st.generation if st else '?'}", FG)),
-                          Text("◉ built · not switched yet", YELLOW) if k else Text(""), w))
+        need = self.need(h.name)
+        what = {"rebuild": (("▲ a rebuild", f"bold {ORANGE}"), (" · building it now would change it", DIM)),
+                "reboot": (("▲ a reboot", f"bold {ORANGE}"),
+                           (" · its new build starts then" if st and st.next_boot else " · its new kernel waits for it", DIM)),
+                "fine": (("✔ nothing", GREEN), (" · building it now would change nothing", DIM)),
+                "checking": (("checking", AQUA), (" · ten seconds or so", DIM)),
+                "unsure": (("couldn't tell", f"bold {ORANGE}"),)}.get(need, (("can't tell from here", DIM),))
+        out.append(lr(Text.assemble(("needs     ", FAINT), *what), Text("◉ built · not switched yet" if k else "", YELLOW), w))
+        pad = Text(" " * 10)
+        if need == "unsure":
+            for line in Text(self.verdicts[h.name].why, RED).wrap(self.app.console, max(20, w - 10))[:3]:
+                out.append(Text.assemble(pad, line))
+        elif wait and need == "rebuild":
+            # what's new in the repo, whoever it's for: the line above says if it matters here
+            out.append(Text.assemble(pad, (f"{len(wait)} commit{'s' if len(wait) > 1 else ''} since it was last switched:", DIM)))
             for hsh, msg in wait[:5]:
-                out.append(cut(Text.assemble(("          ", ""), (f"{hsh}  ", f"bold {YELLOW}"), (msg, DIM)), w))
+                out.append(cut(Text.assemble(pad, (f"{hsh}  ", f"bold {YELLOW}"), (msg, DIM)), w))
             if len(wait) > 5:
-                out.append(Text(f"          plus {len(wait) - 5} more", FAINT))
-        elif wait is not None:
-            out.append(lr(Text.assemble(("waiting   ", FAINT), ("✔ nothing", GREEN),
-                                        (f" · it runs {dep.get('rev') or 'what you deployed'}"
-                                         + (" + uncommitted changes" if dep.get("dirty") else ""), DIM)),
-                          Text("◉ built" if k else "", YELLOW), w))
-        else:
-            out.append(lr(Text.assemble(("waiting   ", FAINT), ("not tracked yet", DIM),
-                                        (" · the first deploy from here starts it", FAINT)),
-                          Text("◉ built · not switched yet", YELLOW) if k else Text(""), w))
+                out.append(Text.assemble(pad, (f"plus {len(wait) - 5} more", FAINT)))
+        elif wait and need == "fine":
+            out.append(Text.assemble(pad, ("the commit since it was last switched doesn't change it" if len(wait) == 1 else
+                                           f"the {len(wait)} commits since it was last switched don't change it", FAINT)))
         out.append(Text(""))
         usual = HIST.typical(h.name, ("build",))
         spark = HIST.durations(h.name, 16)

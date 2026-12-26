@@ -1,8 +1,10 @@
 --!nonstrict
 -- The bar button. A hammer while everything is quiet; otherwise what's going on,
--- in a glyph and a word or two: a build's percentage, a lock when a job wants a
--- password, an eye when a build waits to be read. Click opens the window,
--- right-click looks at every machine again.
+-- in a glyph and a word or two: the machine that needs a rebuild, a build's
+-- percentage, a lock when a job wants a password, an eye when a build waits to be
+-- read. Never a bare number: the count of commits it used to show said nothing
+-- about what it counted. Click opens the window, right-click looks at every
+-- machine again.
 
 local F = require("./lib/fmt.luau")
 local M = require("./lib/model.luau")
@@ -33,6 +35,9 @@ end
 
 local function render()
   local kind, host, text = M.headline(status, job)
+  if kind == "done" and F.now() - (job.finT or 0) > DONE_FOR then
+    kind, host, text = M.headline(status, nil) -- its tick has had its time: what else is there?
+  end
   if kind == "ask" then
     show("lock", job.ask and job.ask.kind == "password" and "Password" or "Answer", warn(), `{text}: click to answer`)
   elseif kind == "build" then
@@ -44,16 +49,16 @@ local function render()
     show("eye", host, warn(), `{text}: click to read them`)
   elseif kind == "failed" then
     show("alert-triangle", host ~= "" and host or nil, "error", text)
-  elseif kind == "done" and job and job.finT and F.now() - job.finT < DONE_FOR then
+  elseif kind == "done" then
     show("circle-check", nil, good(), text)
   elseif kind == "kept" then
     show("eye", nil, warn(), text)
-  elseif kind == "waiting" then
-    local h = M.host(status, host)
-    show("git-commit", tostring(M.waiting(h)), nil, text)
+  elseif kind == "rebuild" then
+    local n = #M.needing(status, "rebuild")
+    show("hammer", n == 1 and host or `{n} machines`, warn(), text)
   else
     local err = noctalia.state.get("status_error")
-    show("hammer", nil, nil, err and `system-rebuild: {err}` or (status and "Every machine is up to date" or "system-rebuild"))
+    show("hammer", nil, nil, err and `system-rebuild: {err}` or (status and text or "system-rebuild"))
   end
 end
 

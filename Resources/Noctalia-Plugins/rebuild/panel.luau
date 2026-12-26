@@ -258,21 +258,27 @@ local function hostState(h)
   if h.state == "unreachable" then
     return "ssh doesn't answer", U.warn(), "alert-triangle"
   end
-  if M.waiting(h) > 0 then
-    return `{F.plural(M.waiting(h), "commit")} waiting`, U.warn(), "git-commit"
+  local needs = M.needs(h)
+  if needs == "rebuild" then
+    return "Needs a rebuild", U.warn(), "hammer"
   end
   if (h.failed or 0) > 0 then
     return `{F.plural(h.failed, "unit")} failed`, U.BAD, "alert-triangle"
   end
-  if h.kernel_stale then
-    return "Up to date · a reboot is due", U.good(), "check"
-  end
-  if h.looked then
+  if needs == "reboot" then
+    return "Needs a reboot", U.warn(), "power"
+  elseif needs == "checking" then
+    return "Checking it", U.MUTED, nil
+  elseif needs == "unsure" then
+    return "Couldn't check it", U.warn(), "help"
+  elseif needs == "fine" then
     return "Up to date", U.good(), "check"
   end
   return "", U.MUTED, nil
 end
 
+-- Beside a machine's name: a word when there's something to do about it, else
+-- just the dot. Words only: a bare number there never says what it counts.
 local function sideBadge(h)
   local jh = M.jobHost(job)
   if job and jh == h.name then
@@ -292,8 +298,9 @@ local function sideBadge(h)
   if M.kept(h) then
     return U.badge("built", U.warn())
   end
-  if M.waiting(h) > 0 then
-    return U.badge(tostring(M.waiting(h)), U.warn())
+  local needs = M.needs(h)
+  if needs == "rebuild" or needs == "reboot" then
+    return U.badge(needs, U.warn())
   end
   return U.dot(netColor(h), 8)
 end
@@ -406,11 +413,11 @@ local function sideFoot()
   -- (a long branch on one bold line; the count pushed off a shared line).
   local sub = `{repo.branch or "main"} · {F.short(repo.head)}`
     .. ((repo.ahead or 0) > 0 and ` · ↑{repo.ahead} to push` or "")
-    .. ((repo.behind or 0) > 0 and ` · ↓{repo.behind}` or "")
+    .. ((repo.behind or 0) > 0 and ` · ↓{repo.behind} to pull` or "")
   return U.card({
     ui.row({ gap = 8, align = "center" }, {
       U.dot(clean and U.good() or U.warn(), 7),
-      U.text(clean and "Repo · clean" or `Repo · {F.plural(repo.dirty, "change")}`, { size = 12, weight = "bold", grow = 1 }),
+      U.text(clean and "Repo · clean" or `Repo · {F.plural(repo.dirty, "file")} to commit`, { size = 12, weight = "bold", grow = 1 }),
     }),
     U.small(sub, nil, { size = 11, lines = 3 }),
   }, { padding = 12, gap = 6, fill = "surface_container_high" })
@@ -1160,6 +1167,45 @@ local function genList(h)
   return ui.column({ gap = 2 }, rows)
 end
 
+-- Does it need a rebuild, in a sentence, and why. The commits under it are what's
+-- new in the repo since it was last switched, whoever they're for: they're there to
+-- be read, and it's the sentence that says whether they change this machine.
+local function needsBody(h)
+  local needs, n = M.needs(h), M.commits(h)
+  local dep = h.deployed or {}
+  local runs = (dep.rev and dep.rev ~= "") and `{F.short(dep.rev)}, switched {F.ago(dep.t)}` or nil
+  if needs == "rebuild" then
+    local why
+    if n > 0 then
+      why = `{F.plural(n, "commit")} in the repo since it was last switched, {F.ago(dep.t)}:`
+    elseif h.waiting and (status.repo and status.repo.dirty or 0) > 0 then
+      why = "What's new is in ~/Dots and not committed yet."
+    elseif not h.waiting then
+      why = "What it runs wasn't switched from here, so there's no list of what's new."
+    end
+    return ui.column({ gap = 8 }, kids(
+      U.note("hammer", "Needs a rebuild: building it now would change it.", U.warn()),
+      why and U.small(why, nil, { lines = 3 }),
+      n > 0 and U.commits(h.waiting, 6)
+    ))
+  elseif needs == "fine" then
+    local since = n == 1 and " The commit since then doesn't change it." or n > 1 and ` The {n} commits since then don't change it.` or ""
+    return ui.column({ gap = 6 }, kids(
+      U.note("check", "Up to date: building it now would change nothing.", U.good()),
+      runs and h.waiting and U.small(`Runs {runs}.{since}`, nil, { lines = 3 })
+    ))
+  elseif needs == "reboot" then
+    return U.note("power", h.next_boot and "Its new build starts at the next boot, so a reboot finishes it."
+      or "Up to date, except that its new kernel waits for a reboot.", U.warn())
+  elseif needs == "checking" then
+    return ui.row({ gap = 10, align = "center" }, { spinner(), U.small("Checking whether it needs a rebuild") })
+  elseif needs == "unsure" then
+    return U.callout("help", U.warn(), "Couldn't tell whether it needs a rebuild", h.why)
+  end
+  return U.note("info-circle", runs and `Last switched from here {F.ago(dep.t)}, to {F.short(dep.rev)}. Build it to see what would change.`
+    or "Build it to see what would change.")
+end
+
 local function machineIdle(h)
   local out = {}
   if h.looked then
@@ -1195,15 +1241,8 @@ local function machineIdle(h)
           fetchReview(h.name)
         end, { size = "sm" }),
       }))
-  elseif M.waiting(h) > 0 then
-    body = ui.column({ gap = 8 }, {
-      U.small(`{F.plural(M.waiting(h), "commit")} since {h.name} was last switched`),
-      U.commits(h.waiting, 6),
-    })
-  elseif h.deployed and h.deployed.rev and h.deployed.rev ~= "" then
-    body = U.note("check", `Runs {F.short(h.deployed.rev)}, switched {F.ago(h.deployed.t)}. Nothing waiting.`, U.good())
   else
-    body = U.note("info-circle", "Build it to see what would change.")
+    body = needsBody(h)
   end
   local usual = h.usual and `usually {F.dur(h.usual)}` or nil
   local whose = h.name == hereName() and "your" or `{h.user}'s`
@@ -1372,10 +1411,15 @@ local function hero()
         page = host
         fetchReview(host)
       end)) }, { border = U.a(U.warn(), 0.5) })
-  elseif kind == "waiting" then
-    return U.card({
-      U.cardHead("git-commit", U.warn(), text,
-        `Since generation {h and h.generation or "?"}. Nothing on {host} changes until you've read the changes.`,
+  elseif kind == "rebuild" then
+    -- The first one that needs it, with any others named beside it.
+    local others = M.needing(status, "rebuild")
+    table.remove(others, 1)
+    local also = #others > 0 and `So {#others == 1 and "does" or "do"} {F.names(others)}. ` or ""
+    local n = M.commits(h)
+    return U.card(kids(
+      U.cardHead("hammer", U.warn(), `{host} needs a rebuild`,
+        `{also}Nothing on {host} changes until you've read the changes.`,
         ui.row({ gap = 8 }, {
           open(`Open {host}`, nil),
           U.primary("Build & review", "hammer", function()
@@ -1383,12 +1427,22 @@ local function hero()
             run("build", host)
           end, { enabled = not (job and job.running) }),
         })),
-      U.commits(h and h.waiting, 4),
-    }, { border = U.a(U.warn(), 0.4) })
+      n > 0 and U.small(`{F.plural(n, "commit")} in the repo since it was last switched:`),
+      n > 0 and U.commits(h.waiting, 4)
+    ), { border = U.a(U.warn(), 0.4) })
+  elseif kind == "reboot" then
+    return U.card({ U.cardHead("power", U.warn(), text, "The new build is in place, and a reboot finishes it.",
+      open(`Open {host}`, "chevron-right")) }, { border = U.a(U.warn(), 0.4) })
+  elseif kind == "unsure" then
+    return U.card({ U.cardHead("help", U.warn(), text, h and h.why, open(`Open {host}`, "chevron-right")) },
+      { border = U.a(U.warn(), 0.4) })
+  elseif kind == "checking" then
+    return U.card({ U.cardHead("search", U.ACCENT, text,
+      "Nix works out what each machine would be, ten seconds or so each, and only again when the repo changes.", spinner()) })
   end
   local repo = status and status.repo or {}
   return U.card({ U.cardHead("circle-check", U.good(), "Everything is up to date",
-    `Every machine it could reach runs {repo.branch or "main"} as of {F.short(repo.head)}.`,
+    `Building any machine it could reach would change nothing ({repo.branch or "main"}, {F.short(repo.head)}).`,
     U.btn("History", "history", function()
       go("history")
     end)) })
@@ -1719,6 +1773,8 @@ local HELP = [[
 3. **Switch now** or **At next boot** asks for the password: yours here, or the machine's own user's over ssh. It goes straight from the field into sudo and is never kept.
 
 When the build changes something a live switch can leave half old and half new (a new kernel, the graphics driver, glibc or the login modules, systemd, or niri, Hyprland or noctalia themselves), the review says **Next boot is safer this time** and why, and **At next boot** becomes the main button. **Switch now** still works.
+
+**rebuild** beside a machine means building it now would change it. That's worked out, not guessed: Nix says which system the repo makes for it, uncommitted changes included, and that's compared with the one it runs. Commits that are only notes, or for another machine, don't count. **reboot** means its new build is in place and a restart finishes it. When it's up to date there's only the dot. After a change in the repo it takes ten seconds or so a machine to work out, and its card says **Checking it** until then.
 
 **Not now** keeps the build; the machine shows *Built · not switched yet* until you come back to it, from here or from the terminal.
 

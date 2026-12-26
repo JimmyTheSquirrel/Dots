@@ -102,6 +102,14 @@ function M.plural(n: number, word: string, many: string?): string
   return `{n} {many or (word .. "s")}`
 end
 
+-- names({ "Sisyphus", "Elektra", "Asgard" }) → "Sisyphus, Elektra and Asgard"
+function M.names(list: { string }): string
+  if #list < 2 then
+    return list[1] or ""
+  end
+  return `{table.concat(list, ", ", 1, #list - 1)} and {list[#list]}`
+end
+
 function M.pct(frac: number?): string
   return `{math.floor(math.clamp(frac or 0, 0, 1) * 100 + 0.5)}%`
 end

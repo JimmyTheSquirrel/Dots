@@ -537,7 +537,7 @@ function U.diff(rows, filter)
   return ui.column({ gap = 0 }, out)
 end
 
--- [hash] subject, for "commits waiting" lists
+-- [hash] subject, for a list of commits
 function U.commits(list, max)
   local out = {}
   max = max or 6

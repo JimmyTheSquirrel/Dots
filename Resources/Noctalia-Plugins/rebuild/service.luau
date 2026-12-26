@@ -5,6 +5,8 @@
 --
 --   status  `system-rebuild-tui --json status` every minute while the panel is
 --           open, every ten otherwise, and after every job → state "status"
+--   needs   `--json needs HOST` for each machine that look couldn't say needs a
+--           rebuild or not, one at a time → folded into "status"
 --   jobs    `--json --detach VERB…` starts one in a session of its own; its
 --           events go to a log file, which this follows with `tail -F --pid`
 --           and folds into one table → state "job"
@@ -28,6 +30,8 @@ local dirty, urgent = false, false
 local lastPublish = 0
 local refreshing, refreshAgain = false, false
 local lastRefresh = 0
+local asking = nil -- the machine being worked out ("does it need a rebuild?")
+local asked = {} -- the ones asked about since the last look
 -- The panel says whether it's open in shared state rather than a command, so a
 -- reloaded service still knows (and doesn't notify over an open panel).
 local panelOpen = noctalia.state.get("panel_open") == true
@@ -150,6 +154,46 @@ end
 -- ── status ──────────────────────────────────────────────────────────────────
 local follow -- below
 
+-- Does a machine need a rebuild? The look only says what's known already, because
+-- finding out takes Nix ten seconds or so a machine (deploy.py's check()). So
+-- whatever it calls "checking" is asked for afterwards, one at a time and once a look:
+-- the answer is kept until the repo changes, so most looks ask about nothing.
+local function ask()
+  local h = not asking and F.find(status and status.hosts, function(x)
+    return x.needs == "checking" and not asked[x.name]
+  end)
+  if not h then
+    return
+  end
+  local name = h.name
+  asking = name
+  asked[name] = true
+  local function answer(d)
+    asking = nil
+    local now = F.find(status and status.hosts, function(x)
+      return x.name == name
+    end)
+    if now then
+      now.needs, now.why = d.needs, d.why
+      noctalia.state.set("status", status)
+    end
+    ask()
+  end
+  local ok = noctalia.runAsync({ CFG.tui, "--json", "needs", name }, function(r)
+    local got
+    for _, line in ipairs(F.lines(r.stdout)) do
+      local d = noctalia.json.decode(line)
+      if type(d) == "table" and d.ev == "needs" then
+        got = d
+      end
+    end
+    answer(got or { needs = "unsure", why = r.timedOut and "It took more than a minute." or F.last(r.stderr ~= "" and r.stderr or `exit {r.exitCode}`, 2) })
+  end, 60000)
+  if not ok then
+    answer({ needs = "unsure", why = `couldn't run {CFG.tui}` })
+  end
+end
+
 local function refresh()
   if refreshing then
     refreshAgain = true
@@ -172,6 +216,8 @@ local function refresh()
       status = got
       noctalia.state.set("status", status)
       noctalia.state.set("status_error", nil)
+      asked = {}
+      ask()
       if got.job and got.job.id ~= following and not (job and job.pending) then
         follow(got.job)
       end

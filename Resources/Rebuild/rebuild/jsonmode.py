@@ -4,6 +4,8 @@ whose "ev" says what it is, so the panel reads it a line at a time.
 
   status [--local]              everything the panel shows, in one go
                                 (--local: don't ssh to the other machines)
+  needs <Host>                  what that machine needs, worked out if `status`
+                                had to say "checking" (ten seconds or so)
   build <Host>                  build it here and keep it, then its review
   review <Host>                 the kept build's review, again
   activate <Host> switch|boot   the only step that asks for a password
@@ -193,7 +195,7 @@ async def _poll_maint(sink: JsonSink, job: "JsonJob") -> None:
 
 
 # ── status ────────────────────────────────────────────────────────────────────
-async def host_status(h: H.Host, net: P.Tailnet, local_only: bool) -> dict:
+async def host_status(h: H.Host, net: P.Tailnet, local_only: bool, key: str) -> dict:
     d = {"name": h.name, "user": h.user, "role": h.role, "mode": h.mode, "here": D.is_here(h),
          "target": h.target if h.ssh else ""}
     if h.mode == "stick":
@@ -216,8 +218,9 @@ async def host_status(h: H.Host, net: P.Tailnet, local_only: bool) -> dict:
     k = D.load_kept(h.name)
     d.update(state=state, looked=st.ok, generation=st.generation, gen_time=st.gen_time, current=st.current,
              uptime=st.uptime, kernel=st.kernel, kernel_stale=st.kernel_stale, failed=st.failed, os=st.os,
+             next_boot=st.next_boot, **asdict(D.verdict(h, st, key)),
              kept=(asdict(k) | {"same": bool(st.current) and k.path == st.current}) if k else None,
-             waiting=await D.waiting(REPO, h, st.current) if st.current else None,
+             waiting=await D.waiting(REPO, h, st),
              deployed=D.load_deployed(h.name) or None)
     last = HIST.last(h.name, ("switch", "boot", "build"))
     d["last"] = asdict(last) if last else None
@@ -227,9 +230,9 @@ async def host_status(h: H.Host, net: P.Tailnet, local_only: bool) -> dict:
 
 
 async def status(local_only: bool) -> None:
-    net = await P.tailnet()
+    net, key = await asyncio.gather(P.tailnet(), D.tree_key(REPO))
     hosts, rs, free, head, ctl = await asyncio.gather(
-        asyncio.gather(*(host_status(h, net, local_only) for h in H.HOSTS)),
+        asyncio.gather(*(host_status(h, net, local_only, key) for h in H.HOSTS)),
         P.repo_status(REPO), P.store_free(), D.repo_head(REPO), C.status())
     repo = {"label": REPO.label, "path": str(REPO.path or ""), "head": head[0], "subject": head[1]}
     if rs:
@@ -238,6 +241,17 @@ async def status(local_only: bool) -> None:
          os=H.os_version(), repo=repo, store={"free": free, "human": P.human_bytes(free) if free else ""},
          inputs=H.lock_age(REPO), hosts=list(hosts), control=ctl, job=current_job(),
          history=[asdict(r) for r in HIST.recent(14)][::-1], tailnet=net.ok)
+
+
+async def needs(name: str) -> None:
+    """One machine's answer, worked out first when nobody has yet."""
+    h = _host(name)
+    st = await D.look(h)
+    v = D.verdict(h, st, await D.tree_key(REPO))
+    if v.needs == "checking":
+        await D.check(REPO, h)
+        v = D.verdict(h, st, await D.tree_key(REPO))
+    emit("needs", host=h.name, **asdict(v))
 
 
 # ── the jobs ──────────────────────────────────────────────────────────────────
@@ -559,7 +573,7 @@ def main(argv: list[str]) -> int:
         print(__doc__, file=sys.stderr)
         return 2
     verb, rest = args[0], args[1:]
-    if verb not in VERBS and verb not in MAINT and verb not in ("status", "stop"):
+    if verb not in VERBS and verb not in MAINT and verb not in ("status", "needs", "stop"):
         print(f"unknown: {verb}", file=sys.stderr)
         return 2
     if detached:
@@ -569,6 +583,12 @@ def main(argv: list[str]) -> int:
         os.chdir(REPO.path)                 # nix build "." and git run from the checkout
     if verb == "status":
         asyncio.run(status(local_only))
+        return 0
+    if verb == "needs":
+        if not rest:
+            print("needs which machine?", file=sys.stderr)
+            return 2
+        asyncio.run(needs(rest[0]))
         return 0
     if verb == "stop":
         return stop()

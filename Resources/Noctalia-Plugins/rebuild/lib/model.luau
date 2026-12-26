@@ -3,6 +3,8 @@
 -- --json status) and `job` (the job it follows, folded from its events); the
 -- panel and the bar both read them through here, so they never disagree.
 
+local F = require("./fmt.luau")
+
 local M = {}
 
 -- Verbs that belong to a machine's build → review → switch flow.
@@ -93,8 +95,31 @@ function M.action(job): string
   return (job and job.args and job.args[2]) or "switch"
 end
 
-function M.waiting(h): number
+-- How many commits the repo has moved since a machine was last switched, whoever
+-- they're for. Only ever shown spelled out ("3 commits since…"): as a bare number
+-- beside a machine it read as something to do, and it mostly wasn't (2026-12-26).
+function M.commits(h): number
   return (h and h.waiting and #h.waiting) or 0
+end
+
+-- What a machine needs: rebuild · reboot · fine · checking · unsure (h.why says
+-- why), or nil when nobody could look at it. It's worked out, not counted: Nix says
+-- which system a build would make right now, and that's compared with the one the
+-- machine runs. deploy.py's Verdict has the words and decides, for the terminal app
+-- as well as here.
+function M.needs(h): string?
+  return h and h.needs and h.needs ~= "" and h.needs or nil
+end
+
+-- The names of the machines that need WHAT.
+function M.needing(status, what: string): { string }
+  local out = {}
+  for _, h in ipairs(M.machines(status)) do
+    if M.needs(h) == what then
+      table.insert(out, h.name)
+    end
+  end
+  return out
 end
 
 -- A build kept on disk that differs from what the machine runs.
@@ -128,7 +153,8 @@ end
 
 -- The whole picture in one line, for the bar and the overview's hero.
 -- Returns kind, host, text: kind is one of ask · build · activate · running ·
--- review · failed · done · kept · waiting · idle.
+-- review · failed · done · kept · rebuild · reboot · unsure · checking · idle.
+-- For a rebuild or a reboot, host is the first machine that needs it.
 function M.headline(status, job)
   local ph = M.phase(job)
   local jh = M.jobHost(job)
@@ -164,10 +190,18 @@ function M.headline(status, job)
       return "kept", h.name, `{h.name}'s build is waiting for you`
     end
   end
-  for _, h in ipairs(M.machines(status)) do
-    if M.waiting(h) > 0 then
-      return "waiting", h.name, `{h.name} has {M.waiting(h)} commits waiting`
+  for _, what in ipairs({ "rebuild", "reboot" }) do
+    local names = M.needing(status, what)
+    if #names > 0 then
+      return what, names[1], `{F.names(names)} {#names == 1 and "needs" or "need"} a {what}`
     end
+  end
+  local unsure = M.needing(status, "unsure")
+  if #unsure > 0 then
+    return "unsure", unsure[1], `Couldn't tell whether {F.names(unsure)} {#unsure == 1 and "needs" or "need"} a rebuild`
+  end
+  if #M.needing(status, "checking") > 0 then
+    return "checking", "", "Checking what needs a rebuild"
   end
   return "idle", "", "Everything is up to date"
 end

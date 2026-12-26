@@ -607,14 +607,45 @@ booted somewhere and on the tailnet. The panel adds amber for *Online · no ssh*
 alone.
 
 **A machine's box:** online/asleep, its generation and when it was made, NixOS
-and kernel, failed units, a kernel waiting for a reboot; *waiting* — the commits
-on top of what it runs (known once it has been deployed from here: each deploy
-writes the commit it was built from to `deployed/<Host>.json`); *usually* — how
-long its builds take, with a sparkline. Other machines are looked at over ssh
+and kernel, failed units, a kernel waiting for a reboot; *needs* — a rebuild, a
+reboot or nothing (below), with the commits since it was last switched under it
+(known once it has been deployed from here: each deploy writes the commit it was
+built from to `deployed/<Host>.json`); *usually* — how long its builds take, with
+a sparkline. Other machines are looked at over ssh
 (batch mode) every 3 min, this one every 30 s. Buttons: ⏎ **Build & review**
 (*Review the changes* when a build is kept) · g **Generations** (⏎ on an older
 one makes it the one the next boot starts — the way back from a bad deploy; asks
 the password) · x **Clean up** · s **SSH** (other machines).
+
+**Does a machine need a rebuild?** Both front ends say so in a word, and it is
+**worked out, never counted** (2026-12-26). They used to put the number of commits
+since the last switch beside the machine, bare and amber. rock couldn't tell what
+it counted, and it wasn't worth telling: most commits are notes or another
+machine's, so it asked for rebuilds that change nothing, and it showed one for a
+change that had been switched to first and committed after.
+
+- `deploy.py`'s **`check()`** asks Nix which system the checkout makes for that
+  machine, uncommitted changes included: `nix eval --raw --read-only
+  --no-eval-cache .#nixosConfigurations.<attr>.config.system.build.toplevel`. The
+  path it names is the one a build would make, so if the machine runs it, a rebuild
+  would change nothing. `--read-only` means nothing is built **and nothing is
+  written to the store**, not even the `.drv` files.
+- It takes ten seconds or so a machine, so it runs behind the screen, one machine
+  at a time. The answer is kept in `target/<Host>.json` under the checkout's
+  `tree_key()` (the commit, plus a hash of whatever isn't committed) and is only
+  worked out again when that moves. A finished build writes it too. It runs at
+  `nice 5`; ⚠ at 19, a build on every core starved it past noctalia's 60 s limit
+  on a command.
+- **`verdict()`** turns it into the word: `rebuild`, `reboot` (what it boots next
+  is the new build, or its new kernel waits), `fine`, `checking`, `unsure` (the
+  checkout doesn't evaluate: it shows Nix's reason, and tries again when the
+  checkout changes or after half an hour; if it only ran out of time, after five
+  minutes), or nothing for a machine nobody could look at. It's decided there and
+  nowhere else, so the two can't disagree.
+- ⛔ **Don't put a bare number beside a machine again.** Commits are spelled out,
+  on the machine's own page: "3 commits in the repo since it was last switched".
+  The one number left in the panel's sidebar says what it counts: *Repo · 3 files
+  to commit*, in the box at the bottom.
 
 **Deploying happens in the box, in three steps** — `deploy.py`, the one pipeline
 both front ends drive:
@@ -755,7 +786,8 @@ run with the app stepped aside.
 **JSON mode** (`jsonmode.py`) is the app with no screen, for the panel:
 `system-rebuild-tui --json VERB …` prints one JSON object per line, its `"ev"`
 saying what it is. Verbs: `status [--local]` (everything the panel shows;
-`--local` skips the ssh looks), `build | review | discard | generations <Host>`,
+`--local` skips the ssh looks), `needs <Host>` (whether it needs a rebuild,
+worked out if `status` had to say `checking`), `build | review | discard | generations <Host>`,
 `activate <Host> switch|boot` (the only one that asks for a password), `bootgen
 <Host> <N>`, `reboot <Host>`, `stream wolf|sunshine on|off`, `gc [Host]`, `sync`,
 `update`, `check`, `books`, `reset`, and `stop` (refused mid-activation).
@@ -796,14 +828,18 @@ The same jobs in a window: `Resources/Noctalia-Plugins/rebuild/` (Luau, plugin
 
 - **bar** (`bar.luau`) — first in the bar's end section, ahead of volume: a
   hammer that turns into the job's progress, a lock when a password is wanted,
-  an eye when a build waits for review. A click opens the window.
+  an eye when a build waits for review, and an amber hammer with the machine's
+  name (or *2 machines*) when something needs a rebuild. A click opens the window.
 - **panel** (`panel.luau`) — 1240×820, floating, mid-screen, with the keyboard
   (exclusive focus), so a password can be typed the moment it's asked for.
   **Mod+R** toggles it (`Modules/Desktop/niri.nix`; Reset Height moved from Mod+R
   to Mod+Ctrl+R, niri's own default for it). It was 1080×720 until the real
   font, wider than the one it was drawn with, pushed buttons out of their cards.
   The sidebar is Overview · the machines · Control · Maintenance · History, and
-  Help is the ? at the top. A machine's page is the terminal's three steps, with
+  Help is the ? at the top. Beside a machine is a word when there's something to
+  do (*rebuild*, *reboot*, *built*, *review*, *password*, *failed*), else just its
+  dot.
+  A machine's page is the terminal's three steps, with
   *Switch now* / *At next boot* / *Not now* at the review (*At next boot* is the
   filled one, under a warning box, when it's the safer choice: `U.risks`), and
   *Forget it* for a kept build. Esc, ✕ or a click outside shuts it, and nothing that runs stops
@@ -812,7 +848,8 @@ The same jobs in a window: `Resources/Noctalia-Plugins/rebuild/` (Luau, plugin
   update's input or download, else the step it is on and its clock, else the
   last line it printed.
 - **service** (`service.luau`) — follows the running job's log (`tail -F --pid`)
-  even with the window shut, keeps the status fresh, sends a notification when a
+  even with the window shut, keeps the status fresh, asks (`needs <Host>`) about
+  whichever machines the look couldn't settle, one at a time, sends a notification when a
   job wants you, and picks a running job up again after a shell reload
   (`current.json`) or a sleep (`onResume`).
 
@@ -884,10 +921,12 @@ a glyph's `suppress()` uses it. There is no "none" colour token: `U.CLEAR` is
   - Run sway with `WLR_BACKENDS=headless WLR_RENDERER=pixman
     WLR_LIBINPUT_NO_DEVICES=1` and a **short `XDG_RUNTIME_DIR`**: sway's IPC
     socket path has to fit in 108 bytes, or sway segfaults.
-  - Start `dbus-daemon --session --config-file=<dbus>/share/dbus-1/session.conf`.
+  - Start `dbus-daemon --config-file=<dbus>/share/dbus-1/session.conf` (⚠ without
+    `--session`: with both it stops at once, "configuration file already requested").
   - Start noctalia on Mesa's software EGL (`__EGL_VENDOR_LIBRARY_DIRS=<mesa>/share/glvnd/egl_vendor.d`,
     `LD_LIBRARY_PATH=<mesa>/lib`, `LIBGL_ALWAYS_SOFTWARE=1`), with Sisyphus's
     `noctalia-settings-lock.toml` copied to `$XDG_STATE_HOME/noctalia/settings.toml`.
+    Blank its `[location]` first, or noctalia looks the address up over the network.
   - Open pages with `panel-open … <page>` and grab them with
     `grim -g "660,130 1240x820"` (the window, on a 2560×1080 output).
   - **Use Sisyphus's font.** noctalia's own UI asks fontconfig for `sans-serif`
