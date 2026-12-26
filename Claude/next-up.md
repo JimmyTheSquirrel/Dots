@@ -69,8 +69,9 @@ until you add them. Delete this section when you're done with it.
   joins by itself · clicking the network icon by the clock lists other networks (`nmtui` on a
   text console) · `claude` opens without asking anything (once 4 is done) · `apollo-connect`
   from Sisyphus gets in. Also never tried with real internet: the *rebuild* choice in
-  `apollo-rescue`. ⚠️ On Elektra's machine expect the **text console**, not the desktop: her
-  NVIDIA card blacks out with the driver a stick can carry. Everything works from there.
+  `apollo-rescue`. On Elektra's machine look for the **desktop** too: NVIDIA's driver is on
+  the stick now, but no NVIDIA card has run it yet. If her screens stay black, start it again
+  and pick the **text-only** line in the stick's boot menu; everything works from there.
 
 ---
 

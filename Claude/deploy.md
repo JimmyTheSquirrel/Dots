@@ -90,7 +90,7 @@ It joins the house Wi-Fi by itself, and any cable. Anywhere else:
 
 - **On the desktop:** click the network icon by the clock. It lists the networks in range;
   pick one, type its password. A wrong password brings the box back.
-- **On the text console** (an NVIDIA machine): `nmtui`, *Activate a connection*, arrow down to
+- **On a text console:** `nmtui`, *Activate a connection*, arrow down to
   the network, Enter.
 
 Once it is online it joins the tailnet by itself (it keeps trying), so `apollo-connect` works
@@ -532,9 +532,16 @@ monitor on it. Quit niri, or have no such screen, and you are at a console showi
 - ⚠️ niri doesn't exit on a card it can't draw with. It runs on with the last text frozen on
   the monitor, which looks like a crash. `desktop` (what tty1 runs, and what you type to
   start niri by hand) gives it 30 tries to get a picture out, then stops it and says so.
-- ⚠️ **An NVIDIA machine (Elektra) gets the console, not the desktop.** nouveau is blacklisted
-  because it blacks out her card (`_hardware.nix`), and the proprietary driver isn't on the
-  stick. Everything works from there, Claude Code included.
+- **AMD, Intel and NVIDIA** (since 2026-12-26). NVIDIA's own driver is on the stick, the same
+  version as Elektra's, and loads only when there is an NVIDIA card in the machine
+  (`_hardware.nix`: a udev rule, because NixOS loads `nvidia-drm` by itself only with X on).
+  - ⛔ Don't import `Modules/Core/nvidia.nix` for it: its environment variables (`GBM_BACKEND`,
+    `__GLX_VENDOR_LIBRARY_NAME`, …) send every program to NVIDIA, on an AMD machine too.
+  - ⛔ And don't let nouveau back in: it blacked out her card.
+  - It covers RTX 20 / GTX 16 and newer. An older NVIDIA card gets the console.
+  - ⚠️ **Not yet seen on a real NVIDIA card.**
+- **`text-only` in the boot menu** loads no graphics driver at all. For a card that shows a
+  black screen with its own.
 - ⚠️ `niri-session` starts itself again through a login shell, which reads the same lines.
   `APOLLO_DESKTOP` is what stops that going round for ever.
 

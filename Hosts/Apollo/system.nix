@@ -57,19 +57,15 @@ in {
         secretPath = name: config.sops.secrets.${name}.path;
 
         # Is there a screen niri can draw on? It needs a card with a render node
-        # and a monitor on it; the firmware's own framebuffer (all an NVIDIA
-        # machine has here, ./_hardware.nix) has none. Waits for the driver, as
-        # tty1 can log in before it has loaded, but not when every card is NVIDIA.
+        # and a monitor on it; the firmware's own framebuffer (all there is when a
+        # card has no driver here, ./_hardware.nix) has none. Waits for the driver,
+        # as tty1 can log in before it has loaded.
         apollo-gpu = pkgs.writeShellApplication {
           name = "apollo-gpu";
           runtimeInputs = [ pkgs.coreutils pkgs.gnugrep ];
           text = ''
-            other=0
-            for dev in /sys/bus/pci/devices/*; do
-              [[ "$(cat "$dev/class")" == 0x03* ]] || continue
-              [[ "$(cat "$dev/vendor")" == 0x10de ]] || other=1
-            done
-            (( other )) || exit 1
+            # The boot menu's text-only line.
+            if grep -qw nomodeset /proc/cmdline; then exit 1; fi
             for _ in $(seq 20); do
               for out in /sys/class/drm/card[0-9]*-*; do
                 [[ -e "$out/status" && "$(cat "$out/status")" == connected ]] || continue

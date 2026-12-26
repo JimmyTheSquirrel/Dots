@@ -22,25 +22,40 @@
   boot.supportedFilesystems.zfs = lib.mkForce false;
   boot.supportedFilesystems.exfat = true;
 
-  # ── Keep nouveau away from the console ──────────────────────────────────────
+  # ── Any graphics card: AMD, Intel or NVIDIA ─────────────────────────────────
   #
-  # On an Ampere card (tested: RTX 3070 / GA104) nouveau loads its GSP firmware,
-  # deactivates the VGA console, then reports
-  #   [drm] Cannot find any crtc or sizes
-  # and owns fb0 with no working output. The machine boots fine and is reachable
-  # over SSH the whole time, but the screens go black about ten seconds in.
-  # Measured on her machine from the kernel log:
-  #   [ 0.52] Initialized simpledrm ... fb0: simpledrmdrmfb   <- console OK
-  #   [ 7.52] nouveau: vgaarb: deactivate vga console
-  #   [ 9.15] nouveau: [drm] Cannot find any crtc or sizes
-  #   [10.10] fbcon: nouveaudrmfb (fb0) is primary device     <- console dies
+  # AMD and Intel drivers are in the kernel. NVIDIA needs its own, which is on the
+  # stick too and is loaded only when there is an NVIDIA card in the machine: the
+  # same driver as Elektra's (Modules/Core/nvidia.nix), but not that module, whose
+  # environment variables send every program to NVIDIA and would break the desktop
+  # on AMD. Nothing here needs them: Mesa and NVIDIA's libraries sit side by side
+  # and each program takes the one that fits the card.
   #
-  # So the EFI framebuffer (simpledrm) stays in charge, which works on any UEFI
-  # machine. An NVIDIA machine therefore gets the text console, not the desktop
-  # (`apollo-gpu` in ./system.nix). Her INSTALLED system is unaffected: it uses
-  # the proprietary driver.
-  boot.blacklistedKernelModules = [ "nouveau" ];
-  boot.kernelParams = [ "nouveau.modeset=0" ];
+  # ⚠ `open` covers the RTX 20 / GTX 16 series and newer, the only ones this driver
+  # still supports. An older card gets the text console.
+  #
+  # ⛔ Not nouveau. On an Ampere card (tested: her RTX 3070 / GA104) it takes the
+  # console over and then finds no output, so the screens go black ten seconds in
+  # while the machine runs on. hardware.nvidia blacklists it; that has to stay.
+  services.xserver.videoDrivers = [ "nvidia" ]; # what turns hardware.nvidia on; there is no X here
+  hardware.nvidia = {
+    open = true;
+    modesetting.enable = true;
+    nvidiaSettings = false;
+  };
+  # NixOS loads nvidia-drm, the part that drives the screen, only when X is on.
+  # Here the card asks for it.
+  services.udev.extraRules = ''
+    ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x10de", ATTR{class}=="0x03*", RUN{builtin}+="kmod load nvidia_drm"
+  '';
+
+  # A second line in the boot menu that loads no graphics driver at all, for a
+  # card that shows nothing with its own: the firmware's picture stays, and with
+  # it the text console, which is what any UEFI machine can do.
+  specialisation.text-only.configuration.boot.kernelParams = [
+    "nomodeset"
+    "module_blacklist=nvidia,nvidia_modeset,nvidia_drm,nvidia_uvm"
+  ];
 
   # The stick boots machines it has never met, so it never writes to their
   # firmware: systemd-boot also installs itself at the path every UEFI looks for
