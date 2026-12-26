@@ -20,12 +20,14 @@ Nothing here asks for a password until you have chosen Switch or Next boot
 at the review: the build runs as you, and sudo only appears in activate().
 
 When a deploy works, the commit it was built from is written to
-deployed/<Host>.json. That is how the home screen knows what's waiting for a
-machine — the commits on top of what it runs — without building anything.
+deployed/<Host>.json. That is how both front ends can list the commits since.
+Whether a machine NEEDS a rebuild is another question, and commits can't answer
+it: see "would a rebuild change it?" below.
 """
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
 import re
@@ -67,6 +69,18 @@ def _kept_meta(host: str) -> Path:
 
 def _deployed_meta(host: str) -> Path:
     return state_dir() / "deployed" / f"{host}.json"
+
+
+def _target_meta(host: str) -> Path:
+    return state_dir() / "target" / f"{host}.json"
+
+
+def _load(p: Path) -> dict:
+    try:
+        d = json.loads(p.read_text())
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
 
 
 @dataclass
@@ -116,11 +130,7 @@ def discard(host: str) -> None:
 
 
 def load_deployed(host: str) -> dict:
-    try:
-        d = json.loads(_deployed_meta(host).read_text())
-        return d if isinstance(d, dict) else {}
-    except (OSError, ValueError):
-        return {}
+    return _load(_deployed_meta(host))
 
 
 def _save_deployed(k: Kept, action: str) -> None:
@@ -169,13 +179,25 @@ class State:
     gens: int = 0              # generations kept (what a clean-up would delete, but one)
     booted_kernel: str = ""    # the kernel it booted, as a store path (…-linux-6.18.44/bzImage)
     current_kernel: str = ""   # the current system's kernel, likewise
+    boots: str = ""            # the system its next boot starts: its profile's newest
+    disk: int = 0              # free bytes where /nix/store is
+    mem: int = 0               # memory in use and fitted, bytes
+    mem_all: int = 0
+
+    @property
+    def next_boot(self) -> bool:
+        """Set to boot something other than what it runs (Next boot, or Boot into)."""
+        return bool(self.current and self.boots and self.boots != self.current)
 
 
 _LOOK = ("p={profile}; echo \"gen=$(readlink $p)\"; echo \"gent=$(stat -c %Y \"$(dirname $p)/$(readlink $p)\" 2>/dev/null)\";"
-         " echo \"cur=$(readlink -f {root}/run/current-system)\"; echo \"up=$(cut -d' ' -f1 /proc/uptime)\";"
+         " echo \"cur=$(readlink -f {root}/run/current-system)\"; echo \"nxt=$(readlink -f $p)\"; echo \"up=$(cut -d' ' -f1 /proc/uptime)\";"
          " echo \"bk=$(readlink -f {root}/run/booted-system/kernel)\"; echo \"ck=$(readlink -f {root}/run/current-system/kernel)\";"
          " echo \"failed=$(systemctl --failed --no-legend --plain --no-pager 2>/dev/null | grep -c .)\";"
          " echo \"kv=$(uname -r)\"; echo \"gens=$(ls -1d $p-*-link 2>/dev/null | wc -l)\";"
+         " echo \"disk=$(df -B1 --output=avail /nix/store 2>/dev/null | tail -n 1)\";"
+         " while read -r k v _; do case $k in MemTotal:) echo \"mt=$v\";; MemAvailable:) echo \"ma=$v\";; esac;"
+         " done < /proc/meminfo;"
          " . /etc/os-release 2>/dev/null; echo \"os=$VERSION_ID\"")
 
 
@@ -206,7 +228,8 @@ async def look(h: H.Host) -> State:
 
     return State(True, int(gen) if gen.isdigit() else None, num("gent") or None, kv["cur"], num("up"),
                  kv.get("kv", ""), bool(kv.get("bk")) and kv.get("bk") != kv.get("ck"), int(num("failed")),
-                 kv.get("os", ""), int(num("gens")), kv.get("bk", ""), kv.get("ck", ""))
+                 kv.get("os", ""), int(num("gens")), kv.get("bk", ""), kv.get("ck", ""), kv.get("nxt", ""),
+                 int(num("disk")), int(num("mt") - num("ma")) * 1024, int(num("mt")) * 1024)
 
 
 @dataclass
@@ -259,13 +282,121 @@ class Sink(Protocol):
     async def ask(self, kind: str, prompt: str) -> str | None: ...   # a pty prompt: password / yesno
 
 
+# ── would a rebuild change it? ────────────────────────────────────────────────
+# Counting commits can't say: most of them are notes, or meant for another
+# machine. So it's worked out for real. Nix evaluates the machine from the
+# checkout as it is, uncommitted changes and all, and names the exact system a
+# build would make. When that is the one it runs, there's nothing to do.
+#
+# It builds nothing and, with --read-only, writes nothing to the store. It does
+# take ten seconds or so a machine, so it runs behind the screen, one machine at
+# a time, and the answer is kept in target/<Host>.json until the checkout moves.
+# A build writes it too: it knows the system already.
+#
+# ⚠ nice 5, not 19: with a build on every core, 19 gets next to nothing and never
+# finishes inside the limit. 5 takes three times as long and gets there.
+EVAL_LIMIT = 55.0             # seconds; noctalia stops what it started after 60
+EVAL_RETRY = 1800.0           # …before a checkout that wouldn't evaluate is tried again
+EVAL_SOON = 300.0             # …and one that only ran out of time (a busy machine, a cold disk)
+
+
+def system_attr(repo: H.Repo, h: H.Host) -> str:
+    return f"{repo.flake}#nixosConfigurations.{h.key}.config.system.build.toplevel"
+
+
+async def tree_key(repo: H.Repo) -> str:
+    """What the checkout holds right now: its commit, and a hash of whatever
+    isn't committed. The same key makes the same systems. "" without a checkout."""
+    if not repo.path:
+        return ""
+    (rh, head, _), (rd, diff, _) = await asyncio.gather(
+        P.run(["git", "rev-parse", "HEAD"], cwd=repo.path),
+        P.run(["git", "diff", "--binary", "--no-ext-diff", "--no-textconv", "HEAD"], cwd=repo.path))
+    if rh != 0 or rd != 0:
+        return ""
+    return head.strip() + (f"+{hashlib.sha256(diff.encode()).hexdigest()[:16]}" if diff else "")
+
+
+def save_target(host: str, key: str, path: str = "", why: str = "", again: float = 0.0) -> None:
+    """HOST comes out as PATH; or it couldn't be told, WHY, and it's worth trying AGAIN in so many seconds."""
+    p = _target_meta(host)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(f"{p.name}.{os.getpid()}")      # the panel and the terminal may both be writing
+    tmp.write_text(json.dumps({"key": key, "path": path, "why": why, "again": time.time() + again}))
+    tmp.replace(p)
+
+
+@dataclass
+class Verdict:
+    """What a machine needs, in the one word both front ends show:
+      rebuild    building it now would change it
+      reboot     it has been built and set, and a reboot is all that's left
+      fine       building it now would change nothing
+      checking   nobody has worked it out yet: check() does
+      unsure     it couldn't be worked out, and `why` says why
+      ""         nobody could look at it (offline), or there's no checkout"""
+    needs: str = ""
+    why: str = ""
+
+
+def verdict(h: H.Host, st: State, key: str) -> Verdict:
+    """What's known already. Quick: it evaluates nothing."""
+    if not st.current:
+        return Verdict()
+    done = "reboot" if st.next_boot or st.kernel_stale else "fine"
+    if not key:
+        return Verdict("reboot" if done == "reboot" else "")
+    t = _load(_target_meta(h.name))
+    if t.get("key") != key:
+        return Verdict("checking")
+    if not t.get("path"):
+        if time.time() > t.get("again", 0):
+            return Verdict("checking")
+        return Verdict("unsure", t.get("why") or "It couldn't be worked out.")
+    return Verdict(done if t["path"] in (st.current, st.boots) else "rebuild")
+
+
+async def check(repo: H.Repo, h: H.Host) -> None:
+    """Work out which system the checkout makes for H, and write it down."""
+    key = await tree_key(repo)
+    if not key:
+        return
+    rc, out, err = await P.run(["nice", "-n", "5", "nix", "eval", "--raw", "--read-only", "--no-eval-cache",
+                                system_attr(repo, h)], timeout=EVAL_LIMIT, cwd=repo.path)
+    if await tree_key(repo) != key:
+        return                    # it moved meanwhile, so this is about neither the old tree nor the new
+    path = out.strip()
+    if rc == 0 and path.startswith("/nix/store/"):
+        save_target(h.name, key, path)
+    elif rc == 124:
+        save_target(h.name, key, why="It took more than a minute, so it's tried again in a few.", again=EVAL_SOON)
+    else:
+        save_target(h.name, key, why=_why(err, str(repo.path)), again=EVAL_RETRY)
+
+
+def _why(err: str, repo: str) -> str:
+    """Nix's own reason in a line: its last "error:", and where in the repo."""
+    lines = [l.strip() for l in plain(err).splitlines()]
+    at = [i for i, l in enumerate(lines) if re.match(r"error: \S", l)]
+    if not at:
+        return next((l for l in reversed(lines) if l), "nix eval failed")
+    why = lines[at[-1]].removeprefix("error: ")
+    why = why[:1].upper() + why[1:]
+    for l in lines[at[-1] + 1:]:
+        m = re.match(r"at (.+?):(\d+):\d+:$", l)
+        if m:
+            return f"{why} ({m.group(1).split('»/')[-1].removeprefix(repo + '/')}, line {m.group(2)})"
+    return why
+
+
 # ── build ─────────────────────────────────────────────────────────────────────
 @dataclass
 class BuildResult:
     ok: bool
     kept: Kept | None = None
-    errors: list[str] = field(default_factory=list)   # nix's own error messages, ANSI stripped
-    log_tail: list[str] = field(default_factory=list)  # the failed build's last lines
+    errors: list[str] = field(default_factory=list)   # what nix said, the first failure first
+    broke: str = ""                                    # the package that didn't build, if it was one
+    log_tail: list[str] = field(default_factory=list)  # its last lines
 
 
 async def build(sink: Sink, repo: H.Repo, h: H.Host) -> BuildResult:
@@ -274,22 +405,24 @@ async def build(sink: Sink, repo: H.Repo, h: H.Host) -> BuildResult:
     from .nixmon import NixLog, nix_build
     link = kept_link(h.name)
     link.parent.mkdir(parents=True, exist_ok=True)
-    attr = f"{repo.flake}#nixosConfigurations.{h.key}.config.system.build.toplevel"
-    head, subject, dirty = await repo_head(repo)
+    (head, subject, dirty), key = await asyncio.gather(repo_head(repo), tree_key(repo))
     log = NixLog()
     sink.nixlog = log
     sink.step("build", "running")
     t0 = time.monotonic()
-    rc, out = await nix_build(["nix", "build", attr, "--out-link", str(link), "--print-out-paths"], log)
+    rc, out = await nix_build(["nix", "build", system_attr(repo, h), "--out-link", str(link), "--print-out-paths"], log)
     if rc != 0:
         sink.step("build", "failed")
-        errs = [_strip(e) for e in (log.error_summaries or log.errors)][-4:]
-        return BuildResult(False, errors=errs, log_tail=log.failed_log(12))
+        fb = log.failed_build()
+        return BuildResult(False, errors=[_strip(e) for e in log.root_errors()], broke=fb.name if fb else "",
+                           log_tail=log.failed_log(12))
     built = (out[-1].strip() if out else "") or os.path.realpath(link)
     sink.step("build", "done")
     k = Kept(h.name, h.key, built, time.time(), head, subject, dirty, time.monotonic() - t0,
              log.builds_done, log.transfers_done, log.bytes_done)
     save_kept(k)
+    if key:
+        save_target(h.name, key, built)       # which also answers whether it needs a rebuild
     return BuildResult(True, k)
 
 
@@ -334,8 +467,11 @@ class Review:
     config: list[str] = field(default_factory=list)   # rebuilt, but no version moved — see rebuilt()
 
     def as_dict(self) -> dict:
+        """For the panel. After an input update everything is rebuilt, thousands
+        of things: it gets how many, and the first few hundred by name."""
         d = asdict(self)
         d["rows"] = [asdict(r) for r in self.rows]
+        d["config"], d["config_n"] = self.config[:300], len(self.config)
         return d
 
 
@@ -493,7 +629,7 @@ async def review(repo: H.Repo, h: H.Host, k: Kept) -> Review:
             rv.size_old, rv.size_new, rv.size_diff = size.get("old", ""), size.get("new", ""), size.get("diff", "")
         # Whether or not dix found anything: a config-only change is invisible
         # to it, and on this repo that is the usual kind.
-        rv.config = await rebuilt(st.current, k.path)
+        rv.config = await rebuilt(st.current, k.path, {r.name for r in rv.rows})
     for r in rv.rows:
         rv.counts[r.kind] = rv.counts.get(r.kind, 0) + 1
         if r.name == "linux" and r.kind in "UDC":
@@ -525,13 +661,25 @@ async def review(repo: H.Repo, h: H.Host, k: Kept) -> Review:
 PLUMBING = ("etc", "system-path", "system-units", "user-units", "dbus-1", "sw")
 
 
+def _name(p: str) -> str:
+    """A store path without its hash: "mesa-26.1.4"."""
+    return os.path.basename(p).split("-", 1)[-1]
+
+
+def _package(name: str) -> str:
+    """The package in it, as dix reads one: all before the first "-<digit>"."""
+    return re.split(r"-(?=\d)", name, maxsplit=1)[0]
+
+
 async def _closure(p: str) -> set[str]:
     rc, out, _ = await P.run(["nix-store", "-qR", p], timeout=90)
     return set(out.split()) if rc == 0 else set()
 
 
-async def rebuilt(current: str, built: str) -> list[str]:
-    """What the build has that the running system doesn't, by name.
+async def rebuilt(current: str, built: str, listed: set[str] | frozenset = frozenset()) -> list[str]:
+    """What the build has that the running system doesn't, by name, at the same
+    version. A package that's new or moved is in dix's rows already (LISTED,
+    their names): it isn't counted twice.
 
     ⛔ This is the half `dix` cannot show. dix compares package NAMES and
     VERSIONS, so a change that only rewrites a config derivation — a systemd
@@ -548,20 +696,21 @@ async def rebuilt(current: str, built: str) -> list[str]:
     cur, new = await _closure(current), await _closure(built)
     if not cur or not new:
         return []
+    had = {_name(p) for p in cur}
     names = set()
-    for p in new - cur:
-        n = os.path.basename(p).split("-", 1)[-1]
+    for n in map(_name, new - cur):
         # The toplevel always differs when anything does, and says nothing.
-        if not n.startswith("nixos-system-"):
+        if not n.startswith("nixos-system-") and (n in had or _package(n) not in listed):
             names.add(n)
     return sorted(names, key=lambda n: (n in PLUMBING, n))
 
 
-async def waiting(repo: H.Repo, h: H.Host, current: str) -> list[tuple[str, str]] | None:
-    """The commits on HEAD that H doesn't run yet — known only when the app
-    deployed what it runs (deployed/<Host>.json). None when it can't tell."""
+async def waiting(repo: H.Repo, h: H.Host, st: State) -> list[tuple[str, str]] | None:
+    """The commits since H was last deployed, whoever they're for (verdict() says
+    whether they change it). Known only when what it runs, or boots next, was
+    deployed from here (deployed/<Host>.json). None when it can't tell."""
     dep = load_deployed(h.name)
-    if not current or dep.get("path") != current:
+    if not st.current or dep.get("path") not in (st.current, st.boots):
         return None
     return await commits_since(repo, dep.get("rev", ""))
 

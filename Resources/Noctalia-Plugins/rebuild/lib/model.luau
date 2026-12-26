@@ -3,6 +3,8 @@
 -- --json status) and `job` (the job it follows, folded from its events); the
 -- panel and the bar both read them through here, so they never disagree.
 
+local F = require("./fmt.luau")
+
 local M = {}
 
 -- Verbs that belong to a machine's build → review → switch flow.
@@ -44,15 +46,30 @@ function M.here(status)
   return nil
 end
 
--- The machine a job is about ("" for repo/store jobs).
-function M.jobHost(job): string
+-- The machine a job is about ("" for the repo's own jobs). Books come from
+-- Asgard, and the streaming servers are this desktop's.
+function M.jobHost(job, status): string
   if not job then
     return ""
   end
   if M.DEPLOY[job.verb] or job.verb == "bootgen" or job.verb == "reboot" then
     return (job.args and job.args[1]) or job.host or ""
   end
+  local here = status and M.here(status)
+  if job.verb == "gc" then
+    return (job.args and job.args[1]) or here and here.name or ""
+  elseif job.verb == "books" then
+    return "Asgard"
+  elseif job.verb == "stream" then
+    return here and here.name or ""
+  end
   return ""
+end
+
+-- Which part of that machine's page a job shows in.
+function M.jobTab(job): string
+  local tabs = { gc = "gc", books = "books", stream = "desktop", reboot = "boot", bootgen = "versions" }
+  return tabs[job and job.verb or ""] or "job"
 end
 
 -- Where a job is: running · ask · review · same · buildfail · done · failed · finished
@@ -93,8 +110,31 @@ function M.action(job): string
   return (job and job.args and job.args[2]) or "switch"
 end
 
-function M.waiting(h): number
+-- How many commits the repo has moved since a machine was last switched, whoever
+-- they're for. Only ever shown spelled out ("3 commits since…"): as a bare number
+-- beside a machine it read as something to do, and it mostly wasn't (2026-12-26).
+function M.commits(h): number
   return (h and h.waiting and #h.waiting) or 0
+end
+
+-- What a machine needs: rebuild · reboot · fine · checking · unsure (h.why says
+-- why), or nil when nobody could look at it. It's worked out, not counted: Nix says
+-- which system a build would make right now, and that's compared with the one the
+-- machine runs. deploy.py's Verdict has the words and decides, for the terminal app
+-- as well as here.
+function M.needs(h): string?
+  return h and h.needs and h.needs ~= "" and h.needs or nil
+end
+
+-- The names of the machines that need WHAT.
+function M.needing(status, what: string): { string }
+  local out = {}
+  for _, h in ipairs(M.machines(status)) do
+    if M.needs(h) == what then
+      table.insert(out, h.name)
+    end
+  end
+  return out
 end
 
 -- A build kept on disk that differs from what the machine runs.
@@ -110,28 +150,130 @@ function M.progress(job): number
   return math.clamp(p.frac or 0, 0, 1)
 end
 
--- How many packages a review touches.
-function M.changes(review): number
-  local n = 0
-  for _, v in pairs((review and review.counts) or {}) do
-    n += v
+-- What a build changes, in words: packages that moved, came or went, and what was
+-- built again at the same version. The second is most of what this repo does (a
+-- unit, a start script, a generated file), and the package count alone called
+-- that "0 changes" (2026-12-05). deploy.py's rebuilt() lists them. Nil when the two
+-- couldn't be compared: the machine is asleep, or what it runs isn't on this disk.
+function M.changed(review): string?
+  if review and review.readable == false then
+    return nil
   end
-  -- A config-only change moves no package version, so `counts` is empty while
-  -- the switch still does plenty — and the step then read "0 changes to read"
-  -- about a deploy that changed a server's memory, world and mod list
-  -- (2026-12-05). deploy.py's rebuilt() is that other half.
-  if n == 0 and review and review.config then
-    n = #review.config
+  local packages, again = 0, review and (review.config_n or #(review.config or {})) or 0
+  for kind, n in pairs((review and review.counts) or {}) do
+    if kind == "C" then
+      again += n
+    else
+      packages += n
+    end
   end
-  return n
+  local words = {}
+  if packages > 0 then
+    table.insert(words, F.plural(packages, "package"))
+  end
+  if again > 0 then
+    table.insert(words, `{F.num(again)} rebuilt`)
+  end
+  return #words > 0 and table.concat(words, ", ") or "nothing"
+end
+
+-- ── a machine in a few words, the same ones wherever it shows ───────────────
+-- Online or not: the word, and good · warn · bad · off for its dot.
+function M.net(h): (string, string)
+  if h.mode == "stick" then
+    if h.stick and h.stick ~= "" then
+      return "Plugged in", "good"
+    end
+    return h.online and "Booted" or "Not plugged in", h.online and "good" or "bad"
+  end
+  if h.state == "here" or h.state == "online" then
+    return "Online", "good"
+  elseif h.state == "unreachable" then
+    return "Online, no SSH", "warn"
+  elseif h.state == "offline" or h.state == "missing" then
+    return "Offline", "bad"
+  end
+  return "Not looked at yet", "off"
+end
+
+-- What it's doing, or needs: the words, and live · warn · bad · good · plain · dim
+-- for how they're set. "" when there's nothing to say (the stick).
+function M.doing(status, job, h): (string, string)
+  if job and M.jobHost(job, status) == h.name then
+    local ph, boot = M.phase(job), M.action(job) == "boot"
+    if ph == "ask" then
+      return job.ask.kind == "password" and "Needs your password" or "Needs an answer", "warn"
+    elseif ph == "build" then
+      return `Building {F.pct(M.progress(job))}`, "live"
+    elseif ph == "activate" then
+      return boot and "Setting next boot" or "Switching", "live"
+    elseif ph == "running" then
+      local words = { gc = "Cleaning up", books = "Syncing books", reboot = "Rebooting", bootgen = "Setting next boot",
+        stream = "Switching streaming" }
+      return words[job.verb] or "Working", "live"
+    elseif ph == "review" then
+      return "Built, not switched", "warn"
+    elseif ph == "buildfail" then
+      return "The build failed", "bad"
+    elseif ph == "actfail" then
+      return "The switch failed", "bad"
+    elseif ph == "done" then
+      return boot and "Reboot to finish" or "Switched", boot and "warn" or "good"
+    end
+  end
+  if h.mode == "stick" then
+    return "", "dim"
+  end
+  if M.kept(h) then
+    return "Built, not switched", "warn"
+  end
+  if h.state == "offline" or h.state == "unreachable" then
+    return h.seen and `Seen {F.ago(h.seen)}` or "", "dim"
+  end
+  local needs = M.needs(h)
+  if needs == "rebuild" then
+    return "Needs a rebuild", "warn"
+  elseif (h.failed or 0) > 0 then
+    return `{F.plural(h.failed, "service")} failed`, "bad"
+  elseif needs == "reboot" then
+    return "Reboot to finish", "warn"
+  elseif needs == "checking" then
+    return "Checking", "dim"
+  elseif needs == "unsure" then
+    return "Couldn't check", "warn"
+  elseif needs == "fine" then
+    return "Up to date", "plain"
+  end
+  return "", "dim"
+end
+
+-- How its constellation is drawn: the look, how far a build is, and the pulse
+-- while something happens on it (nil: none). Amber words, amber stars.
+function M.figure(status, job, h): (string, number, string?)
+  local ph = job and M.jobHost(job, status) == h.name and M.phase(job) or nil
+  if ph == "build" then
+    return "build", M.progress(job), "quick"
+  elseif ph == "activate" or ph == "running" then
+    return "fine", 1, "quick"
+  end
+  local off = h.state == "offline" or h.state == "unknown" or h.state == "missing"
+  if h.mode == "stick" then
+    off = not h.online and (h.stick or "") == ""
+  end
+  if off then
+    return "away", 1, nil
+  end
+  local _, tone = M.doing(status, job, h)
+  return (tone == "warn" or tone == "bad") and "need" or "fine", 1, nil
 end
 
 -- The whole picture in one line, for the bar and the overview's hero.
 -- Returns kind, host, text: kind is one of ask · build · activate · running ·
--- review · failed · done · kept · waiting · idle.
+-- review · failed · done · kept · rebuild · reboot · unsure · checking · idle.
+-- For a rebuild or a reboot, host is the first machine that needs it.
 function M.headline(status, job)
   local ph = M.phase(job)
-  local jh = M.jobHost(job)
+  local jh = M.jobHost(job, status)
   -- the jobs' own titles are lower case ("garbage collect"): a headline starts with a capital
   local title = job and job.title and job.title ~= "" and (string.upper(string.sub(job.title, 1, 1)) .. string.sub(job.title, 2)) or nil
   if ph == "ask" then
@@ -147,7 +289,8 @@ function M.headline(status, job)
     return "running", jh, title or "Working"
   end
   if ph == "review" then
-    return "review", jh, `{jh} is built: {M.changes(job.review)} changes to review`
+    local what = M.changed(job.review)
+    return "review", jh, `{jh} is built{what and ": " .. what or ""}`
   end
   -- A job's own titles start lower case ("3 inputs updated"): a headline doesn't.
   local function cap(s)
@@ -164,10 +307,18 @@ function M.headline(status, job)
       return "kept", h.name, `{h.name}'s build is waiting for you`
     end
   end
-  for _, h in ipairs(M.machines(status)) do
-    if M.waiting(h) > 0 then
-      return "waiting", h.name, `{h.name} has {M.waiting(h)} commits waiting`
+  for _, what in ipairs({ "rebuild", "reboot" }) do
+    local names = M.needing(status, what)
+    if #names > 0 then
+      return what, names[1], `{F.names(names)} {#names == 1 and "needs" or "need"} a {what}`
     end
+  end
+  local unsure = M.needing(status, "unsure")
+  if #unsure > 0 then
+    return "unsure", unsure[1], `Couldn't tell whether {F.names(unsure)} {#unsure == 1 and "needs" or "need"} a rebuild`
+  end
+  if #M.needing(status, "checking") > 0 then
+    return "checking", "", "Checking what needs a rebuild"
   end
   return "idle", "", "Everything is up to date"
 end

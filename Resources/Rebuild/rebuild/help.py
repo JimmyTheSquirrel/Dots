@@ -18,15 +18,16 @@ BASICS = [
     ("head", "What this is"),
     ("text", "The control panel for this repo: deploy any machine — this one in place, the others over the "
              "tailnet — keep the repo and the Nix store tidy, and drive the Apollo USB. Every job is also a "
-             "plain command (see Command line), and on Sisyphus the bar's hammer opens the same thing as a "
-             "panel (see The panel)."),
+             "plain command (see Command line), and on Sisyphus the constellation in the bar opens the same "
+             "thing as a panel (see The panel)."),
     ("head", "The home screen"),
     ("item", "the top", "DOTS, this machine and you, where the repo is (branch, ✔ clean or ● uncommitted, ↓ "
-             "commits to pull), the time, and one sentence about what matters most right now: a machine with "
-             "commits waiting, a build kept for review, a kernel waiting for a reboot."),
+             "commits to pull), the time, and one sentence about what matters most right now: a machine that "
+             "needs a rebuild, a build kept for review, a reboot still to do."),
     ("item", "the list", "The machines — Sisyphus, Elektra, Asgard, Apollo — then the tools: Control, Maintain, "
-             "History, Help. A machine's row says how it is: ▲ N waiting (commits it doesn't run yet), ◉ built "
-             "(a build kept for review), up to date, asleep, reboot pending."),
+             "History, Help. A machine's row says how it is: ▲ rebuild (building it now would change it), "
+             "▲ reboot (it's built and set, and a reboot is all that's left), ◉ built (a build kept for review), "
+             "up to date, checking, asleep."),
     ("item", "the box", "Whatever the list has selected. The keys it takes are drawn along its bottom as "
              "buttons: press the key or click the button. Deploying a machine happens inside it (see Deploying)."),
     ("text", "This machine is looked at every 30 seconds, the others every 3 minutes (over ssh, while they're "
@@ -52,8 +53,8 @@ BASICS = [
     ("item", "aqua", "this machine, and the step a deploy is on"),
     ("item", "green", "it worked; a machine that's online; in the changes, a newer version (↑) or a new "
              "package (+)"),
-    ("item", "yellow · orange", "something for you to look at: a build kept for review, commits waiting, a "
-             "reboot pending"),
+    ("item", "yellow · orange", "something for you to look at: a build kept for review, a machine that "
+             "needs a rebuild or a reboot"),
     ("item", "red", "it didn't work — or a choice that erases something you can't easily undo, which always "
              "asks first; a machine that isn't online; in the changes, an older version (↓) or a package taken "
              "out (−)"),
@@ -83,8 +84,11 @@ DEPLOY = [
              "the generation it runs and when it was made"),
     ("item", "the second", "NixOS and kernel versions, failed units, and whether a newer kernel waits for a "
              "reboot"),
-    ("item", "waiting", "the commits on top of what that machine runs — known once it has been deployed from "
-             "here (each deploy writes down the commit it was built from)"),
+    ("item", "needs", "a rebuild, a reboot or nothing. It's worked out, not guessed: Nix says which system the "
+             "repo makes for that machine, uncommitted changes included, and that's compared with the one it "
+             "runs. It takes ten seconds or so a machine, and is only done again when the repo changes. Under "
+             "it, the commits since it was last switched; the ones that are only notes, or for another machine, "
+             "don't make it need anything."),
     ("item", "usually", "how long its builds take, and the last few as a sparkline"),
     ("head", "Its buttons"),
     ("item", "⏎  Build & review", "the three steps above (Review the changes, when a build is kept)"),
@@ -177,15 +181,17 @@ APOLLO = [
 ]
 
 PANEL = [
-    ("text", "On Sisyphus, the hammer at the right of the bar is this app as a noctalia panel. Click it, or "
-             "press Mod+R, and a window opens in the middle of the screen; right-click it to look at every "
+    ("text", "On Sisyphus, the constellation at the right of the bar is this app as a noctalia panel. Click it, "
+             "or press Mod+R, and a window opens in the middle of the screen; right-click it to look at every "
              "machine again."),
-    ("item", "the button", "a hammer while all is quiet; while a job runs it shows the machine and how far "
-             "along it is, a lock when it wants a password, an eye when a build waits for review, a warning "
-             "when something failed, a tick for a few minutes after it worked."),
-    ("item", "the window", "the same machines and tools down the side, the same three steps, the same review — "
-             "with Switch now, At next boot and Not now under the changes (At next boot is the filled one when "
-             "it's the safer choice). The password goes in a field there, straight to sudo."),
+    ("item", "the button", "plain while all is quiet. Amber, with words, when something wants doing: Rebuild "
+             "Asgard, 2 to rebuild, Sisyphus built, Password. While a machine builds it joins up as far as the "
+             "build is and says how far; red when something failed; green for a few minutes after it worked."),
+    ("item", "the window", "every machine is a constellation: white is fine, amber needs something, hollow is "
+             "off, and light runs through it while it builds. Home shows what they're all doing. A machine's own "
+             "page has the same three steps and the same review — Switch now, Switch at next boot or Forget it "
+             "(at next boot is the filled one when it's the safer choice) — and everything else that can be done "
+             "to it. The password goes in a field there, straight to sudo."),
     ("note", "Both drive the same pipeline: a build kept in one is reviewed in the other, and the history is "
              "shared. Closing the window doesn't stop anything — the job runs on, the button follows it, and "
              "a notification says when it's done or when it wants you."),
@@ -265,7 +271,7 @@ BLURB = {
     "control": "rain · wallpaper · Wolf · Sunshine",
     "maintain": "sync · update · clean up · check · history",
     "apollo": "the rescue USB",
-    "panel": "the bar's hammer, on Sisyphus",
+    "panel": "the constellation in the bar, on Sisyphus",
     "machines": "who's who, and how each is deployed",
     "cli": "the same jobs without the app",
     "words": "generation · kept build · closure · inputs",

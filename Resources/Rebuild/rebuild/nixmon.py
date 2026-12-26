@@ -873,6 +873,21 @@ class NixLog:
                 return tail[-n:]
         return []
 
+    def root_errors(self, n: int = 3) -> list[str]:
+        """What went wrong, the first failure first, with names for store paths.
+        Nix adds a "1 dependency failed" for everything above a build that fails, up
+        to the system itself: those are left out, as long as anything else was said."""
+        own = [i for i, e in enumerate(self.errors) if not _again(e)] or [0][:len(self.errors)]
+        out = []
+        for i in own[:n]:
+            if any(rx.search(self.errors[i]) for rx in _FAILED_DRV[:2]):
+                out.append(_headline(self.errors[i:i + 1], self.error_summaries[i:i + 1]).removeprefix("error: "))
+                continue
+            said = self.error_summaries[i].strip().removeprefix("error:").strip()
+            pos = _SOURCE_PREFIX.sub("", self.error_positions[i])
+            out.append(shorten_store_paths(said) + (f"\nin {pos}" if pos else ""))
+        return out
+
     FETCH_WEIGHT = 0.5   # a fetched path counts as half a build in fraction()
 
     def fraction(self) -> float:
@@ -1709,13 +1724,14 @@ def _dedent(lines: list[str]) -> list[str]:
     return [body[0].strip()] + [ln[ind:] for ln in body[1:]] if body else []
 
 
+def _again(e: str) -> bool:
+    """Only says that something under it failed."""
+    return bool(_DEP_FAILED.search(e)) or "Build failed due to failed dependency" in e
+
+
 def _headline(errors: list[str], summaries: list[str], positions: list[str] | None = None) -> str:
     """The one error worth reading: the root failure, in one tidy sentence."""
-    pick = 0
-    for i, e in enumerate(errors):
-        if not _DEP_FAILED.search(e) and "Build failed due to failed dependency" not in e:
-            pick = i
-            break
+    pick = next((i for i, e in enumerate(errors) if not _again(e)), 0)
     e = errors[pick]
     summary = summaries[pick] if pick < len(summaries) else ""
     pos = positions[pick] if positions and pick < len(positions) else ""

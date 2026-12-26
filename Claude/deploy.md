@@ -666,14 +666,45 @@ booted somewhere and on the tailnet. The panel adds amber for *Online · no ssh*
 alone.
 
 **A machine's box:** online/asleep, its generation and when it was made, NixOS
-and kernel, failed units, a kernel waiting for a reboot; *waiting* — the commits
-on top of what it runs (known once it has been deployed from here: each deploy
-writes the commit it was built from to `deployed/<Host>.json`); *usually* — how
-long its builds take, with a sparkline. Other machines are looked at over ssh
+and kernel, failed units, a kernel waiting for a reboot; *needs* — a rebuild, a
+reboot or nothing (below), with the commits since it was last switched under it
+(known once it has been deployed from here: each deploy writes the commit it was
+built from to `deployed/<Host>.json`); *usually* — how long its builds take, with
+a sparkline. Other machines are looked at over ssh
 (batch mode) every 3 min, this one every 30 s. Buttons: ⏎ **Build & review**
 (*Review the changes* when a build is kept) · g **Generations** (⏎ on an older
 one makes it the one the next boot starts — the way back from a bad deploy; asks
 the password) · x **Clean up** · s **SSH** (other machines).
+
+**Does a machine need a rebuild?** Both front ends say so in a word, and it is
+**worked out, never counted** (2026-12-26). They used to put the number of commits
+since the last switch beside the machine, bare and amber. rock couldn't tell what
+it counted, and it wasn't worth telling: most commits are notes or another
+machine's, so it asked for rebuilds that change nothing, and it showed one for a
+change that had been switched to first and committed after.
+
+- `deploy.py`'s **`check()`** asks Nix which system the checkout makes for that
+  machine, uncommitted changes included: `nix eval --raw --read-only
+  --no-eval-cache .#nixosConfigurations.<attr>.config.system.build.toplevel`. The
+  path it names is the one a build would make, so if the machine runs it, a rebuild
+  would change nothing. `--read-only` means nothing is built **and nothing is
+  written to the store**, not even the `.drv` files.
+- It takes ten seconds or so a machine, so it runs behind the screen, one machine
+  at a time. The answer is kept in `target/<Host>.json` under the checkout's
+  `tree_key()` (the commit, plus a hash of whatever isn't committed) and is only
+  worked out again when that moves. A finished build writes it too. It runs at
+  `nice 5`; ⚠ at 19, a build on every core starved it past noctalia's 60 s limit
+  on a command.
+- **`verdict()`** turns it into the word: `rebuild`, `reboot` (what it boots next
+  is the new build, or its new kernel waits), `fine`, `checking`, `unsure` (the
+  checkout doesn't evaluate: it shows Nix's reason, and tries again when the
+  checkout changes or after half an hour; if it only ran out of time, after five
+  minutes), or nothing for a machine nobody could look at. It's decided there and
+  nowhere else, so the two can't disagree.
+- ⛔ **Don't put a bare number beside a machine again.** The commits themselves are
+  on its own page, under *New since its last switch*. Every number in the panel
+  says what it counts: *3 files not committed*, *2 to rebuild*, *6 packages, 2
+  rebuilt*.
 
 **Deploying happens in the box, in three steps** — `deploy.py`, the one pipeline
 both front ends drive:
@@ -681,6 +712,10 @@ both front ends drive:
 1. **Build** — `nix build …toplevel --out-link ~/.local/state/system-rebuild/kept/<Host>`,
    here, as you. No password, and nothing changes anywhere. Drawn live by
    `nixmon.py` (every running derivation, every download). esc stops it.
+   When it fails, both front ends name the package that broke and show the end of
+   its log. Nix says *1 dependency failed* again for everything above that package,
+   up to the system itself, so the first errors are the ones that count, not the
+   last: `NixLog.root_errors()`.
 2. **Review** — `dix <what it runs> <the build>`: every package that changes,
    whether **Next boot is safer this time** (below), the closure's size and how
    much it moved, and the commits it was built from (or "+ N uncommitted
@@ -698,11 +733,17 @@ both front ends drive:
    So the review also runs **`rebuilt()`** (`deploy.py`): the store paths the
    build has that the running system doesn't, by name, the toplevel dropped and
    the always-changes plumbing (`etc`, `system-path`, `system-units`,
-   `user-units`, `dbus-1`, `sw` — `PLUMBING`) sorted last. They show as
-   **Rebuilt, no version moved**, and when no package moved at all they are
-   what the *Changes* tile counts and what "N changes to read" means. ⚠ In
-   **three** places — `deploy.py`/`home.py` (the app), `panel.luau` and
-   `model.luau`'s `M.changes` (the panel); keep them in step.
+   `user-units`, `dbus-1`, `sw` — `PLUMBING`) sorted last, and whatever moved
+   version left out, since dix has it already (`linux` used to be in both lists).
+   The app shows them as *Rebuilt with no version change*; the panel has them in
+   the one list with the rest, marked *rebuilt*, with a filter of their own, and
+   says both counts wherever it counts: *6 packages, 2 rebuilt*. After an input
+   update that's thousands of things, so the panel is sent how many (`config_n`)
+   and the first 300 by name. ⚠ In **three** places — `deploy.py`/`home.py` (the
+   app), `panel.luau`'s `changeRows` and `model.luau`'s `M.changed` (the panel);
+   keep them in step.
+   When the two systems can't be compared at all (the machine is asleep, or what it
+   runs isn't on this disk), it says that, never *nothing* or *0*.
 3. **Switch now** (⏎ or s) or **Next boot** (b) — only now does sudo ask, in a
    password box of its own: yours here, the machine's own user's over ssh
    (`--ask-sudo-password`). The password goes from the box into that one
@@ -814,7 +855,8 @@ run with the app stepped aside.
 **JSON mode** (`jsonmode.py`) is the app with no screen, for the panel:
 `system-rebuild-tui --json VERB …` prints one JSON object per line, its `"ev"`
 saying what it is. Verbs: `status [--local]` (everything the panel shows;
-`--local` skips the ssh looks), `build | review | discard | generations <Host>`,
+`--local` skips the ssh looks), `needs <Host>` (whether it needs a rebuild,
+worked out if `status` had to say `checking`), `build | review | discard | generations <Host>`,
 `activate <Host> switch|boot` (the only one that asks for a password), `bootgen
 <Host> <N>`, `reboot <Host>`, `stream wolf|sunshine on|off`, `gc [Host]`, `sync`,
 `update`, `check`, `books`, `reset`, and `stop` (refused mid-activation).
@@ -847,38 +889,76 @@ widget's own field with one of those names breaks it. Test headless with
 the `<text>` runs out of `export_screenshot()`'s SVG: the box draws with the line
 API, so there are no widgets in it to query.
 
-### The panel (noctalia — Sisyphus, 2026-12-03)
+### The panel (noctalia — Sisyphus, 2026-12-03, redrawn 2026-12-26)
 
 The same jobs in a window: `Resources/Noctalia-Plugins/rebuild/` (Luau, plugin
-`rock/rebuild`, `plugin_api = 48`), packaged and turned on by
-`Modules/Desktop/rebuild-panel.nix`, Sisyphus only. It has three parts:
+`rock/rebuild`, `plugin_api = 52`), packaged and turned on by
+`Modules/Desktop/rebuild-panel.nix`, Sisyphus only. **Mod+R** toggles it
+(`Modules/Desktop/niri.nix`; Reset Height moved from Mod+R to Mod+Ctrl+R, niri's
+own default for it). 1240×820, floating, mid-screen, with the keyboard (exclusive
+focus), so a password can be typed the moment it's asked for. Esc, ✕ or a click
+outside shuts it, and nothing that runs stops with it.
 
-- **bar** (`bar.luau`) — first in the bar's end section, ahead of volume: a
-  hammer that turns into the job's progress, a lock when a password is wanted,
-  an eye when a build waits for review. A click opens the window.
-- **panel** (`panel.luau`) — 1240×820, floating, mid-screen, with the keyboard
-  (exclusive focus), so a password can be typed the moment it's asked for.
-  **Mod+R** toggles it (`Modules/Desktop/niri.nix`; Reset Height moved from Mod+R
-  to Mod+Ctrl+R, niri's own default for it). It was 1080×720 until the real
-  font, wider than the one it was drawn with, pushed buttons out of their cards.
-  The sidebar is Overview · the machines · Control · Maintenance · History, and
-  Help is the ? at the top. A machine's page is the terminal's three steps, with
-  *Switch now* / *At next boot* / *Not now* at the review (*At next boot* is the
-  filled one, under a warning box, when it's the safer choice: `U.risks`), and
-  *Forget it* for a kept build. Esc, ✕ or a click outside shuts it, and nothing that runs stops
-  with it. While a job runs, the card at the bottom of the sidebar and the
-  Overview's banner both say what it's doing this second (`jobNow`): a flake
-  update's input or download, else the step it is on and its clock, else the
-  last line it printed.
+**Every machine is a constellation**, and light runs through it from left to right.
+rock picked this one ("The machines are the menu") from three layouts, 2026-12-26,
+after asking for the look of one and the information of the panel before it. What
+he asked for, to keep to: no information lost against the old panel, a side panel
+to swap between menus, a Home that shows what every machine is doing, everything
+about one machine on its own page, and **no sentences explaining the screen**.
+
+- **The side panel is the machines**: Home, then a card each with its figure, online
+  or not, and what it's doing in a word or two (`doing()`). Repo, History and Help
+  are at the foot, under the repo's state and when everything was last looked at.
+  While a job runs that isn't any machine's (new inputs, a sync), the foot says so
+  instead.
+- **Home**: whatever wants doing, drawn large. A build that runs: its figure joins up
+  as far as the build is, with the percent, the time, what it's building, *Stop* and
+  *Open*. Else the machines that need something, each with its button. Else all
+  three. Under it a table of every machine (version, switched, kernel, up, services,
+  disk), the last things done, and the repo with *Git sync* and *Update inputs*.
+- **A machine**: its name, its figure and its facts along the top; then what can be
+  done with it on the left (*Rebuild* · *Older versions* · *SSH* · *Clean up* ·
+  *Reboot* · *Books* on Asgard · *Desktop* on this one · *History*), and the one
+  picked beside it. The first is where a build shows: its stages and log, then **What
+  changes** with *Switch now* / *Switch at next boot* / *Build again* / *Forget it*
+  (*at next boot* is the filled one, under an amber box, when that's safer), then what
+  the switch did. *In this build* is its commits.
+- **Apollo**'s page is the stick: put Apollo on it, connect, install.
+- **Repo**: the branch, the inputs one by one with their dates, and *Git sync*, *Update
+  inputs*, *Check every machine*, *Reset to GitHub*.
+
+**The figures** are `lib/stars.luau`. Sisyphus's is the boot splash's and the boot
+menu's (`Modules/Boot/_constellation.nix`): move a star there and move it here. White:
+nothing to do. Amber: it needs something. Hollow: it's off. The light is quick while a
+machine builds and slow on its own page. noctalia has no canvas, so a figure is turned
+boxes for lines, round ones for stars, and small pictures for what has to be soft
+(`stars/*.svg`, and the sky behind each page), all written by `stars/sky.py`: change it
+there and run it again, by hand.
+
+- ⚠ **Every step of the light lays the whole panel out again** (`panel.render` takes the
+  tree entire, and noctalia remembers nothing between two layouts). Measured on
+  2026-12-26: about 1.5 ms a step for an ordinary page, 6.7 with a hundred rows in the
+  list. So the changes go **50 to a page** (*Back* / *More*), and nothing moves on a
+  page without a light. Don't put a long list on a page with a figure.
+- The page is built once when something changes. `S.frame()` only writes opacities into
+  the pieces the light touches, in the tree that's already there. `S.every()` says how
+  often: 13 ms for a quick light, 30 for a slow one.
+- A script gets 25 ms a callback before noctalia stops it (100 while it loads).
+
+The three parts:
+
+- **bar** (`bar.luau`) — first in the bar's end section, ahead of volume: Sisyphus's
+  constellation. Plain when all is quiet; amber with words when something wants doing
+  (*Rebuild Asgard*, *2 to rebuild*, *Reboot Sisyphus*, *Sisyphus built*, *Password*);
+  joining up with the light in it while a machine builds (*Sisyphus 44%*); red for
+  *Sisyphus failed*; green for five minutes after a job went well. A click opens the
+  window, a right click looks at everything again.
+- **panel** (`panel.luau`) — the window.
 - **service** (`service.luau`) — follows the running job's log (`tail -F --pid`)
-  even with the window shut, keeps the status fresh, sends a notification when a
+  even with the window shut, keeps the status fresh, asks (`needs <Host>`) about
+  whichever machines the look couldn't settle, one at a time, sends a notification when a
   job wants you, and picks a running job up again after a shell reload
   (`current.json`) or a sleep (`onResume`).
-
-A machine's **Housekeeping** card is a list of chores, beside *Generations*. Each
-row says what the chore does and has its own button: *A shell on it* (`ssh` in a
-terminal), *Clean up* (old generations, then the store) and *Reboot*. They used
-to be one row of buttons, and the last ones fell off the card's right edge.
 
 **Nothing in it ends in "…"** (2026-12-04): not a button (*Reboot*, *Sync*,
 *Clean up*), not a status word, not a line cut to a length. rock reads an
@@ -893,8 +973,10 @@ It does nothing itself: every action is `system-rebuild-tui --json --detach VERB
 shared with the terminal, so a build made in one is reviewed in the other.
 
 **To open it on a page:** `noctalia msg panel-open rock/rebuild:panel <page>`,
-where the page is a host name (`Asgard`), `control`, `maint`, `history` or
-`help`. With no page it keeps the last one.
+where the page is `home`, a machine (`Asgard`, or one of its tabs: `Asgard/gc`,
+`Asgard/versions`), `repo`, `history` or `help`. With none it's where it was left if
+that was under a minute ago, else Home; a job that runs or waits for an answer is
+shown first.
 
 **Passwords.** A question arrives as `{"ev":"ask", …, "answer": <path>}`. The
 panel writes `{"answer": …}` (or `{"cancel": true}`) to `<path>.tmp` and renames
@@ -916,25 +998,36 @@ directory through `my.noctalia.plugins.sources`, enables the id through
 the plugin. The GUI can disable it or move the button; the next rebuild puts
 both back. The manifest's `dependencies` is display-only.
 
-⚠⚠ **noctalia keeps props you stop passing.** Its reconciler
-(`src/scripting/ui/ui_tree_reconciler.cpp` in noctalia's source) applies only
-the props present in a render. A prop that was set once and is then left out
-**keeps its old value**. That holds for `visible`, `opacity`, `flexGrow`, every
-frame prop of a row, column, scroll or box (fill, radius, border, gap, padding,
-align, justify, min sizes), and a button's glyph, variant, enabled and selected.
-Label colour, size and weight, glyph colour, tooltips and callbacks do reset.
-On top of that, a child pairs with the first unused old sibling of the same type
-(and key), so unkeyed nodes pair in order, and a card from one page is reused
-for the next page's card. When this bit, the sidebar's old page stayed lit after
+⚠⚠ **noctalia keeps some of the props you stop passing.** Its reconciler
+(`src/scripting/ui/ui_tree_reconciler.cpp` in noctalia's source) applies only what a
+render gives it. Since 5.6, a fill, a border, a gap, padding and sizes go back to their
+defaults by themselves when they're left out; `opacity`, `flexGrow`, `visible`,
+`enabled`, `translateX/Y`, `rotation`, a label's limits and a button's look don't, and
+**keep the old value**. On top of that, a child pairs with the first unused old sibling
+of the same type (and key), so unkeyed nodes pair in order, and a card from one page is
+reused for the next page's card. When this bit, the sidebar's old page stayed lit after
 moving, and cards inherited each other's borders.
 
 **The fix is `U.settle(tree)`** (`lib/ui.luau`), run on the whole tree right
-before `panel.render`. It fills every absent prop with what noctalia gives a
-fresh node, so every render states everything. So write `nil` freely
-(`fill = sel and … or nil`). A new kind of node, or a prop that can come and go,
-needs its default in `DEFAULTS` there. `settle` never touches `visible`, because
-a glyph's `suppress()` uses it. There is no "none" colour token: `U.CLEAR` is
-`#00000000`.
+before `panel.render`. It writes noctalia's own default for each of those into every
+node that leaves one out. So write `nil` freely (`fill = sel and … or nil`). A new kind
+of node, or a prop that can come and go, needs its default in `DEFAULTS` there.
+`settle` never touches `visible`, because a glyph's `suppress()` uses it.
+
+More about a panel's UI, learned drawing the constellations (5.6.0):
+
+- `ui.box`'s `softness` is for shadows only: a fill's edge is always sharp. Anything soft
+  is a picture.
+- An image in a row is squeezed to the row's height. To lay one over a page, give it a
+  row of its own with its real size, and move that (`under()` in `panel.luau`).
+- `ui.scroll` keeps 4 px at the sides and 8 above and below; `pane()` makes up for it.
+- **`update()` in a panel runs only after `panel.setWantsSecondTicks(true)`**, once a
+  second. `noctalia.setUpdateInterval` is for the bar and the service: in a panel it
+  does nothing, which is why the old panel's clocks only moved when the job spoke.
+- `panel.setNeedsFrameTick(true)` calls the global `onFrameTick(ms)`, with ms as text. A
+  bar widget has no such thing: `bar.luau` moves its light every 50 ms.
+- A panel can't choose its own glass: noctalia's `shell.panel.transparency_mode` sets it
+  for all of them (`soft` here, 0.80 solid, with niri blurring the wallpaper behind).
 
 **Testing it:**
 - `noctalia plugins lint <dir>` on the built package should report 0 errors.
@@ -943,10 +1036,12 @@ a glyph's `suppress()` uses it. There is no "none" colour token: `U.CLEAR` is
   - Run sway with `WLR_BACKENDS=headless WLR_RENDERER=pixman
     WLR_LIBINPUT_NO_DEVICES=1` and a **short `XDG_RUNTIME_DIR`**: sway's IPC
     socket path has to fit in 108 bytes, or sway segfaults.
-  - Start `dbus-daemon --session --config-file=<dbus>/share/dbus-1/session.conf`.
+  - Start `dbus-daemon --config-file=<dbus>/share/dbus-1/session.conf` (⚠ without
+    `--session`: with both it stops at once, "configuration file already requested").
   - Start noctalia on Mesa's software EGL (`__EGL_VENDOR_LIBRARY_DIRS=<mesa>/share/glvnd/egl_vendor.d`,
     `LD_LIBRARY_PATH=<mesa>/lib`, `LIBGL_ALWAYS_SOFTWARE=1`), with Sisyphus's
     `noctalia-settings-lock.toml` copied to `$XDG_STATE_HOME/noctalia/settings.toml`.
+    Blank its `[location]` first, or noctalia looks the address up over the network.
   - Open pages with `panel-open … <page>` and grab them with
     `grim -g "660,130 1240x820"` (the window, on a 2560×1080 output).
   - **Use Sisyphus's font.** noctalia's own UI asks fontconfig for `sans-serif`
@@ -960,9 +1055,17 @@ a glyph's `suppress()` uses it. There is no "none" colour token: `U.CLEAR` is
     wrapper with stand-ins first on PATH.
   - There is no hot reload. To pick up an edited copy, run `noctalia msg plugins
     disable rock/rebuild`, then `enable` it again.
-  - The headless seat has no pointer, so clicks can't be tested this way. Drive
-    the jobs from the command line instead (`--json --detach build <Host>`, then
-    open the page).
+  - The headless seat has no pointer and no keyboard. A client that keeps one plugged in
+    through `zwlr_virtual_pointer_manager_v1` and `zwp_virtual_keyboard_manager_v1` gives
+    it both, so clicks, hover and passwords can be tried (2026-12-26). `wlrctl` unplugs
+    its pointer after each command and the click is lost.
+  - Better still, run niri inside that sway and noctalia inside niri, with skwd's palette
+    and a wallpaper: that's the real glass. A bigger sway output with `niri msg output
+    winit scale 2` gives pictures at double size.
+  - For a real build without building a system: point `DOTS_DIR` at a small flake with the
+    same `nixosConfigurations.<attr>.config.system.build.toplevel`, made of a few
+    `runCommand`s that sleep and print. The app, the service and the panel all run for
+    real, review included.
   - Look over every page for a "…" (above). noctalia draws it only when a label
     runs out of lines, so a test of the tree won't find it: the screenshot will.
 
