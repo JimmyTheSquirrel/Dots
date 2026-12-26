@@ -57,6 +57,14 @@ shows both.
 - [ ] **5. Tell Claude which number is Apollo's wallpaper.** It isn't set up yet: the stick shows
   noctalia's own picture until then. Best before step 7, but `apollo-install` can add it later.
 
+### Steam's pop-ups and the clipboard (once `claude/awesome-cray-9rna4m` is merged and rebuilt)
+
+- [ ] **Quit Steam completely and open it again**, then wait for a friend to come online or
+  plug in a controller: it should arrive as a noctalia notification, with nothing from Steam
+  itself. It was only ever tested with stand-ins, never the real client. If Steam's own
+  pop-up still shows, `Claude/steam.md` -> *Notifications* says what to look for.
+- [ ] **Mod+H** opens the clipboard as a small popup; `1`-`9` paste.
+
 ### The Apollo stick
 
 A full system on the USB stick now, not an ISO (`Claude/deploy.md`). **6 and 7 get it working**;

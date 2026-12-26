@@ -444,6 +444,13 @@ The skwd daemon runs reload commands with a trimmed PATH covering `/etc/profiles
 
 **On v2 that PATH is ours, not upstream's.** NixOS renders `systemd.user.services.<n>.path` as `Environment=PATH=…`, which **replaces** the inherited PATH — upstream's module lists only its own renderer packages, which would drop the user profile entirely and make every reload exit 127. `Modules/Desktop/skwd.nix` re-adds both dirs. See `Claude/skwd-wall.md`.
 
+## Screenshot notification (noctalia 5.8.0)
+
+A screenshot taken **by noctalia** (`noctalia msg screenshot-region`, `screenshot-fullscreen`)
+is saved to `~/Pictures`, copied, and shown in a notification with a preview and four
+buttons: open, show the folder, draw on it, delete. ⚠️ Mod+Shift+S is still `grim` + `slurp`
+(`Modules/Desktop/niri.nix`), which only copies, so it never shows one.
+
 ## Clipboard history (Mod+H)
 
 noctalia's own (2026-12-26), `noctalia msg panel-toggle clipboard`: not a plugin, and on by
