@@ -49,7 +49,7 @@
     # byte-for-byte the upstream version the container was serving**, so this
     # moved no version and gained real things: the image is in the Nix store, so
     # it rolls back with the generation instead of being frozen at whatever was
-    # first pulled (see `Claude/next-up.md` → image pinning), and systemd gets a
+    # first pulled (see `Claude/next-up-notes.md` → image pinning), and systemd gets a
     # proper unit with `DynamicUser`, a seccomp filter and a dropped capability
     # set that the container had none of.
     #

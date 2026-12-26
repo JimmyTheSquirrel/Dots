@@ -260,8 +260,8 @@ inside a `--tun=userspace-networking` daemon, so nothing can bind that node's ta
 Serve is the only ingress, which makes **MagicDNS load-bearing for the dashboard**.
 
 That matters because turning off *Use Tailscale DNS* is the standard fix for an Android
-phone losing DNS across a network handover — the live issue in `Claude/next-up.md` →
-*Opened 2026-11-11*. Applying it to her phone silently kills the dashboard.
+phone losing DNS across a network handover — the live issue in
+`Claude/next-up-notes.md` → *Opened 2026-11-11*. Applying it to her phone silently kills the dashboard.
 
 The FQDN does not rescue it: `marsbar.<tailnet>.ts.net` was **NXDOMAIN in public DNS**
 when checked against 8.8.8.8 on 2026-11-11 (so were `sisyphus` and `asgard`), i.e. the
@@ -340,7 +340,7 @@ Asgard, so she never needs (or gets) anything on Sisyphus. Not hers: the network
 
 ## ⚠ Isolation lives in the Tailscale console, NOT this repo
 
-`system-rebuild` cannot recreate it. See `Claude/next-up.md` item 6.
+`system-rebuild` cannot recreate it. See `Claude/next-up-notes.md`, item 6.
 
 - Caitlin is a **separate Tailscale user**, `gamerf1169@gmail.com`; device
   `caitlins-s25-1`. Her original phone had been added under the owner's login and

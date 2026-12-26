@@ -584,7 +584,7 @@ Three decisions worth keeping:
   added here and **removed the same day at rock's request** — he asked for the room
   temperature, not a computed figure. Don't reintroduce it on the dashboard. The delta is
   still the right thing to reason about when the cupboard move happens, but that belongs
-  in `Claude/next-up.md`, not on the card.
+  in `Claude/next-up-notes.md`, not on the card.
 - **It rides the ha-bridge stream, it does not poll.** The three entities are in
   `inventory.watched`, so they arrive on the SSE connection `lights.js` already holds
   open, and the dashboard's own script (`app.js` now, `stats.js` on the Glance) picks them
@@ -610,7 +610,8 @@ Three decisions worth keeping:
 
 Its own axis is 10-40 °C rather than the CPU ring's 25-100 °C — on the CPU's scale a room
 sits motionless at the bottom. `warn`/`bad` are **30/35 °C and are a first guess**, to be
-replaced by measurement once Asgard is actually in the cupboard; see `Claude/next-up.md`.
+replaced by measurement once Asgard is actually in the cupboard: just below, and
+`Claude/next-up.md`, step 12.
 
 ⭐ **Measured in the cupboard 2026-11-23** (Asgard moved that day): the air **idles at
 27.4 °C** and reached only **29.2 °C** at the peak of a 12-minute all-core soak, with the
@@ -624,7 +625,7 @@ dashboard colours but wants a hot-day datapoint before any automation hangs off 
 a **28 °C day**, so the cupboard air was at or below outdoor temperature and nearly all of
 that gap is weather. There is **no house-interior reference** — the only sensor is inside
 the cupboard — so the enclosure's own penalty cannot be isolated without a second sensor.
-Full working: `Claude/next-up.md` → *Opened 2026-10-31*.
+Full working: `Claude/next-up-notes.md` → *Opened 2026-10-31*.
 
 A reading that is not a number nulls the ring rather than drawing 0 — a 0 °C cupboard
 would be a lie — and a sensor reporting offline is drawn with the word *stale* under it,

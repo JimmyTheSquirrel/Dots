@@ -107,7 +107,7 @@ miller_column_width = 212
 That is the seam working as designed, not drift — **don't "fix" it by editing
 Nix.** But note the consequence: those are the values that make the window look
 the way it does, and **a wipe loses all of them** (see the fresh-wipe note in
-`Claude/next-up.md`). Promoting them into `programs.luciole.settings` is the
+`Claude/next-up-notes.md`). Promoting them into `programs.luciole.settings` is the
 only way a fresh install comes up looking like this.
 
 ## Colours — it is a first-class member of the existing pipeline

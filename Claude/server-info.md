@@ -44,7 +44,7 @@ making Linux read drive temps does nothing if there is no channel to act on them
 
 ✅ **Solved in hardware 2026-11-23 — this paragraph is now history.** rock fitted **new
 fans and plugged them into a different header**, so the Molex dead-end above no longer
-applies and the Y-splitter job (`Claude/next-up.md` → *Opened 2026-10-31*, point 4) is
+applies and the Y-splitter job (`Claude/next-up-notes.md` → *Opened 2026-10-31*, point 4) is
 **closed**. The tell is `fan3`: it reads **~1100 RPM where the 2026-09-19 baseline recorded
 0**, i.e. the previously free header is in use, and the new fans have tach wires where the
 old cage fans had none. Keep the paragraph above: it explains why the old fans could never
@@ -78,7 +78,7 @@ the module.
 
 **Monitoring only.** BIOS Smart Fan 6 drives the curves (`pwm*_enable=2`). Do **not** also enable
 `fancontrol` — two controllers on the same PWM registers makes fans oscillate. The curves
-themselves are BIOS state this repo cannot reproduce; see `Claude/next-up.md` item 6.
+themselves are BIOS state this repo cannot reproduce; see `Claude/next-up-notes.md`, item 6.
 
 ⭐ **Measured 2026-11-23 — the three headers do NOT share a curve.** Across a 12-minute
 all-core soak (package 35 → 73 °C) `fan1` went **1250 → 2743 RPM (+120%)** while `fan2`
@@ -89,8 +89,8 @@ drive temperature** — the available sources are CPU and board thermistors, and
 are not among them. That matters because Asgard's realistic heavy workload is the
 *opposite* of that soak: a SAB download or a library scan hammers the disks and leaves the
 CPU near idle, so the case fans stay at 32% exactly when the drives work hardest. **Not
-currently a problem** — see the cupboard measurements in `Claude/next-up.md` → *Opened
-2026-10-31*, where the drives peaked at **37 / 39 °C** against 70/65 limits with the fans
+currently a problem** — see the cupboard measurements in `Claude/next-up-notes.md` →
+*Opened 2026-10-31*, where the drives peaked at **37 / 39 °C** against 70/65 limits with the fans
 flat. The board thermistor (`temp5`) tracked 32 → 46 °C in the same soak, so it is the one
 source that would at least respond to case heat if a curve ever needs pointing somewhere.
 
@@ -167,7 +167,7 @@ handed out.
 
 Why it changed: both Android phones lost all app traffic on every network handover
 because the client kept forwarding to the previous network's resolver. Full diagnosis and
-the remaining phone-side steps in `Claude/next-up.md` → *Opened 2026-11-11*.
+the remaining phone-side steps in `Claude/next-up-notes.md` → *Opened 2026-11-11*.
 
 What it means here:
 
@@ -412,10 +412,9 @@ live node is a deliberate act and belongs there, not in a rebuild.
   Chrome, the LG TV, the Android TV and the phones all can, and Jellyfin tone-maps for those that
   cannot. Fixing one weak client by degrading acquisition for everyone is the wrong layer.
 
-  ⚠️ **This is Radarr only — `sonarr-main` has no equivalent, and TV is still grabbing P5.**
-  The library held 38 P5 items in 2026-09 and **42** by 2026-11-01; the growth is all TV.
-  Mirroring the `-10000` line into the Sonarr block is tracked in `Claude/next-up.md`
-  (2026-11-01 section). Nothing about acquisition helps the files already on disk — the Kodi
+  ✅ **`sonarr-main` has the same `-10000` line since 2026-11-30.** Until then only Radarr did, and TV
+  kept grabbing P5: the library held 38 P5 items in 2026-09 and **42** by 2026-11-01, the growth all
+  TV. Nothing about acquisition helps the files already on disk — the Kodi
   addon patch is what covers those, and it had been silently clobbered for six weeks.
 
 ### Episode renaming — ON since 2026-11-01, and why it matters
@@ -452,8 +451,8 @@ differently. Set in Dashboard → Libraries → Shows → episode metadata downl
 `POST /Library/VirtualFolders/LibraryOptions` is the API route, but it is a dangerous-call prompt;
 doing it in the UI is easier). Even with it right, Doctor Who's last five specials stay wrong —
 that is a genuine TVDB/skyhook off-by-one plus a series split, written up in
-`Claude/next-up.md`. Metadata only changes on refresh, and a plain `FullRefresh` is not enough:
-`replaceAllMetadata=true` is required or titles stay as raw filenames.
+`Claude/next-up-notes.md` → *Media stack*, 4. Metadata only changes on refresh, and a plain
+`FullRefresh` is not enough: `replaceAllMetadata=true` is required or titles stay as raw filenames.
 
 ### Mullvad VPN Namespace (SABnzbd)
 - `netns-vpn.service` — creates `/var/run/netns/vpn`
@@ -2054,8 +2053,8 @@ remote device). *Force transcoding of remote media sources* is not it: that is f
 Live TV, not files on the pool.
 
 Ruled out on the way: ping (324 ms), account permissions, Cloudflare blocking the player, and
-transcoding itself. Found on the way, and still to do: Cloudflare's cache, in `Claude/next-up.md` →
-*For rock — Cloudflare*.
+transcoding itself. Found on the way, and still to do: Cloudflare's cache, step 15 in
+`Claude/next-up.md`.
 
 ---
 

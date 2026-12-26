@@ -12,7 +12,7 @@
   # on the TV fights the person using the PC. Wolf instead *creates virtual
   # desktops on demand* ("no monitor or dummy plug"), one per session, each with
   # its own virtual input devices, inside containers. That removes the need for
-  # the EDID-injection + multi-seat design in Claude/next-up.md item 7 entirely.
+  # the EDID-injection + multi-seat design in Claude/next-up-notes.md item 7 entirely.
   #
   # WOLF AND SUNSHINE BOTH RUN (since 2026-12-25), on different ports. Both
   # implement the Moonlight protocol, so on stock settings they collide and

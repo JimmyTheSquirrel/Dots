@@ -302,7 +302,7 @@ let
     # Not arbitrary: 10-40 °C is the band a living space actually moves in, so
     # the arc uses its whole sweep instead of sitting still near the bottom.
     # The thresholds are a first guess to be replaced by measurement once
-    # Asgard is actually in the cupboard — Claude/next-up.md.
+    # Asgard is actually in the cupboard — Claude/next-up.md, step 12.
     floor = 10;
     ceiling = 40;
     warn = 30;

@@ -7,8 +7,10 @@ Sisyphus is the game streaming host, reachable remotely via **Tailscale** and st
 **Two servers, both always on** (since 2026-12-25): **Wolf** (`Claude/wolf.md`) streams games
 to the TV, each on a screen of its own; **Sunshine** (this doc) streams Sisyphus's **real
 desktop** to rock's phone. Sunshine is on base port **48989** to stay clear of Wolf's
-47989, so in Moonlight it is added by hand as **`100.70.29.3:48989`** — Wolf stays the
-plain address. Each has its own switch in `system-rebuild`'s Control page and the panel.
+47989, so in Moonlight it is added by hand as **Sisyphus's address on the house network with
+`:48989`** behind it (`ip -4 -br addr`) — Wolf stays the plain address. ⚠️ Not `100.70.29.3`: rock's
+phone lets only the Asgard app through Tailscale (2026-12-25, on purpose). Each has its own switch
+in `system-rebuild`'s Control page and the panel.
 ⚠️ `services.sunshine.settings.port` is **not** how the port is set;
 `Modules/Gaming/sunshine.nix` explains why.
 
@@ -21,7 +23,7 @@ minutes idle the phone meets Rainlock first, so the password is typed from there
 **Modules (Sisyphus only):**
 - `Modules/Gaming/wolf.nix`: Wolf, games on the TV
 - `Modules/Gaming/sunshine.nix`: Sunshine user service, the desktop on the phone
-- `Modules/Core/tailscale.nix`: Tailscale VPN. **Enable only; no auth key.** The module is just `services.tailscale` (enable + `openFirewall`, which opens UDP 41641) and trusting `tailscale0`. Joining is `sudo tailscale up` by hand, except on the Apollo stick and the marsbar node, which read a key from elsewhere.
+- `Modules/Core/tailscale.nix`: Tailscale VPN. **Enable only; no auth key.** The module is just `services.tailscale` (enable + `openFirewall`, which opens UDP 41641) and trusting `tailscale0`. Joining is `sudo tailscale up` by hand, except on Asgard, the marsbar node and the Apollo stick, which sign in with a key from sops.
 
 `moonlight-qt` is in `base.nix`, so every host that imports `base.nix` has it.
 
@@ -147,11 +149,11 @@ are sed-enforced by `Modules/Gaming/sunshine.nix`.
 
 - Stock Tailscale (no Headscale)
 - Sisyphus IP: `100.70.29.3`, Asgard IP: `100.126.205.100` (verify current with `tailscale ip`)
-- Auth on this host is handled **interactively** (`sudo tailscale up`). A `tailscale-auth-key` DOES exist in sops, but `Modules/Core/tailscale.nix` does not read it — its only consumer is the second tailscaled on Asgard (`Modules/Server/marsbar.nix`). The Apollo installer uses a separate `tailscale-installer-key` delivered on the USB stick, not from sops at runtime — see `Claude/deploy.md`.
+- Auth on this host is handled **interactively** (`sudo tailscale up`). A `tailscale-auth-key` DOES exist in sops, but `Modules/Core/tailscale.nix` does not read it: it signs in Asgard (`Modules/Server/network.nix`) and the marsbar node (`Modules/Server/marsbar.nix`). The Apollo stick has one of its own, `tailscale-installer-key` (`Claude/deploy.md`).
 
 ## Moonlight Setup (Android)
 
-- Add PC manually by Tailscale IP: `100.70.29.3` is Wolf, `100.70.29.3:48989` the desktop (mDNS auto-discovery doesn't work over Tailscale tunnels, and Sunshine isn't announced)
+- Add the PC by hand, by Sisyphus's address on the house network: plain is Wolf, with `:48989` the desktop (Sunshine isn't announced). By its Tailscale address, `100.70.29.3`, only from a phone that lets Moonlight through Tailscale, which rock's doesn't
 - Pairing: Moonlight shows PIN on phone → enter it in Sunshine web UI → paired permanently
 - DualSense: pair to Android via Bluetooth, Sunshine translates inputs to uinput on PC side
 - Recommended settings: 1080p, 10–20 Mbps bitrate, 30fps (half bandwidth of 60fps), H.265 enabled

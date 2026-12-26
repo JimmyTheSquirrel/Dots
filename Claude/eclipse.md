@@ -849,8 +849,8 @@ The anchor string `if self.info["ForceTranscode"]:` appears **twice** in the fil
 > **The recurrence is the real defect.** A hand-applied addon patch with no guard will be
 > removed again, and the only symptom is a colour fault on whichever file someone happens to
 > play next. `patch_dv.py` is mirrored at `Resources/Eclipse-Box/patches/patch_dv.py` and is
-> idempotent — running it from a oneshot unit is tracked in `Claude/next-up.md`
-> (2026-11-01 section). Diff the mirrored copy against `/storage/patch_dv.py` before trusting
+> idempotent — running it from a oneshot unit is step 20 in `Claude/next-up.md`.
+> Diff the mirrored copy against `/storage/patch_dv.py` before trusting
 > it; nothing enforces that they match.
 
 **Verifying it took effect** — play a P5 title and check the transcode URL the addon builds:
@@ -1185,8 +1185,7 @@ sends only `play_info`, `current_episode`, `next_episode`), so the settings deci
 length: **>60 min → 60 s, >40 → 50 s, >20 → 40 s, >10 → 30 s, else 15 s** before the end, so a
 Doctor Who episode got 50–60 s. Off, it is a flat **`autoPlaySeasonTime` = 30 s**. Setting ids
 checked against the add-on's source at tag `v1.4.1` (`resources/settings.xml`, `resources/lib/api.py`).
-⚠ **The 30 s is in the mirror, not yet on the Pi** — see `Claude/next-up.md` → *Eclipse / Doctor
-Who*.
+⚠ **The 30 s is in the mirror, not yet on the Pi** — step 19 in `Claude/next-up.md`.
 
 ### ⛔ Testing it on an episode you have already watched shows nothing
 
