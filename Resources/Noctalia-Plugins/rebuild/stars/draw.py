@@ -427,7 +427,9 @@ def skies(cuts):
     """name → its picture. The rooms are the ones panel.luau gives the figures: move one there and move it here."""
     x, wide = MAIN
     top = (SIDE + 8, 6, W - 8, 292)
-    out = {"page": sky([(SIDE + 8, 6, W - 8, 62)], [CORNER, (x - 8, 14, x + 126, 62)])}            # Repo, History, Help
+    out = {"page": sky([(SIDE + 8, 6, W - 8, 62)], [CORNER, (x - 8, 14, x + 126, 62)]),            # Repo, History, Help
+           "waiting": sky([(8, 8, W - 8, H - 8)], [CORNER, (260, 524, 980, H)],                    # before the first look
+                          [outline(cuts["Sisyphus"], 360, 259.5, 520, 260, 40, 34)])}
     for name, c in cuts.items():                                      # its name on the left, its figure on the right
         high, low = (260, (SIDE + 8, 556, W - 8, H - 8)) if name == "Apollo" else (194, (SIDE + 8, 676, 552, H - 8))
         out[f"machine-{name}"] = sky([(SIDE + 8, 6, W - 8, high + 20), low], [CORNER, (x - 8, high / 2 - 49, x + 324, high / 2 + 91)],

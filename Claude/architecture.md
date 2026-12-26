@@ -170,8 +170,9 @@ Amber, Fallout, VirtuaVerse; the colourful ones were dropped first).
 is laid out at, and falls back to GRUB's own pick if the firmware lacks it.
 
 **The constellation menu** was the last of four looks built closer to the splash (*"The
-last one with just some more stars"*). The figure is defined once for both, in
-`Modules/Boot/_constellation.nix`. The small stars come from a fixed sequence, so every
+last one with just some more stars"*). The figure is defined once, in
+`Modules/Boot/_constellation.nix`, for both of them and for Sisyphus in the rebuild panel
+(`Claude/deploy.md`). The small stars come from a fixed sequence, so every
 build draws the same sky; `fieldStars` is how many. ⭐ **`splashImage` is the same
 `sky.png`**: it is what GRUB shows from Enter until the kernel draws, and NixOS's default
 there is a grey picture with its logo, which cut in between the menu and the splash. For the

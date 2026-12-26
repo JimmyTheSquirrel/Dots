@@ -950,7 +950,7 @@ drawn, and rock hasn't said yet whether it's the one.
 - For each half beat there is a picture of what's lit just then. The page is built once,
   when something changes; between those, `S.frame()` only writes how bright each picture
   is, and where the dots are, into the tree that's already there. `S.every()` says how
-  often: 13 ms for a quick light, 30 for a slow one.
+  often: 13 ms for a quick light, 20 for a slow one.
 - **To change one**, edit its points in `draw.py`: a star is `(x, y, size, beat)`. To look
   at it without building: `mkdir -p /tmp/p/stars /tmp/p/lib`, `nix eval --json --file
   Modules/Boot/_constellation.nix > /tmp/c.json`, `python3 draw.py /tmp/p /tmp/c.json`,

@@ -1758,6 +1758,7 @@ local function content()
 end
 
 local function waiting()
+  sky = "waiting"
   return ui.column({ key = "waiting", flexGrow = 1, gap = 16, align = "center", justify = "center" }, kids(
     S.fig("Sisyphus", { key = "fig-wait", w = 520, h = 260, px = 40, py = 34, look = "fine", pulse = not statusError and "quick" or nil }),
     U.bold(statusError and "system-rebuild didn't answer" or "Looking at every machine", { size = 18 }),
@@ -1770,14 +1771,15 @@ end
 
 -- What lies under the page: the stars, the darker side, the line beside it.
 local function under()
-  return ui.row({ key = "under", height = 1, gap = 0, align = "start" }, {
-    ui.row({ key = "shade", width = SIDE, height = 820, clip = true, translateX = -PAD, translateY = -PAD }, {
+  local side = status ~= nil -- no machines to list yet, no side for them
+  return ui.row({ key = "under", height = 1, gap = 0, align = "start" }, kids(
+    side and ui.row({ key = "shade", width = SIDE, height = 820, clip = true, translateX = -PAD, translateY = -PAD }, {
       ui.box({ width = SIDE + 40, height = 820, radius = CFG.radius or 12, fill = "#00000030" }) }),
-    ui.box({ key = "line", width = 1, height = 820, fill = U.LINE, translateX = -PAD, translateY = -PAD }),
+    side and ui.box({ key = "line", width = 1, height = 820, fill = U.LINE, translateX = -PAD, translateY = -PAD }),
     -- in a row of its own, or it's squeezed into this one's height
-    ui.row({ key = "sky-" .. sky, width = 1240, height = 820, align = "start", translateX = -PAD - SIDE - 1, translateY = -PAD }, {
-      ui.image({ path = S.sky(sky), width = 1240, height = 820 }) }),
-  })
+    ui.row({ key = "sky-" .. sky, width = 1240, height = 820, align = "start", translateX = side and -PAD - SIDE - 1 or -PAD, translateY = -PAD }, {
+      ui.image({ path = S.sky(sky), width = 1240, height = 820 }) })
+  ))
 end
 
 local tree, owed = nil, 0

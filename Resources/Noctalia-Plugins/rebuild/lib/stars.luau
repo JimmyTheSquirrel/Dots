@@ -123,14 +123,14 @@ function S.moving(): boolean
   return #lights > 0
 end
 
--- How often to draw, in ms: a quick light needs it smooth, a slow one half that.
+-- How often to draw, in ms: a quick light needs it smooth, a slow one less often.
 function S.every(): number
   for _, l in ipairs(lights) do
     if l.quick then
       return 13
     end
   end
-  return 30
+  return 20
 end
 
 -- ms more on the clock. True when anything on the page looks different for it.
