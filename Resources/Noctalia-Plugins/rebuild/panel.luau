@@ -1,13 +1,21 @@
 --!nonstrict
--- The window. Everything it shows comes from the service's "status" and "job"
--- state (see service.luau); everything it does goes back as a "cmd", except
--- three things it does itself because they are its own business: reading a
--- kept build's review again, listing generations, and writing an answer
--- (a password goes straight from the field into the job's answer file).
+-- The panel. Its menu is the machines: Home says what every one of them is
+-- doing, and each has a page with all there is to know about it and everything
+-- that can be done to it. Repo, History and Help sit under them.
+--
+-- Everything it shows comes from the service's "status" and "job" state (see
+-- service.luau); everything it does goes back as a "cmd", except three things it
+-- does itself because they are its own business: reading a kept build's review
+-- again, listing the older versions, and writing an answer (a password goes
+-- straight from the field into the job's answer file).
+--
+-- No sentences that explain what a button does: rock found them in the way. A
+-- number always says what it counts. The words are in Help.
 
 local F = require("./lib/fmt.luau")
 local M = require("./lib/model.luau")
 local U = require("./lib/ui.luau")
+local S = require("./lib/stars.luau")
 local CFG = require("./config.luau")
 local kids = F.kids
 
@@ -18,23 +26,21 @@ local statusError = noctalia.state.get("status_error")
 local refreshing = noctalia.state.get("refreshing") == true
 
 local isOpen = false
-local page = "overview"
-local filter = "all"
-local reviews = {} -- host → a kept build's review, read again
-local reviewBusy = {}
-local gens = {} -- host → generations
-local gensBusy = {}
-local hovered = nil
+local page = "home" -- home · a machine's name · repo · history · help
+local tab = "job" -- which part of a machine's page
+local filter, from = "all", 0 -- the review: which kind of change, and how many are above the first one shown
+local reviews = {} -- host → a kept build's review
+local reviewBusy, reviewTried = {}, {}
+local gens, gensBusy, gensAt = {}, {}, {} -- host → its older versions
 local toast = nil -- { text, t, bad }
-local confirm = nil -- { title, text, glyph, yes, danger, run }
+local confirm = nil -- { title, text, yes, glyph, run, low }: low puts it in place of the last thing on the page
 local answerText = ""
 local answered = "" -- the answer file just written, until the job moves on
 local seeded = ""
-local tick = 0
-local seq = 0
 local controlBusy = false
+local seq = 0
 
-local render -- below
+local render, fetch -- below
 
 -- ── talking to the service ──────────────────────────────────────────────────
 local function send(op, extra)
@@ -54,16 +60,35 @@ local function say(text, bad)
   render()
 end
 
-local function go(p)
-  page = p
-  filter = "all"
-  confirm = nil
+local function go(p, t)
+  page, tab = p, t or "job"
+  filter, from, confirm = "all", 0, nil
+  U.unhover()
+  fetch()
   render()
+end
+
+local function busy(): boolean
+  return job ~= nil and job.running == true
 end
 
 local function hereName(): string
   local h = M.here(status)
   return h and h.name or ""
+end
+
+local function jobIs(h): boolean
+  return job ~= nil and M.jobHost(job, status) == h.name
+end
+
+-- Where a job is shown: its machine's page, or the repo's.
+local function goJob(j)
+  local host = M.jobHost(j, status)
+  if host ~= "" and M.host(status, host) then
+    go(host, M.jobTab(j))
+  else
+    go("repo")
+  end
 end
 
 local function quick(args, cb, timeout)
@@ -86,15 +111,13 @@ local function fetchReview(name)
     return
   end
   reviewBusy[name] = true
-  render()
   quick({ "review", name }, function(evs)
     reviewBusy[name] = nil
     local rv = evs.review
     if rv and not rv.same then
       reviews[name] = rv
-      filter = "all"
     elseif rv then
-      say(`{name}'s kept build is exactly what it runs, so it's gone.`)
+      say(`{name} already runs that build, so it's gone.`)
       send("refresh")
     else
       say((evs["end"] and evs["end"].title) or "Couldn't read the changes", true)
@@ -109,7 +132,6 @@ local function fetchGens(name)
     return
   end
   gensBusy[name] = true
-  render()
   quick({ "generations", name }, function(evs)
     gensBusy[name] = nil
     gens[name] = evs.generations and evs.generations.generations or {}
@@ -117,10 +139,42 @@ local function fetchGens(name)
   end)
 end
 
+-- The review of a build that's kept, if it has been read and is still that build's.
+local function reviewOf(h)
+  local rv = reviews[h.name]
+  if rv and h.kept and rv.kept and rv.kept.t ~= h.kept.t then
+    return nil
+  end
+  return rv
+end
+
+-- What the open page still has to read: a kept build's changes, once, and the
+-- older versions, again whenever there's a new one.
+fetch = function()
+  local h = M.host(status, page)
+  if not h or h.mode == "stick" then
+    return
+  end
+  if not M.kept(h) and not (job and job.review) then
+    reviews[h.name] = nil
+  end
+  if (tab == "job" or tab == "new") and M.kept(h) and not reviewOf(h) and reviewTried[h.name] ~= h.kept.t
+    and not (jobIs(h) and (job.running or job.review)) then
+    reviewTried[h.name] = h.kept.t
+    fetchReview(h.name)
+  elseif tab == "versions" and (h.state == "here" or h.state == "online") then
+    local stamp = `{h.generation}-{h.gens}`
+    if gensAt[h.name] ~= stamp then
+      gensAt[h.name] = stamp
+      fetchGens(h.name)
+    end
+  end
+end
+
 local function discard(name)
   reviews[name] = nil
   quick({ "discard", name }, function()
-    say(`Forgot {name}'s build. Nothing on {name} changed.`)
+    say(`{name}'s build is forgotten`)
     send("refresh")
   end, 15000)
   render()
@@ -162,464 +216,384 @@ local function answer(ask, value, cancel)
   render()
 end
 
--- ── little pieces ───────────────────────────────────────────────────────────
-local HOST_LOOK = {
-  Sisyphus = { glyph = "device-desktop", tint = "primary" },
-  Elektra = { glyph = "device-desktop", tint = "tertiary" },
-  Asgard = { glyph = "server", tint = "secondary" },
-  Apollo = { glyph = "usb", tint = "on_surface_variant" },
+-- ── words ───────────────────────────────────────────────────────────────────
+local INK = {
+  live = function() return U.TEXT end,
+  plain = function() return U.TEXT end,
+  dim = function() return U.DIM end,
+  off = function() return U.DIM end,
+  good = U.good,
+  warn = U.warn,
+  bad = U.bad,
 }
 
-local function look(h)
-  return HOST_LOOK[h and h.name or ""] or { glyph = (h and h.mode == "stick") and "usb" or "device-desktop", tint = "primary" }
+-- The jobs write for a terminal: "freed 13.2 GiB on Asgard", "pull · push".
+local function plain(s: string?): string
+  s = string.gsub(s or "", "([%d%.]+) ([KMGT])iB", function(n, u)
+    return F.bytes((F.dix(`{n} {u}iB`)))
+  end)
+  s = string.gsub(s, "%s+[—·]%s+", ", ")
+  s = string.gsub(s, "eneration", "ersion")
+  s = string.gsub(s, "([Gg])ersion", function(g) return g == "G" and "Version" or "version" end)
+  return s
 end
 
--- A spinner made of three dots, stepped by update() while something runs.
-local function spinner(color)
+local function cleanName(n: string?): string
+  n = string.gsub(n or "", "^/nix/store/", "")
+  if #(string.match(n, "^[0-9a-df-np-sv-z]+") or "") == 32 then
+    n = string.sub(n, 34)
+  end
+  n = string.gsub(n, "%.drv$", "")
+  n = string.gsub(n, "%-(%d)", " %1", 1)
+  return n
+end
+
+-- done, not done, glyph: each kind of job in the history.
+local PAST = {
+  switch = { "switched", "failed to switch", "refresh" },
+  boot = { "set for next boot", "wasn't set for next boot", "power" },
+  build = { "built", "failed to build", "hammer" },
+  gc = { "cleaned up", "clean-up didn't finish", "trash" },
+  books = { "books synced", "books didn't sync", "book" },
+  update = { "inputs updated", "inputs didn't update", "download" },
+  sync = { "git synced", "git didn't sync", "git-merge" },
+  check = { "every machine checked", "a machine doesn't check out", "list-check" },
+  reset = { "reset to GitHub", "wasn't reset to GitHub", "arrow-back-up" },
+  clone = { "repo cloned", "repo wasn't cloned", "git-branch" },
+}
+
+local function pastRow(r, who: boolean?)
+  local k = PAST[r.kind] or { r.kind, `{r.kind} failed`, "point" }
+  local stopped = string.lower(r.result or "") == "stopped"
+  local words = stopped and `{r.kind == "build" and "build" or r.kind} stopped` or k[r.ok and 1 or 2]
+  local sub = {}
+  if (r.changed or 0) > 0 then
+    table.insert(sub, r.kind == "update" and `{F.plural(r.changed, "input")} moved` or F.plural(r.changed, "package"))
+  elseif r.result == "identical" or string.find(r.result or "", "already", 1, true) then
+    table.insert(sub, "nothing new")
+  end
+  local freed = string.match(r.result or "", "freed ([%d%.]+ %a+)")
+  if freed then
+    table.insert(sub, `freed {F.bytes(F.dix(freed))}`)
+  end
+  if (r.took or 0) >= 1 then
+    table.insert(sub, `took {F.about(r.took)}`)
+  end
+  local bad = not r.ok and not stopped
+  return ui.row({ gap = 12, align = "start", paddingV = 2 }, {
+    ui.row({ width = 18, height = 20, align = "center", justify = "center" }, { U.glyph(k[3], 16, bad and U.bad() or nil) }),
+    ui.column({ gap = 1, flexGrow = 1 }, kids(
+      U.text(who and r.host ~= "" and `{r.host} {words}` or F.title(words), { color = bad and U.bad() or nil, lines = 2 }),
+      #sub > 0 and U.small(table.concat(sub, ", "), nil, { lines = 2 })
+    )),
+    U.text(F.ago(r.t), { size = 14, color = U.DIM }),
+  })
+end
+
+local function past(host: string?, max: number)
   local out = {}
-  for i = 0, 2 do
-    table.insert(out, U.dot(color or U.ACCENT, 6))
-    out[#out].props.opacity = ((tick + 3 - i) % 3 == 0) and 1 or 0.3
-  end
-  return ui.row({ gap = 4, align = "center" }, out)
-end
-
--- Online is green and offline red, wherever a machine shows: its dot in the
--- sidebar, its pill on its page and on the overview. On the tailnet but not
--- answering ssh is amber; not looked at yet stays grey. The stick is green
--- when it's there to use either way: plugged in here, or booted somewhere and
--- on the tailnet (the terminal's dot says the same: home.py's machine_glyph).
-local function netColor(h)
-  if h.mode == "stick" then
-    return ((h.mount and h.mount ~= "") or h.online) and U.good() or U.BAD
-  end
-  if h.state == "here" or h.state == "online" then
-    return U.good()
-  elseif h.state == "unreachable" then
-    return U.warn()
-  elseif h.state == "offline" then
-    return U.BAD
-  end
-  return U.MUTED
-end
-
-local function netPill(h)
-  local c = netColor(h)
-  if h.mode == "stick" then
-    if h.mount and h.mount ~= "" then
-      return U.pill("Plugged in", c)
-    end
-    return U.pill(h.online and "Booted · on the tailnet" or "Not plugged in", c)
-  end
-  if h.state == "here" then
-    return U.pill("This machine · online", c)
-  elseif h.state == "online" then
-    return U.pill("Online", c)
-  elseif h.state == "unreachable" then
-    return U.pill("Online · no ssh", c)
-  elseif h.state == "offline" then
-    return U.pill(h.seen and `Offline · seen {F.ago(h.seen)}` or "Offline", c)
-  end
-  return U.pill("Unknown", c)
-end
-
--- What a machine is up to, in a few words: text, colour, glyph. Only the
--- Overview's machine cards show it, a quarter of the page wide: about 24
--- characters fit on the line, so keep the fixed ones under that.
-local function hostState(h)
-  local jh = M.jobHost(job)
-  if job and jh == h.name then
-    local ph = M.phase(job)
-    if ph == "build" then
-      return `Building · {F.pct(M.progress(job))}`, U.ACCENT, nil
-    elseif ph == "ask" then
-      return "Waiting for your password", U.warn(), "lock"
-    elseif ph == "activate" then
-      return M.action(job) == "boot" and "Setting the next boot" or "Switching", U.ACCENT, nil
-    elseif ph == "review" then
-      return `{F.plural(M.changes(job.review), "change")} to review`, U.warn(), "eye"
-    elseif ph == "buildfail" then
-      return "The build failed", U.BAD, "alert-triangle"
-    elseif ph == "actfail" then
-      return "The switch failed", U.BAD, "alert-triangle"
-    elseif ph == "done" then
-      return job.fin and job.fin.title or "Done", U.good(), "check"
-    end
-  end
-  if h.mode == "stick" then
-    return "Boot it to install", U.MUTED, "moon"
-  end
-  if M.kept(h) then
-    return "Built · not switched yet", U.warn(), "eye"
-  end
-  if h.state == "offline" then
-    return "Not on the tailnet", U.MUTED, "moon"
-  end
-  if h.state == "unreachable" then
-    return "ssh doesn't answer", U.warn(), "alert-triangle"
-  end
-  local needs = M.needs(h)
-  if needs == "rebuild" then
-    return "Needs a rebuild", U.warn(), "hammer"
-  end
-  if (h.failed or 0) > 0 then
-    return `{F.plural(h.failed, "unit")} failed`, U.BAD, "alert-triangle"
-  end
-  if needs == "reboot" then
-    return "Needs a reboot", U.warn(), "power"
-  elseif needs == "checking" then
-    return "Checking it", U.MUTED, nil
-  elseif needs == "unsure" then
-    return "Couldn't check it", U.warn(), "help"
-  elseif needs == "fine" then
-    return "Up to date", U.good(), "check"
-  end
-  return "", U.MUTED, nil
-end
-
--- Beside a machine's name: a word when there's something to do about it, else
--- just the dot. Words only: a bare number there never says what it counts.
-local function sideBadge(h)
-  local jh = M.jobHost(job)
-  if job and jh == h.name then
-    local ph = M.phase(job)
-    if ph == "build" then
-      return U.badge(F.pct(M.progress(job)))
-    elseif ph == "ask" then
-      return U.badge("password", U.warn())
-    elseif ph == "review" then
-      return U.badge("review", U.warn())
-    elseif ph == "activate" then
-      return spinner()
-    elseif ph == "buildfail" or ph == "actfail" then
-      return U.badge("failed", U.BAD)
-    end
-  end
-  if M.kept(h) then
-    return U.badge("built", U.warn())
-  end
-  local needs = M.needs(h)
-  if needs == "rebuild" or needs == "reboot" then
-    return U.badge(needs, U.warn())
-  end
-  return U.dot(netColor(h), 8)
-end
-
--- ── the frame: header, sidebar, the page ────────────────────────────────────
-local function header()
-  local here = M.here(status)
-  return ui.row({ gap = 12, align = "center", paddingH = 20, paddingV = 12 }, kids(
-    U.text("DOTS", { size = 18, color = U.ACCENT, weight = "bold" }),
-    U.text("system-rebuild", { size = 14, weight = "bold" }),
-    here and U.small(`on {here.name} · {status.user or ""}`),
-    ui.spacer({ flexGrow = 1 }),
-    refreshing and spinner(U.MUTED),
-    U.small(refreshing and "looking now" or (status and `looked {F.ago(status.t)}` or "")),
-    U.btn(nil, "refresh", function()
-      send("refresh")
-    end, { size = "sm", tooltip = "Look at every machine again" }),
-    U.btn(nil, "help", function()
-      go("help")
-    end, { size = "sm", tooltip = "How this works" }),
-    U.btn(nil, "x", function()
-      panel.close()
-    end, { size = "sm", tooltip = "Close (Esc). Anything running keeps running." })
-  ))
-end
-
-local function navItem(id, glyph, label, badge, tint)
-  local sel = page == id
-  local key = "nav-" .. id
-  return ui.row({
-    key = key,
-    gap = 10,
-    align = "center",
-    paddingH = 12,
-    paddingV = 8,
-    radius = 10,
-    fill = sel and U.a(U.ACCENT, 0.16) or (hovered == key and "surface_container_high" or nil),
-    onClick = function()
-      go(id)
-    end,
-    onHover = function(state)
-      if state == "true" then
-        hovered = key
-      elseif hovered == key then
-        hovered = nil
+  for _, r in ipairs(status.history or {}) do
+    if (not host or r.host == host) and r.result ~= "Nothing done" then
+      table.insert(out, pastRow(r, not host))
+      if #out >= max then
+        break
       end
-      render()
-    end,
-  }, kids(
-    ui.glyph({ name = glyph, size = 17, color = sel and U.ACCENT or (tint or U.MUTED) }),
-    U.text(label, { size = 13, weight = sel and "bold" or "normal", grow = 1 }),
-    badge
-  ))
+    end
+  end
+  return out
 end
 
-local function group(label)
-  return ui.row({ paddingH = 12 }, { U.small(string.upper(label), nil, { size = 10, weight = "bold" }) })
+-- The last time a kind of job went well on a machine: "yesterday, freed 14.2 GB".
+local function lastOf(host: string, kind: string): string
+  local r = F.find(status.history, function(x)
+    return x.host == host and x.kind == kind and x.ok
+  end)
+  if not r then
+    return ""
+  end
+  local freed = string.match(r.result or "", "freed ([%d%.]+ %a+)")
+  return F.ago(r.t) .. (freed and `, {F.bytes(F.dix(freed))} freed` or "")
 end
 
--- What a running job is doing this second, in one line, for the places with
--- room for only one (the sidebar card, the Overview's banner): its own words
--- while it has some (a flake update's input, a download), else the last thing
--- it printed, else its clock.
-local function jobNow(j)
+local function net(h, size: number?)
+  local word, kind = M.net(h)
+  return ui.row({ gap = 8, align = "center" }, { U.dot(INK[kind](), 8), U.text(word, { size = size or 14, color = U.MUTED }) })
+end
+
+local function doing(h)
+  local word, kind = M.doing(status, job, h)
+  return word, INK[kind]()
+end
+
+-- What a running job is doing this second: its own words while it has some (a
+-- flake update's input, a download), else its step, else the last thing it printed.
+local function jobNow(j): string
   local p = j.progress or {}
   if p.now and p.now ~= "" then
-    return p.now
+    return plain(p.now)
   end
-  local clock = p.elapsed and F.dur(p.elapsed) or nil
   local step = F.find(j.steps, function(s)
     return s.state == "running"
   end)
   if step then
-    local what = (step.what and step.what ~= "") and ` · {step.what}` or ""
-    return `{F.title(step.name)}{what}{clock and ` · {clock}` or ""}`
+    return F.title(step.name) .. ((step.what and step.what ~= "") and `, {plain(step.what)}` or "")
   end
   local lines = j.lines or {}
-  if #lines > 0 and lines[#lines] ~= "" then
-    return lines[#lines]
-  end
-  return clock and `Working · {clock}` or "Working"
+  return lines[#lines] or "Starting"
 end
 
+local function so(p, usual: number?): string
+  return `{F.clock(p.elapsed or 0)} so far` .. (usual and `, usually {F.about(usual)}` or "")
+end
+
+-- ── the frame: the machines down the left, the page beside them ─────────────
+-- The panel is 1240 x 820 and noctalia keeps 14 clear round the edge, so what's
+-- drawn starts at 14, 14. The sky, the darker side and the line beside it reach
+-- the edges by being moved out over that.
+local PAD, SIDE, MAIN = 14, 316, 868
+
+local function press(key: string, sel: boolean, props, children)
+  local on = U.over(key)
+  props.key = key
+  props.fill = sel and "on_surface/0.1" or on and "on_surface/0.06" or props.fill
+  props.onHover = U.hover(key)
+  return ui.row(props, children)
+end
+
+local function machineCard(h)
+  local look, pct, pulse = M.figure(status, job, h)
+  local word, ink = doing(h)
+  local sel = page == h.name
+  return press("m-" .. h.name, sel, {
+    height = 122,
+    radius = 14,
+    align = "center",
+    fill = "on_surface/0.02",
+    border = sel and "on_surface/0.6" or "on_surface/0.1",
+    borderWidth = 1,
+    onClick = function()
+      go(h.name)
+    end,
+  }, {
+    S.fig(h.name, { key = "fig", w = 122, h = 104, look = look, pct = pct, pulse = pulse }),
+    ui.column({ gap = 4, flexGrow = 1 }, kids(
+      U.name(h.name, 15),
+      net(h),
+      word ~= "" and U.bold(word, { color = ink, lines = 2 })
+    )),
+  })
+end
+
+local TITLE = { gc = "Cleaning up", sync = "Syncing with GitHub", update = "Updating inputs", check = "Checking every machine",
+  books = "Syncing books", reset = "Resetting to GitHub", reboot = "Rebooting", bootgen = "Setting the next boot" }
+
+-- The repo, and when all this was last looked at. While a job runs that isn't any
+-- machine's, that instead, or the buttons it dims look broken. (Home and the repo's
+-- page have it in the middle.)
 local function sideFoot()
-  local kind, host, text = M.headline(status, job)
-  if job and (kind == "build" or kind == "activate" or kind == "running" or kind == "ask") then
-    local frac = M.progress(job)
-    return U.card(kids(
-      ui.row({ gap = 8, align = "center" }, kids(
-        kind == "ask" and ui.glyph({ name = "lock", size = 14, color = U.warn() }) or spinner(),
-        U.text(text, { size = 12, weight = "bold", grow = 1, lines = 2 })
-      )),
-      kind == "build" and U.bar(frac, U.ACCENT, 4),
-      U.small(kind == "build" and `{F.pct(frac)} · no password yet` or kind == "ask" and "needs your answer" or jobNow(job),
-        nil, { size = 11, lines = 3 })
-    ), {
-      padding = 12,
-      gap = 8,
-      fill = "surface_container_high",
-      onClick = function()
-        go(host ~= "" and host or (M.MAINT[job.verb] and "maint" or job.verb == "stream" and "control" or "overview"))
-      end,
+  if busy() and page ~= "home" and page ~= "repo" and not M.host(status, M.jobHost(job, status)) then
+    local ask = job.ask
+    return press("n-job", false, { gap = 10, align = "center", paddingH = 8, height = 44, radius = 10, onClick = function()
+      go("repo")
+    end }, {
+      U.live(ask and U.warn() or nil),
+      ui.column({ gap = 0, flexGrow = 1 }, {
+        U.text(ask and (ask.kind == "password" and "Needs your password" or "Needs an answer") or TITLE[job.verb] or "Working",
+          { size = 14, color = ask and U.warn() or nil, lines = 2 }),
+        U.small(so(job.progress or {})),
+      }),
+      U.glyph("chevron-right", 17),
     })
   end
-  local repo = status and status.repo or {}
-  local clean = (repo.dirty or 0) == 0
-  -- A short bold line that always fits, then the branch and commit in small
-  -- type, wrapping if the branch is long (on Sisyphus it's "main"). Nothing is
-  -- cut off with …: rock reads that as text that didn't fit, and it was, twice
-  -- (a long branch on one bold line; the count pushed off a shared line).
-  local sub = `{repo.branch or "main"} · {F.short(repo.head)}`
-    .. ((repo.ahead or 0) > 0 and ` · ↑{repo.ahead} to push` or "")
-    .. ((repo.behind or 0) > 0 and ` · ↓{repo.behind} to pull` or "")
-  return U.card({
-    ui.row({ gap = 8, align = "center" }, {
-      U.dot(clean and U.good() or U.warn(), 7),
-      U.text(clean and "Repo · clean" or `Repo · {F.plural(repo.dirty, "file")} to commit`, { size = 12, weight = "bold", grow = 1 }),
+  local repo = status.repo or {}
+  local dirty = repo.dirty or 0
+  local where = `{repo.branch or "main"}, {F.short(repo.head)}`
+  if (repo.ahead or 0) > 0 then
+    where ..= `, {repo.ahead} to push`
+  end
+  if (repo.behind or 0) > 0 then
+    where ..= `, {repo.behind} to pull`
+  end
+  return ui.row({ gap = 10, align = "center", paddingH = 8 }, {
+    U.glyph("git-commit", 17),
+    ui.column({ gap = 0, flexGrow = 1 }, {
+      U.text(dirty == 0 and "Repo clean" or `{F.plural(dirty, "file")} not committed`,
+        { size = 14, color = dirty > 0 and U.warn() or nil, lines = 2 }),
+      U.small(where, nil, { lines = 2 }),
     }),
-    U.small(sub, nil, { size = 11, lines = 3 }),
-  }, { padding = 12, gap = 6, fill = "surface_container_high" })
+    U.small(refreshing and "Looking" or `Looked {F.ago(status.t)}`),
+    U.tap("refresh", function()
+      send("refresh")
+    end, { tooltip = "Look again", box = 32, size = 17 }),
+  })
 end
 
 local function sidebar()
-  local items = { navItem("overview", "layout-dashboard", "Overview"), group("Machines") }
+  local out = {
+    ui.row({ gap = 13, align = "center", paddingH = 10, height = 38 }, {
+      S.icon("Sisyphus", { w = 42, h = 22, color = U.TEXT }),
+      U.name("Rebuild", 17),
+    }),
+    press("n-home", page == "home", {
+      height = 40, radius = 10, paddingH = 13, gap = 12, align = "center",
+      onClick = function()
+        go("home")
+      end,
+    }, { U.glyph("home", 19, page == "home" and U.TEXT or nil), U.text("Home") }),
+  }
   for _, h in ipairs(M.hosts(status)) do
-    table.insert(items, navItem(h.name, look(h).glyph, h.name, sideBadge(h), look(h).tint))
+    table.insert(out, machineCard(h))
   end
-  local ctl = status and status.control
-  if ctl and (ctl.rain or ctl.wallpaper or ctl.stream) then
-    table.insert(items, group("This desktop"))
-    table.insert(items, navItem("control", "adjustments", "Control",
-      ctl.rain and ctl.rain.raining and ui.glyph({ name = "cloud-rain", size = 14, color = U.ACCENT }) or nil))
+  table.insert(out, U.grow())
+  table.insert(out, sideFoot())
+  local small = {}
+  for _, it in ipairs({ { "repo", "git-branch", "Repo" }, { "history", "history", "History" }, { "help", "help", "Help" } }) do
+    local sel = page == it[1]
+    table.insert(small, press("n-" .. it[1], sel, {
+      flexGrow = 1, height = 56, radius = 12, align = "center", justify = "center",
+      onClick = function()
+        go(it[1])
+      end,
+    }, {
+      ui.column({ gap = 4, align = "center" }, { U.glyph(it[2], 20, sel and U.TEXT or nil), U.small(it[3], sel and U.TEXT or U.MUTED) }),
+    }))
   end
-  table.insert(items, group("Repo & store"))
-  table.insert(items, navItem("maint", "tool", "Maintenance",
-    job and M.MAINT[job.verb] and (job.running and spinner() or job.ask and U.badge("?", U.warn())) or nil))
-  table.insert(items, navItem("history", "history", "History"))
-  table.insert(items, ui.spacer({ flexGrow = 1 }))
-  table.insert(items, sideFoot())
-  return ui.column({ width = 240, gap = 4, padding = 12 }, items)
+  table.insert(out, ui.row({ gap = 6 }, small))
+  return ui.column({ key = "side", width = SIDE - 2 * PAD, gap = 8 }, out)
 end
 
--- ── the question sheet: a password, a yes/no, a choice, a line of text ──────
-local function askSheet()
-  local ask = job and job.ask
-  if not ask then
-    return nil
-  end
+-- ── the question: a password, a yes or no, a choice, a line of text ─────────
+local function askCard()
+  local ask = job.ask
   local sending = answered == ask.answer
   local here = hereName()
   -- Whose sudo it is: the ask names it for a switch; for anything else (a clean-up
   -- over ssh) it's the machine the job is about, else this one.
-  local where = (ask.host and ask.host ~= "") and ask.host or M.jobHost(job)
+  local where = (ask.host and ask.host ~= "") and ask.host or M.jobHost(job, status)
   if where == "" then
     where = (job.host and job.host ~= "") and job.host or here
   end
-  local remote = where ~= here
-  local user = ask.user or (M.host(status, where) and M.host(status, where).user) or nil
-  local whereText = remote and `on {where}` or "here"
-  local body = {}
+  local host = M.host(status, where)
+  local user = ask.user or (host and host.user) or nil
+  local body, foot = {}, {}
+  local function cancel()
+    answer(ask, nil, true)
+  end
+  local function field(o)
+    o.focus, o.controlSize, o.enabled = true, "lg", not sending
+    o.onChange = function(v)
+      answerText = v
+    end
+    o.onSubmit = function(v)
+      answer(ask, v)
+    end
+    return ui.input(o)
+  end
   if ask.kind == "password" then
-    local whose = not remote and "your password" or (user and `{user}'s password on {where}` or `the sudo password on {where}`)
-    table.insert(body, U.cardHead("lock", U.ACCENT, job.title ~= "" and F.title(job.title) or "A password, please",
-      `It needs {whose}`))
+    local boot = M.action(job) == "boot"
+    table.insert(body, U.head(where == here and "Your password" or `{user or "The"}{user and "'s" or ""} password on {where}`, "lock"))
     if job.verb == "activate" and job.kept then
-      local k = job.kept
-      table.insert(body, U.kv({
-        { "Build", `{F.short(k.rev)} · {k.subject or ""}` },
-        { "Then", M.action(job) == "boot" and "it boots into this next time; nothing restarts now"
-          or "it runs this straight away; what changed restarts" },
+      table.insert(body, U.facts({
+        { "Build", `{F.short(job.kept.rev)} {job.kept.subject or ""}` },
+        { "Starts", boot and "at the next boot" or "straight away" },
       }))
     end
     if ask.retry then
-      table.insert(body, U.callout("alert-triangle", U.BAD, "That wasn't it", "Try again. sudo gives three goes."))
+      table.insert(body, U.say("alert-triangle", U.bad(), "That wasn't it. sudo gives three goes."))
     end
-    table.insert(body, ui.input({
-      key = `pw-{job.id}-{ask.n}`,
-      password = true,
-      focus = true,
-      placeholder = "Password",
-      controlSize = "lg",
-      enabled = not sending,
-      onChange = function(v)
-        answerText = v
-      end,
-      onSubmit = function(v)
-        answer(ask, v)
-      end,
-    }))
-    table.insert(body, U.note("shield-lock", `Goes straight to sudo {whereText}. Never shown, never kept.`))
-    table.insert(body, U.buttons({
-      U.btn("Cancel", nil, function()
-        answer(ask, nil, true)
-      end, { enabled = not sending }),
-      U.primary(sending and "Checking" or (job.verb == "activate" and (M.action(job) == "boot" and "Set the next boot" or "Switch") or "OK"),
-        "lock", function()
-          answer(ask, answerText)
-        end, { enabled = not sending }),
-    }))
+    table.insert(body, field({ key = `pw-{job.id}-{ask.n}`, password = true, placeholder = "Password" }))
+    table.insert(foot, U.btn("Cancel", nil, cancel, { off = sending }))
+    table.insert(foot, U.btn(sending and "Checking" or job.verb ~= "activate" and "OK" or boot and "Switch at next boot" or "Switch now",
+      "lock", function()
+        answer(ask, answerText)
+      end, { main = true, off = sending, key = "b-answer" }))
   elseif ask.kind == "yesno" then
     local long = string.find(ask.prompt or "", "yes/no", 1, true) ~= nil
-    table.insert(body, U.cardHead("help-circle", U.warn(), "It's asking", nil))
-    table.insert(body, U.text(ask.prompt or "", { size = 12, mono = true, lines = 6 }))
-    table.insert(body, U.buttons({
-      U.btn("No", nil, function()
-        answer(ask, long and "no" or "n")
-      end, { enabled = not sending }),
-      U.primary("Yes", nil, function()
-        answer(ask, long and "yes" or "y")
-      end, { enabled = not sending }),
-    }))
+    table.insert(body, U.text(ask.prompt or "", { size = 13, mono = true, lines = 8 }))
+    table.insert(foot, U.btn("No", nil, function()
+      answer(ask, long and "no" or "n")
+    end, { off = sending }))
+    table.insert(foot, U.btn("Yes", nil, function()
+      answer(ask, long and "yes" or "y")
+    end, { main = true, off = sending }))
   elseif ask.kind == "choice" then
-    table.insert(body, U.cardHead(ask.danger and "alert-triangle" or "help-circle", ask.danger and U.BAD or U.ACCENT,
-      ask.prompt or "Go ahead?", ask.detail))
-    -- The way out first, the way on last (on the right), as everywhere else here.
-    local safeBtns, goBtns = {}, {}
+    local gc = job.verb == "gc"
+    table.insert(body, U.head(gc and `Delete {where}'s old versions?` or plain(ask.prompt or "Go ahead?"), ask.danger and "alert-triangle" or nil))
+    local detail = gc and "The newest stays, and the one it started from. The rest can't be brought back." or plain(ask.detail)
+    if detail ~= "" then
+      table.insert(body, U.text(detail, { color = U.MUTED, lines = 8 }))
+    end
+    -- The way out first, the way on last, as everywhere else here.
+    local after = {}
     for _, c in ipairs(ask.choices or {}) do
       local safe = c[1] == "no" or c[1] == "cancel" or c[1] == "skip"
-      table.insert(safe and safeBtns or goBtns, U.btn(c[2] or c[1], nil, function()
+      local label = gc and (safe and "Cancel" or "Delete them") or plain(c[2] or c[1])
+      table.insert(safe and foot or after, U.btn(label, nil, function()
         answer(ask, c[1])
-      end, { variant = safe and "outline" or (ask.danger and "destructive" or "primary"), enabled = not sending }))
+      end, { key = `b-c-{c[1]}`, main = not safe, off = sending }))
     end
-    table.insert(body, U.buttons(F.extend(safeBtns, goBtns)))
-  else -- text
+    F.extend(foot, after)
+  else
     if seeded ~= ask.answer then
       seeded = ask.answer
       answerText = ask.default or ""
     end
-    table.insert(body, U.cardHead("pencil", U.ACCENT, ask.prompt or "A line of text", nil))
-    table.insert(body, ui.input({
-      key = `txt-{job.id}-{ask.n}`,
-      value = ask.default or "",
-      focus = true,
-      controlSize = "lg",
-      enabled = not sending,
-      onChange = function(v)
-        answerText = v
-      end,
-      onSubmit = function(v)
-        answer(ask, v)
-      end,
-    }))
-    table.insert(body, U.buttons({
-      U.btn("Cancel", nil, function()
-        answer(ask, nil, true)
-      end, { enabled = not sending }),
-      U.primary("OK", "check", function()
-        answer(ask, answerText)
-      end, { enabled = not sending }),
-    }))
+    table.insert(body, U.head(plain(ask.prompt or "A line of text")))
+    table.insert(body, field({ key = `txt-{job.id}-{ask.n}`, value = ask.default or "" }))
+    table.insert(foot, U.btn("Cancel", nil, cancel, { off = sending }))
+    table.insert(foot, U.btn("OK", nil, function()
+      answer(ask, answerText)
+    end, { main = true, off = sending }))
   end
-  return U.card(body, { key = "ask", padding = 20, gap = 14, border = U.a(U.ACCENT, 0.55) })
+  table.insert(body, U.row(foot))
+  return U.card(body, { key = "ask", gap = 15, border = "on_surface/0.4" })
 end
 
--- A local "are you sure?" before something that can't be taken back.
-local function confirmSheet()
+-- "Are you sure?", before something that can't be taken back.
+local function confirmCard()
   local c = confirm
-  if not c then
-    return nil
-  end
-  return U.card({
-    U.cardHead(c.glyph or "alert-triangle", c.danger and U.BAD or U.warn(), c.title, c.text),
-    U.buttons({
+  return U.card(kids(
+    U.head(c.title, c.glyph),
+    c.text and U.text(c.text, { color = U.MUTED, lines = 5 }),
+    U.row({
       U.btn("Cancel", nil, function()
         confirm = nil
         render()
       end),
-      U.btn(c.yes, nil, function()
+      U.btn(c.yes, c.glyph, function()
         confirm = nil
         c.run()
         render()
-      end, { variant = c.danger and "destructive" or "primary" }),
-    }),
-  }, { key = "confirm", padding = 20, gap = 14, border = U.a(c.danger and U.BAD or U.warn(), 0.55) })
+      end, { main = true, key = "b-confirm" }),
+    })
+  ), { key = "confirm", gap = 14, border = U.a(U.warn(), 0.5) })
 end
 
--- ── any job, as a card: steps, what it said, its result ─────────────────────
--- One input of a running flake update (flakemon.py's as_dict rows).
+-- ── a card that takes the height that's left, and scrolls inside ────────────
+-- noctalia's scroll view keeps 4 clear at its sides and 8 above and below, so the
+-- card gives up that much, and what's over and under the list is moved in to match.
+local function pane(id: string, head, body, foot)
+  return U.card(kids(
+    head and ui.column({ paddingH = 4 }, { head }),
+    ui.scroll({ key = `sc-{page}-{tab}-{id}`, flexGrow = 1, gap = 6 }, body),
+    foot and ui.column({ paddingH = 4 }, { foot })
+  ), { grow = 1, key = "pane-" .. id, gap = 5, padH = 14 })
+end
+
+-- ── any other job: a clean-up, a sync, a reboot, new inputs ─────────────────
 local function flakeRow(r)
   local moved, fetching, failed = r.state == "moved", r.state == "fetching", r.state == "failed"
-  local c = moved and U.good() or failed and U.BAD or U.MUTED
+  local c = moved and U.good() or failed and U.bad() or U.DIM
   -- a moved input's new date only comes with the lock file, at the very end
   local what = moved and `{r.old ~= "" and r.old or "?"} → {r.new ~= "" and r.new or `new commit {r.rev}`}`
-    or fetching and `new commit {r.rev} · {F.bytes(r.bytes)}{(r.rate or 0) > 1024 and ` · {F.bytes(r.rate)}/s` or ""}`
+    or fetching and `new commit {r.rev}, {F.bytes(r.bytes)}{(r.rate or 0) > 1024 and `, {F.bytes(r.rate)} a second` or ""}`
     or failed and "didn't update"
     or "asking GitHub"
-  return ui.row({ gap = 10, align = "center" }, {
-    (fetching or r.state == "asking") and spinner()
-      or ui.glyph({ name = moved and "arrow-up" or "x", size = 15, color = c }),
-    U.text(r.name, { size = 13, weight = "bold", width = 160, lines = 2 }),
-    U.text(what, { size = 12, color = c, grow = 1, lines = 2 }),
+  return ui.row({ gap = 12, align = "center" }, {
+    (fetching or r.state == "asking") and U.live() or U.glyph(moved and "arrow-up" or "x", 16, c),
+    U.text(r.name, { width = 170, lines = 2 }),
+    U.text(what, { size = 14, color = c, grow = 1, lines = 2 }),
   })
-end
-
--- What a running maintenance job is doing this second (jsonmode's
--- maint_progress). Without it a quiet step — a flake update, optimising the
--- store — looks exactly like a hung one.
-local function maintNow(p)
-  local now = (p.now and p.now ~= "") and p.now or nil
-  local last = (p.last and p.last ~= "") and p.last or nil
-  local rows = {
-    ui.row({ gap = 10, align = "center" }, kids(
-      spinner(),
-      U.text(now or last or "Working", { size = 13, weight = "bold", grow = 1, lines = 3, mono = not now and last ~= nil }),
-      U.small(F.dur(p.elapsed or 0), nil, { size = 12 })
-    )),
-  }
-  local fl = p.flake
-  if fl then
-    table.insert(rows, U.bar(p.frac or 0, U.ACCENT, 6))
-    table.insert(rows, U.small(`{fl.done} of {fl.total} inputs checked`
-      .. ((fl.moved or 0) > 0 and ` · {F.plural(fl.moved, "new commit")} so far` or "")))
-    for _, r in ipairs(fl.rows or {}) do
-      table.insert(rows, flakeRow(r))
-    end
-  elseif not now and (p.quiet or 0) >= 10 then
-    table.insert(rows, U.note("clock", `Nothing new for {F.dur(p.quiet)}. It's still going: some steps, like optimising the store, print nothing until they finish.`))
-  end
-  return ui.column({ gap = 8, key = "now" }, rows)
 end
 
 -- A clean-up ends by listing what still holds on to the store (nix-gc.sh), which is
@@ -633,1211 +607,1179 @@ local function leftOver(lines: { string }?): number
   return 0
 end
 
-local function jobCard(j)
+local function stepRows(steps)
   local out = {}
-  local running = j.running
-  local fin = j.fin or {}
-  local tint = running and U.ACCENT or (fin.ok and U.good() or U.BAD)
-  table.insert(out, U.cardHead(running and "loader-2" or (fin.ok and "circle-check" or "alert-triangle"), tint,
-    running and (j.title ~= "" and F.title(j.title) or "Starting") or F.title(fin.title or (fin.ok and "Done" or "That didn't work")),
-    running and (j.stopping and "stopping" or j.sub) or fin.next,
-    running and spinner() or nil))
-  -- the stages it declared (maintenance jobs) or the steps it reported
-  local stepRows = {}
-  for _, s in ipairs(j.steps or {}) do
-    local c = s.state == "done" and U.good() or s.state == "failed" and U.BAD or s.state == "running" and U.ACCENT or U.MUTED
-    table.insert(stepRows, ui.row({ gap = 8, align = "center" }, kids(
-      ui.glyph({ name = s.state == "done" and "check" or s.state == "failed" and "x" or "point-filled", size = 14, color = c }),
-      U.text(F.title(s.name), { size = 13, weight = "bold" }),
-      s.what ~= "" and U.small(s.what)
+  for _, s in ipairs(steps or {}) do
+    local ok, bad, on = s.state == "done", s.state == "failed", s.state == "running"
+    table.insert(out, ui.row({ gap = 11, align = "center" }, kids(
+      on and U.live() or U.glyph(ok and "check" or bad and "x" or "point", 16, ok and U.good() or bad and U.bad() or nil),
+      U.text(F.title(s.name == "boot" and "set the next boot" or s.name), { width = 130, color = not (ok or bad or on) and U.DIM or nil }),
+      s.what and s.what ~= "" and U.text(plain(s.what), { size = 14, color = U.DIM, grow = 1, lines = 2 })
     )))
   end
-  if #stepRows > 0 then
-    table.insert(out, ui.row({ gap = 18 }, stepRows))
-  end
-  if running and j.progress and j.progress.kind == "maint" then
-    table.insert(out, maintNow(j.progress))
-  end
-  -- what it said, as notes (sections, spins, ok/warn lines). A section with
-  -- nothing under it yet is only a heading for what the live block shows.
-  local notes = {}
-  local list = j.notes or {}
-  for i, n in ipairs(list) do
+  return out
+end
+
+local function noteRows(list)
+  local out = {}
+  for i, n in ipairs(list or {}) do
     local after = list[i + 1]
-    if n.kind == "section" and (after == nil or after.kind == "section") then
-      continue
-    elseif n.kind == "section" then
-      table.insert(notes, U.text(n.text, { size = 12, weight = "bold", color = U.MUTED }))
-    else
-      -- "↑ nixpkgs  7dcdd87 → 4ca9964 …" (a flake update's "What moved") reads green
-      local up, down = string.sub(n.text, 1, 4) == "↑ ", string.sub(n.text, 1, 4) == "↓ "
-      local g = up and "arrow-up" or down and "arrow-down" or n.kind == "ok" and "check" or n.kind == "bad" and "x"
-        or n.kind == "warn" and "alert-triangle" or n.kind == "spin" and "loader-2" or "point"
-      local c = (up or n.kind == "ok") and U.good() or (down or n.kind == "bad") and U.BAD
-        or n.kind == "warn" and U.warn() or U.MUTED
-      if up or down then                    -- its columns are spaced for a terminal: dots here
-        n = { kind = n.kind, text = (string.gsub(string.sub(n.text, 5), "%s%s+", " · ")) }
+    if n.kind == "section" then
+      -- one with nothing under it yet is only a heading for what's shown live
+      if after and after.kind ~= "section" then
+        table.insert(out, U.small(plain(n.text)))
       end
-      table.insert(notes, ui.row({ gap = 8, align = "center" }, {
-        ui.glyph({ name = g, size = 13, color = c }),
-        U.text(n.text, { size = 12, grow = 1, lines = 3 }),
+      continue
+    end
+    -- "↑ nixpkgs   7dcdd87 → 4ca9964   2d ago → 5h ago": what a flake update moved
+    local up, name, revs, ages = string.match(n.text, "^(↑) (%S+)%s%s+(.-)%s%s+(.+)$")
+    if not up then
+      up, name, revs, ages = string.match(n.text, "^(↓) (%S+)%s%s+(.-)%s%s+(.+)$")
+    end
+    if name then
+      local c = up == "↑" and U.good() or U.bad()
+      table.insert(out, ui.row({ gap = 12, align = "center" }, {
+        U.glyph(up == "↑" and "arrow-up" or "arrow-down", 16, c),
+        U.text(name, { width = 170, lines = 2 }),
+        U.text(ages, { size = 14, color = c, width = 170 }),
+        U.text(revs, { size = 14, color = U.DIM, grow = 1 }),
       }))
+      continue
+    end
+    local ok, bad = n.kind == "ok", n.kind == "bad"
+    table.insert(out, ui.row({ gap = 11, align = "center" }, {
+      n.kind == "spin" and U.live() or U.glyph(ok and "check" or bad and "x" or n.kind == "warn" and "alert-triangle" or "point", 16,
+        ok and U.good() or bad and U.bad() or n.kind == "warn" and U.warn() or nil),
+      U.text(plain(n.text), { size = 14, grow = 1, lines = 4 }),
+    }))
+  end
+  return out
+end
+
+local function dismiss()
+  send("dismiss")
+end
+
+local function stopBtn(j, o)
+  o = o or {}
+  o.off = j.stopping or j.pending
+  o.key = "b-stop"
+  return U.btn(j.stopping and "Stopping" or "Stop", "player-stop", function()
+    send("stop")
+  end, o)
+end
+
+local function jobCard(j)
+  local fin, p = j.fin or {}, j.progress or {}
+  local host = M.jobHost(j, status)
+  local body, foot = {}, {}
+  local head
+  if j.running then
+    local title = TITLE[j.verb] and TITLE[j.verb] .. ((j.verb == "gc" or j.verb == "reboot") and ` {host}` or "") or plain(j.title)
+    head = ui.row({ gap = 12, align = "center" }, kids(
+      U.live(),
+      U.bold(title ~= "" and title or "Starting", { grow = 1, lines = 2 }),
+      p.elapsed and U.text(F.clock(p.elapsed), { color = U.DIM }),
+      stopBtn(j, { size = "sm" })
+    ))
+  else
+    head = U.head(plain(F.title(fin.title or (fin.ok and "Done" or "That didn't work"))), fin.ok and "circle-check" or "alert-triangle",
+      U.btn("Done", nil, dismiss, { size = "sm" }))
+  end
+  F.extend(body, stepRows(j.steps))
+  if j.running and p.kind == "maint" then
+    local fl = p.flake
+    if fl then
+      table.insert(body, U.text(`{fl.done} of {F.plural(fl.total, "input")} checked` .. ((fl.moved or 0) > 0 and `, {fl.moved} moved` or ""),
+        { size = 14, color = U.DIM }))
+      for _, r in ipairs(fl.rows or {}) do
+        table.insert(body, flakeRow(r))
+      end
+    else
+      local now = p.now and p.now ~= "" and p.now or #(j.lines or {}) == 0 and p.last or nil
+      if now and now ~= "" then
+        table.insert(body, U.text(plain(now), { size = 14, lines = 3 }))
+      end
+      if (p.quiet or 0) >= 10 then
+        table.insert(body, U.text(`Nothing new for {F.dur(p.quiet)}, still going`, { size = 14, color = U.DIM }))
+      end
     end
   end
-  if #notes > 0 then
-    table.insert(out, ui.column({ gap = 5 }, notes))
+  F.extend(body, noteRows(j.notes))
+  if j.card and not j.running then
+    local rows = {}
+    for _, t in ipairs(j.card.tiles or {}) do
+      local more = t[3] and t[3] ~= "" and plain(t[3]) or nil
+      local join = more and (string.sub(more, 1, 3) == "of " and " " or ", ") or ""
+      table.insert(rows, { F.title(t[1]), plain(t[2]) .. join .. (more or "") })
+    end
+    for _, r in ipairs(j.card.rows or {}) do
+      if r[1] == "host" then
+        continue -- it's the page it's on
+      elseif r[1] ~= "" then
+        table.insert(rows, { string.find(r[1], ".", 1, true) and r[1] or F.title(r[1]), plain(r[2]) })
+      elseif r[2] ~= "" then
+        table.insert(body, U.text(plain(r[2]), { size = 14, color = U.DIM, lines = 4 }))
+      end
+    end
+    table.insert(body, U.facts(rows, { key = 110 }))
   end
-  if #(j.lines or {}) > 0 and (running or not fin.ok) then
-    table.insert(out, U.log(j.lines, running and 8 or 12))
-  elseif j.kind == "gc" and leftOver(j.lines) > 0 then
-    table.insert(out, U.log(j.lines, leftOver(j.lines)))
+  local lines = j.lines or {}
+  if #lines > 0 and (j.running or not fin.ok) then
+    table.insert(body, U.log(lines, j.running and 9 or 14))
+  elseif j.kind == "gc" and leftOver(lines) > 0 then
+    table.insert(body, U.log(lines, leftOver(lines)))
   end
   if fin.tail and #fin.tail > 0 then
-    table.insert(out, U.log(fin.tail, 12))
+    table.insert(body, U.log(fin.tail, 14))
   end
-  -- its result card (maintenance jobs)
-  local card = j.card
-  if card and not running then
-    local rows = {}
-    for _, r in ipairs(card.rows or {}) do
-      table.insert(rows, { r[1] ~= "" and r[1] or " ", r[2] })
-    end
-    if #rows > 0 then
-      table.insert(out, U.kv(rows))
-    end
-    if card.tiles and #card.tiles > 0 then
-      local stats = {}
-      for _, t in ipairs(card.tiles) do
-        table.insert(stats, U.stat(t[1], t[2], t[3]))
-      end
-      table.insert(out, U.stats(stats))
-    end
+  if not j.running and fin.next and string.sub(fin.next, 1, 6) == "build:" then
+    local h = string.sub(fin.next, 7)
+    table.insert(foot, U.btn(`Build & review {h}`, "hammer", function()
+      dismiss()
+      page, tab = h, "job"
+      run("build", h)
+    end, { main = true }))
+  elseif not j.running and fin.next and fin.next ~= "" and fin.next ~= "done" and fin.next ~= "build" then
+    table.insert(body, U.text(F.title(plain(fin.next)), { size = 14, color = U.DIM, lines = 3 }))
   end
-  local btns = {}
-  if running then
-    table.insert(btns, U.btn(j.stopping and "Stopping" or "Stop", "player-stop", function()
-      send("stop")
-    end, { enabled = not j.stopping and not j.pending }))
-  else
-    if fin.next and string.sub(fin.next, 1, 6) == "build:" then
-      local h = string.sub(fin.next, 7)
-      table.insert(btns, U.primary(`Build & review {h}`, "hammer", function()
-        send("dismiss")
-        page = h
-        run("build", h)
-      end))
-    end
-    table.insert(btns, U.btn("Done", "check", function()
-      send("dismiss")
-    end))
-  end
-  table.insert(out, U.buttons(btns))
-  return U.card(out, { key = "job", gap = 12 })
+  return pane("work", head, body, #foot > 0 and U.row(foot) or nil)
 end
 
--- ── a machine: build → review → switch ──────────────────────────────────────
-local function stepCaps(h, cur, review)
-  local here = hereName()
-  local remote = h.name ~= here
-  local caps = {
-    remote and `here on {here} · no password` or "here · no password",
-    "every package that changes",
-    remote and `asks for {h.user}'s password on {h.name}` or "asks for your password",
-  }
-  if cur >= 1 and job and job.fin and job.verb == "build" then
-    caps[1] = "built"
+-- What nix says while it evaluates (mostly the file it's at), less two sentences only nix would say.
+local function reading(detail: string?): string?
+  if not detail or detail == "" then
+    return nil
+  elseif string.find(detail, "^querying info") then
+    return "working out what's missing"
+  elseif string.find(detail, "^fetching git input") then
+    return "reading the repo"
   end
-  if review then
-    caps[2] = `{F.plural(M.changes(review), "change")} to read`
-  end
-  return caps
+  return plain(detail)
 end
 
-local function stageRows(j)
+-- ── a machine: building it ──────────────────────────────────────────────────
+local function stages(j)
   local p = j.progress or {}
   local phase = p.phase or "evaluating"
-  local reviewStep = F.find(j.steps, function(s)
+  local eval, working = phase == "evaluating", phase == "building"
+  local compare = F.find(j.steps, function(s)
     return s.name == "review"
   end)
-  local function row(state, name, detail, right)
-    local c = state == "done" and U.good() or state == "on" and U.ACCENT or U.MUTED
-    return ui.row({ gap = 10, align = "center", paddingV = 3 }, kids(
-      ui.row({ width = 18, align = "center", justify = "center" }, {
-        state == "done" and ui.glyph({ name = "check", size = 14, color = c })
-          or state == "on" and spinner()
-          or U.dot(U.a(U.MUTED, 0.5), 6),
-      }),
-      U.text(name, { size = 13, weight = state == "on" and "bold" or "normal", width = 90,
-        color = state == "idle" and U.MUTED or U.TEXT }),
-      U.small(detail or "", nil, { grow = 1, lines = 2 }),
-      right and U.small(right)
-    ))
-  end
-  local evalState = phase == "evaluating" and "on" or "done"
-  local fetchN, fetchOf = (p.fetch or {})[1] or 0, (p.fetch or {})[2] or 0
-  local buildN, buildOf = (p.builds or {})[1] or 0, (p.builds or {})[2] or 0
-  local working = phase == "building"
+  local fetched, toFetch = (p.fetch or {})[1] or 0, (p.fetch or {})[2] or 0
+  local built, toBuild = (p.builds or {})[1] or 0, (p.builds or {})[2] or 0
   local bytes = p.bytes or {}
-  local rows = {
-    row(evalState, "Evaluate", evalState == "on" and (p.detail ~= "" and p.detail or "reading the flake")
-      or `rock-{j.host}`),
-    row(phase == "evaluating" and "idle" or (fetchN >= fetchOf and phase ~= "evaluating") and "done" or "on", "Fetch",
-      fetchOf > 0 and `{fetchN} of {fetchOf} from the cache{(bytes[2] or 0) > 0 and ` · {F.bytes(bytes[1])} of {F.bytes(bytes[2])}` or ""}`
-        or (working and "nothing to fetch" or "")),
-    row(phase == "evaluating" and "idle" or (phase == "done" and "done" or (working and buildN < buildOf and "on" or (working and "on" or "done"))),
-      "Build", buildOf > 0 and `{buildN} of {buildOf} derivations` or (working and "nothing to build" or "")),
-    row(reviewStep and (reviewStep.state == "done" and "done" or "on") or "idle", "Compare", "dix, with what it runs"),
-  }
-  return ui.column({ gap = 2 }, rows)
+  local h = M.host(status, j.host)
+  local function row(state, name, text)
+    return ui.row({ gap = 11, align = "center" }, {
+      state == "done" and U.glyph("check", 16, U.good()) or state == "on" and U.live() or U.live(U.a(U.DIM, 0.35)),
+      U.text(name, { width = 86, color = state == "idle" and U.DIM or nil }),
+      U.text(text or "", { size = 14, color = U.DIM, grow = 1, lines = 2 }),
+    })
+  end
+  local how = (bytes[2] or 0) > 0 and `, {F.bytes(bytes[1])} of {F.bytes(bytes[2])}` or ""
+  return ui.column({ gap = 5 }, {
+    row(eval and "on" or "done", "Evaluate", eval and reading(p.detail) or `{h and h.user or "rock"}-{j.host}`),
+    row(eval and "idle" or fetched >= toFetch and "done" or "on", "Fetch",
+      toFetch > 0 and (fetched >= toFetch and `{toFetch} from the cache{(bytes[2] or 0) > 0 and `, {F.bytes(bytes[2])}` or ""}`
+        or `{fetched} of {toFetch} from the cache{how}`) or working and "nothing to fetch" or ""),
+    row(eval and "idle" or (phase == "done" or not working) and "done" or "on", "Build",
+      toBuild > 0 and `{built} of {F.plural(toBuild, "package")}` or working and "nothing to build" or ""),
+    row(compare and (compare.state == "done" and "done" or "on") or "idle", "Compare", ""),
+  })
 end
 
-local function cleanName(n)
-  n = string.gsub(n or "", "^/nix/store/", "")
-  n = string.gsub(n, "^[0-9a-z]+%-", "", 1)
-  n = string.gsub(n, "%.drv$", "")
-  return n
-end
-
-local function buildView(h)
-  local j = job
-  local p = j.progress or {}
-  local frac = M.progress(j)
-  local here = hereName()
-  local out = {
-    U.card({ U.steps(0, stepCaps(h, 0)) }, { padding = 14 }),
-  }
-  local running = {}
-  for _, b in ipairs(p.running or {}) do
-    table.insert(running, ui.row({ gap = 10, align = "center" }, kids(
-      spinner(),
-      U.text(cleanName(b.name), { size = 12, mono = true, grow = 1, lines = 2 }),
-      b.phase and b.phase ~= "" and U.small(b.phase),
-      U.small(F.clock(b.secs))
+local function runningRows(p, max: number)
+  local out, wide = {}, 0
+  for i, b in ipairs(p.running or {}) do
+    wide = i > max and wide or math.max(wide, #F.clock(b.secs))
+  end
+  for i, b in ipairs(p.running or {}) do
+    if i > max then
+      break
+    end
+    table.insert(out, ui.row({ gap = 11, align = "center" }, kids(
+      U.live(),
+      U.text(cleanName(b.name), { grow = 1, lines = 2 }),
+      b.phase and b.phase ~= "" and U.text(b.phase, { size = 14, color = U.DIM }),
+      U.text(F.clock(b.secs), { color = U.MUTED, width = 8.6 * wide, align = "end" })
     )))
   end
-  local usual = j.usual and ` · usually {F.dur(j.usual)}` or ""
-  table.insert(out, U.card(kids(
-    ui.row({ gap = 12, align = "center" }, {
-      ui.column({ gap = 3, flexGrow = 1 }, {
-        U.title(j.pending and `Starting {h.name}'s build` or `Building {h.name} here on {here}`, 15),
-        U.note("lock", `Nothing on {h.name} changes until you've read the changes.`),
-      }),
-      ui.column({ gap = 2, align = "end" }, {
-        U.text(F.pct(frac), { size = 22, weight = "bold", color = U.ACCENT }),
-        U.small(`{F.clock(p.elapsed or 0)}{usual}`),
-      }),
-    }),
-    U.bar(frac, U.ACCENT, 8),
-    stageRows(j),
-    #running > 0 and ui.column({ gap = 4 }, running),
-    U.log(#(p.tail or {}) > 0 and p.tail or j.lines or {}, 6)
-  ), { key = "build" }))
-  table.insert(out, U.buttons({
-    U.btn(j.stopping and "Stopping" or "Stop", "player-stop", function()
-      send("stop")
-    end, { enabled = not j.stopping and not j.pending, tooltip = "Stop the build. Nothing has changed anywhere yet." }),
-    U.btn("Hide", "eye-off", function()
-      panel.close()
-    end, { tooltip = "Close the panel. You'll get a notification when it's built." }),
+  return out
+end
+
+local function building(_h)
+  local j = job
+  local p = j.progress or {}
+  local tail = #(p.tail or {}) > 0 and p.tail or j.lines or {}
+  local rows = runningRows(p, 4)
+  return { pane("build", ui.row({ gap = 16, align = "center" }, {
+    U.text(F.pct(M.progress(j)), { size = 42, weight = "semibold" }),
+    U.text(so(p, j.usual), { color = U.DIM, grow = 1 }),
+    stopBtn(j, { main = true }),
+  }), kids(
+    stages(j),
+    #rows > 0 and ui.column({ gap = 5, paddingV = 4 }, { U.rule(), ui.column({ gap = 5 }, rows) }),
+    #tail > 0 and U.sub("Log"),
+    #tail > 0 and U.log(tail, 8)
+  )) }
+end
+
+-- ── a machine: what the build changes, and switching to it ──────────────────
+local WORD = { U = "newer", D = "older", A = "new", R = "gone", C = "rebuilt" }
+
+local function changeRows(rv)
+  local rows, n = {}, { U = 0, D = 0, A = 0, R = 0, C = 0 }
+  for _, r in ipairs(rv.rows or {}) do
+    n[r.kind] = (n[r.kind] or 0) + 1
+    local new = r.new ~= "" and r.new ~= "<none>" and r.new or nil
+    table.insert(rows, { kind = r.kind, name = r.name, note = r.note, color = U.kindColor(r.kind),
+      old = r.kind == "A" and "" or r.old,
+      new = r.kind == "R" and "gone" or r.kind == "C" and "rebuilt" or new or "new" })
+  end
+  for _, name in ipairs(rv.config or {}) do
+    n.C += 1
+    table.insert(rows, { kind = "C", name = cleanName(name), color = U.kindColor("C"), old = "", new = "rebuilt" })
+  end
+  -- After an input update that's thousands, and only the first few hundred come by name.
+  local unnamed = math.max(0, (rv.config_n or 0) - #(rv.config or {}))
+  n.C += unnamed
+  return rows, n, unnamed
+end
+
+-- A long list goes a page at a time: every step of the light lays the whole
+-- panel out again, and a hundred rows already show in it.
+local PAGE = 50
+local function pager(count: number, total: number)
+  if total <= PAGE then
+    return nil
+  end
+  local function to(n)
+    return function()
+      from = n
+      render()
+    end
+  end
+  return U.row({
+    U.text(`{F.num(from + 1)} to {F.num(math.min(from + PAGE, count))} of {F.num(total)}`, { color = U.MUTED, grow = 1 }),
+    U.btn("Back", "chevron-left", to(math.max(0, from - PAGE)), { size = "sm", off = from == 0 }),
+    U.btn("More", "chevron-right", to(from + PAGE), { size = "sm", off = from + PAGE >= count }),
+  })
+end
+
+local function reviewCards(h, rv, fresh: boolean)
+  local k = rv.kept or {}
+  local out = {}
+  local function act(verb)
+    return function()
+      reviews[h.name] = nil
+      if fresh then
+        dismiss()
+      end
+      run("activate", h.name, verb)
+    end
+  end
+  -- An update a live switch could leave half done (the kernel, a graphics driver,
+  -- glibc, the desktop itself): said first, and the next boot is the main button.
+  local risky = rv.risks and #rv.risks > 0
+  if risky then
+    local what = {}
+    for _, r in ipairs(rv.risks) do
+      table.insert(what, r.what)
+    end
+    table.insert(out, U.say("power", U.warn(), "Next boot is safer", table.concat(what, ", ")))
+  end
+  if (k.dirty or 0) > 0 then
+    table.insert(out, U.say("pencil", U.warn(), `Has {F.plural(k.dirty, "file")} that {k.dirty == 1 and "wasn't" or "weren't"} committed`))
+  end
+  local rows, n, unnamed = changeRows(rv)
+  local picks, of = { { "all", `All {F.num(#rows + unnamed)}` } }, {}
+  for _, kind in ipairs({ "U", "D", "A", "R", "C" }) do
+    if n[kind] > 0 then
+      table.insert(picks, { kind, `{F.num(n[kind])} {WORD[kind]}`, U.kindColor(kind) })
+    end
+  end
+  for _, r in ipairs(rows) do
+    if filter == "all" or r.kind == filter then
+      table.insert(of, r)
+    end
+  end
+  local shown = table.move(of, from + 1, math.min(#of, from + PAGE), 1, {})
+  local total = #of + ((filter == "all" or filter == "C") and unnamed or 0)
+  local note = not rv.readable and (rv.note ~= "" and plain(rv.note) or "The two systems couldn't be compared")
+  table.insert(out, pane(`changes-{filter}-{from}`, #rows > 0 and U.pick("chip", picks, filter, function(v)
+    filter, from = v, 0
+    render()
+  end) or nil, kids(
+    note and U.text(note, { color = U.MUTED, lines = 4 }),
+    #shown > 0 and U.changes(shown),
+    total > #of and from + PAGE >= #of and U.small(`and {F.num(total - #of)} more rebuilt`)
+  ), pager(#of, total)))
+  table.insert(out, U.row({
+    risky and U.btn("Switch at next boot", "power", act("boot"), { main = true }) or U.btn("Switch now", "lock", act("switch"), { main = true }),
+    risky and U.btn("Switch now", "lock", act("switch"), { off = busy() }) or U.btn("Switch at next boot", "power", act("boot"), { off = busy() }),
+    U.btn("Build again", "refresh", function()
+      reviews[h.name] = nil
+      if fresh then
+        dismiss()
+      end
+      run("build", h.name)
+    end, { off = busy() }),
+    U.btn("Forget it", "trash", function()
+      confirm = { title = `Forget {h.name}'s build?`, yes = "Forget it", glyph = "trash", low = true, run = function()
+        if fresh then
+          dismiss()
+        end
+        discard(h.name)
+      end }
+      render()
+    end),
   }))
   return out
 end
 
-local function reviewView(h, rv, fresh)
-  local out = {}
+local function buildFacts(h, rv)
   local k = rv.kept or {}
-  local action = function(verb)
-    reviews[h.name] = nil
-    if fresh then
-      send("dismiss")
-    end
-    run("activate", h.name, verb)
-  end
-  table.insert(out, U.card({ U.steps(1, stepCaps(h, 1, rv)) }, { padding = 14 }))
-  local n = M.changes(rv)
-  -- dix compares package NAMES and VERSIONS. A change that only rewrites a
-  -- config derivation — a systemd unit, a unit's start script, /etc, a
-  -- generated JSON — keeps its name and has no version, so dix reports
-  -- nothing. Most changes in this repo are exactly that, and "0 packages"
-  -- alone reads as "your edit didn't land". deploy.py's rebuilt() counts them.
-  local pkgN = 0
-  for _, v in pairs(rv.counts or {}) do
-    pkgN += v
-  end
-  local cfgN = (rv.config and #rv.config) or 0
-  local changesValue = F.plural(pkgN, "package")
-  if pkgN == 0 and cfgN > 0 then
-    changesValue = `{cfgN} rebuilt`
-  end
-  local fetched = (k.fetched or 0) > 0 and ` · {k.fetched} fetched` or ""
-  table.insert(out, U.stats(kids(
-    U.stat("Changes", changesValue, (pkgN == 0 and cfgN > 0) and "config, not packages" or nil,
-      nil, U.counts(rv.counts)),
-    rv.size_new ~= "" and U.stat("Closure", rv.size_new, rv.size_diff ~= "" and `{rv.size_diff} different` or nil),
-    U.stat("Build", F.dur(k.took), `{k.built or 0} built{fetched}`),
-    U.stat("Generation", rv.generation and tostring(rv.generation) or "?",
-      rv.generation and `{h.name} runs it now · this is {rv.generation + 1}` or nil)
-  )))
-  if (k.dirty or 0) > 0 then
-    table.insert(out, U.callout("pencil", U.warn(), `Built from ~/Dots with {F.plural(k.dirty, "uncommitted change")}`,
-      `Commit {F.short(k.rev)} plus what wasn't committed yet: what you switch to isn't on GitHub.`))
-  end
-  -- an update a live switch could leave half done (the kernel, a graphics
-  -- driver, glibc, the desktop itself): said before the list, and At next boot
-  -- becomes the main button
-  local risky = rv.risks and #rv.risks > 0
-  if risky then
-    table.insert(out, U.risks(rv.risks))
-  end
-  if not rv.readable then
-    table.insert(out, U.callout("info-circle", U.MUTED, "No package list this time",
-      rv.note ~= "" and rv.note or "dix couldn't compare the two systems, so all there is to read is the commits."))
-  else
-    -- the filter chips, each in its kind's colour: what goes up or arrives in
-    -- green, down or away in red
-    local seg = {}
-    for _, f in ipairs({ { "all", nil, "All", n }, { "U", "↑", "Upgraded" }, { "D", "↓", "Downgraded" }, { "A", "+", "Added" },
-      { "R", "−", "Removed" }, { "C", "~", "Changed" } }) do
-      local count = f[4] or (rv.counts and rv.counts[f[1]]) or 0
-      if f[1] == "all" or count > 0 then
-        local key = "chip-" .. f[1]
-        table.insert(seg, U.chip({
-          key = key,
-          mark = f[2],
-          word = f[3],
-          count = count,
-          color = f[1] == "all" and U.ACCENT or U.kindColor(f[1]),
-          selected = filter == f[1],
-          hover = hovered == key,
-          onClick = function()
-            filter = f[1]
-            render()
-          end,
-          onHover = function(state)
-            if state == "true" then
-              hovered = key
-            elseif hovered == key then
-              hovered = nil
-            end
-            render()
-          end,
-        }))
-      end
-    end
-    table.insert(out, U.card({
-      U.cardHead("package", U.ACCENT, "Packages", rv.generation and `dix, comparing generation {rv.generation} with the build`
-        or "dix, comparing what it runs with the build"),
-      ui.row({ gap = 6 }, seg),
-      U.diff(rv.rows, filter),
-    }, { key = "pkgs" }))
-  end
-  -- What dix cannot show (see the comment above the Changes stat): the store
-  -- paths the build has and the running system doesn't, which for a config
-  -- change is the ONLY evidence your edit is in there.
-  if cfgN > 0 then
-    local lines = {}
-    for i, name in ipairs(rv.config) do
-      if i > 12 then
-        break
-      end
-      table.insert(lines, U.small(name))
-    end
-    if cfgN > 12 then
-      table.insert(lines, U.small(`and {cfgN - 12} more`))
-    end
-    table.insert(out, U.card({
-      U.cardHead("hammer", U.ACCENT, "Rebuilt, no version moved",
-        pkgN > 0 and `{cfgN} more that dix has nothing to say about: config, not packages`
-          or `{cfgN} things changed. No package moved, so the package list above is empty`),
-      ui.column({ gap = 2 }, lines),
-    }, { key = "cfg" }))
-  end
-  if rv.commits and #rv.commits > 0 then
-    table.insert(out, U.card({
-      U.cardHead("git-commit", U.ACCENT, "In this build", `{F.plural(#rv.commits, "commit")} {h.name} doesn't run yet`),
-      U.commits(rv.commits, 12),
-    }))
-  end
-  local whose = h.name == hereName() and "your password" or `{h.user}'s password on {h.name}`
-  local switchNow = function()
-    action("switch")
-  end
-  local atBoot = function()
-    action("boot")
-  end
-  table.insert(out, U.card({
-    U.buttons({
-      U.btn("Not now", nil, function()
-        reviews[h.name] = nil
-        if fresh then
-          send("dismiss")
-        end
-        say(`The build is kept. Nothing on {h.name} changed.`)
-      end, { tooltip = "Keep the build and switch some other time" }),
-      -- the main one on the right: Switch now, or At next boot when it's safer
-      risky and U.btn("Switch now", "lock", switchNow) or U.btn("At next boot", "power", atBoot),
-      risky and U.primary("At next boot", "power", atBoot) or U.primary("Switch now", "lock", switchNow),
-    }, U.note("lock", `Both ask for {whose}.`)),
-  }, { padding = 12, fill = "surface_container_high" }))
-  return out
-end
-
-local function sameView(h)
-  local k = job.review and job.review.kept or {}
+  local size, diff = F.dix(rv.size_new), F.dix(rv.size_diff)
+  local less = diff and math.abs(diff) >= 1e5 and `, {F.bytes(math.abs(diff))} {diff < 0 and "less" or "more"}` or ""
   return {
-    U.card({ U.steps(1, stepCaps(h, 1)) }, { padding = 14 }),
-    U.card({
-      U.cardHead("circle-check", U.good(), `Identical to what {h.name} runs`,
-        `Nothing to switch. It took {F.dur(k.took)}{(k.built or 0) == 0 and ", all of it already in the store" or ""}.`),
-      U.buttons({ U.primary("Done", "check", function()
-        send("dismiss")
-      end) }),
-    }),
+    { "Changes", M.changed(rv) or "not known" },
+    { "Version", rv.generation and `{rv.generation + 1}, after {rv.generation}` or "" },
+    { "Built in", F.clock(k.took) },
+    { "Made", `{k.built or 0} built, {k.fetched or 0} fetched` },
+    { "Size", size and F.bytes(size) .. less or "" },
+    { "From", `{F.short(k.rev)}` },
   }
 end
 
-local function failedView(h)
-  local fin = job.fin or {}
-  local out = {}
-  local errs = {}
-  for _, e in ipairs(fin.errors or {}) do
-    table.insert(errs, U.text(e, { size = 12, mono = true, lines = 12 }))
-  end
-  table.insert(out, U.card(kids(
-    U.cardHead("alert-triangle", U.BAD, fin.title or "That didn't work", fin.next),
-    #errs > 0 and ui.column({ gap = 6, fill = U.a(U.BAD, 0.07), radius = 10, padding = 12 }, errs),
-    #(fin.tail or {}) > 0 and U.log(fin.tail, 12),
-    #(fin.tail or {}) == 0 and #(job.lines or {}) > 0 and U.log(job.lines, 12),
-    U.buttons({
-      U.btn("Back", "chevron-left", function()
-        send("dismiss")
-      end),
-      job.verb == "build" and U.primary("Build again", "hammer", function()
-        send("dismiss")
-        run("build", h.name)
-      end) or nil,
-    })
-  ), { key = "failed", border = U.a(U.BAD, 0.45) }))
-  return out
+local function commitList(list, none: string)
+  return list and #list > 0 and { U.commits(list) } or { U.text(list and none or "It wasn't switched from here, so there's no list",
+    { color = U.MUTED, lines = 3 }) }
 end
 
-local function switchView(h)
+local function same(h)
+  local k = job.review and job.review.kept or {}
+  return { U.card({
+    U.head(`{h.name} already runs this`, "circle-check"),
+    U.facts({ { "Built in", F.clock(k.took) }, { "Made", `{k.built or 0} built, {k.fetched or 0} fetched` } }),
+    U.row({ U.btn("Done", nil, dismiss, { main = true }) }),
+  }) }
+end
+
+local function switching(_h)
   local j = job
-  local boot = M.action(j) == "boot"
-  local out = { U.card({ U.steps(2, stepCaps(h, 2), M.action(j)) }, { padding = 14 }) }
-  local stepRows = {}
-  for _, s in ipairs(j.steps or {}) do
-    local state = s.state == "done" and "done" or s.state == "failed" and "failed" or "on"
-    local c = state == "done" and U.good() or state == "failed" and U.BAD or U.ACCENT
-    table.insert(stepRows, ui.row({ gap = 10, align = "center", paddingV = 3 }, kids(
-      ui.row({ width = 18, align = "center", justify = "center" }, {
-        state == "on" and spinner() or ui.glyph({ name = state == "done" and "check" or "x", size = 14, color = c }),
-      }),
-      U.text(F.title(s.name == "boot" and "set the next boot" or s.name), { size = 13, weight = "bold", width = 140 }),
-      U.small(s.what or "", nil, { grow = 1, lines = 2 })
-    )))
+  local body = stepRows(j.steps)
+  if #(j.lines or {}) > 0 then
+    table.insert(body, U.sub("Log"))
+    table.insert(body, U.log(j.lines, 14))
   end
-  table.insert(out, U.card(kids(
-    ui.row({ gap = 12, align = "center" }, {
-      ui.column({ gap = 3, flexGrow = 1 }, {
-        U.title(j.title ~= "" and j.title or (boot and `Setting {h.name}'s next boot` or `Switching {h.name}`), 15),
-        U.note("lock", "Password accepted. This can't be stopped halfway, so it finishes."),
-      }),
-      spinner(),
-    }),
-    #stepRows > 0 and ui.column({ gap = 2 }, stepRows),
-    U.log(j.lines or {}, 10)
-  ), { key = "switch" }))
-  return out
+  return { pane("switch", ui.row({ gap = 12, align = "center" }, {
+    U.live(),
+    U.bold(M.action(j) == "boot" and "Setting the next boot" or "Switching", { grow = 1 }),
+    U.text(F.clock(F.now() - (j.t or F.now())), { color = U.DIM }),
+  }), body) }
 end
 
-local function unitsRow(label, list, color)
+local function units(label: string, list, color: string)
   if not list or #list == 0 then
     return nil
   end
   local chips, widths = {}, {}
   for i, u in ipairs(list) do
-    if i > 16 then
-      table.insert(chips, U.small(`+{#list - 16} more`))
-      table.insert(widths, 70)
+    if i > 24 then
+      table.insert(chips, U.small(`and {#list - 24} more`))
+      table.insert(widths, 80)
       break
     end
-    table.insert(chips, ui.row({ fill = U.a(color, 0.12), radius = 6, paddingH = 7, paddingV = 2 }, {
-      U.text(u, { size = 11, mono = true, color = color }),
+    table.insert(chips, ui.row({ fill = U.a(color, 0.11), radius = 7, paddingH = 8, paddingV = 2 }, {
+      U.text(u, { size = 12, mono = true, color = color, weight = "normal" }),
     }))
-    table.insert(widths, #u * 7 + 14)   -- 11px mono is under 7px a character
+    table.insert(widths, #u * 7.4 + 16)
   end
-  return ui.column({ gap = 6 }, {
-    U.small(label, nil, { size = 11, weight = "bold" }),
-    U.flow(chips, widths, 820),          -- the page is ~900px wide inside a card
+  return ui.column({ gap = 7, paddingV = 4 }, { U.small(`{F.plural(#list, "service")} {label}`), U.flow(chips, widths, 600) })
+end
+
+local function rebootAsk(h)
+  return function()
+    confirm = { title = `Reboot {h.name} now?`, text = "Everything on it stops, and comes back up.", yes = "Reboot", glyph = "power", low = true,
+      run = function()
+        if not busy() and job then
+          dismiss()
+        end
+        run("reboot", h.name)
+      end }
+    render()
+  end
+end
+
+local function done(h)
+  local fin = job.fin or {}
+  local act, k = fin.activation or {}, fin.kept or {}
+  local boot = M.action(job) == "boot"
+  local took = job.finT and job.t and (job.finT - job.t) or nil
+  return { pane("done", U.head(boot and `{h.name} starts the new version at the next boot` or `{h.name} runs the new version`, "circle-check"), kids(
+    U.facts({
+      { "Version", act.gen_after and `{act.gen_after}{act.gen_before and `, after {act.gen_before}` or ""}` or "" },
+      { boot and "Set in" or "Switched in", took and F.clock(took) or "" },
+      { "Built in", k.took and F.clock(k.took) or "" },
+      { "Copied", (act.copied or 0) > 0 and `{act.copied} packages to {h.name}` or "" },
+    }, { key = 110 }),
+    (boot or act.kernel_stale) and U.say("power", U.warn(), boot and "Reboot to finish" or "The new kernel starts at the next boot", nil,
+      U.btn(`Reboot {h.name}`, "power", rebootAsk(h), { size = "sm" })),
+    units("failed", act.failed, U.bad()),
+    not boot and units("restarted", act.restarted, U.MUTED),
+    not boot and units("started", act.started, U.good()),
+    not boot and units("stopped", act.stopped, U.MUTED)
+  ), U.row({ U.btn("Done", nil, dismiss, { main = true }) })) }
+end
+
+-- The package a build stopped on, when it was one (and not, say, a typo in the repo).
+local function broke(fin): string?
+  return (fin.broke or "") ~= "" and `{cleanName(fin.broke)} didn't build` or nil
+end
+
+local function failed(h)
+  local fin = job.fin or {}
+  local act = fin.activation or {}
+  local build = job.verb == "build"
+  local body = {}
+  for _, e in ipairs(fin.errors or {}) do
+    -- "builder failed with exit code 1" says no more than the title, and its log is right under it
+    if not (broke(fin) and #(fin.tail or {}) > 0 and string.find(e, "exit code %d")) then
+      table.insert(body, U.text(e, { size = 13, mono = true, lines = 14, color = U.bad(), weight = "normal" }))
+    end
+  end
+  if act.retry and act.retry ~= "" then
+    table.insert(body, U.text(plain(act.retry), { color = U.MUTED, lines = 5 }))
+  end
+  local bad = units("failed", act.failed, U.bad())
+  if bad then
+    table.insert(body, bad)
+  end
+  local tail = #(fin.tail or {}) > 0 and fin.tail or job.lines or {}
+  if #tail > 0 then
+    table.insert(body, U.log(tail, 14))
+  end
+  if fin.next and fin.next ~= "" then
+    table.insert(body, U.text(F.title(plain(fin.next)), { size = 14, color = U.DIM, lines = 3 }))
+  end
+  return { pane("failed", U.head(broke(fin) or plain(F.title(fin.title or (build and "The build failed" or "The switch failed"))), "alert-triangle"), body,
+    U.row(kids(
+      build and U.btn("Build again", "hammer", function()
+        dismiss()
+        run("build", h.name)
+      end, { main = true }),
+      not build and M.kept(h) and U.btn("Read the changes", "eye", function()
+        dismiss()
+        reviewTried[h.name] = nil
+        go(h.name)
+      end, { main = true }),
+      U.btn("Close", nil, dismiss)
+    ))) }
+end
+
+-- ── a machine: nothing built, nothing running ───────────────────────────────
+local function buildBtn(h, o)
+  o = o or {}
+  o.main, o.off = o.main ~= false, busy()
+  return U.btn("Build & review", "hammer", function()
+    run("build", h.name)
+  end, o)
+end
+
+local function rebuild(h)
+  local needs, n = M.needs(h), M.commits(h)
+  local dep = h.deployed or {}
+  local dirty = status.repo and status.repo.dirty or 0
+  local body = {}
+  local new = needs == "rebuild" and n > 0
+  if h.state == "offline" or h.state == "unreachable" then
+    table.insert(body, U.say("moon", U.MUTED, h.state == "offline" and "It's offline. You can still build it here." or "SSH doesn't answer. You can still build it here."))
+  end
+  if needs == "unsure" then
+    table.insert(body, U.say("help", U.warn(), "Couldn't check whether it needs a rebuild", plain(h.why)))
+  elseif needs == "reboot" then
+    table.insert(body, U.say("power", U.warn(), h.next_boot and "The new version starts at the next boot" or "The new kernel starts at the next boot"))
+  end
+  if new then
+    table.insert(body, U.commits(h.waiting))
+  end
+  if needs == "rebuild" and dirty > 0 then
+    table.insert(body, U.text(`{F.plural(dirty, "file")} not committed yet`, { color = U.warn() }))
+  end
+  if not new then
+    local since = n > 0 and `{F.plural(n, "commit")}, {n == 1 and "it doesn't" or "none"} change it` or "nothing new"
+    if not h.waiting then
+      since = "it wasn't switched from here, so there's no list"
+    end
+    table.insert(body, U.facts({
+      { "Waiting", needs == "rebuild" and dirty > 0 and "" or needs == "checking" and "checking now" or since },
+      { "Last switched", dep.t and `{F.ago(dep.t)}, {F.short(dep.rev)}` or h.gen_time and F.ago(h.gen_time) or "" },
+      { "A build takes", h.usual and `about {F.about(h.usual)}` or "" },
+    }, { wide = true }))
+  end
+  local last = past(h.name, 3)
+  if #last > 0 then
+    table.insert(body, U.sub("Last done"))
+    F.extend(body, last)
+  end
+  return { pane("rebuild", U.bold(new and "New since its last switch" or "Rebuild"), body, ui.row({ gap = 15, align = "center" }, kids(
+    buildBtn(h),
+    h.usual and U.text(`Usually {F.about(h.usual)}`, { color = U.DIM })
+  ))) }
+end
+
+local function versions(h)
+  local list = gens[h.name]
+  local body = {}
+  if not list or #list == 0 then
+    local away = h.state == "offline" or h.state == "unreachable"
+    table.insert(body, U.text(away and `{h.name} has to be online to list them` or gensBusy[h.name] and "Looking" or "None listed", { color = U.DIM }))
+  end
+  for i, g in ipairs(list or {}) do
+    if i > 1 then
+      table.insert(body, U.rule())
+    end
+    table.insert(body, ui.row({ key = `g{g.number}`, gap = 14, align = "center", height = 44 }, {
+      U.bold(tostring(g.number), { width = 46, size = 16 }),
+      ui.column({ gap = 0, flexGrow = 1 }, kids(
+        U.text(g.t and noctalia.formatTime("%a %d %b, %H:%M", math.floor(g.t)) or ""),
+        g.kernel and g.kernel ~= "" and U.small(`kernel {g.kernel}`)
+      )),
+      g.current and U.bold("Running", { color = U.good() }) or U.btn("Boot into", nil, function()
+        confirm = { title = `Start {h.name} from version {g.number} next time?`, yes = "Set it", glyph = "power", run = function()
+          run("bootgen", h.name, tostring(g.number))
+        end }
+        render()
+      end, { key = `b-g{g.number}`, size = "sm", off = busy() }),
+    }))
+  end
+  return pane("versions", U.bold("Older versions"), body)
+end
+
+local function gcCard(h)
+  local old = math.max(0, (h.gens or 1) - 1)
+  return U.card({
+    U.bold("Clean up"),
+    U.facts({
+      { "Old versions", h.gens and (old == 0 and "none" or `{old} to delete`) or "" },
+      { "Last cleaned", lastOf(h.name, "gc") },
+      { "Disk", h.disk and `{F.space(h.disk)} free` or "" },
+    }, { wide = true }),
+    U.row({ U.btn(`Clean up {h.name}`, "trash", function()
+      run("gc", h.name)
+    end, { main = true, off = busy() or not h.looked }) }),
+  }, { gap = 14 })
+end
+
+local function rebootCard(h)
+  return U.card({
+    U.bold("Reboot"),
+    U.facts({
+      { "Up", F.about(h.uptime) },
+      { "Kernel", h.kernel },
+      { "Waiting for it", h.next_boot and "a new version" or h.kernel_stale and "a new kernel" or "nothing" },
+    }, { wide = true }),
+    U.row({ U.btn(`Reboot {h.name}`, "power", rebootAsk(h), { main = true, off = busy() or not h.looked }) }),
+  }, { gap = 14 })
+end
+
+local function booksCard()
+  return U.card({
+    U.bold("Books"),
+    U.facts({ { "Last synced", lastOf("Asgard", "books") }, { "Goes to", "~/Server/Books, on this machine" } }, { wide = true }),
+    U.row({ U.btn("Sync books", "book", function()
+      run("books")
+    end, { main = true, off = busy() }) }),
+  }, { gap = 14 })
+end
+
+-- ── this desktop's own switches ─────────────────────────────────────────────
+local function toggle(label: string, on: boolean, click, off: boolean?)
+  return ui.row({ gap = 12, align = "center", height = 30 }, {
+    U.text(label, { grow = 1, color = off and U.DIM or nil }),
+    U.switch(on, click, { key = "sw-" .. label, off = off }),
   })
 end
 
-local function doneView(h)
-  local fin = job.fin or {}
-  local act = fin.activation or {}
-  local k = fin.kept or {}
-  local boot = M.action(job) == "boot"
-  local out = { U.card({ U.steps(3, { "built", "read", boot and "set" or "live" }, M.action(job)) }, { padding = 14 }) }
-  local took = job.finT and job.t and (job.finT - job.t) or nil
-  table.insert(out, U.card(kids(
-    U.cardHead("circle-check", U.good(), fin.title or "Done", fin.next),
-    U.stats(kids(
-      act.gen_after and U.stat("Generation", tostring(act.gen_after), act.gen_before and `was {act.gen_before}` or nil),
-      took and U.stat(boot and "Set in" or "Switched in", F.dur(took), k.took and `after a {F.dur(k.took)} build` or nil),
-      (act.copied or 0) > 0 and U.stat("Copied", tostring(act.copied), `paths to {h.name}`),
-      not boot and U.stat("Restarted", tostring(#(act.restarted or {})), `{#(act.started or {})} started · {#(act.stopped or {})} stopped`)
-    )),
-    not boot and unitsRow("Restarted", act.restarted, U.ACCENT),
-    not boot and unitsRow("Started", act.started, U.good()),
-    unitsRow("Failed", act.failed, U.BAD),
-    (boot or act.kernel_stale) and U.callout(boot and "power" or "alert-triangle", boot and U.ACCENT or U.warn(),
-      boot and `{h.name} boots into it next time` or "Its new kernel waits for a reboot",
-      boot and `Nothing on {h.name} has changed yet. Restart it when nobody's in the middle of something.`
-        or `Everything else is live. Restart {h.name} when nobody's in the middle of something.`,
-      U.btn(`Reboot {h.name}`, "power", function()
-        confirm = { title = `Reboot {h.name} now?`,
-          text = boot and "Everything on it stops and comes back up on the new generation."
-            or "Everything on it stops and comes back up on the new kernel.",
-          yes = "Reboot", glyph = "power", run = function()
-            send("dismiss")
-            run("reboot", h.name)
-          end }
-        render()
-      end, { size = "sm" })),
-    U.buttons({ U.primary("Done", "check", function()
-      send("dismiss")
-    end) })
-  ), { key = "done" }))
-  return out
-end
-
-local function actFailView(h)
-  local fin = job.fin or {}
-  local act = fin.activation or {}
-  return { U.card(kids(
-    U.cardHead("alert-triangle", U.BAD, fin.title or "It didn't switch", fin.next),
-    act.retry and act.retry ~= "" and U.small(act.retry),
-    unitsRow("Failed", act.failed, U.BAD),
-    U.log(job.lines or {}, 12),
-    U.buttons({
-      U.btn("Back", "chevron-left", function()
-        send("dismiss")
-      end),
-      M.kept(h) and U.primary("Read the changes again", "eye", function()
-        send("dismiss")
-        fetchReview(h.name)
-      end) or nil,
-    })
-  ), { key = "actfail", border = U.a(U.BAD, 0.45) }) }
-end
-
-local function genList(h)
-  local list = gens[h.name]
-  if not list then
-    -- listing them is an ssh look, so a machine that's away can't be asked
-    local away = h.state == "offline" or h.state == "unreachable"
-    local note = h.generation and `{h.name} runs generation {h.generation}`
-      or away and `{h.name} has to be online to list them` or ""
-    return U.buttons({ U.btn(gensBusy[h.name] and "Looking" or "Show generations", "stack-2", function()
-      fetchGens(h.name)
-    end, { size = "sm", enabled = not away and not gensBusy[h.name] }) }, U.small(note))
-  end
-  local rows = {}
-  for i, g in ipairs(list) do
-    if i > 12 then
-      break
-    end
-    table.insert(rows, ui.row({ key = `g{g.number}`, gap = 12, align = "center", paddingV = 4 }, kids(
-      U.text(tostring(g.number), { size = 14, weight = "bold", width = 44 }),
-      ui.column({ gap = 1, flexGrow = 1 }, {
-        U.text(g.t and noctalia.formatTime("%a %d %b · %H:%M", math.floor(g.t)) or "", { size = 12 }),
-        U.small(g.kernel ~= "" and `kernel {g.kernel}` or "", nil, { size = 11 }),
-      }),
-      g.current and U.pill("Running", U.good()) or U.btn("Boot into", "power", function()
-        confirm = { title = `Boot {h.name} into generation {g.number} next time?`,
-          text = "Nothing changes until it restarts. Its newer generations stay, so you can come back.",
-          yes = "Set it", glyph = "power", run = function()
-            run("bootgen", h.name, tostring(g.number))
-          end }
-        render()
-      end, { size = "sm" })
-    )))
-  end
-  return ui.column({ gap = 2 }, rows)
-end
-
--- Does it need a rebuild, in a sentence, and why. The commits under it are what's
--- new in the repo since it was last switched, whoever they're for: they're there to
--- be read, and it's the sentence that says whether they change this machine.
-local function needsBody(h)
-  local needs, n = M.needs(h), M.commits(h)
-  local dep = h.deployed or {}
-  local runs = (dep.rev and dep.rev ~= "") and `{F.short(dep.rev)}, switched {F.ago(dep.t)}` or nil
-  if needs == "rebuild" then
-    local why
-    if n > 0 then
-      why = `{F.plural(n, "commit")} in the repo since it was last switched, {F.ago(dep.t)}:`
-    elseif h.waiting and (status.repo and status.repo.dirty or 0) > 0 then
-      why = "What's new is in ~/Dots and not committed yet."
-    elseif not h.waiting then
-      why = "What it runs wasn't switched from here, so there's no list of what's new."
-    end
-    return ui.column({ gap = 8 }, kids(
-      U.note("hammer", "Needs a rebuild: building it now would change it.", U.warn()),
-      why and U.small(why, nil, { lines = 3 }),
-      n > 0 and U.commits(h.waiting, 6)
-    ))
-  elseif needs == "fine" then
-    local since = n == 1 and " The commit since then doesn't change it." or n > 1 and ` The {n} commits since then don't change it.` or ""
-    return ui.column({ gap = 6 }, kids(
-      U.note("check", "Up to date: building it now would change nothing.", U.good()),
-      runs and h.waiting and U.small(`Runs {runs}.{since}`, nil, { lines = 3 })
-    ))
-  elseif needs == "reboot" then
-    return U.note("power", h.next_boot and "Its new build starts at the next boot, so a reboot finishes it."
-      or "Up to date, except that its new kernel waits for a reboot.", U.warn())
-  elseif needs == "checking" then
-    return ui.row({ gap = 10, align = "center" }, { spinner(), U.small("Checking whether it needs a rebuild") })
-  elseif needs == "unsure" then
-    return U.callout("help", U.warn(), "Couldn't tell whether it needs a rebuild", h.why)
-  end
-  return U.note("info-circle", runs and `Last switched from here {F.ago(dep.t)}, to {F.short(dep.rev)}. Build it to see what would change.`
-    or "Build it to see what would change.")
-end
-
-local function machineIdle(h)
+local function desktop()
+  local ctl = status.control or {}
   local out = {}
-  if h.looked then
-    table.insert(out, U.stats(kids(
-      U.stat("Generation", tostring(h.generation or "?"), h.gen_time and `switched {F.ago(h.gen_time)}` or nil),
-      U.stat("System", h.os ~= "" and `NixOS {h.os}` or "NixOS", h.kernel_stale and "a reboot is due" or h.kernel,
-        h.kernel_stale and U.warn() or nil),
-      U.stat("Up", F.uptime(h.uptime), nil),
-      U.stat("Services", (h.failed or 0) > 0 and F.plural(h.failed, "failed unit") or "all fine", nil,
-        (h.failed or 0) > 0 and U.BAD or U.good())
-    )))
-  elseif h.state ~= "here" then
-    table.insert(out, U.callout("moon", U.MUTED, h.state == "offline" and `{h.name} isn't on the tailnet` or `{h.name} doesn't answer ssh`,
-      "You can still build it here and read the changes. Switching needs it online."))
+  if ctl.rain then
+    local r = ctl.rain
+    local dry = r.raining ~= true
+    local presets = {}
+    for _, p in ipairs({ "drizzle", "rain", "downpour", "storm" }) do
+      table.insert(presets, { p, F.title(p) })
+    end
+    local function set(what)
+      return function()
+        rain({ "set", what, r[what] and "off" or "on" })
+      end
+    end
+    table.insert(out, U.card({
+      U.head("Rain on the glass", "cloud-rain", U.switch(not dry, function()
+        rain({ "toggle" })
+      end, { key = "sw-rain", off = controlBusy })),
+      U.pick("rain", presets, dry and "" or r.preset or "", function(p)
+        rain({ "preset", p })
+      end, { solid = true, fill = true, off = controlBusy }),
+      toggle("Drift", r.drift == true, set("drift"), dry or controlBusy),
+      toggle("Lightning", r.lightning == true, set("lightning"), dry or controlBusy),
+      U.row({ U.btn("Flash", "bolt", function()
+        rain({ "flash" })
+      end, { size = "sm", off = dry or controlBusy }) }),
+    }))
   end
-  -- Deploy
-  local body
-  if reviewBusy[h.name] then
-    body = ui.row({ gap = 10, align = "center" }, { spinner(), U.small("Reading the changes") })
-  elseif M.kept(h) then
-    local k = h.kept
-    body = U.callout("eye", U.warn(), "Built, and kept",
-      `{F.short(k.rev)} · built {F.ago(k.t)}. Nothing on {h.name} has changed; read the changes, then switch.`,
-      ui.row({ gap = 8 }, {
-        U.btn("Forget it", "trash", function()
-          confirm = { title = `Forget {h.name}'s build?`, text = "It's only deleted from the store at the next clean-up.",
-            yes = "Forget it", glyph = "trash", run = function()
-              discard(h.name)
-            end }
-          render()
-        end, { size = "sm" }),
-        U.primary("Review the changes", "eye", function()
-          fetchReview(h.name)
-        end, { size = "sm" }),
-      }))
-  else
-    body = needsBody(h)
+  local two = {}
+  if ctl.stream then
+    local s = ctl.stream
+    local rows = { U.head("Streaming", "broadcast") }
+    for _, it in ipairs({ { "wolf", "Wolf" }, { "sunshine", "Sunshine" } }) do
+      if s[it[1]] then
+        local on = s.on == it[1] or s.on == "both"
+        table.insert(rows, toggle(it[2], on, function()
+          run("stream", it[1], on and "off" or "on")
+        end, busy()))
+      end
+    end
+    table.insert(two, U.card(rows, { grow = 1 }))
   end
-  local usual = h.usual and `usually {F.dur(h.usual)}` or nil
-  local whose = h.name == hereName() and "your" or `{h.user}'s`
-  table.insert(out, U.card(kids(
-    U.cardHead("hammer", U.ACCENT, "Deploy", "build here, read the changes, then switch", usual and U.small(usual)),
-    U.steps(-1, stepCaps(h, -1)),
-    body,
-    not M.kept(h) and U.buttons({
-      U.primary("Build & review", "hammer", function()
-        run("build", h.name)
-      end, { size = "lg", enabled = not (job and job.running) }),
-    }, U.note("lock", `Nothing on {h.name} changes until you've read the changes and typed {whose} password.`)),
-    -- A kept build can be stale (more commits since): building again replaces it.
-    M.kept(h) and U.buttons({
-      U.btn("Build again", "hammer", function()
-        run("build", h.name)
-      end, { enabled = not (job and job.running), tooltip = "A new build replaces the kept one" }),
-    }, U.note("lock", `Switching asks for {whose} password.`))
-  ), { key = "deploy" }))
-  -- Generations + housekeeping. Each chore is a line of its own, its button on
-  -- the right: three buttons side by side ran out of the card (a row in
-  -- noctalia never shrinks what's in it).
-  local care = { U.cardHead("tool", U.ACCENT, "Housekeeping", h.name) }
-  local function chore(glyph, title, text, btn)
-    return ui.row({ gap = 10, align = "center" }, {
-      ui.glyph({ name = glyph, size = 16, color = U.MUTED }),
-      ui.column({ gap = 1, flexGrow = 1 }, { U.text(title, { size = 13, weight = "bold" }), U.small(text, nil, { size = 11 }) }),
-      btn,
-    })
+  if ctl.wallpaper then
+    table.insert(two, U.card({ U.head("Wallpaper", "photo"), U.row({ U.btn("Open the picker", "photo", function()
+      noctalia.runAsync({ "skwd-wall-v2" })
+      panel.close()
+    end) }) }, { grow = 1 }))
   end
-  if h.state ~= "here" and h.target and h.target ~= "" then
-    table.insert(care, chore("terminal-2", "A shell on it", `ssh {h.target}, in a terminal`, U.btn("Open", "terminal-2", function()
-      noctalia.runInTerminal(`ssh {F.sh(h.target)}`)
-    end, { size = "sm" })))
+  if #two > 0 then
+    table.insert(out, ui.row({ gap = 14 }, two))
   end
-  table.insert(care, chore("trash", "Clean up", "old generations, then the store", U.btn("Clean up", "trash", function()
-    go("maint")
-    run("gc", h.name)
-  end, { size = "sm", enabled = not (job and job.running) })))
-  if h.looked then
-    table.insert(care, chore("power", "Reboot", "everything on it stops and comes back up", U.btn("Reboot", "power", function()
-      confirm = { title = `Reboot {h.name} now?`, text = "Everything on it stops and comes back up.", yes = "Reboot",
-        glyph = "power", run = function()
-          run("reboot", h.name)
-        end }
-      render()
-    end, { size = "sm", enabled = not (job and job.running) })))
-  end
-  table.insert(out, ui.row({ gap = 14 }, {
-    U.card({ U.cardHead("stack-2", U.ACCENT, "Generations", "newest first"), genList(h) }, { grow = 1 }),
-    U.card(care, { grow = 1 }),
-  }))
   return out
+end
+
+-- ── a machine's page ────────────────────────────────────────────────────────
+local function facts(h)
+  if h.mode == "stick" then
+    local mounted = h.mount and h.mount ~= ""
+    return { { "Stick", mounted and `plugged in, at {h.mount}` or "not plugged in" }, { "Tailnet", h.online and "booted, and online" or "not booted" } }
+  end
+  local dep = h.deployed or {}
+  if not h.looked then
+    return { { "Seen", F.ago(h.seen) }, { "Last switched", F.ago(dep.t) }, { "To", dep.rev and dep.rev ~= "" and F.short(dep.rev) or "" } }
+  end
+  local bad = (h.failed or 0) > 0
+  return {
+    { "Version", tostring(h.generation or "") },
+    { "Switched", F.ago(h.gen_time) },
+    { "NixOS", h.os },
+    { "Kernel", h.kernel, h.kernel_stale and U.warn() or nil },
+    { "Up", F.about(h.uptime) },
+    { "Services", bad and `{h.failed} failed` or "all running", bad and U.bad() or nil },
+    { "Disk", h.disk and h.disk > 0 and `{F.space(h.disk)} free` or "" },
+    { "Memory", F.mem(h.mem, h.mem_all) },
+  }
+end
+
+local function banner(h, height: number)
+  local look, pct, pulse = M.figure(status, job, h)
+  local word, ink = doing(h)
+  return ui.row({ key = "banner-" .. h.name, height = height, align = "center" }, {
+    ui.column({ gap = 9, width = 308 }, kids(
+      U.name(h.name, 36),
+      ui.row({ gap = 13 }, kids(
+        U.text(h.role or "", { size = 14, color = U.MUTED }),
+        h.target and h.target ~= "" and U.text(h.target, { size = 14, color = U.DIM })
+          or h.here and U.text(`{h.user}@{string.lower(h.name)}`, { size = 14, color = U.DIM })
+      )),
+      ui.row({ gap = 14, align = "center" }, kids(net(h, 15), word ~= "" and U.bold(word, { size = 16, color = ink })))
+    )),
+    S.fig(h.name, { key = "fig-" .. h.name, w = 560, h = height, px = 40, py = 22, ax = 0.62, look = look, pct = pct, pulse = pulse or "slow" }),
+  })
+end
+
+local function apollo(h)
+  local rows = {}
+  if noctalia.commandExists("apollo-iso") then
+    for _, c in ipairs({
+      { "download", "Write the ISO", "apollo-iso" },
+      { "key", "Put the tailnet key on it", "apollo-key" },
+      { "plug-connected", "Connect to it", "apollo-connect" },
+      { "device-desktop", "Install a machine", CFG.tui, "wipes that machine's disks" },
+    }) do
+      table.insert(rows, ui.row({ gap = 14, align = "center" }, kids(
+        U.btn(c[2], c[1], function()
+          noctalia.runInTerminal(c[3])
+        end, { main = c[3] == "apollo-iso" }),
+        c[4] and U.text(c[4], { size = 14, color = U.warn() })
+      )))
+    end
+  else
+    table.insert(rows, U.text("The Apollo commands are only on Sisyphus", { color = U.MUTED }))
+  end
+  return { U.card(rows, { gap = 12, padV = 18 }) }
+end
+
+-- Is a finished build what its page is about? Not while a job runs on it, or while
+-- the page says how one went wrong (an older build can be waiting behind that).
+local function toRead(h): boolean
+  local ph = jobIs(h) and M.phase(job) or nil
+  return ph == "review" or (M.kept(h) and not (ph and job.running) and ph ~= "buildfail" and ph ~= "actfail")
+end
+
+-- What can be done to a machine, down the side of its page.
+local function tabs(h)
+  local mine = jobIs(h) and M.phase(job) or nil
+  local first = { "job", "hammer", "Rebuild" }
+  local built = toRead(h)
+  if mine == "build" then
+    first[3] = "Building"
+  elseif built then
+    first = { "job", "eye", "What changes" }
+  elseif mine == "activate" or (mine == "ask" and job.verb == "activate") then
+    first[3] = "Switching"
+  end
+  local list = { first }
+  if built then
+    table.insert(list, { "new", "git-commit", "In this build" })
+  end
+  table.insert(list, { "versions", "stack-2", "Older versions" })
+  if h.state ~= "here" and h.target and h.target ~= "" then
+    table.insert(list, { "ssh", "terminal-2", "SSH" })
+  end
+  table.insert(list, { "gc", "trash", "Clean up" })
+  table.insert(list, { "boot", "power", "Reboot" })
+  if h.name == "Asgard" then
+    table.insert(list, { "books", "book", "Books" })
+  end
+  local ctl = status.control
+  if h.here and ctl and (ctl.rain or ctl.wallpaper or ctl.stream) then
+    table.insert(list, { "desktop", "adjustments", "Desktop" })
+  end
+  table.insert(list, { "past", "history", "History" })
+  return list
+end
+
+local function details(h)
+  if jobIs(h) and job.ask and M.jobTab(job) == tab then
+    return { askCard() }
+  end
+  local mine = jobIs(h)
+  if tab == "job" then
+    local ph = mine and (job.verb == "build" or job.verb == "activate") and M.phase(job) or nil
+    if ph == "build" then
+      return building(h)
+    elseif ph == "review" and job.review then
+      return reviewCards(h, job.review, true)
+    elseif ph == "same" then
+      return same(h)
+    elseif ph == "activate" then
+      return switching(h)
+    elseif ph == "done" then
+      return done(h)
+    elseif ph == "buildfail" or ph == "actfail" then
+      return failed(h)
+    end
+    if M.kept(h) then
+      local rv = reviewOf(h)
+      if rv then
+        return reviewCards(h, rv, false)
+      end
+      return { U.card({
+        ui.row({ gap = 12, align = "center" }, kids(reviewBusy[h.name] and U.live(),
+          U.bold(reviewBusy[h.name] and "Reading the changes" or "The changes couldn't be read", { grow = 1 }))),
+        U.row({ U.btn("Read them again", "eye", function()
+          reviewTried[h.name] = nil
+          fetch()
+          render()
+        end, { off = reviewBusy[h.name] }), buildBtn(h, { main = false }) }),
+      }, { gap = 14 }) }
+    end
+    return rebuild(h)
+  elseif mine and M.jobTab(job) == tab and not (tab == "versions" and not job.running and job.fin and job.fin.ok) then
+    local out = { jobCard(job) }
+    if tab == "desktop" and not job.running then
+      F.extend(out, desktop())
+    end
+    return out
+  elseif tab == "new" then
+    local rv = jobIs(h) and job.review or reviewOf(h)
+    return { pane("new", U.bold("In this build"), commitList(rv and rv.commits, "The same commits it runs now")) }
+  elseif tab == "versions" then
+    return { versions(h) }
+  elseif tab == "gc" then
+    return { gcCard(h) }
+  elseif tab == "boot" then
+    return { rebootCard(h) }
+  elseif tab == "books" then
+    return { booksCard() }
+  elseif tab == "desktop" then
+    return desktop()
+  end
+  local rows = past(h.name, 40)
+  return { pane("past", U.bold("History"), #rows > 0 and rows or { U.text("Nothing yet", { color = U.DIM }) }) }
 end
 
 local function pageMachine(h)
-  local lk = look(h)
-  local out = {
-    U.pageHead(lk.glyph, lk.tint, h.name, `{h.role or ""} · {h.user}@{string.lower(h.name)}`, netPill(h)),
-  }
-  local jh = M.jobHost(job)
-  local mine = job and jh == h.name
-  if mine and job.ask then
-    table.insert(out, askSheet())
-    return out
-  end
-  if confirm then
-    table.insert(out, confirmSheet())
-  end
-  if mine and (job.verb == "build" or job.verb == "activate") then
-    local ph = M.phase(job)
-    if ph == "build" then
-      return F.extend(out, buildView(h))
-    elseif ph == "review" and job.review then
-      return F.extend(out, reviewView(h, job.review, true))
-    elseif ph == "same" then
-      return F.extend(out, sameView(h))
-    elseif ph == "buildfail" then
-      return F.extend(out, failedView(h))
-    elseif ph == "activate" then
-      return F.extend(out, switchView(h))
-    elseif ph == "done" then
-      return F.extend(out, doneView(h))
-    elseif ph == "actfail" then
-      return F.extend(out, actFailView(h))
-    end
-  end
-  if mine then -- bootgen, reboot: shown above the usual page
-    table.insert(out, jobCard(job))
-  end
-  if reviews[h.name] then
-    return F.extend(out, reviewView(h, reviews[h.name], false))
-  end
-  return F.extend(out, machineIdle(h))
-end
-
--- ── Apollo: the stick ───────────────────────────────────────────────────────
-local function pageApollo(h)
-  local out = {
-    U.pageHead("usb", U.MUTED, "Apollo", "The deployer and rescue stick · rock-Apollo", netPill(h)),
-    U.callout("info-circle", U.ACCENT, "Boot the stick on the machine you're installing",
-      "It joins the tailnet by itself. Installing wipes that machine's disks, so it happens in a terminal, where you type the machine's name to go ahead."),
-  }
-  if noctalia.commandExists("apollo-iso") then
-    local function row(glyph, title, text, label, cmd)
-      return ui.row({ gap = 12, align = "center" }, {
-        U.tile(glyph, U.ACCENT, 32),
-        ui.column({ gap = 2, flexGrow = 1 }, { U.text(title, { size = 13, weight = "bold" }), U.small(text) }),
-        U.btn(label, "terminal-2", function()
-          noctalia.runInTerminal(cmd)
-        end, { size = "sm", tooltip = "Opens in a terminal" }),
-      })
-    end
-    table.insert(out, U.card({
-      U.cardHead("usb", U.ACCENT, "The stick", h.mount and h.mount ~= "" and `mounted at {h.mount}` or "not plugged in"),
-      row("download", "Write the ISO", "Build Apollo and copy it onto the Ventoy stick", "Run", "apollo-iso"),
-      row("key", "Put the tailnet key on it", "From sops, so the booted stick joins by itself", "Run", "apollo-key"),
-      row("plug-connected", "Connect to it", "Wait for the booted stick, then ssh in", "Connect", "apollo-connect"),
-      row("device-desktop", "Install a machine from it", "In the terminal app's Apollo menu (wipes that machine)", "Open", CFG.tui),
-    }))
-  else
-    table.insert(out, U.small("The Apollo commands are only on Sisyphus."))
-  end
-  return out
-end
-
--- ── the overview ────────────────────────────────────────────────────────────
-local function hero()
-  local kind, host, text = M.headline(status, job)
-  local h = M.host(status, host)
-  local function open(label, glyph, primary)
-    local f = function()
-      go(host ~= "" and host or (job and M.MAINT[job.verb] and "maint" or job and job.verb == "stream" and "control" or "overview"))
-    end
-    return primary and U.primary(label, glyph, f) or U.btn(label, glyph, f)
-  end
-  if kind == "build" then
-    return U.card({
-      U.cardHead("hammer", U.ACCENT, `{text} · {F.pct(M.progress(job))}`, `Nothing on {host} changes until you've read the changes.`,
-        open(`Open {host}`, "chevron-right")),
-      U.bar(M.progress(job), U.ACCENT, 6),
-    }, { border = U.a(U.ACCENT, 0.4) })
-  elseif kind == "ask" then
-    return U.card({ U.cardHead("lock", U.warn(), text, "It's waiting for your answer.", open("Answer it", "chevron-right", true)) },
-      { border = U.a(U.warn(), 0.5) })
-  elseif kind == "activate" or kind == "running" then
-    return U.card({ U.cardHead("loader-2", U.ACCENT, text, job and jobNow(job) or "Working on it.", open("Open", "chevron-right")) },
-      { border = U.a(U.ACCENT, 0.4) })
-  elseif kind == "review" then
-    return U.card({ U.cardHead("eye", U.warn(), text,
-      `Read them, then switch. Switching asks for {h and h.name ~= hereName() and `{h.user}'s password on {host}` or "your password"}.`,
-      open("Review the changes", "eye", true)) }, { border = U.a(U.warn(), 0.5) })
-  elseif kind == "failed" then
-    return U.card({ U.cardHead("alert-triangle", U.BAD, text, job.fin and job.fin.next, open("See what happened", "chevron-right")) },
-      { border = U.a(U.BAD, 0.45) })
-  elseif kind == "done" then
-    return U.card({ U.cardHead("circle-check", U.good(), text, job.fin and job.fin.next, ui.row({ gap = 8 }, {
-      open("See the summary", "chevron-right"),
-      U.btn(nil, "x", function()
-        send("dismiss")
-      end, { tooltip = "Dismiss" }),
-    })) })
-  elseif kind == "kept" then
-    return U.card({ U.cardHead("eye", U.warn(), text, `Built and kept, not switched. Nothing on {host} has changed.`,
-      U.primary("Review the changes", "eye", function()
-        page = host
-        fetchReview(host)
-      end)) }, { border = U.a(U.warn(), 0.5) })
-  elseif kind == "rebuild" then
-    -- The first one that needs it, with any others named beside it.
-    local others = M.needing(status, "rebuild")
-    table.remove(others, 1)
-    local also = #others > 0 and `So {#others == 1 and "does" or "do"} {F.names(others)}. ` or ""
-    local n = M.commits(h)
-    return U.card(kids(
-      U.cardHead("hammer", U.warn(), `{host} needs a rebuild`,
-        `{also}Nothing on {host} changes until you've read the changes.`,
-        ui.row({ gap = 8 }, {
-          open(`Open {host}`, nil),
-          U.primary("Build & review", "hammer", function()
-            page = host
-            run("build", host)
-          end, { enabled = not (job and job.running) }),
-        })),
-      n > 0 and U.small(`{F.plural(n, "commit")} in the repo since it was last switched:`),
-      n > 0 and U.commits(h.waiting, 4)
-    ), { border = U.a(U.warn(), 0.4) })
-  elseif kind == "reboot" then
-    return U.card({ U.cardHead("power", U.warn(), text, "The new build is in place, and a reboot finishes it.",
-      open(`Open {host}`, "chevron-right")) }, { border = U.a(U.warn(), 0.4) })
-  elseif kind == "unsure" then
-    return U.card({ U.cardHead("help", U.warn(), text, h and h.why, open(`Open {host}`, "chevron-right")) },
-      { border = U.a(U.warn(), 0.4) })
-  elseif kind == "checking" then
-    return U.card({ U.cardHead("search", U.ACCENT, text,
-      "Nix works out what each machine would be, ten seconds or so each, and only again when the repo changes.", spinner()) })
-  end
-  local repo = status and status.repo or {}
-  return U.card({ U.cardHead("circle-check", U.good(), "Everything is up to date",
-    `Building any machine it could reach would change nothing ({repo.branch or "main"}, {F.short(repo.head)}).`,
-    U.btn("History", "history", function()
-      go("history")
-    end)) })
-end
-
-local function machineCard(h)
-  local lk = look(h)
-  local text, color, glyph = hostState(h)
-  local key = "mc-" .. h.name
-  local rows
   if h.mode == "stick" then
-    rows = { { "Stick", h.mount and h.mount ~= "" and "plugged in" or h.online and "booted · on the tailnet" or "not plugged in" } }
-  else
-    rows = {
-      { "Generation", h.generation and tostring(h.generation) or "–" },
-      { "Switched", h.gen_time and F.ago(h.gen_time) or "–" },
-      { "Kernel", h.kernel ~= "" and h.kernel or "–" },
-    }
+    return { banner(h, 260), U.strip(facts(h), { start = true }), ui.column({ gap = 12 }, apollo(h)) }
   end
-  local kv = {}
-  for _, r in ipairs(rows) do
-    table.insert(kv, ui.row({ gap = 6 }, {
-      U.small(r[1], nil, { size = 11, width = 74 }),
-      U.text(r[2], { size = 12, grow = 1, lines = 2 }),
-    }))
+  local list = tabs(h)
+  if not F.find(list, function(t) return t[1] == tab end) then
+    tab = "job"
   end
-  return U.card(kids(
-    ui.row({ gap = 10, align = "center" }, {
-      U.tile(lk.glyph, lk.tint, 32),
-      ui.column({ gap = 1, flexGrow = 1 }, { U.text(h.name, { size = 14, weight = "bold" }), U.small(h.role or "", nil, { size = 11, lines = 2 }) }),
-    }),
-    U.hug(netPill(h)),
-    ui.column({ gap = 3 }, kv),
-    text ~= "" and ui.row({ gap = 6, align = "center" }, kids(
-      glyph and ui.glyph({ name = glyph, size = 13, color = color }) or spinner(color),
-      U.text(text, { size = 12, color = color, weight = "bold", grow = 1, lines = 2 })
-    ))
-  ), {
-    key = key,
-    grow = 1,
-    gap = 10,
-    padding = 14,
-    fill = hovered == key and "surface_container_high" or "surface_container",
-    onClick = function()
-      go(h.name)
-    end,
-    onHover = function(state)
-      if state == "true" then
-        hovered = key
-      elseif hovered == key then
-        hovered = nil
-      end
-      render()
-    end,
-  })
-end
-
-local HISTORY_GLYPH = {
-  switch = "refresh", boot = "power", build = "hammer", update = "download", sync = "git-merge",
-  gc = "trash", check = "list-check", clone = "git-branch", books = "book", reset = "arrow-back-up",
-}
-
-local function historyRow(r)
-  local ok = r.ok
-  local words = r.host ~= "" and `{r.host} · {r.result ~= "" and r.result or r.kind}` or (r.result ~= "" and r.result or r.kind)
-  local sub = F.title(r.kind)
-  if (r.changed or 0) > 0 then
-    sub ..= ` · {F.plural(r.changed, "change")}`
-  end
-  if (r.built or 0) > 0 then
-    sub ..= ` · {r.built} built`
-  end
-  return ui.row({ gap = 12, align = "center", paddingV = 4 }, {
-    U.tile(HISTORY_GLYPH[r.kind] or "point", ok and U.ACCENT or U.BAD, 30),
-    ui.column({ gap = 1, flexGrow = 1 }, {
-      U.text(F.title(words), { size = 13, weight = "bold", lines = 2 }),
-      U.small(sub, nil, { size = 11 }),
-    }),
-    ui.column({ gap = 1, align = "end" }, {
-      U.small(F.ago(r.t), nil, { size = 11 }),
-      U.text(F.dur(r.took), { size = 12, weight = "bold", color = ok and U.TEXT or U.BAD }),
-    }),
-  })
-end
-
-local function pageOverview()
-  local out = {}
-  local repo = status and status.repo or {}
-  local clean = (repo.dirty or 0) == 0
-  table.insert(out, U.pageHead("layout-dashboard", U.ACCENT, "Overview", "The machines, this desktop, and the repo they're all built from",
-    U.pill(`{repo.branch or "main"} · {clean and "clean" or F.plural(repo.dirty or 0, "change")}`, clean and U.good() or U.warn())))
-  if confirm then
-    table.insert(out, confirmSheet())
-  end
-  table.insert(out, hero())
-  local cards = {}
-  for _, h in ipairs(M.hosts(status)) do
-    table.insert(cards, machineCard(h))
-  end
-  table.insert(out, U.sectionTitle("Machines", "online or not from the tailnet; the rest from a quick ssh"))
-  table.insert(out, ui.row({ gap = 12 }, cards))
-  -- repo · store · this desktop
-  local inputsAge = status and status.inputs and F.ago(status.inputs) or ""
-  local repoCard = U.card({
-    U.cardHead("git-branch", U.ACCENT, "Repo", repo.label or "~/Dots"),
-    U.kv({
-      { "Last commit", `{F.short(repo.head)} {repo.subject or ""}` },
-      { "GitHub", ((repo.ahead or 0) + (repo.behind or 0)) == 0 and "up to date" or `↑{repo.ahead or 0} ↓{repo.behind or 0}` },
-      { "Inputs", inputsAge ~= "" and `flake.lock from {inputsAge}` or "" },
-    }, 96),
-    ui.row({ gap = 8 }, {
-      U.btn("Git sync", "git-merge", function()
-        go("maint")
-        run("sync")
-      end, { size = "sm", enabled = not (job and job.running) }),
-      U.btn("Update inputs", "download", function()
-        go("maint")
-        run("update")
-      end, { size = "sm", enabled = not (job and job.running) }),
-    }),
-  }, { grow = 1.5 })
-  local store = status and status.store or {}
-  local here = M.here(status)
-  local storeCard = U.card({
-    U.cardHead("database", U.ACCENT, "Store", here and `{here.name} · /nix` or "/nix"),
-    U.text(store.human and store.human ~= "" and `{store.human} free` or "–", { size = 18, weight = "bold" }),
-    U.btn("Clean up", "trash", function()
-      go("maint")
-      if here then
-        run("gc", here.name)
-      end
-    end, { size = "sm", enabled = not (job and job.running) }),
-  }, { grow = 1 })
-  local row3 = { repoCard, storeCard }
-  local ctl = status and status.control
-  if ctl and (ctl.rain or ctl.stream) then
-    local lines = {}
-    if ctl.rain then
-      table.insert(lines, ui.row({ gap = 10, align = "center" }, {
-        ui.glyph({ name = "cloud-rain", size = 16, color = U.MUTED }),
-        U.text(ctl.rain.raining and `Rain · {ctl.rain.preset or "on"}` or "Rain · dry", { size = 13, grow = 1 }),
-        ui.toggle({ checked = ctl.rain.raining == true, enabled = not controlBusy, onChange = function()
-          rain({ "toggle" })
-        end }),
-      }))
-    end
-    if ctl.stream then
-      table.insert(lines, ui.row({ gap = 10, align = "center" }, {
-        ui.glyph({ name = "broadcast", size = 16, color = U.MUTED }),
-        U.text(`Streaming · {ctl.stream.on == "both" and "Wolf and Sunshine" or ctl.stream.on == "off" and "off" or F.title(ctl.stream.on)}`, { size = 13, grow = 1 }),
-      }))
-    end
-    table.insert(row3, U.card(kids(
-      U.cardHead("adjustments", "tertiary", "This desktop", "quick switches", U.btn("All", "chevron-right", function()
-        go("control")
-      end, { size = "sm" })),
-      ui.column({ gap = 8 }, lines)
-    ), { grow = 1 }))
-  end
-  table.insert(out, ui.row({ gap = 12 }, row3))
-  local hist = {}
-  for i, r in ipairs(status and status.history or {}) do
-    if i > 4 then
-      break
-    end
-    table.insert(hist, historyRow(r))
-  end
-  if #hist > 0 then
-    table.insert(out, U.card(F.extend({
-      U.cardHead("history", U.ACCENT, "Recent", "the same history the terminal app keeps", U.btn("All history", "chevron-right", function()
-        go("history")
-      end, { size = "sm" })),
-    }, hist)))
-  end
-  return out
-end
-
--- ── Control: this desktop ───────────────────────────────────────────────────
-local function pageControl()
-  local out = { U.pageHead("adjustments", "tertiary", "Control", "This desktop's own switches") }
-  local ctl = status and status.control or {}
-  if job and job.verb == "stream" then
-    if job.ask then
-      table.insert(out, askSheet())
-      return out
-    end
-    table.insert(out, jobCard(job))
-  end
-  if ctl.rain then
-    local r = ctl.rain
-    local presets = {}
-    for _, p in ipairs({ "drizzle", "rain", "downpour", "storm" }) do
-      table.insert(presets, U.btn(F.title(p), nil, function()
-        rain({ "preset", p })
-      end, { size = "sm", variant = (r.raining and r.preset == p) and "primary" or "outline", enabled = not controlBusy }))
-    end
-    table.insert(out, U.card({
-      U.cardHead("cloud-rain", U.ACCENT, "Rain on the glass", "both screens · Mod+Shift+R",
-        ui.toggle({ checked = r.raining == true, enabled = not controlBusy, onChange = function()
-          rain({ "toggle" })
-        end })),
-      ui.row({ gap = 8, align = "center" }, F.extend({ U.small("Preset", nil, { width = 70 }) }, presets)),
-      ui.row({ gap = 10, align = "center" }, {
-        U.small("Lightning", nil, { width = 70 }),
-        ui.toggle({ checked = r.lightning == true, enabled = r.raining == true and not controlBusy, onChange = function(v)
-          rain({ "set", "lightning", v == "true" and "on" or "off" })
-        end }),
-        U.btn("Flash", "bolt", function()
-          rain({ "flash" })
-        end, { size = "sm", enabled = r.raining == true and not controlBusy }),
-        ui.spacer({ flexGrow = 1 }),
-      }),
-      -- The view through the glass wandering slowly (my.rainglass.drift).
-      ui.row({ gap = 10, align = "center" }, {
-        U.small("Drift", nil, { width = 70 }),
-        ui.toggle({ checked = r.drift == true, enabled = r.raining == true and not controlBusy, onChange = function(v)
-          rain({ "set", "drift", v == "true" and "on" or "off" })
-        end }),
-        ui.spacer({ flexGrow = 1 }),
-      }),
-    }))
-  end
-  if ctl.wallpaper then
-    table.insert(out, U.card({
-      U.cardHead("photo", "tertiary", "Wallpaper", "skwd's picker, on both screens", U.btn("Open the picker", "photo", function()
-        noctalia.runAsync({ "skwd-wall-v2" })
-        panel.close()
-      end, { size = "sm" })),
-    }))
-  end
-  if ctl.stream then
-    local s = ctl.stream
-    local busy = job and job.running
-    -- A row per server: they run side by side, so each is a switch of its own.
-    local function server(id, name, about)
-      return s[id] and ui.row({ gap = 10, align = "center" }, {
-        ui.column({ gap = 2, flexGrow = 1 }, { U.text(name, { size = 13, weight = "medium" }), U.small(about) }),
-        ui.toggle({ checked = s.on == id or s.on == "both", enabled = not busy, onChange = function(v)
-          run("stream", id, v == "true" and "on" or "off")
-        end }),
-      })
-    end
-    table.insert(out, U.card(kids(
-      U.cardHead("broadcast", U.good(), "Streaming", "the Moonlight servers · both start by themselves"),
-      server("wolf", "Wolf", "games on the TV · asks your password"),
-      server("sunshine", "Sunshine", "this desktop, on your phone"),
-      U.note("clock", "Off lasts until the next boot.")
+  local rows = {}
+  for _, t in ipairs(list) do
+    local sel, ssh = tab == t[1], t[1] == "ssh"
+    table.insert(rows, press("t-" .. t[1], sel, {
+      height = 42, radius = 10, paddingH = 14, gap = 12, align = "center",
+      onClick = function()
+        if ssh then
+          noctalia.runInTerminal(`ssh {F.sh(h.target)}`)
+        else
+          go(h.name, t[1])
+        end
+      end,
+    }, kids(
+      U.glyph(t[2], 18, sel and U.TEXT or nil),
+      U.text(t[3], { grow = 1, color = sel and U.TEXT or U.MUTED }),
+      ssh and U.glyph("arrow-up-right", 15)
     )))
   end
+  local rv = toRead(h) and (jobIs(h) and M.phase(job) == "review" and job.review or reviewOf(h)) or nil
+  local right = details(h)
+  if confirm and confirm.low then
+    right[#right] = confirmCard()
+  elseif confirm then
+    table.insert(right, 1, confirmCard())
+  end
+  return {
+    banner(h, 194),
+    U.strip(rv and buildFacts(h, rv) or facts(h)),
+    ui.row({ key = "body-" .. h.name, gap = 16, flexGrow = 1 }, {
+      ui.column({ key = "list", gap = 2, width = 206 }, rows),
+      ui.column({ key = "right-" .. tab, gap = 12, flexGrow = 1 }, right),
+    }),
+  }
+end
+
+-- ── Home: what each of them is doing ────────────────────────────────────────
+local BIG = 262
+
+-- One machine across the whole width: its figure, and what's going on beside it.
+local function big(h, words)
+  local look, pct, pulse = M.figure(status, job, h)
+  return ui.row({ key = "big-" .. h.name, height = BIG, align = "center" }, {
+    S.fig(h.name, { key = "fig-" .. h.name, w = 512, h = BIG, px = 40, py = 34, look = look, pct = pct, pulse = pulse or "slow" }),
+    ui.column({ gap = 7, width = 340 }, words),
+  })
+end
+
+local function openBtn(h, label: string, glyph: string?, t: string?, main: boolean?)
+  return U.btn(label, glyph, function()
+    go(h.name, t)
+  end, { main = main ~= false, key = `b-open-{h.name}` })
+end
+
+-- The job that's on, or just ended and not put away yet, said large.
+local function bigJob(h)
+  local ph, p, fin = M.phase(job), job.progress or {}, job.fin or {}
+  local word, ink = doing(h)
+  local words = { U.text(ph == "build" and "Building" or word, { size = 14, color = ph == "build" and U.MUTED or ink }), U.name(h.name, 27) }
+  if ph == "build" then
+    F.extend(words, { U.text(F.pct(M.progress(job)), { size = 42, weight = "semibold" }), U.text(so(p, job.usual), { size = 14, color = U.DIM }) })
+    local rows = runningRows(p, 2)
+    if #rows == 0 then
+      local phase = p.phase or "evaluating"
+      local n, of = (p.fetch or {})[1] or 0, (p.fetch or {})[2] or 0
+      local what = phase == "evaluating" and "Evaluating" or n < of and `Fetching {n} of {of}` or phase == "done" and "Comparing" or "Building"
+      table.insert(rows, ui.row({ gap = 11, align = "center" }, { U.live(), U.text(what) }))
+    end
+    table.insert(words, ui.column({ gap = 5, paddingV = 3 }, rows))
+    table.insert(words, U.row({ stopBtn(job, { main = true }), openBtn(h, "Open", nil, "job", false) }))
+    return big(h, words)
+  end
+  local t = M.jobTab(job)
+  if ph == "ask" then
+    table.insert(words, U.row({ openBtn(h, job.ask.kind == "password" and "Type it in" or "Answer it", "lock", t) }))
+  elseif ph == "activate" or ph == "running" then
+    table.insert(words, ui.row({ gap = 11, align = "center", paddingV = 6 }, { U.live(), U.text(jobNow(job), { grow = 1, lines = 3 }) }))
+    table.insert(words, U.row({ openBtn(h, "Open", nil, t, false) }))
+  elseif ph == "review" then
+    table.insert(words, U.text(F.title(M.changed(job.review) or plain((job.review or {}).note or "")), { lines = 3 }))
+    if job.review and #(job.review.risks or {}) > 0 then
+      table.insert(words, U.text("Next boot is safer", { color = U.warn() }))
+    end
+    table.insert(words, ui.box({ height = 4 }))
+    table.insert(words, U.row({ openBtn(h, "Read the changes", "eye") }))
+  else
+    local why = ph == "buildfail" and string.match((fin.errors or {})[1] or "", "[^\n]+")
+    table.insert(words, U.text(ph == "buildfail" and broke(fin) or plain(F.title(why or fin.title or "")), { lines = 4 }))
+    table.insert(words, ui.box({ height = 4 }))
+    local bad = not fin.ok
+    table.insert(words, U.row({ openBtn(h, bad and "See what happened" or "See what it did", nil, t, bad),
+      U.btn("Done", nil, dismiss, { main = not bad }) }))
+  end
+  return big(h, words)
+end
+
+-- The one thing to do about a machine, as a button.
+local function todo(h, o)
+  local needs = M.needs(h)
+  if M.kept(h) then
+    return openBtn(h, "Read the changes", "eye")
+  elseif needs == "rebuild" then
+    return buildBtn(h, { key = "b-build-" .. h.name })
+  elseif needs == "reboot" then
+    return openBtn(h, "Reboot", "power", "boot")
+  elseif needs == "unsure" then
+    return U.btn("Look again", "refresh", function()
+      send("refresh")
+    end, { key = "b-look-" .. h.name })
+  end
+  return o and o.any and openBtn(h, "Open", nil, "job", false) or nil
+end
+
+-- Nothing on: the machines that need something, or all of them when none does.
+local function quiet()
+  local list = {}
+  for _, h in ipairs(M.machines(status)) do
+    local needs = M.needs(h)
+    if M.kept(h) or needs == "rebuild" or needs == "reboot" or needs == "unsure" or (h.failed or 0) > 0 then
+      table.insert(list, h)
+    end
+  end
+  local all = #list == 0
+  if all then
+    list = M.machines(status)
+  end
+  if #list == 1 then
+    local h = list[1]
+    local word, ink = doing(h)
+    local n = M.needs(h) == "rebuild" and M.commits(h) or 0
+    return big(h, kids(
+      U.name(h.name, 27),
+      U.bold(word, { size = 18, color = ink }),
+      n > 0 and U.text(F.plural(n, "new commit"), { color = U.DIM }),
+      ui.box({ height = 6 }),
+      U.row({ todo(h, { any = true }) })
+    ))
+  end
+  local w, cells = MAIN / #list, {}
+  for _, h in ipairs(list) do
+    local look, pct, pulse = M.figure(status, job, h)
+    local word, ink = doing(h)
+    local button = not all and todo(h, { any = true }) or nil
+    local words = ui.column({ gap = 5, flexGrow = #list < 3 and 1 or nil, align = #list < 3 and "start" or "center" }, {
+      U.name(h.name, #list < 3 and 22 or 19), U.bold(word, { size = 16, color = ink }) })
+    table.insert(cells, ui.column({ key = "cell-" .. h.name, width = w, gap = #list < 3 and 8 or 12, align = #list < 3 and "stretch" or "center" }, kids(
+      S.fig(h.name, { key = "fig", w = #list < 3 and w - 20 or w, h = #list < 3 and 176 or all and 172 or 134, px = 34, py = 24, look = look, pct = pct,
+        pulse = pulse or "slow" }),
+      #list < 3 and ui.row({ gap = 12, align = "center", paddingH = 24 }, kids(words, button)) or words,
+      #list >= 3 and button
+    )))
+  end
+  return ui.row({ key = "quiet", height = BIG, align = "center" }, cells)
+end
+
+local COLS = { { "Machine", 76 }, { "", 112 }, { "Doing", 150 }, { "Version", 60 }, { "Switched", 96 }, { "Kernel", 68 }, { "Up", 70 },
+  { "Services", 92 }, { "Disk", 102 } }
+
+local function overview()
+  local head = {}
+  for _, c in ipairs(COLS) do
+    table.insert(head, U.small(c[1], nil, { width = c[2] }))
+  end
+  local out = { ui.row({ height = 34, paddingH = 14, gap = 2, align = "center" }, head) }
+  for _, h in ipairs(M.hosts(status)) do
+    local word, ink = doing(h)
+    local bad = (h.failed or 0) > 0
+    local cells = {
+      U.text(h.name, { width = COLS[1][2] }),
+      ui.row({ width = COLS[2][2], align = "center" }, { net(h) }),
+      U.bold(word, { size = 14.5, color = ink, width = COLS[3][2] }),
+    }
+    local rest = h.looked and { tostring(h.generation or ""), F.ago(h.gen_time), h.kernel or "", F.about(h.uptime),
+      bad and `{h.failed} failed` or "all running", h.disk and h.disk > 0 and `{F.space(h.disk)} free` or "" } or {}
+    for i, v in ipairs(rest) do
+      table.insert(cells, U.text(v, { size = 14.5, width = COLS[i + 3][2],
+        color = i == 5 and bad and U.bad() or i == 3 and h.kernel_stale and U.warn() or U.MUTED }))
+    end
+    table.insert(out, U.rule())
+    table.insert(out, press("r-" .. h.name, false, {
+      height = 38, paddingH = 14, gap = 2, align = "center",
+      onClick = function()
+        go(h.name)
+      end,
+    }, cells))
+  end
+  return U.card(out, { key = "all", padH = 0, padV = 0, gap = 0 })
+end
+
+local function repoFacts()
+  local repo = status.repo or {}
+  local ahead, behind = repo.ahead or 0, repo.behind or 0
+  local hub = {}
+  if ahead > 0 then
+    table.insert(hub, `{ahead} to push`)
+  end
+  if behind > 0 then
+    table.insert(hub, `{behind} to pull`)
+  end
+  local dirty = repo.dirty or 0
+  return {
+    { "Changes", dirty == 0 and "all committed" or `{F.plural(dirty, "file")} not committed`, dirty > 0 and U.warn() or nil },
+    { "GitHub", #hub == 0 and "up to date" or table.concat(hub, ", "), #hub > 0 and U.warn() or nil },
+    { "Last commit", F.short(repo.head) .. (repo.t and repo.t > 0 and `, {F.ago(repo.t)}` or "") },
+    { "Inputs", repo.locked and repo.locked > 0 and `updated {F.ago(repo.locked)}` or "" },
+  }
+end
+
+local function repoBtn(label: string, glyph: string, verb: string, o)
+  o = o or {}
+  o.off = busy()
+  return U.btn(label, glyph, function()
+    run(verb)
+  end, o)
+end
+
+local function pageHome()
+  local jh = job and M.host(status, M.jobHost(job, status)) or nil
+  local lower = {}
+  if job and not jh then -- the repo's own jobs have no machine to show
+    table.insert(lower, U.say(job.running and "loader-2" or job.fin and job.fin.ok and "circle-check" or "alert-triangle",
+      job.ask and U.warn() or not job.running and (job.fin and job.fin.ok and U.good() or U.bad()) or U.TEXT,
+      job.ask and "Needs an answer" or job.running and (TITLE[job.verb] or "Working") or plain(F.title(job.fin and job.fin.title or "Done")),
+      job.running and jobNow(job) or nil, U.btn("Open", nil, function()
+        go("repo")
+      end, { size = "sm" })))
+  end
+  local out = { jh and bigJob(jh) or quiet() }
+  local strip = #lower > 0
+  F.extend(out, lower)
+  table.insert(out, overview())
+  table.insert(out, ui.row({ gap = 14, flexGrow = 1 }, {
+    U.card({ U.head("Last done", "history"), ui.column({ gap = 5 }, past(nil, strip and 4 or 5)) }, { width = 486 }),
+    U.card({ U.head("Repo", "git-branch"), U.facts(repoFacts()), U.grow(), U.row({
+      repoBtn("Git sync", "git-merge", "sync", { size = "sm" }), repoBtn("Update inputs", "download", "update", { size = "sm" }) }) },
+      { grow = 1 }),
+  }))
   return out
 end
 
--- ── Maintenance ─────────────────────────────────────────────────────────────
-local function pageMaint()
-  local out = { U.pageHead("tool", U.ACCENT, "Maintenance", "The repo, the flake inputs and the store") }
-  if job and M.MAINT[job.verb] then
-    if job.ask then
-      table.insert(out, askSheet())
+-- ── Repo · History · Help ───────────────────────────────────────────────────
+local function title(text: string)
+  return ui.row({ height = 44, align = "center" }, { U.text(text, { size = 24, weight = "semibold" }) })
+end
+
+local function pageRepo()
+  local repo = status.repo or {}
+  local out = { title("Repo"), U.strip(F.extend({ { "Branch", repo.branch or "main" } }, repoFacts())) }
+  if confirm then
+    table.insert(out, confirmCard())
+  end
+  if job and M.jobHost(job, status) == "" then
+    table.insert(out, job.ask and askCard() or jobCard(job))
+    return out
+  end
+  table.insert(out, U.row({
+    repoBtn("Git sync", "git-merge", "sync", { main = true }),
+    repoBtn("Update inputs", "download", "update"),
+    repoBtn("Check every machine", "list-check", "check"),
+    repoBtn("Reset to GitHub", "arrow-back-up", "reset", { bad = true }),
+  }))
+  if repo.subject and repo.subject ~= "" then
+    table.insert(out, U.card({ U.bold("Last commit"), U.commits({ { repo.head, repo.subject } }) }, { gap = 6 }))
+  end
+  local locks = status.locks or {}
+  if #locks > 0 then
+    -- three columns, down then across
+    local per, cols = math.ceil(#locks / 3), {}
+    for c = 0, 2 do
+      local rows = {}
+      for i = c * per + 1, math.min(#locks, (c + 1) * per) do
+        table.insert(rows, ui.row({ gap = 8, height = 26, align = "center" }, {
+          U.text(locks[i].name, { size = 14, grow = 1 }), U.text(F.ago(locks[i].t), { size = 14, color = U.DIM }) }))
+      end
+      table.insert(cols, ui.column({ gap = 0, width = 254 }, rows))
     end
-    table.insert(out, jobCard(job))
+    table.insert(out, U.card({ U.bold("Inputs"), ui.row({ gap = 35 }, cols) }))
   end
-  local busy = job and job.running
-  local repo = status and status.repo or {}
-  local function action(glyph, title, sub, label, f, o)
-    o = o or {}
-    return U.card({
-      U.cardHead(glyph, o.tint or U.ACCENT, title, sub, U.btn(label, o.glyph, f, {
-        key = `act:{title}`, size = "sm", variant = o.variant, enabled = not busy,
-      })),
-    }, { grow = 1, border = o.border })
-  end
-  table.insert(out, ui.row({ gap = 12 }, {
-    action("git-merge", "Git sync", (repo.dirty or 0) > 0 and `commit {F.plural(repo.dirty, "change")} · pull --rebase · push`
-      or "pull --rebase · push", "Sync", function()
-      run("sync")
-    end),
-    action("download", "Flake inputs", status and status.inputs and `flake.lock from {F.ago(status.inputs)}` or "nix flake update",
-      "Update", function()
-        run("update")
-      end),
-  }))
-  local gcs = {}
-  for _, h in ipairs(M.machines(status)) do
-    if h.state == "here" or h.state == "online" then
-      table.insert(gcs, U.btn(h.name, "trash", function()
-        run("gc", h.name)
-      end, { size = "sm", enabled = not busy }))
-    end
-  end
-  table.insert(out, U.card({
-    U.cardHead("trash", U.ACCENT, "Clean up", "delete old generations, optimise the store, prune docker", ui.row({ gap = 8 }, gcs)),
-    U.note("info-circle", "Asks before it deletes anything. Each machine keeps its newest generation, and the one it was started from."),
-  }))
-  table.insert(out, ui.row({ gap = 12 }, {
-    action("list-check", "Check hosts", "every host evaluates · builds nothing", "Run", function()
-      run("check")
-    end),
-    action("book", "Books", "Asgard's ebooks → ~/Books", "Sync", function()
-      run("books")
-    end),
-  }))
-  table.insert(out, action("arrow-back-up", "Reset to GitHub", "make ~/Dots exactly GitHub's main (keeps a copy first)", "Reset",
-    function()
-      run("reset")
-    end, { tint = U.BAD, variant = "destructive", border = U.a(U.BAD, 0.35) }))
   return out
 end
 
 local function pageHistory()
-  local rows = {}
-  for _, r in ipairs(status and status.history or {}) do
-    table.insert(rows, historyRow(r))
-  end
-  if #rows == 0 then
-    table.insert(rows, U.small("Nothing yet. Every build, switch and clean-up lands here, from here or from the terminal."))
-  end
-  return {
-    U.pageHead("history", U.ACCENT, "History", "Newest first · shared with the terminal app"),
-    U.card(rows, { gap = 4 }),
-  }
+  local rows = past(nil, 60)
+  return { title("History"), pane("all", nil, #rows > 0 and rows or { U.text("Nothing yet", { color = U.DIM }) }) }
 end
-
-local HELP = [[
-**One machine at a time: build, read, then switch.**
-
-1. **Build & review** builds the machine *here*, as you. No password, and nothing on that machine changes.
-2. The build is kept, and you read every package that would change (dix), the kernel, and the commits in it.
-3. **Switch now** or **At next boot** asks for the password: yours here, or the machine's own user's over ssh. It goes straight from the field into sudo and is never kept.
-
-When the build changes something a live switch can leave half old and half new (a new kernel, the graphics driver, glibc or the login modules, systemd, or niri, Hyprland or noctalia themselves), the review says **Next boot is safer this time** and why, and **At next boot** becomes the main button. **Switch now** still works.
-
-**rebuild** beside a machine means building it now would change it. That's worked out, not guessed: Nix says which system the repo makes for it, uncommitted changes included, and that's compared with the one it runs. Commits that are only notes, or for another machine, don't count. **reboot** means its new build is in place and a restart finishes it. When it's up to date there's only the dot. After a change in the repo it takes ten seconds or so a machine to work out, and its card says **Checking it** until then.
-
-**Not now** keeps the build; the machine shows *Built · not switched yet* until you come back to it, from here or from the terminal.
-
-In the changes, **green** is a newer version or a new package and **red** an older one or one taken out. A machine's dot is green while it's online and red when it isn't.
-
-**Mod+R** opens and closes this panel.
-
-Everything runs as a job of its own, so closing this panel (or noctalia) stops nothing: the bar shows how far it's got, and a notification says when it needs you. The terminal app (`system-rebuild`) is the same thing with keys, and shares the history.
-]]
 
 local function pageHelp()
   return {
-    U.pageHead("help", U.ACCENT, "How this works", "The same jobs as system-rebuild in the terminal"),
-    U.card({ ui.markdown({ text = HELP }) }),
-    U.buttons({
-      U.btn("Open the terminal app", "terminal-2", function()
-        noctalia.runInTerminal(CFG.tui)
-        panel.close()
-      end),
-    }),
+    title("Help"),
+    pane("help", nil, { U.facts({
+      { "Mod+R", "Opens and closes this panel" },
+      { "Build & review", "Builds it here and keeps it. No password, nothing switched" },
+      { "Switch now", "Runs the new version straight away" },
+      { "Switch at next boot", "Runs it after a restart" },
+      { "Next boot is safer", "A new kernel, graphics driver or desktop is in it, and switching now would leave half of the old one running" },
+      { "Boot into", "Goes back to an older version at the next restart" },
+      { "Clean up", "Deletes old versions, keeps the newest and the one it started from" },
+      { "Needs a rebuild", "Building it now would change it" },
+      { "Reboot to finish", "The new version is in place and starts with a restart" },
+      { "White stars", "Nothing to do. Amber needs something, hollow is off, and light runs through while it works" },
+      { "Green and red dots", "Online, and not" },
+      { "Green and red changes", "Newer or new, and older or gone" },
+      { "A password", "Goes straight to sudo, and is never kept" },
+      { "Closing the panel", "Stops nothing. The bar shows how far it is" },
+    }, { key = 190 }) }, U.row({ U.btn("Open the terminal app", "terminal-2", function()
+      noctalia.runInTerminal(CFG.tui)
+      panel.close()
+    end) })),
   }
 end
 
 -- ── putting it together ─────────────────────────────────────────────────────
 local function content()
-  if not status then
-    return {
-      ui.column({ gap = 14, align = "center", padding = 60 }, kids(
-        statusError and ui.glyph({ name = "alert-triangle", size = 32, color = U.BAD }) or spinner(),
-        U.title(statusError and "system-rebuild didn't answer" or "Looking at every machine", 16),
-        statusError and U.small(statusError, nil, { lines = 6 })
-      )),
-    }
-  end
-  local out
   local h = M.host(status, page)
-  if h and h.mode == "stick" then
-    out = pageApollo(h)
-  elseif h then
-    out = pageMachine(h)
-  elseif page == "control" then
-    out = pageControl()
-  elseif page == "maint" then
-    out = pageMaint()
+  if h then
+    return pageMachine(h)
+  elseif page == "repo" then
+    return pageRepo()
   elseif page == "history" then
-    out = pageHistory()
+    return pageHistory()
   elseif page == "help" then
-    out = pageHelp()
-  else
-    page = "overview"
-    out = pageOverview()
+    return pageHelp()
   end
-  if toast and F.now() - toast.t < 5 then
-    table.insert(out, 2, U.callout(toast.bad and "alert-triangle" or "info-circle", toast.bad and U.BAD or U.ACCENT, toast.text, nil))
-  elseif toast then
-    toast = nil
-  end
-  if statusError then
-    table.insert(out, U.callout("alert-triangle", U.BAD, "The last look failed", statusError))
-  end
-  table.insert(out, ui.box({ height = 8 }))
-  return out
+  page = "home"
+  return pageHome()
 end
+
+local function waiting()
+  return ui.column({ key = "waiting", flexGrow = 1, gap = 16, align = "center", justify = "center" }, kids(
+    S.fig("Sisyphus", { key = "fig-wait", w = 520, h = 260, px = 40, py = 34, look = "fine", pulse = not statusError and "quick" or nil }),
+    U.bold(statusError and "system-rebuild didn't answer" or "Looking at every machine", { size = 18 }),
+    statusError and U.text(plain(statusError), { color = U.DIM, lines = 8, maxWidth = 700 }),
+    statusError and U.btn("Look again", "refresh", function()
+      send("refresh")
+    end)
+  ))
+end
+
+-- What lies under the page: the stars, the darker side, the line beside it.
+local function under()
+  local h = M.host(status, page)
+  local jh = job and M.host(status, M.jobHost(job, status)) or nil
+  local sky = h and "machine" or page == "home" and (jh and "building" or "quiet") or "page"
+  return ui.row({ key = "under", height = 1, gap = 0, align = "start" }, {
+    ui.row({ key = "shade", width = SIDE, height = 820, clip = true, translateX = -PAD, translateY = -PAD }, {
+      ui.box({ width = SIDE + 40, height = 820, radius = CFG.radius or 12, fill = "#00000030" }) }),
+    ui.box({ key = "line", width = 1, height = 820, fill = U.LINE, translateX = -PAD, translateY = -PAD }),
+    -- in a row of its own, or it's squeezed into this one's height
+    ui.row({ key = "sky-" .. sky, width = 1240, height = 820, align = "start", translateX = -PAD - SIDE - 1, translateY = -PAD }, {
+      ui.image({ path = `stars/{sky}.svg`, width = 1240, height = 820 }) }),
+  })
+end
+
+local tree, owed = nil, 0
 
 render = function()
   if not isOpen then
@@ -1847,33 +1789,83 @@ render = function()
   if answered ~= "" and not (job and job.ask and job.ask.answer == answered) then
     answered = ""
   end
+  S.reset()
+  local middle
+  if not status then
+    middle = waiting()
+  else
+    local main = content()
+    if toast and F.now() - toast.t < 5 then
+      table.insert(main, U.say(toast.bad and "alert-triangle" or "info-circle", toast.bad and U.bad() or U.TEXT, toast.text))
+    else
+      toast = nil
+    end
+    if statusError then
+      table.insert(main, U.say("alert-triangle", U.bad(), "The last look failed", plain(statusError)))
+    end
+    middle = ui.row({ key = "body", flexGrow = 1, gap = 0 }, {
+      sidebar(),
+      ui.box({ width = 42 }),
+      ui.column({ key = "main-" .. page, width = MAIN, gap = 14, paddingV = 0 }, main),
+    })
+  end
   -- settle: every prop a node leaves out is written as noctalia's default, or a
   -- reused node would keep the old value (lib/ui.luau explains).
-  panel.render(U.settle(ui.column({ gap = 0, flexGrow = 1 }, {
-    header(),
-    ui.separator({ color = U.a(U.LINE, 0.6) }),
-    ui.row({ gap = 0, flexGrow = 1 }, {
-      sidebar(),
-      ui.separator({ orientation = "vertical", color = U.a(U.LINE, 0.6) }),
-      ui.scroll({ key = "page-" .. page, flexGrow = 1, padding = 22, gap = 16 }, content()),
+  tree = U.settle(ui.column({ gap = 0, flexGrow = 1 }, {
+    under(),
+    middle,
+    ui.row({ key = "over", height = 1, align = "start", justify = "end" }, {
+      ui.row({ key = "close", translateX = 2, translateY = -788 }, {
+        U.tap("x", function()
+          panel.close()
+        end, { tooltip = "Close. Whatever runs keeps running." }),
+      }),
     }),
-  })))
+  }))
+  panel.render(tree)
+  panel.setNeedsFrameTick(S.moving())
+end
+
+-- The light: only the pieces it touches change, in the tree that's already up.
+function onFrameTick(ms)
+  owed += tonumber(ms) or 16
+  if not isOpen or not tree or owed < S.every() then
+    return
+  end
+  local by = math.min(owed, 100)
+  owed = 0
+  if S.frame(by) then
+    panel.render(tree)
+  end
 end
 
 -- ── the lifecycle ───────────────────────────────────────────────────────────
+U.redraw = function()
+  render()
+end
+
 noctalia.state.watch("status", function(v)
   status = v
+  fetch()
   render()
 end)
 
 noctalia.state.watch("job", function(v)
   local before = job
   job = v
-  -- A job that's just started for a machine: show that machine.
-  if v and v.running and (not before or before.id ~= v.id) then
-    local jh = M.jobHost(v)
-    if jh ~= "" and M.host(status, jh) then
-      page = jh
+  if v and v.review then
+    reviews[M.jobHost(v, status)] = not v.review.same and v.review or nil
+  end
+  if v and status then
+    local new = v.running and (not before or before.id ~= v.id and before.id ~= "pending")
+    -- A job that has just started: show it. A build started from Home stays there, where it's drawn large.
+    if new and not (page == "home" and v.verb == "build") then
+      goJob(v)
+      return
+    end
+    -- A question for the machine whose page is open: its box is on the job's own tab.
+    if v.ask and not (before and before.ask) and page == M.jobHost(v, status) then
+      tab = M.jobTab(v)
     end
   end
   render()
@@ -1889,31 +1881,40 @@ noctalia.state.watch("refreshing", function(v)
   render()
 end)
 
+local closed = 0 -- when it was last shut
+
 function onOpen(context)
   isOpen = true
-  if context and context ~= "" then
-    page = context -- `noctalia msg panel-open rock/rebuild:panel Asgard` opens on Asgard
+  if context and context ~= "" then -- `noctalia msg panel-open rock/rebuild:panel Asgard` opens on Asgard
+    local p, t = string.match(context, "^([^/]+)/?(.*)$")
+    page, tab = p or "home", t ~= "" and t or "job"
+  elseif job and job.ask and status then
+    local host = M.jobHost(job, status)
+    page, tab = host ~= "" and host or "repo", M.jobTab(job)
+  elseif F.now() - closed > 60 then -- just shut: as it was left. Else from the top.
+    page, tab = "home", "job"
   end
   noctalia.state.set("panel_open", true)
-  noctalia.setUpdateInterval(400)
+  panel.setWantsSecondTicks(true) -- update(), once a second: a panel ignores setUpdateInterval
+  fetch()
   render()
 end
 
 function onClose()
   isOpen = false
-  hovered = nil
+  tree = nil
   confirm = nil
   answerText = ""
+  U.unhover()
+  closed = F.now()
+  panel.setWantsSecondTicks(false)
+  panel.setNeedsFrameTick(false)
   noctalia.state.set("panel_open", false)
 end
 
 function update()
-  if not isOpen then
-    return
-  end
-  -- Step the spinners and the clocks while something runs.
-  if refreshing or reviewBusy[page] or gensBusy[page] or (job and job.running) or (toast ~= nil) then
-    tick += 1
+  -- Clocks move while something runs, and a passing word goes away.
+  if isOpen and (busy() or toast ~= nil) then
     render()
   end
 end

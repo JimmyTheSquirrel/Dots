@@ -180,6 +180,9 @@ class State:
     booted_kernel: str = ""    # the kernel it booted, as a store path (…-linux-6.18.44/bzImage)
     current_kernel: str = ""   # the current system's kernel, likewise
     boots: str = ""            # the system its next boot starts: its profile's newest
+    disk: int = 0              # free bytes where /nix/store is
+    mem: int = 0               # memory in use and fitted, bytes
+    mem_all: int = 0
 
     @property
     def next_boot(self) -> bool:
@@ -192,6 +195,9 @@ _LOOK = ("p={profile}; echo \"gen=$(readlink $p)\"; echo \"gent=$(stat -c %Y \"$
          " echo \"bk=$(readlink -f {root}/run/booted-system/kernel)\"; echo \"ck=$(readlink -f {root}/run/current-system/kernel)\";"
          " echo \"failed=$(systemctl --failed --no-legend --plain --no-pager 2>/dev/null | grep -c .)\";"
          " echo \"kv=$(uname -r)\"; echo \"gens=$(ls -1d $p-*-link 2>/dev/null | wc -l)\";"
+         " echo \"disk=$(df -B1 --output=avail /nix/store 2>/dev/null | tail -n 1)\";"
+         " while read -r k v _; do case $k in MemTotal:) echo \"mt=$v\";; MemAvailable:) echo \"ma=$v\";; esac;"
+         " done < /proc/meminfo;"
          " . /etc/os-release 2>/dev/null; echo \"os=$VERSION_ID\"")
 
 
@@ -222,7 +228,8 @@ async def look(h: H.Host) -> State:
 
     return State(True, int(gen) if gen.isdigit() else None, num("gent") or None, kv["cur"], num("up"),
                  kv.get("kv", ""), bool(kv.get("bk")) and kv.get("bk") != kv.get("ck"), int(num("failed")),
-                 kv.get("os", ""), int(num("gens")), kv.get("bk", ""), kv.get("ck", ""), kv.get("nxt", ""))
+                 kv.get("os", ""), int(num("gens")), kv.get("bk", ""), kv.get("ck", ""), kv.get("nxt", ""),
+                 int(num("disk")), int(num("mt") - num("ma")) * 1024, int(num("mt")) * 1024)
 
 
 @dataclass
@@ -387,8 +394,9 @@ def _why(err: str, repo: str) -> str:
 class BuildResult:
     ok: bool
     kept: Kept | None = None
-    errors: list[str] = field(default_factory=list)   # nix's own error messages, ANSI stripped
-    log_tail: list[str] = field(default_factory=list)  # the failed build's last lines
+    errors: list[str] = field(default_factory=list)   # what nix said, the first failure first
+    broke: str = ""                                    # the package that didn't build, if it was one
+    log_tail: list[str] = field(default_factory=list)  # its last lines
 
 
 async def build(sink: Sink, repo: H.Repo, h: H.Host) -> BuildResult:
@@ -405,8 +413,9 @@ async def build(sink: Sink, repo: H.Repo, h: H.Host) -> BuildResult:
     rc, out = await nix_build(["nix", "build", system_attr(repo, h), "--out-link", str(link), "--print-out-paths"], log)
     if rc != 0:
         sink.step("build", "failed")
-        errs = [_strip(e) for e in (log.error_summaries or log.errors)][-4:]
-        return BuildResult(False, errors=errs, log_tail=log.failed_log(12))
+        fb = log.failed_build()
+        return BuildResult(False, errors=[_strip(e) for e in log.root_errors()], broke=fb.name if fb else "",
+                           log_tail=log.failed_log(12))
     built = (out[-1].strip() if out else "") or os.path.realpath(link)
     sink.step("build", "done")
     k = Kept(h.name, h.key, built, time.time(), head, subject, dirty, time.monotonic() - t0,
@@ -458,8 +467,11 @@ class Review:
     config: list[str] = field(default_factory=list)   # rebuilt, but no version moved — see rebuilt()
 
     def as_dict(self) -> dict:
+        """For the panel. After an input update everything is rebuilt, thousands
+        of things: it gets how many, and the first few hundred by name."""
         d = asdict(self)
         d["rows"] = [asdict(r) for r in self.rows]
+        d["config"], d["config_n"] = self.config[:300], len(self.config)
         return d
 
 
@@ -617,7 +629,7 @@ async def review(repo: H.Repo, h: H.Host, k: Kept) -> Review:
             rv.size_old, rv.size_new, rv.size_diff = size.get("old", ""), size.get("new", ""), size.get("diff", "")
         # Whether or not dix found anything: a config-only change is invisible
         # to it, and on this repo that is the usual kind.
-        rv.config = await rebuilt(st.current, k.path)
+        rv.config = await rebuilt(st.current, k.path, {r.name for r in rv.rows})
     for r in rv.rows:
         rv.counts[r.kind] = rv.counts.get(r.kind, 0) + 1
         if r.name == "linux" and r.kind in "UDC":
@@ -649,13 +661,25 @@ async def review(repo: H.Repo, h: H.Host, k: Kept) -> Review:
 PLUMBING = ("etc", "system-path", "system-units", "user-units", "dbus-1", "sw")
 
 
+def _name(p: str) -> str:
+    """A store path without its hash: "mesa-26.1.4"."""
+    return os.path.basename(p).split("-", 1)[-1]
+
+
+def _package(name: str) -> str:
+    """The package in it, as dix reads one: all before the first "-<digit>"."""
+    return re.split(r"-(?=\d)", name, maxsplit=1)[0]
+
+
 async def _closure(p: str) -> set[str]:
     rc, out, _ = await P.run(["nix-store", "-qR", p], timeout=90)
     return set(out.split()) if rc == 0 else set()
 
 
-async def rebuilt(current: str, built: str) -> list[str]:
-    """What the build has that the running system doesn't, by name.
+async def rebuilt(current: str, built: str, listed: set[str] | frozenset = frozenset()) -> list[str]:
+    """What the build has that the running system doesn't, by name, at the same
+    version. A package that's new or moved is in dix's rows already (LISTED,
+    their names): it isn't counted twice.
 
     ⛔ This is the half `dix` cannot show. dix compares package NAMES and
     VERSIONS, so a change that only rewrites a config derivation — a systemd
@@ -672,11 +696,11 @@ async def rebuilt(current: str, built: str) -> list[str]:
     cur, new = await _closure(current), await _closure(built)
     if not cur or not new:
         return []
+    had = {_name(p) for p in cur}
     names = set()
-    for p in new - cur:
-        n = os.path.basename(p).split("-", 1)[-1]
+    for n in map(_name, new - cur):
         # The toplevel always differs when anything does, and says nothing.
-        if not n.startswith("nixos-system-"):
+        if not n.startswith("nixos-system-") and (n in had or _package(n) not in listed):
             names.add(n)
     return sorted(names, key=lambda n: (n in PLUMBING, n))
 

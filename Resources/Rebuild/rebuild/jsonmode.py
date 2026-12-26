@@ -151,7 +151,11 @@ def progress(log) -> dict:
     """The build, right now — what the panel's build view draws."""
     now = log.clock()
     run = sorted(log.running_builds, key=lambda b: b.started)
-    tail = [b.last_line for b in run if b.last_line][-3:] or [l for l in list(log.plain)[-3:] if l.strip()]
+    # The last few lines of each package that's being built, ten in all, with its name when there's more than one.
+    each = 10 // max(1, len(run[:4]))
+    tail = [f"{b.name}> {t}" if len(run) > 1 else t
+            for b in run[:4] for t in [x for x in list(b.lines or ()) if x.strip()][-each:]]
+    tail = tail or [t for t in list(log.plain)[-10:] if t.strip()]
     return dict(phase=log.phase, frac=round(log.fraction(), 4),
                 builds=[log.builds_done, log.builds_expected], fetch=[log.transfers_done, log.transfers_expected],
                 bytes=[log.bytes_done, log.bytes_expected], failed=log.builds_failed,
@@ -218,7 +222,8 @@ async def host_status(h: H.Host, net: P.Tailnet, local_only: bool, key: str) -> 
     k = D.load_kept(h.name)
     d.update(state=state, looked=st.ok, generation=st.generation, gen_time=st.gen_time, current=st.current,
              uptime=st.uptime, kernel=st.kernel, kernel_stale=st.kernel_stale, failed=st.failed, os=st.os,
-             next_boot=st.next_boot, **asdict(D.verdict(h, st, key)),
+             next_boot=st.next_boot, gens=st.gens, disk=st.disk, mem=st.mem, mem_all=st.mem_all,
+             **asdict(D.verdict(h, st, key)),
              kept=(asdict(k) | {"same": bool(st.current) and k.path == st.current}) if k else None,
              waiting=await D.waiting(REPO, h, st),
              deployed=D.load_deployed(h.name) or None)
@@ -229,18 +234,31 @@ async def host_status(h: H.Host, net: P.Tailnet, local_only: bool, key: str) -> 
     return d
 
 
+async def _commit_time(*path: str) -> int:
+    """When the repo's last commit (that touched PATH) was made, or 0."""
+    if not REPO.path:
+        return 0
+    rc, out, _ = await P.run(["git", "log", "-1", "--format=%ct", "--", *path], cwd=REPO.path)
+    return int(out) if rc == 0 and out.strip().isdigit() else 0
+
+
 async def status(local_only: bool) -> None:
     net, key = await asyncio.gather(P.tailnet(), D.tree_key(REPO))
     hosts, rs, free, head, ctl = await asyncio.gather(
         asyncio.gather(*(host_status(h, net, local_only, key) for h in H.HOSTS)),
         P.repo_status(REPO), P.store_free(), D.repo_head(REPO), C.status())
-    repo = {"label": REPO.label, "path": str(REPO.path or ""), "head": head[0], "subject": head[1]}
+    made, locked = await asyncio.gather(_commit_time(), _commit_time("flake.lock"))
+    repo = {"label": REPO.label, "path": str(REPO.path or ""), "head": head[0], "subject": head[1],
+            "t": made, "locked": locked}         # when the last commit was made, and the last one that moved the inputs
     if rs:
         repo.update(branch=rs.branch, dirty=rs.dirty, ahead=rs.ahead, behind=rs.behind)
     emit("status", t=time.time(), here=H.THIS.name if H.THIS else "", user=os.environ.get("USER", ""),
          os=H.os_version(), repo=repo, store={"free": free, "human": P.human_bytes(free) if free else ""},
-         inputs=H.lock_age(REPO), hosts=list(hosts), control=ctl, job=current_job(),
-         history=[asdict(r) for r in HIST.recent(14)][::-1], tailnet=net.ok)
+         inputs=H.lock_age(REPO),
+         locks=[{"name": k, "rev": rev, "t": t} for k, (rev, t) in P.lock_table(REPO.path / "flake.lock").items()]
+         if REPO.path else [],
+         hosts=list(hosts), control=ctl, job=current_job(),
+         history=[asdict(r) for r in HIST.recent(60)], tailnet=net.ok)
 
 
 async def needs(name: str) -> None:
@@ -269,7 +287,7 @@ async def v_build(sink: JsonSink, name: str) -> bool:
             emit("progress", **progress(sink.nixlog))
     if not res.ok:
         D.record("build", h, False, t0, time.monotonic() - m0, "build failed")
-        emit("end", ok=False, title=f"{h.name} didn't build", errors=res.errors, tail=res.log_tail,
+        emit("end", ok=False, title=f"{h.name} didn't build", errors=res.errors, broke=res.broke, tail=res.log_tail,
              next="nothing changed on any machine")
         return False
     sink.step("review", "running")
@@ -406,7 +424,7 @@ class JsonJob:
 
     def __init__(self, sink: JsonSink):
         self.sink, self.app, self.stats = sink, _App(), {}
-        self.title, self.good, self.next = "", None, ""
+        self.title, self.good, self.next, self.host = "", None, "", ""
         self.t0 = time.monotonic()
 
     @property
@@ -418,6 +436,7 @@ class JsonJob:
         self.sink.cancellable = v
 
     def begin(self, stages, accent, tag, title, sub, right, kind="", host="") -> None:
+        self.host = host
         emit("start", job=kind, host=host, stages=list(stages), title=title, sub=sub, right=right)
 
     def stage(self, name: str, state: str) -> None:
@@ -467,7 +486,7 @@ class JsonJob:
 
 async def v_maint(sink: JsonSink, verb: str, *args: str) -> bool:
     from . import jobs as J                 # Textual comes with it: only these need it
-    job = JsonJob(sink)
+    job, ok, t0 = JsonJob(sink), False, time.time()
     poll = asyncio.ensure_future(_poll_maint(sink, job))
     try:
         if verb == "gc":
@@ -478,6 +497,9 @@ async def v_maint(sink: JsonSink, verb: str, *args: str) -> bool:
     finally:
         poll.cancel()
         emit("progress", **maint_progress(sink, job))
+        if job.title != "Nothing done":      # said no to: nothing to remember
+            HIST.record(HIST.Run(kind=verb, host=job.host, ok=bool(ok), t=t0, took=round(time.monotonic() - job.t0, 1),
+                                 result=job.title or "stopped", changed=job.stats.get("changed", 0)))
     emit("end", ok=bool(ok), title=job.title, next=job.next)
     return bool(ok)
 

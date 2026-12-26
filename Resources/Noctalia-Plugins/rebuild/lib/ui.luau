@@ -1,18 +1,24 @@
 --!nonstrict
--- The panel's building blocks. Every colour is a palette role, so the panel
--- follows the theme skwd/matugen sets, except good/warn: the palette has no
--- green or amber, and a diff without them reads wrong.
+-- The panel's building blocks: type, buttons, cards, lists.
+--
+-- Surfaces are thin films of the theme's own light colour over noctalia's glass
+-- (shell.panel.transparency_mode, set in Modules/Desktop/noctalia.nix), so the
+-- blurred wallpaper comes through everywhere and the panel follows whatever
+-- palette skwd makes from it. Green, amber and red are fixed: a pywal palette
+-- has no green or amber, and they mean something here.
 
 local F = require("./fmt.luau")
 local kids = F.kids
 
 local U = {}
 
-U.MUTED = "on_surface_variant"
 U.TEXT = "on_surface"
-U.ACCENT = "primary"
-U.BAD = "error"
-U.LINE = "outline_variant"
+U.MUTED = "on_surface_variant"
+U.DIM = "on_surface_variant/0.74"
+U.LINE = "on_surface/0.11"
+U.FILM = "on_surface/0.045"
+U.FONT = "42dot Sans" -- noctalia.nix installs both, and it's the shell's own font
+U.HEAD = "Anurati"
 U.MONO = "monospace"
 
 function U.good(): string
@@ -23,31 +29,26 @@ function U.warn(): string
   return noctalia.isDarkMode() and "#f2c46d" or "#94650d"
 end
 
+function U.bad(): string
+  return noctalia.isDarkMode() and "#f08da1" or "#b3364d"
+end
+
 -- ── settling a tree before it's drawn ───────────────────────────────────────
--- noctalia keeps a prop that a later render leaves out (its reconciler's
--- "retain-absent-props" rule, src/scripting/ui/ui_tree_reconciler.cpp). So a
--- sidebar row whose fill goes from a highlight to nil KEEPS the highlight, and
--- an unkeyed row that shifts into a slot where a card used to be inherits the
--- card's fill, border and padding. Before every render, each node that leaves
--- one of those props out gets noctalia's own default for it written out — what
--- a fresh node starts with — so a reused node can't carry an old look.
--- (Labels and glyphs reset their own colour, size and weight, so they're left
--- alone. The test harness checks no retained prop is ever dropped.)
-U.CLEAR = "#00000000"
+-- noctalia reuses a node for whatever takes its place in the next tree, and keeps
+-- every prop that tree leaves out. Since 5.6 fills, borders and gaps go back by
+-- themselves; what's here doesn't: how see-through a thing is, how it grows, where
+-- it's moved to (the figures' pieces, lib/stars.luau), a label's limits, a
+-- button's look. So each node that leaves one out gets noctalia's own default for
+-- it written in. `visible` isn't used here and is left alone: a glyph hides
+-- itself when its name doesn't resolve.
 local DEFAULTS = {
-  row = { fill = U.CLEAR, radius = 0, gap = 0, align = "stretch", justify = "start", minWidth = 0, minHeight = 0 },
-  scroll = { fill = U.CLEAR, radius = 0, gap = 0, align = "stretch", justify = "start" },
-  box = { fill = U.CLEAR, radius = 0 },
+  box = { translateX = 0, translateY = 0, rotation = 0 },
+  image = { translateX = 0, translateY = 0 },
   button = { variant = "default", enabled = true, selected = false },
   -- lib/render/scene/text_node.h: no line limit, no width limit, start-aligned
   label = { maxLines = 0, maxWidth = 0, textAlign = "start" },
 }
-DEFAULTS.column = DEFAULTS.row
-local HAS_FRAME = { row = true, column = true, scroll = true, box = true }
--- On every node: opacity (the spinner steps it) and flexGrow, whose default is
--- the control's own: 1 for a spacer, 0 for the rest. `visible` isn't used here,
--- and is left alone: a glyph hides itself when its name doesn't resolve.
-local GROW = { spacer = 1 }
+local GROW = { spacer = 1 } -- the rest: 0
 
 function U.settle(node)
   if type(node) ~= "table" then
@@ -69,13 +70,6 @@ function U.settle(node)
         end
       end
     end
-    if HAS_FRAME[node.type] and p.border == nil then
-      p.border, p.borderWidth = U.CLEAR, 0
-    end
-    if (node.type == "row" or node.type == "column" or node.type == "scroll")
-      and p.padding == nil and p.paddingH == nil and p.paddingV == nil then
-      p.padding = 0
-    end
   end
   for _, c in ipairs(node.children or {}) do
     U.settle(c)
@@ -92,25 +86,55 @@ function U.a(color: string, alpha: number): string
   return `{base}/{alpha}`
 end
 
+-- ── what the pointer is over ────────────────────────────────────────────────
+-- noctalia has no hover look for a row, so the panel keeps the key of the one
+-- under the pointer and draws again when it changes. panel.luau sets redraw.
+U.redraw = nil
+local over = nil
+
+function U.over(key: string): boolean
+  return over == key
+end
+
+function U.unhover()
+  over = nil
+end
+
+local function hover(key: string)
+  return function(state)
+    if state == "true" then
+      over = key
+    elseif over == key then
+      over = nil
+    else
+      return
+    end
+    if U.redraw then
+      U.redraw()
+    end
+  end
+end
+U.hover = hover
+
 -- ── text ────────────────────────────────────────────────────────────────────
 function U.text(text, o)
   o = o or {}
   local label = ui.label({
+    key = o.key,
     text = tostring(text or ""),
-    fontSize = o.size or 13,
+    fontSize = o.size or 15,
     color = o.color or U.TEXT,
-    fontWeight = o.weight,
+    fontWeight = o.weight or "medium",
     maxLines = o.lines,
     maxWidth = o.maxWidth,
-    fontFamily = o.mono and U.MONO or nil,
+    fontFamily = o.font or (o.mono and U.MONO) or U.FONT,
     flexGrow = o.width and 1 or o.grow,
     textAlign = o.align,
   })
   if o.width then
     -- A label's own `width` doesn't hold: noctalia measures a label at its
-    -- text's width whatever it says, so "columns" of them came out ragged (the
-    -- versions in the review, the keys on every card). A row's width does hold,
-    -- and the label grows into it, wrapping or eliding there.
+    -- text's width whatever it says, so "columns" of them came out ragged. A
+    -- row's width does hold, and the label grows into it, wrapping there.
     return ui.row({ width = o.width, align = "center" }, { label })
   end
   return label
@@ -118,32 +142,28 @@ end
 
 function U.small(text, color, o)
   o = o or {}
-  o.size = o.size or 12
-  o.color = color or U.MUTED
+  o.size = o.size or 13
+  o.color = color or U.DIM
   return U.text(text, o)
 end
 
-function U.title(text, size)
-  return U.text(text, { size = size or 15, weight = "bold" })
+function U.bold(text, o)
+  o = o or {}
+  o.weight = "semibold"
+  return U.text(text, o)
 end
 
--- Keep a node at its natural width inside a column (columns stretch their children).
-function U.hug(node, right)
-  return ui.row({ align = "center", gap = 8 }, kids(node, ui.spacer({ flexGrow = 1 }), right))
+-- A machine's name: Anurati, spaced out. It has capitals only.
+function U.name(name: string, size: number, color: string?)
+  local letters = {}
+  for c in string.gmatch(string.upper(name), ".") do
+    table.insert(letters, c)
+  end
+  return U.text(table.concat(letters, " "), { size = size, font = U.HEAD, weight = "normal", color = color })
 end
 
--- ── shapes ──────────────────────────────────────────────────────────────────
-function U.tile(glyph: string, tint: string?, size: number?)
-  tint = tint or U.ACCENT
-  size = size or 34
-  return ui.row({
-    width = size,
-    height = size,
-    radius = math.floor(size * 0.3),
-    fill = U.a(tint, 0.16),
-    align = "center",
-    justify = "center",
-  }, { ui.glyph({ name = glyph, size = math.floor(size * 0.5), color = tint }) })
+function U.glyph(name: string, size: number?, color: string?)
+  return ui.glyph({ name = name, size = size or 17, color = color or U.DIM })
 end
 
 function U.dot(color, size)
@@ -151,32 +171,139 @@ function U.dot(color, size)
   return ui.box({ width = size, height = size, radius = size / 2, fill = color })
 end
 
-function U.pill(text: string, color: string?, glyph: string?)
-  color = color or U.MUTED
-  return ui.row({ fill = U.a(color, 0.14), radius = 99, paddingH = 10, paddingV = 4, gap = 6, align = "center" }, {
-    glyph and ui.glyph({ name = glyph, size = 12, color = color }) or U.dot(color, 7),
-    U.text(text, { size = 12, color = color, weight = "medium" }),
+-- Something is happening here: a white point with a glow, as in the figures.
+function U.live(color)
+  return ui.row({ width = 16, align = "center", justify = "center" }, {
+    ui.box({ width = 8, height = 8, radius = 4, fill = color or U.TEXT }),
   })
 end
 
--- A small count badge for the sidebar.
-function U.badge(text: string, color: string?)
-  color = color or U.ACCENT
-  return ui.row({ fill = U.a(color, 0.18), radius = 99, paddingH = 7, paddingV = 1, align = "center" }, {
-    U.text(text, { size = 11, color = color, weight = "bold" }),
-  })
+function U.grow()
+  return ui.spacer({ flexGrow = 1 })
 end
 
+function U.rule()
+  return ui.box({ height = 1, fill = U.LINE })
+end
+
+-- ── buttons: a pill with a border, the main one filled ──────────────────────
+-- Rows rather than ui.button, which can't take this shape or these colours.
+-- They're still tabbed to, and Enter or Space presses them.
+-- o: main · bad (red words) · size "sm" · off · key · wide
+function U.btn(text: string?, glyph: string?, onClick, o)
+  o = o or {}
+  local sm = o.size == "sm"
+  local key = o.key or `b-{text or glyph}`
+  local on = not o.off and U.over(key)
+  local ink = o.main and "surface" or o.bad and U.bad() or U.TEXT
+  local fill
+  if o.main then
+    fill = o.off and "on_surface/0.22" or on and "on_surface" or "on_surface/0.92"
+  else
+    fill = on and "on_surface/0.12" or "on_surface/0.04"
+  end
+  return ui.row({
+    key = key,
+    height = sm and 34 or 40,
+    radius = sm and 17 or 20,
+    paddingH = text and (sm and 14 or 18) or 0,
+    width = not text and (sm and 34 or 40) or nil,
+    gap = 9,
+    align = "center",
+    justify = "center",
+    fill = fill,
+    border = not o.main and (on and "on_surface/0.42" or o.off and "on_surface/0.1" or "on_surface/0.24") or nil,
+    borderWidth = not o.main and 1 or nil,
+    tooltip = o.tooltip,
+    flexGrow = o.wide and 1 or nil,
+    onClick = not o.off and onClick or nil,
+    onHover = not o.off and hover(key) or nil,
+  }, kids(
+    glyph and ui.glyph({ name = glyph, size = sm and 15 or 17, color = o.off and U.a(ink, 0.45) or ink }),
+    text and U.text(text, { size = sm and 14 or 15, color = o.off and U.a(ink, 0.45) or ink, weight = o.main and "semibold" or "medium" })
+  ))
+end
+
+-- A bare glyph to press: close, look again.
+function U.tap(glyph: string, onClick, o)
+  o = o or {}
+  local key = o.key or `t-{glyph}`
+  local on = U.over(key)
+  return ui.row({
+    key = key,
+    width = o.box or 36,
+    height = o.box or 36,
+    radius = (o.box or 36) / 2,
+    align = "center",
+    justify = "center",
+    fill = on and "on_surface/0.12" or nil,
+    tooltip = o.tooltip,
+    onClick = onClick,
+    onHover = hover(key),
+  }, { ui.glyph({ name = glyph, size = o.size or 18, color = on and U.TEXT or U.MUTED }) })
+end
+
+function U.switch(on: boolean, onClick, o)
+  o = o or {}
+  local key = o.key or "switch"
+  local hot = not o.off and U.over(key)
+  return ui.row({
+    key = key,
+    width = 42,
+    height = 24,
+    radius = 12,
+    paddingH = 3,
+    align = "center",
+    justify = on and "end" or "start",
+    fill = on and U.a("on_surface", o.off and 0.4 or hot and 1 or 0.9) or (hot and "on_surface/0.26" or "on_surface/0.16"),
+    onClick = not o.off and onClick or nil,
+    onHover = not o.off and hover(key) or nil,
+  }, { ui.box({ width = 18, height = 18, radius = 9, fill = on and "surface" or U.DIM }) })
+end
+
+-- A row of pills, one picked. items: { value, words, color? }
+function U.pick(id: string, items, picked: string, onPick, o)
+  o = o or {}
+  local out = {}
+  for _, it in ipairs(items) do
+    local key, sel = `{id}-{it[1]}`, picked == it[1]
+    local on = not o.off and U.over(key)
+    local fill = sel and (o.solid and "on_surface/0.92" or "on_surface/0.15") or on and "on_surface/0.08" or nil
+    table.insert(out, ui.row({
+      key = key,
+      height = o.solid and 34 or 30,
+      radius = 17,
+      paddingH = 13,
+      align = "center",
+      justify = "center",
+      flexGrow = o.fill and 1 or nil,
+      fill = fill,
+      border = sel and "on_surface/0.4" or "on_surface/0.18",
+      borderWidth = 1,
+      onClick = not o.off and function()
+        onPick(it[1])
+      end or nil,
+      onHover = not o.off and hover(key) or nil,
+    }, {
+      U.text(it[2], { size = 14, weight = sel and "semibold" or "medium",
+        color = sel and o.solid and "surface" or it[3] or (sel and U.TEXT or U.MUTED) }),
+    }))
+  end
+  return ui.row({ gap = 8, align = "center" }, out)
+end
+
+-- ── cards ───────────────────────────────────────────────────────────────────
 function U.card(children, o)
   o = o or {}
   return ui.column({
     key = o.key,
-    fill = o.fill or "surface_container",
+    fill = o.fill or U.FILM,
     radius = 14,
-    border = o.border or U.a(U.LINE, 0.6),
+    border = o.border or U.LINE,
     borderWidth = 1,
-    padding = o.padding or 16,
-    gap = o.gap or 12,
+    paddingH = o.padH or 18,
+    paddingV = o.padV or 15,
+    gap = o.gap or 10,
     flexGrow = o.grow,
     width = o.width,
     onClick = o.onClick,
@@ -184,80 +311,74 @@ function U.card(children, o)
   }, children)
 end
 
--- tile · title over a subtitle · something on the right
-function U.cardHead(glyph, tint, title, sub, right)
-  return ui.row({ gap = 12, align = "center" }, kids(
-    U.tile(glyph, tint, 34),
-    ui.column({ gap = 2, flexGrow = 1 }, kids(U.title(title, 14), sub and sub ~= "" and U.small(sub))),
+-- A card's heading, with something on the right of it.
+function U.head(text: string, glyph: string?, right)
+  return ui.row({ gap = 9, align = "center" }, kids(
+    glyph and U.glyph(glyph, 18),
+    U.bold(text, { grow = 1, lines = 3 }),
     right
   ))
 end
 
--- A page's header: a bigger tile, the page title, a line under it.
-function U.pageHead(glyph, tint, title, sub, right)
-  return ui.row({ gap = 14, align = "center" }, kids(
-    U.tile(glyph, tint, 44),
-    ui.column({ gap = 3, flexGrow = 1 }, kids(U.text(title, { size = 21, weight = "bold" }), sub and U.small(sub, nil, { size = 13 }))),
-    right
-  ))
+-- What goes under a line inside a card.
+function U.sub(text: string)
+  return ui.column({ gap = 10 }, { U.rule(), U.bold(text) })
 end
 
-function U.sectionTitle(title, sub)
-  return ui.row({ gap = 10, align = "center" }, kids(
-    U.text(title, { size = 14, weight = "bold" }),
-    sub and U.small(sub),
-    ui.spacer({ flexGrow = 1 })
-  ))
-end
-
--- ── buttons: always with a border, the main one filled ──────────────────────
--- variant: "primary" (filled) · "outline" · "destructive" · "ghost"
-function U.btn(text: string?, glyph: string?, onClick, o)
+-- The strip of facts under a machine's name: a small word over each value.
+function U.strip(facts, o)
   o = o or {}
-  return ui.button({
-    key = o.key,
-    text = text,
-    glyph = glyph,
-    variant = o.variant or "outline",
-    controlSize = o.size or "md",
-    enabled = o.enabled ~= false,
-    tooltip = o.tooltip,
-    onClick = onClick,
-    flexGrow = o.grow,
-    width = o.width,
-  })
-end
-
-function U.primary(text, glyph, onClick, o)
-  o = o or {}
-  o.variant = "primary"
-  return U.btn(text, glyph, onClick, o)
-end
-
--- A row of buttons on the right, with something (a note) on the left.
--- noctalia's rows never shrink a child: one that doesn't grow is measured at
--- its natural width, however long, and runs off the card. Only a growing child
--- is handed a width to wrap in (lib/ui/controls/flex.cpp). So the note grows
--- into what the buttons leave, and wraps there.
-function U.buttons(list, left)
-  local row = {}
-  if left then
-    left.props.flexGrow = 1
-    table.insert(row, left)
-  else
-    table.insert(row, ui.spacer({ flexGrow = 1 }))
+  local out = {}
+  for _, f in ipairs(facts) do
+    if f[2] and f[2] ~= "" then
+      table.insert(out, ui.column({ gap = 1 }, {
+        U.small(f[1]),
+        U.bold(f[2], { size = 15.5, color = f[3] }),
+      }))
+    end
   end
-  F.extend(row, list)
-  return ui.row({ gap = 10, align = "center" }, row)
+  return ui.row({
+    fill = U.FILM, radius = 14, border = U.LINE, borderWidth = 1, paddingH = 18, paddingV = 11,
+    justify = o.start and "start" or "space_between", gap = o.start and 80 or 12,
+  }, out)
 end
 
--- A line with a lock (or other) glyph in front: the "nothing changes until…" notes.
--- The text grows, so it wraps wherever the line is given a width.
-function U.note(glyph, text, color)
-  return ui.row({ gap = 7, align = "center" }, {
-    ui.glyph({ name = glyph, size = 14, color = color or U.MUTED }),
-    U.small(text, color, { lines = 5, grow = 1 }),
-  })
+-- word → value rows. wide: a line under each, the value on the right.
+function U.facts(rows, o)
+  o = o or {}
+  local out = {}
+  for _, r in ipairs(rows) do
+    if r[2] and r[2] ~= "" then
+      if o.wide and #out > 0 then
+        table.insert(out, U.rule())
+      end
+      table.insert(out, ui.row({ gap = 12, align = "start", paddingV = o.wide and 7 or 1 }, {
+        U.text(r[1], { size = o.size or 15, color = U.DIM, width = not o.wide and (o.key or 96) or nil, grow = o.wide and 1 or nil }),
+        U.text(r[2], { size = o.size or 15, color = r[3], grow = not o.wide and 1 or nil, lines = 4 }),
+      }))
+    end
+  end
+  return ui.column({ gap = o.wide and 0 or 3 }, out)
+end
+
+-- A line in a box, for something to know or that went wrong.
+function U.say(glyph: string, color: string, title: string, text: string?, right)
+  return ui.row({
+    fill = U.a(color, 0.09), border = U.a(color, 0.38), borderWidth = 1, radius = 14, paddingH = 16, paddingV = 11,
+    gap = 12, align = "center",
+  }, kids(
+    U.glyph(glyph, 18, color),
+    ui.column({ gap = 2, flexGrow = 1 }, kids(
+      U.bold(title, { color = color, lines = 4 }),
+      text and text ~= "" and U.text(text, { size = 14, lines = 5 })
+    )),
+    right
+  ))
+end
+
+function U.row(children, o)
+  o = o or {}
+  return ui.row({ gap = o.gap or 10, align = o.align or "center", key = o.key }, children)
 end
 
 -- Lay chips out in rows, since a plugin's rows can't wrap: each item comes with
@@ -280,280 +401,59 @@ function U.flow(items, widths, budget, gap)
   return ui.column({ gap = gap }, rows)
 end
 
--- ── numbers ─────────────────────────────────────────────────────────────────
-function U.stat(label, value, sub, subColor, extra)
-  return ui.column({
-    fill = "surface_container_low",
-    radius = 12,
-    border = U.a(U.LINE, 0.5),
-    borderWidth = 1,
-    padding = 12,
-    gap = 3,
-    flexGrow = 1,
-  }, kids(
-    U.small(label, nil, { size = 11 }),
-    U.text(value, { size = 17, weight = "bold", lines = 2 }),
-    sub and sub ~= "" and U.small(sub, subColor, { lines = 3 }),
-    extra
-  ))
-end
-
-function U.stats(list)
-  return ui.row({ gap = 10 }, list)
-end
-
--- key → value rows
-function U.kv(rows, keyWidth)
-  local out = {}
-  for _, r in ipairs(rows) do
-    if r[2] and r[2] ~= "" then
-      table.insert(out, ui.row({ gap = 12, align = "start" }, {
-        U.small(r[1], nil, { width = keyWidth or 96 }),
-        U.text(r[2], { size = 13, grow = 1, lines = 4, mono = r[3] }),
-      }))
-    end
-  end
-  return ui.column({ gap = 6 }, out)
-end
-
-function U.bar(frac, color, height)
-  return ui.progress({
-    progress = math.clamp(frac or 0, 0, 1),
-    fill = color or U.ACCENT,
-    track = U.a(U.LINE, 0.45),
-    radius = 3,
-    height = height or 6,
-  })
-end
-
--- An info / warning box: glyph · title over text · an optional button.
-function U.callout(glyph, color, title, text, right)
-  return ui.row({
-    fill = U.a(color, 0.08),
-    border = U.a(color, 0.38),
-    borderWidth = 1,
-    radius = 12,
-    padding = 12,
-    gap = 12,
-    align = "center",
-  }, kids(
-    ui.glyph({ name = glyph, size = 18, color = color }),
-    ui.column({ gap = 2, flexGrow = 1 }, kids(U.text(title, { size = 13, weight = "bold" }), text and text ~= "" and U.small(text, nil, { lines = 3 }))),
-    right
-  ))
-end
-
--- Why Next boot is safer this time (deploy.py's live_risks): a warning box,
--- each reason's headline over its sentence. Everything wraps, nothing elides.
-function U.risks(list)
-  local items = { U.text("Next boot is safer this time", { size = 13, weight = "bold" }) }
-  for i, r in ipairs(list or {}) do
-    table.insert(items, ui.column({ key = `risk{i}`, gap = 1 }, {
-      U.text(r.what, { size = 12, weight = "bold", color = U.warn(), lines = 3 }),
-      U.small(r.why, nil, { lines = 5 }),
-    }))
-  end
-  return ui.row({
-    key = "risks",
-    fill = U.a(U.warn(), 0.08),
-    border = U.a(U.warn(), 0.38),
-    borderWidth = 1,
-    radius = 12,
-    padding = 12,
-    gap = 12,
-    align = "start",
-  }, {
-    ui.glyph({ name = "alert-triangle", size = 18, color = U.warn() }),
-    ui.column({ gap = 8, flexGrow = 1 }, items),
-  })
-end
-
--- A few lines of a log, in mono.
+-- The last n lines a program printed.
 function U.log(lines, n)
   local out = {}
   n = n or 8
   for i = math.max(1, #lines - n + 1), #lines do
-    table.insert(out, U.text(lines[i], { size = 11, mono = true, color = U.MUTED, lines = 2 }))
+    table.insert(out, U.text(lines[i], { key = `l{i}`, size = 12, mono = true, color = U.DIM, lines = 1, weight = "normal" }))
   end
-  if #out == 0 then
-    table.insert(out, U.small("nothing yet", nil, { mono = true }))
-  end
-  return ui.column({ fill = "surface_container_low", border = U.a(U.LINE, 0.4), borderWidth = 1, radius = 10, padding = 12, gap = 2 }, out)
+  return ui.column({ gap = 3 }, out)
 end
 
--- ── the three steps: Build · Review the changes · Switch ─────────────────────
--- cur: 0 build · 1 review · 2 switch · 3 all done · -1 not started
-function U.steps(cur: number, caps: { string }, verb: string?)
-  local names = { "Build", "Review the changes", verb == "boot" and "At next boot" or "Switch" }
+-- [commit] what it says
+function U.commits(list, max)
   local out = {}
-  for i = 1, 3 do
-    local idx = i - 1
-    local done, on = idx < cur, idx == cur
-    local color = done and U.good() or on and U.ACCENT or U.MUTED
-    local mark = ui.row({
-      width = 26,
-      height = 26,
-      radius = 13,
-      fill = done and U.a(U.good(), 0.18) or on and U.a(U.ACCENT, 0.18) or "surface_container_high",
-      border = on and U.ACCENT or nil,
-      borderWidth = on and 1 or nil,
-      align = "center",
-      justify = "center",
-    }, {
-      done and ui.glyph({ name = "check", size = 14, color = color })
-        or U.text(tostring(i), { size = 12, weight = "bold", color = color }),
-    })
-    -- Top-aligned, so a caption that wraps grows downwards and the three titles
-    -- stay level; centred, a two-line caption lifted its own title above the
-    -- others. The spacer puts the title's middle on the mark's.
-    table.insert(out, ui.row({ gap = 10, align = "start", flexGrow = 1 }, kids(
-      mark,
-      ui.column({ gap = 1, flexGrow = 1 }, kids(
-        ui.box({ height = 4 }),
-        ui.row({ gap = 5, align = "center" }, kids(
-          U.text(names[i], { size = 13, weight = (done or on) and "bold" or "normal", color = (done or on) and U.TEXT or U.MUTED }),
-          i == 3 and not done and ui.glyph({ name = "lock", size = 12, color = U.MUTED })
-        )),
-        caps[i] and caps[i] ~= "" and U.small(caps[i], nil, { size = 11, lines = 2 })
-      ))
-    )))
-    if i < 3 then
-      -- level with the marks' middles, however tall the captions make the row
-      table.insert(out, ui.row({ height = 26, align = "center" }, {
-        ui.box({ width = 28, height = 2, radius = 1, fill = done and U.a(U.good(), 0.6) or U.a(U.LINE, 0.8) }),
-      }))
+  max = max or 60
+  for i, c in ipairs(list or {}) do
+    if i > max then
+      table.insert(out, U.small(`and {#list - max} more`))
+      break
     end
+    table.insert(out, ui.row({ key = `c{i}`, gap = 13, align = "center", paddingV = 4 }, {
+      U.text(F.short(c[1]), { size = 12.5, mono = true, color = U.DIM, weight = "normal" }),
+      U.text(c[2] or "", { grow = 1, lines = 2 }),
+    }))
   end
-  return ui.row({ gap = 10, align = "start" }, out)
+  return ui.column({ gap = 1 }, out)
 end
 
--- ── the package diff ────────────────────────────────────────────────────────
-U.KIND = {
-  U = { mark = "↑", word = "upgraded" },
-  D = { mark = "↓", word = "downgraded" },
-  A = { mark = "+", word = "added" },
-  R = { mark = "−", word = "removed" },
-  C = { mark = "~", word = "changed" },
-}
-
+-- ── what a build changes ────────────────────────────────────────────────────
 -- Green for what goes up or arrives, red for what goes down or away; a rebuild
 -- of the same version is neither.
 function U.kindColor(k)
   if k == "U" or k == "A" then
     return U.good()
   elseif k == "D" or k == "R" then
-    return U.BAD
+    return U.bad()
   end
   return U.MUTED
 end
 
--- A filter chip: a coloured mark, a word, a count. The chosen one is filled in
--- its colour. A clickable row rather than a button, because a button can't
--- take a colour of its own.
-function U.chip(o)
-  local c = o.color or U.ACCENT
-  local sel = o.selected
-  return ui.row({
-    key = o.key,
-    gap = 6,
-    align = "center",
-    paddingH = 12,
-    paddingV = 5,
-    radius = 99,
-    fill = sel and U.a(c, 0.18) or (o.hover and "surface_container_high" or "surface_container_low"),
-    border = sel and U.a(c, 0.75) or U.a(U.LINE, 0.9),
-    borderWidth = 1,
-    onClick = o.onClick,
-    onHover = o.onHover,
-  }, kids(
-    o.mark and U.text(o.mark, { size = 13, weight = "bold", color = c }),
-    U.text(o.word, { size = 12, weight = sel and "bold" or "medium", color = sel and U.TEXT or U.MUTED }),
-    U.text(tostring(o.count or 0), { size = 12, weight = "bold", color = c })
-  ))
-end
-
--- "↑9  +1  −1  ~1"
-function U.counts(counts)
+function U.changes(rows)
   local out = {}
-  for _, k in ipairs({ "U", "D", "A", "R", "C" }) do
-    local n = counts and counts[k]
-    if n and n > 0 then
-      table.insert(out, U.text(`{U.KIND[k].mark}{n}`, { size = 12, weight = "bold", color = U.kindColor(k) }))
+  for i, r in ipairs(rows) do
+    if i > 1 then
+      table.insert(out, U.rule())
     end
-  end
-  return ui.row({ gap = 8, align = "center" }, out)
-end
-
-local MAXROWS = 200
-
-function U.diff(rows, filter)
-  local out = {
-    ui.row({ gap = 10, paddingH = 10, paddingV = 4 }, {
-      ui.box({ width = 16, height = 1 }),
-      U.small("Package", nil, { size = 11, grow = 1 }),
-      U.small("Running now", nil, { size = 11, width = 150, align = "end" }),
-      ui.box({ width = 14, height = 1 }),
-      U.small("In the build", nil, { size = 11, width = 150 }),
-      U.small("", nil, { size = 11, width = 120 }),
-    }),
-  }
-  local shown, total = 0, 0
-  for i, r in ipairs(rows or {}) do
-    if filter == "all" or r.kind == filter then
-      total += 1
-      if shown < MAXROWS then
-        shown += 1
-        local c = U.kindColor(r.kind)
-        -- the build's side wears the colour: green where it moves up or arrives, red down or gone
-        local old = r.old ~= "" and r.old or (r.kind == "A" and "—" or "")
-        local new = r.new ~= "" and r.new ~= "<none>" and r.new
-          or (r.kind == "C" and "rebuilt" or r.kind == "R" and "removed" or r.kind == "A" and "added" or "")
-        table.insert(out, ui.row({
-          key = `d{i}`,
-          gap = 10,
-          paddingH = 10,
-          paddingV = 5,
-          radius = 8,
-          fill = shown % 2 == 0 and "surface_container_low" or nil,
-          align = "center",
-        }, {
-          U.text(U.KIND[r.kind] and U.KIND[r.kind].mark or "·", { size = 13, weight = "bold", color = c, width = 16 }),
-          U.text(r.name, { size = 13, grow = 1, lines = 2 }),
-          U.text(old, { size = 12, mono = true, color = U.MUTED, width = 150, lines = 2, align = "end" }),
-          U.text((r.kind == "U" or r.kind == "D") and "→" or "", { size = 12, color = c, width = 14 }),
-          U.text(new, { size = 12, mono = true, weight = r.kind ~= "C" and "bold" or nil, color = r.kind == "C" and U.TEXT or c,
-            width = 150, lines = 2 }),
-          U.small(r.note or "", r.note and r.note ~= "" and U.warn() or nil, { size = 11, width = 120, lines = 2 }),
-        }))
-      end
-    end
-  end
-  if total > shown then
-    table.insert(out, U.small(`Plus {total - shown} more. The terminal app (or dix) lists them all.`, nil, { size = 12 }))
-  end
-  if total == 0 then
-    table.insert(out, U.small("Nothing of that kind.", nil, { size = 12 }))
+    table.insert(out, ui.row({ key = `d{i}`, gap = 12, paddingV = 6, align = "center" }, kids(
+      U.text(r.name, { grow = 1, lines = 2 }),
+      r.note and r.note ~= "" and U.small(r.note, U.warn(), { width = 130, lines = 2 }),
+      U.text(r.old, { color = U.DIM, width = 150, lines = 2 }),
+      U.text(r.new, { color = r.color, width = 150, lines = 2 })
+    )))
   end
   return ui.column({ gap = 0 }, out)
-end
-
--- [hash] subject, for a list of commits
-function U.commits(list, max)
-  local out = {}
-  max = max or 6
-  for i, c in ipairs(list or {}) do
-    if i > max then
-      table.insert(out, U.small(`Plus {#list - max} more`))
-      break
-    end
-    table.insert(out, ui.row({ gap = 10, align = "center" }, {
-      ui.row({ fill = "surface_container_high", radius = 6, paddingH = 7, paddingV = 2 }, {
-        U.text(F.short(c[1]), { size = 11, mono = true, color = U.ACCENT }),
-      }),
-      U.text(c[2] or "", { size = 13, grow = 1, lines = 2 }),
-    }))
-  end
-  return ui.column({ gap = 6 }, out)
 end
 
 return U

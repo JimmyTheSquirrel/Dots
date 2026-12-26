@@ -1222,7 +1222,7 @@ class HomeScreen(Screen):
         out = stepper(0 if not f.act else 2, f.verb, w=w) + [Text("")]
         out.append(Text("✘ " + f.title, f"bold {RED}"))
         if f.err:
-            for e in f.err.errors[-3:]:
+            for e in f.err.errors[:3]:
                 for l in e.splitlines()[:4]:
                     out.append(cut(Text(l, FG), w))
             if f.err.log_tail:

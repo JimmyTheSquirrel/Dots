@@ -1,8 +1,8 @@
 # system-rebuild in noctalia: a window and a bar button. Sisyphus only.
 #
 # The plugin is Resources/Noctalia-Plugins/rebuild (Luau): a service that follows
-# the job that runs, a panel (the window, mid-screen), and a bar widget (a hammer
-# that turns into a percentage, a lock, an eye…). It does nothing itself: every
+# the job that runs, a panel (the window, mid-screen), and a bar widget (Sisyphus's
+# constellation, joining up as a machine builds). It does nothing itself: every
 # job is `system-rebuild-tui --json --detach VERB…` (Resources/Rebuild/rebuild/
 # jsonmode.py), the same jobs as the terminal app, sharing its history and its
 # kept builds. A password goes from the panel's field straight into the job's

@@ -31,48 +31,48 @@ function M.clock(secs: number?): string
   return string.format("%d:%02d:%02d", s // 3600, (s % 3600) // 60, s % 60)
 end
 
--- "just now", "12m ago", "3h ago", "yesterday", "4d ago", "3w ago"
+-- "just now", "12 min ago", "3 hours ago", "yesterday", "4 days ago", "3 weeks ago"
 function M.ago(t: number?): string
   if not t or t <= 0 then
     return ""
   end
   local d = M.now() - t
+  local function n(secs, word)
+    local v = math.max(1, math.floor(d / secs))
+    return `{v} {word}{v == 1 and "" or "s"} ago`
+  end
   if d < 45 then
     return "just now"
-  end
-  if d < 3600 then
-    return `{math.max(1, math.floor(d / 60 + 0.5))}m ago`
-  end
-  if d < 86400 then
-    return `{math.floor(d / 3600 + 0.5)}h ago`
-  end
-  if d < 2 * 86400 then
+  elseif d < 3600 then
+    return `{math.max(1, math.floor(d / 60 + 0.5))} min ago`
+  elseif d < 86400 then
+    return n(3600, "hour")
+  elseif d < 2 * 86400 then
     return "yesterday"
+  elseif d < 14 * 86400 then
+    return n(86400, "day")
+  elseif d < 120 * 86400 then
+    return n(7 * 86400, "week")
   end
-  if d < 14 * 86400 then
-    return `{math.floor(d / 86400)}d ago`
-  end
-  if d < 120 * 86400 then
-    return `{math.floor(d / (7 * 86400))}w ago`
-  end
-  return `{math.floor(d / (30 * 86400))}mo ago`
+  return n(30 * 86400, "month")
 end
 
--- "3h 12m" of uptime
-function M.uptime(secs: number?): string
+-- How long something is up, or takes, in one unit: "40 sec", "4 min", "2 hours", "6 days".
+function M.about(secs: number?): string
   if not secs or secs <= 0 then
     return ""
   end
-  local d = math.floor(secs / 86400)
-  local h = math.floor((secs % 86400) / 3600)
-  local m = math.floor((secs % 3600) / 60)
-  if d > 0 then
-    return `{d}d {h}h`
+  local function n(v, word)
+    return `{v} {word}{v == 1 and "" or "s"}`
   end
-  if h > 0 then
-    return `{h}h {m}m`
+  if secs < 60 then
+    return `{math.max(1, math.floor(secs + 0.5))} sec`
+  elseif secs < 3570 then
+    return `{math.floor(secs / 60 + 0.5)} min`
+  elseif secs < 86400 then
+    return n(math.floor(secs / 3600 + 0.5), "hour")
   end
-  return `{m}m`
+  return n(math.floor(secs / 86400), "day")
 end
 
 -- Decimal units, rounded exactly as the terminal app's fmt_bytes (nixmon.py)
@@ -94,12 +94,52 @@ function M.bytes(n: number?): string
   return `{math.floor(n)} B`
 end
 
+-- Free space: "212 GB", "1.4 TB", "8.6 GB".
+function M.space(n: number?): string
+  if not n or n <= 0 then
+    return ""
+  end
+  if n >= 1e12 then
+    return string.format("%.1f TB", n / 1e12)
+  end
+  return string.format(n >= 1e10 and "%.0f GB" or "%.1f GB", n / 1e9)
+end
+
+-- "11 of 32 GB". What a machine reports is a little under what is fitted, so
+-- the total goes up to the next even number of GB.
+function M.mem(used: number?, all: number?): string
+  if not all or all <= 0 then
+    return ""
+  end
+  local gib = 1073741824
+  return `{math.floor((used or 0) / gib + 0.5)} of {math.ceil(all / gib / 2) * 2} GB`
+end
+
+-- dix's own sizes, "21.41 GiB" or "-180 MiB", as bytes.
+function M.dix(s: string?): number?
+  local v, unit = string.match(s or "", "([%-%+]?[%d%.]+)%s*([KMGT]?)i?B")
+  local k = v and tonumber(v)
+  if not k then
+    return nil
+  end
+  return k * ({ [""] = 1, K = 1024, M = 1024 ^ 2, G = 1024 ^ 3, T = 1024 ^ 4 })[unit]
+end
+
+-- 3912 → "3,912"
+function M.num(n: number): string
+  local s, k = tostring(math.floor(n + 0.5)), 0
+  repeat
+    s, k = string.gsub(s, "^(%d+)(%d%d%d)", "%1,%2")
+  until k == 0
+  return s
+end
+
 -- plural(3, "change") → "3 changes"; plural(1, "commit") → "1 commit"
 function M.plural(n: number, word: string, many: string?): string
   if n == 1 then
     return `1 {word}`
   end
-  return `{n} {many or (word .. "s")}`
+  return `{M.num(n)} {many or (word .. "s")}`
 end
 
 -- names({ "Sisyphus", "Elektra", "Asgard" }) → "Sisyphus, Elektra and Asgard"

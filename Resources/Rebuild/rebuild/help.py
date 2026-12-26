@@ -18,8 +18,8 @@ BASICS = [
     ("head", "What this is"),
     ("text", "The control panel for this repo: deploy any machine — this one in place, the others over the "
              "tailnet — keep the repo and the Nix store tidy, and drive the Apollo USB. Every job is also a "
-             "plain command (see Command line), and on Sisyphus the bar's hammer opens the same thing as a "
-             "panel (see The panel)."),
+             "plain command (see Command line), and on Sisyphus the constellation in the bar opens the same "
+             "thing as a panel (see The panel)."),
     ("head", "The home screen"),
     ("item", "the top", "DOTS, this machine and you, where the repo is (branch, ✔ clean or ● uncommitted, ↓ "
              "commits to pull), the time, and one sentence about what matters most right now: a machine that "
@@ -178,15 +178,17 @@ APOLLO = [
 ]
 
 PANEL = [
-    ("text", "On Sisyphus, the hammer at the right of the bar is this app as a noctalia panel. Click it, or "
-             "press Mod+R, and a window opens in the middle of the screen; right-click it to look at every "
+    ("text", "On Sisyphus, the constellation at the right of the bar is this app as a noctalia panel. Click it, "
+             "or press Mod+R, and a window opens in the middle of the screen; right-click it to look at every "
              "machine again."),
-    ("item", "the button", "a hammer while all is quiet; while a job runs it shows the machine and how far "
-             "along it is, a lock when it wants a password, an eye when a build waits for review, a warning "
-             "when something failed, a tick for a few minutes after it worked."),
-    ("item", "the window", "the same machines and tools down the side, the same three steps, the same review — "
-             "with Switch now, At next boot and Not now under the changes (At next boot is the filled one when "
-             "it's the safer choice). The password goes in a field there, straight to sudo."),
+    ("item", "the button", "plain while all is quiet. Amber, with words, when something wants doing: Rebuild "
+             "Asgard, 2 to rebuild, Sisyphus built, Password. While a machine builds it joins up as far as the "
+             "build is and says how far; red when something failed; green for a few minutes after it worked."),
+    ("item", "the window", "every machine is a constellation: white is fine, amber needs something, hollow is "
+             "off, and light runs through it while it builds. Home shows what they're all doing. A machine's own "
+             "page has the same three steps and the same review — Switch now, Switch at next boot or Forget it "
+             "(at next boot is the filled one when it's the safer choice) — and everything else that can be done "
+             "to it. The password goes in a field there, straight to sudo."),
     ("note", "Both drive the same pipeline: a build kept in one is reviewed in the other, and the history is "
              "shared. Closing the window doesn't stop anything — the job runs on, the button follows it, and "
              "a notification says when it's done or when it wants you."),
@@ -265,7 +267,7 @@ BLURB = {
     "control": "rain · wallpaper · Wolf · Sunshine",
     "maintain": "sync · update · clean up · check · history",
     "apollo": "the deployer USB",
-    "panel": "the bar's hammer, on Sisyphus",
+    "panel": "the constellation in the bar, on Sisyphus",
     "machines": "who's who, and how each is deployed",
     "cli": "the same jobs without the app",
     "words": "generation · kept build · closure · inputs",
