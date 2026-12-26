@@ -449,6 +449,12 @@ that hint, so **a password copied from Bitwarden in Helium is recorded** like an
 ⚠ After a `nix flake update`, a patch that no longer applies fails the build. If upstream has
 gained a niri case in `internal/cursor/cursor.go`, drop the patch.
 
+**Tested 2026-12-26, not yet on Sisyphus itself:** this niri config nested in a headless
+software-rendered sway: Mod+H, Esc, text and a picture into kitty, a clip by number into
+another window; the monitor on a two-output sway with a stand-in for `niri msg`. Nested,
+niri's Mod is **Alt**, and keys `wtype` sends to niri itself skip its binds, so the bind has
+to be typed into the outer sway.
+
 **noctalia has a clipboard history too**, built in and on by default
 (`noctalia msg panel-toggle clipboard`): encrypted at rest, pins, images, Ctrl+Shift+V for
 text by itself, in the wallpaper's colours. It still records alongside Stashd. rock linked
