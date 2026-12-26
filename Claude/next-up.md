@@ -75,44 +75,46 @@ until you add them. Delete this section when you're done with it.
 
 ---
 
-## ⭐ For rock — your wallpapers into Dots (2026-12-26)
+## ⭐ For rock — split your wallpapers: pictures to Dots, videos to their own folder (2026-12-26)
 
-Skwd reads its wallpapers straight from `~/Dots/Resources/Wallpapers` now, so there is one
-folder. On Sisyphus, in this order:
+Pictures go in `~/Dots/Resources/Wallpapers`, videos in `~/Pictures/Wallpapers/Videos`, and skwd
+shows both. On Sisyphus, in this order:
 
-- [ ] **1. Get the change** (harmless to run again if you did it for Apollo above):
+- [ ] **1. Get the change and rebuild** (skip the first two lines if you've just done them for
+  Apollo above). Skwd is empty until step 2:
   ```bash
   cd ~/Dots && git switch main && git pull
   git merge origin/claude/determined-hamilton-dioxbh && git push
-  ```
-- [ ] **2. Copy your pictures in**, each with a number in front:
-  ```bash
-  cd ~/Dots
-  n=0; for f in ~/Pictures/Wallpapers/*.*; do n=$((n+1)); cp "$f" "Resources/Wallpapers/$n-${f##*/}"; done
-  ls -lh Resources/Wallpapers
-  ```
-  ⚠️ Dots is **public**, and git keeps a picture for good even if you delete it later. Remove
-  anything on that list you wouldn't post.
-- [ ] **3. Push them, and rebuild** so skwd looks there:
-  ```bash
-  git-sync "wallpapers"
   system-rebuild rock Sisyphus
   ```
-- [ ] **4. Pick a wallpaper again on both screens**, and heart your favourites again (skwd knows
-  them by file name, and the names have changed). After that `~/Pictures/Wallpapers` is only a
-  spare copy, yours to delete.
+- [ ] **2. Move everything.** Each picture gets a number in front:
+  ```bash
+  cd ~/Pictures/Wallpapers
+  n=0; for f in *.*; do case "$f" in
+    *.mp4|*.webm|*.mkv|*.mov) mv -n "$f" Videos/ ;;
+    *) n=$((n+1)); mv -n "$f" ~/Dots/Resources/Wallpapers/"$n-$f" ;;
+  esac; done
+  ls -lh Videos ~/Dots/Resources/Wallpapers
+  ```
+- [ ] **3. Pick a wallpaper again on both screens**, and heart your favourites again: skwd knows
+  them by where they are and what they're called.
+- [ ] **4. Push them.** ⚠️ Dots is **public**, and git keeps a picture for good even if you
+  delete it later, so first move anything you wouldn't post into `Videos` (skwd shows pictures
+  from there too).
+  ```bash
+  git-sync "wallpapers"
+  ```
 
-From then on *"make wallpaper 4 the default for Apollo"* is enough. A picture added or
-downloaded in skwd lands in Dots by itself and goes public with the next `git-sync`; it has no
-number until someone gives it one, so say its name. Videos stay on Sisyphus, out of git.
+From then on *"make wallpaper 4 the default for Apollo"* is enough. A picture added to the Dots
+folder goes public with the next `git-sync`; one without a number goes by its name.
 
 ---
 
 ## 1. Wallpapers on a fresh install: Elektra's is left
 
 **Sisyphus is done** (2026-12-26): skwd's library is the folder in Dots, so a fresh clone
-brings the pictures with it (`Claude/skwd-wall.md`, *The library is in Dots*). Videos are
-not in git and still need backing up.
+brings the pictures with it (`Claude/skwd-wall.md`, *The library is in Dots*). The videos in
+`~/Pictures/Wallpapers/Videos` are not in git and still need backing up.
 
 **Elektra still starts empty.** Her library is `~/Pictures/Wallpapers`, hers alone. If she
 wants some to start with, copy them in on activation, only where a file is missing (`cp -n`),
@@ -513,7 +515,7 @@ Back these up, or land items 1–3 first:
 
 ```bash
 ~/.config/skwd-wall-v2/config.json        # theme, display, transition, motion
-~/Dots/Resources/Wallpapers/              # videos and effects/ only; the pictures are in git
+~/Pictures/Wallpapers/Videos/             # the pictures are in git, these are not
 /etc/wolf/cfg/config.toml                 # ALL Wolf config — see the Wolf section
 /etc/wolf/10376776459688695541/Steam/.config/sway/custom-cfg
 ```

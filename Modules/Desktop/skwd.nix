@@ -138,11 +138,13 @@
       # Everyone else keeps the ordinary folder, which stays theirs to change.
       dotsLibrary = hostName == "Sisyphus";
       library = if dotsLibrary then "~/Dots/Resources/Wallpapers" else "~/Pictures/Wallpapers";
+      # Videos are too big for git, so they have a folder of their own.
+      videoLibrary = if dotsLibrary then "~/Pictures/Wallpapers/Videos" else library;
       # Forced, not a default: a machine that already has a config.json has the
       # old folder in it.
       libraryPath = lib.optionalString dotsLibrary ''
           | .paths.wallpaper = "${library}"
-          | .paths.videoWallpaper = "${library}"
+          | .paths.videoWallpaper = "${videoLibrary}"
       '';
       # NOT data/matugen/templates. `data/` is the layout inside the *package*
       # (share/skwd-wall-v2/data/matugen/templates); the daemon's own seeder
@@ -168,7 +170,7 @@
         ${monitorSeed}
           "paths": {
             "wallpaper": "${library}",
-            "videoWallpaper": "${library}",
+            "videoWallpaper": "${videoLibrary}",
             "steam": "~/.local/share/Steam"
           },
           "features": {
@@ -320,6 +322,10 @@
         mkdir -p "${config.home.homeDirectory}/.config/noctalia/palettes"
         # Vencord only creates themes/ once a theme is installed through its UI.
         mkdir -p "${config.home.homeDirectory}/.config/vesktop/themes"
+
+        # Before the config names them: a running skwd never notices a folder that
+        # was missing when it switched to it.
+        mkdir -p "${lib.replaceStrings [ "~" ] [ config.home.homeDirectory ] videoLibrary}"
 
         # 0644 so skwd (and the jq pass below) can rewrite it.
         [ -f "${configPath}/config.json" ] \

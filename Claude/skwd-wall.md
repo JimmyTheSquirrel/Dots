@@ -405,19 +405,25 @@ The stale `~/.config/skwd-wall-v2/data/` tree is inert and can be deleted.
 
 ## The library is in Dots (Sisyphus)
 
-Since 2026-12-26 `paths.wallpaper` and `paths.videoWallpaper` are
-`~/Dots/Resources/Wallpapers` on Sisyphus, **forced** on every rebuild (`dotsLibrary` in
-`Modules/Desktop/skwd.nix`). Elektra keeps `~/Pictures/Wallpapers`. rock's idea: one folder
+Since 2026-12-26, on Sisyphus, pictures live in `~/Dots/Resources/Wallpapers`
+(`paths.wallpaper`) and videos in `~/Pictures/Wallpapers/Videos` (`paths.videoWallpaper`),
+both **forced** on every rebuild (`dotsLibrary` in `Modules/Desktop/skwd.nix`). Elektra keeps
+`~/Pictures/Wallpapers` for both. rock's idea: one folder
 instead of a copy, so "wallpaper 4" is the file `4-…` both in skwd and in the repo.
 
 - ⚠️ **Dots is public.** Whatever skwd downloads lands in that folder, and `git-sync` adds
-  everything it finds. `.gitignore` leaves out `effects/`, skwd's hidden state, and videos
-  (GitHub refuses a file over 100 MB).
+  everything it finds. `.gitignore` leaves out `effects/`, skwd's hidden state, and any video
+  that ends up there (GitHub refuses a file over 100 MB). Which of the two folders a
+  download goes to is not checked.
 - ⚠️ skwd knows a picture **by its file name** (`static:4-lake.jpg`), so renaming one loses
   its favourite. The folder can move without that.
 - ⚠️ Switching `~/Dots` to a branch without the pictures takes them out of the folder, and
   out of skwd, until you switch back.
-- A running skwd follows the changed path at once, and it creates the folder if it is missing.
+- ⚠️ A running skwd follows a changed path at once, but **never notices a folder that was
+  missing at that moment**, so the activation makes `Videos` first (measured: without it the
+  videos never showed up).
+- skwd shows pictures from the video folder too, so a private one can go in `Videos`. A gif
+  counts as a picture.
 
 ## Daemon
 
