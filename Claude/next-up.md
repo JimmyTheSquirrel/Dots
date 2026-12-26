@@ -115,6 +115,53 @@ fresh from the stick either: its disks aren't described in this repo. Elektra is
 
 ---
 
+## ⭐ For rock — Cloudflare: stop it caching Jellyfin (2026-12-26)
+
+**What it is:** one rule to add on Cloudflare's website, about two minutes. It isn't in this repo
+and a rebuild can't do it: the tunnel is declared in `Modules/Server/network.nix`, the domain's
+cache settings are not.
+
+**Why:** a video player asks for a file a piece at a time. Cloudflare treats addresses ending in
+`.mkv` or `.mp4` as something it might cache, so the **first** time it sees one it drops the "just
+this piece" part and starts sending the **whole file**. Measured 2026-12-26 on
+`jellyfin.bifrost-vault.com`: the first request for a piece got `200` and all 1.4 GB, the same
+request again got `206` and the piece. The same video on an address with no `.mkv` was right first
+time.
+
+It affects **direct play away from home** (Tailscale and the LAN don't go through Cloudflare). Some
+players cope and some may stall or fail to seek. It was **not** what broke the Samsung TV that day:
+that was the TV's firmware (`Claude/server-info.md` → *Jellyfin on a 2025 Samsung TV*).
+
+### The steps
+
+1. [dash.cloudflare.com](https://dash.cloudflare.com) → `bifrost-vault.com` → **Caching** →
+   **Cache Rules** → **Create rule**
+2. Rule name: `Jellyfin: don't cache`
+3. *When incoming requests match* → **Custom filter expression** → Hostname · equals ·
+   `jellyfin.bifrost-vault.com`
+4. *Then* → *Cache eligibility* → **Bypass cache**
+5. **Deploy**
+
+### Check it worked
+
+On Asgard:
+
+```bash
+K=$(sudo cat /run/secrets/jellyfin-api-key)
+ID=$(curl -s -H "X-Emby-Token: $K" 'http://localhost:8096/Items?recursive=true&includeItemTypes=Episode&limit=1' \
+  | grep -oP '"Id":"\K[0-9a-f]{32}' | head -1)
+curl -s -o /dev/null --max-filesize 1000 -w '%{http_code}\n' -r 0-99 -H "X-Emby-Token: $K" \
+  "https://jellyfin.bifrost-vault.com/Videos/$ID/stream.mkv?static=true&mediaSourceId=$ID&t=$RANDOM$RANDOM"
+```
+
+**`206`** is fixed, **`200`** is not. ⚠️ Keep the random `t=` on the end: without it a second run hits
+an address Cloudflare has already seen, which says `206` either way.
+
+Cloudflare's docs: [creating a cache rule](https://developers.cloudflare.com/cache/how-to/cache-rules/create-dashboard/),
+[range requests](https://developers.cloudflare.com/cache/reference/range-requests/).
+
+---
+
 ## 1. Wallpapers on a fresh install: Elektra's is left
 
 **Sisyphus is done** (2026-12-26): skwd's library is the folder in Dots, so a fresh clone
