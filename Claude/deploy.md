@@ -84,6 +84,22 @@ join by itself; `apollo-status` says *NOT CONNECTED*, and `sudo tailscale up` si
 hand. To renew: mint one **ephemeral + reusable + pre-approved + tagged `tag:installer`**,
 `sops set` it as `tailscale-installer-key`, then `apollo-install`.
 
+## Getting it online
+
+It joins the house Wi-Fi by itself, and any cable. Anywhere else:
+
+- **On the desktop:** click the network icon by the clock. It lists the networks in range;
+  pick one, type its password. A wrong password brings the box back.
+- **On the text console** (an NVIDIA machine): `nmtui`, *Activate a connection*, arrow down to
+  the network, Enter.
+
+Once it is online it joins the tailnet by itself (it keeps trying), so `apollo-connect` works
+from there on. A network typed in by hand is forgotten at shutdown like everything else; one
+that should stay belongs in `Hosts/Apollo/system.nix`, next to `home`.
+
+Both ways were tried in a VM with a simulated Wi-Fi card and access point (2026-12-26). The
+firmware for Intel, Realtek, MediaTek, Broadcom and Qualcomm cards is on the stick.
+
 ## `apollo-install`
 
 Finds the USB drive, and:
@@ -123,6 +139,10 @@ and, when it finds it, **skips the kexec phase**. Apollo sets that marker
 (`system.nixos.variant_id`), so nothing re-boots mid-install and the SSH session — along
 with the tailnet link carrying it — survives from start to finish. Without that, kexec would
 drop the connection the moment the install began.
+
+Tried end to end on the installed stick (2026-12-26, in a VM): the real `apollo-deploy`, with
+Elektra's disk layout, onto an empty NVMe disk. It then started on its own, with the planted
+ssh host key.
 
 `nixos-anywhere` is already in `Modules/Desktop/desktop.nix` (Sisyphus, Elektra) and on
 Apollo, so it needs no flake input.

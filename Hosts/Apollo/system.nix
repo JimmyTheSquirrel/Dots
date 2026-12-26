@@ -173,8 +173,10 @@ in {
               printf "   from Sisyphus: "; c "1;33" "apollo-connect"; echo
             else
               printf "   tailnet   "; c "1;31" "NOT CONNECTED"; printf "  (state: %s)\n" "$state"
-              echo "   why:      journalctl -u tailscaled-autoconnect --no-pager | tail -20"
-              echo "   fix:      nmtui for Wi-Fi · sudo tailscale up to sign in by hand"
+              echo "   Wi-Fi     click the network icon by the clock, or type nmtui"
+              echo "             once it is online it joins the tailnet by itself"
+              echo "   still no  journalctl -u tailscaled-autoconnect --no-pager | tail -20"
+              echo "             sudo tailscale up signs in by hand"
             fi
             [[ -d /run/secrets ]] || { printf "   secrets   "; c "1;31" "NOT OPENED"; echo "  (no /nix/keys/age-keys.txt that fits)"; }
             echo

@@ -66,10 +66,11 @@ until you add them. Delete this section when you're done with it.
 
 - [ ] **7. The first boot on real hardware.** It has only run in a virtual machine so far, with
   made-up secrets. Look for: the desktop comes up · `apollo-status` says **connected** · Wi-Fi
-  joins by itself · `claude` opens without asking anything (once 4 is done) ·
-  `apollo-connect` from Sisyphus gets in. Also never tried with real internet: the *rebuild*
-  choice in `apollo-rescue`. ⚠️ On Elektra's machine expect the **text console**, not the desktop: her NVIDIA
-  card blacks out with the driver a stick can carry. Everything works from there.
+  joins by itself · clicking the network icon by the clock lists other networks (`nmtui` on a
+  text console) · `claude` opens without asking anything (once 4 is done) · `apollo-connect`
+  from Sisyphus gets in. Also never tried with real internet: the *rebuild* choice in
+  `apollo-rescue`. ⚠️ On Elektra's machine expect the **text console**, not the desktop: her
+  NVIDIA card blacks out with the driver a stick can carry. Everything works from there.
 
 ---
 
