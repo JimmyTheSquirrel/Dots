@@ -1108,7 +1108,7 @@ local function rebuild(h)
     table.insert(body, U.text(`{F.plural(dirty, "file")} not committed yet`, { color = U.warn() }))
   end
   if not new then
-    local since = n > 0 and `{F.plural(n, "commit")}, {n == 1 and "it doesn't" or "none"} change it` or "nothing new"
+    local since = n == 0 and "nothing new" or F.plural(n, "commit") .. (needs == "unsure" and "" or n == 1 and ", it doesn't change it" or ", none change it")
     if not h.waiting then
       since = "it wasn't switched from here, so there's no list"
     end
