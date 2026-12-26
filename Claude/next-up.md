@@ -75,10 +75,33 @@ until you add them. Delete this section when you're done with it.
 
 ---
 
+## ⭐ For rock — your wallpapers into Dots (2026-12-26)
+
+- [ ] **On Sisyphus, paste this.** It copies the folder and numbers the pictures; the originals
+  stay where skwd wants them.
+  ```bash
+  cd ~/Dots && mkdir -p Resources/Wallpapers
+  n=0; for f in ~/Pictures/Wallpapers/*.*; do n=$((n+1)); cp "$f" "Resources/Wallpapers/$n-${f##*/}"; done
+  ls -lh Resources/Wallpapers
+  ```
+  Look down that list before you push. ⚠️ Dots is **public**, and git keeps a picture for good
+  even if you delete it later, so remove anything you wouldn't post. GitHub refuses a file over
+  100 MB (a video, say). Then:
+  ```bash
+  git-sync "wallpapers"
+  ```
+
+After that it's just *"make wallpaper 4 the default for Apollo"*. Paste it **once only**: a
+second time would number them again from 1. For a new picture, copy it in with the next number.
+
+---
+
 ## 1. Wallpapers into the repo ⭐ planned
 
 **Goal:** curated wallpapers live in `Resources/Wallpapers/`, and a fresh install
 gets them automatically.
+
+The pictures themselves are rock's step above; what is left here is the fresh install.
 
 Today `~/Pictures/Wallpapers` (46 MB) is **not in the repo and not referenced by
 it**, so a fresh install brings up a working selector with an empty library.
