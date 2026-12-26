@@ -26,8 +26,9 @@ Tick them off, and delete this section when it's empty.
   cd ~/Dots && git switch main && git pull
   system-rebuild rock Sisyphus
   ```
-  Then open the rebuild panel (Mod+R) and look at its **Apollo** page: its buttons were put
-  back onto the new constellation design without anyone seeing it on a screen.
+  Then open the rebuild panel (Mod+R): Elektra is a cat catching a star now, Apollo a key with
+  a sun, Asgard a new tree, and the light goes from star to star. It's only been seen on a copy
+  of your desktop, so check that the light runs smoothly on your own screen.
 
 ### Wallpapers
 
