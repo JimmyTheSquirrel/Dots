@@ -100,7 +100,7 @@
       magick -size 8x8 xc:none PNG32:$out/sel_c.png
     '';
 
-    # The splash's constellation over a sky of stars: what Sisyphus boots.
+    # Seven joined stars in a sky of small ones: what Sisyphus boots.
     constellation-grub-theme = import ./_grub-constellation.nix { inherit pkgs lib; };
 
     yorha-grub-theme = pkgs.stdenvNoCC.mkDerivation {
@@ -137,8 +137,9 @@
         "yorha" is the NieR: Automata theme this machine booted with before.
         "contents" is black and left-aligned like a book's contents page, the
         name in Anurati over the entries in Orbitron; it has no picture.
-        "constellation" is that column beside the boot splash's seven stars,
-        large in a sky of small ones, to go with my.plymouth.theme.
+        "constellation" is that column beside seven joined stars, large in a
+        sky of small ones. (The boot splash had the same seven until it became
+        the machine's own figure from the rebuild panel, my.plymouth.theme.)
       '';
     };
 

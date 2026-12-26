@@ -3,46 +3,27 @@
     cfg = config.my.plymouth;
 
     # ── the constellation ─────────────────────────────────────────────────────
-    # Splash H of the "Boot looks" page (2026-12-15): seven stars on black,
-    # hairlines drawing between them, the machine's name small underneath.
-    # Resources/Plymouth/constellation.script animates it; this builds the
-    # pictures it moves and the header that tells it where they go, both from
-    # the numbers below, so the figure is defined once.
+    # The machine's own constellation, the one it has in the rebuild panel, large
+    # on black with a light going through it, its name small underneath and a
+    # loading bar under that. (Sisyphus's is a stag, 2026-12-26. It was seven
+    # stars drawing into a figure until then, splash H of the "Boot looks" page,
+    # and its GRUB menu still has those: ./_constellation.nix.)
     #
-    # The figure itself is in ./_constellation.nix, shared with the GRUB menu.
-    # Here its offsets are from the middle of the screen.
-    inherit (import ./_constellation.nix) stars links starColour lineColour;
-    pad = 3;        # the margin round each line's picture
-    nameDy = 231;   # the name's centre, below the middle of the screen
+    # The figures and the light are the panel's: its stars/draw.py draws both, and
+    # Resources/Plymouth/constellation.py cuts them up for here.
+    # Resources/Plymouth/constellation.script moves the pictures. The numbers
+    # below are real pixels from the middle of the screen.
+    figureH = 400;  # how high the figure is
+    figureDy = -62; # its middle, above the middle of the screen
+    nameDy = 231;   # the name's centre, below it
     barDy = 266;    # the loading bar under the name, its centre
     barW = 240;     # and its full width
     lightW = 110;   # the light that runs along it, soft at both ends
+    starColour = "#f1f6fa";
+    lineColour = "#cfe6f3";
     nameColour = "#b9c3cb";
 
-    abs = n: if n < 0 then -n else n;
     str = toString;
-
-    # A line's picture: its bounding box plus `pad`, nothing else on it. The
-    # script crops it from the first star's corner to draw it in.
-    linkSvg = j: pair: let
-      a = builtins.elemAt stars (builtins.elemAt pair 0);
-      b = builtins.elemAt stars (builtins.elemAt pair 1);
-      ox = lib.min a.x b.x - pad;
-      oy = lib.min a.y b.y - pad;
-    in pkgs.writeText "constellation-link-${str j}.svg" ''
-      <svg xmlns="http://www.w3.org/2000/svg" width="${str (abs (a.x - b.x) + 2 * pad)}" height="${str (abs (a.y - b.y) + 2 * pad)}">
-        <line x1="${str (a.x - ox)}" y1="${str (a.y - oy)}" x2="${str (b.x - ox)}" y2="${str (b.y - oy)}"
-              stroke="${lineColour}" stroke-opacity="0.6" stroke-width="1.8" stroke-linecap="round"/>
-      </svg>
-    '';
-
-    starSvg = i: s: let
-      size = 2 * builtins.ceil s.r + 4;
-    in pkgs.writeText "constellation-star-${str i}.svg" ''
-      <svg xmlns="http://www.w3.org/2000/svg" width="${str size}" height="${str size}">
-        <circle cx="${str (size / 2.0)}" cy="${str (size / 2.0)}" r="${str s.r}" fill="${starColour}"/>
-      </svg>
-    '';
 
     lightSvg = pkgs.writeText "constellation-light.svg" ''
       <svg xmlns="http://www.w3.org/2000/svg" width="${str lightW}" height="2">
@@ -57,35 +38,27 @@
       </svg>
     '';
 
-    geometry = pkgs.writeText "constellation-geometry.script" (''
-      # Written by Modules/Boot/plymouth.nix: the figure, in offsets from the
-      # middle of the screen.
-      star_count = ${str (builtins.length stars)};
-      link_count = ${str (builtins.length links)};
-      pad = ${str pad};
+    layout = pkgs.writeText "constellation-layout.script" ''
+      # Written by Modules/Boot/plymouth.nix: what goes under the figure.
       name_dy = ${str nameDy};
       bar_dy = ${str barDy};
       bar_w = ${str barW};
       light_w = ${str lightW};
-    '' + lib.concatStrings (lib.imap0 (i: s: ''
-      star_x[${str i}] = ${str s.x}; star_y[${str i}] = ${str s.y};
-    '') stars) + lib.concatStrings (lib.imap0 (j: l: ''
-      link_a[${str j}] = ${str (builtins.elemAt l 0)}; link_b[${str j}] = ${str (builtins.elemAt l 1)};
-    '') links) + "\n");
+    '';
 
     constellation = pkgs.runCommand "plymouth-constellation" {
-      nativeBuildInputs = [ pkgs.librsvg pkgs.imagemagick ];
+      nativeBuildInputs = [ pkgs.python3 pkgs.librsvg pkgs.imagemagick ];
     } ''
       export HOME=$TMPDIR
       d=$out/share/plymouth/themes/constellation
-      mkdir -p $d
+      mkdir -p $d drawn
 
-      ${lib.concatStrings (lib.imap0 (j: l: ''
-        rsvg-convert ${linkSvg j l} -o $d/link-${str j}.png
-      '') links)}
-      ${lib.concatStrings (lib.imap0 (i: s: ''
-        rsvg-convert ${starSvg i s} -o $d/star-${str i}.png
-      '') stars)}
+      python3 -B ${../../Resources/Plymouth/constellation.py} \
+        ${../../Resources/Noctalia-Plugins/rebuild/stars} ${hostName} ${str figureH} ${str figureDy} drawn
+      cp ${lightSvg} drawn/light.svg
+      for f in drawn/*.svg; do
+        rsvg-convert $f -o $d/$(basename $f .svg).png
+      done
 
       # The name as the lock screen sets small type: Orbitron Light, tracked
       # wide. A picture, not Image.Text: the initrd carries one font, and it is
@@ -96,17 +69,17 @@
         PNG32:$d/name.png
 
       # The loading bar under the name: one 2 px hairline in the lines'
-      # colour, which the script shows as a faint track, and the light that
-      # runs along it: brightest in the middle, faded to nothing at both ends.
+      # colour, which the script shows as a faint track. The light that runs
+      # along it is light.svg: brightest in the middle, faded to nothing at
+      # both ends.
       magick -size ${str barW}x2 xc:'${lineColour}' PNG32:$d/bar.png
-      rsvg-convert ${lightSvg} -o $d/light.png
 
-      cat ${geometry} ${../../Resources/Plymouth/constellation.script} > $d/constellation.script
+      cat ${layout} drawn/geometry.script ${../../Resources/Plymouth/constellation.script} > $d/constellation.script
 
       cat > $d/constellation.plymouth <<EOF
       [Plymouth Theme]
       Name=Constellation
-      Description=Seven stars joined by hairlines on black, the name beneath, a light running along a bar
+      Description=The machine's constellation on black with a light going through it, its name beneath, a light running along a bar
       ModuleName=script
 
       [script]
@@ -245,11 +218,11 @@
         default = if cfg.picture == null then "spinner" else "picture";
         defaultText = lib.literalExpression ''if config.my.plymouth.picture == null then "spinner" else "picture"'';
         description = ''
-          The boot splash. "spinner" is Plymouth's own. "constellation" is
-          seven stars drawing into a figure on black with the host's name
-          underneath (Resources/Plymouth/constellation.script), picked to sit
-          in front of Rainlock: it ends on black, and the lock rises out of
-          black.
+          The boot splash. "spinner" is Plymouth's own. "constellation" is the
+          host's own constellation from the rebuild panel on black, a light
+          going through it, with the host's name underneath
+          (Resources/Plymouth/constellation.script), picked to sit in front of
+          Rainlock: it ends on black, and the lock rises out of black.
           "picture" is my.plymouth.picture filling every screen with three
           dots breathing under it, and is the default once a picture is set.
         '';

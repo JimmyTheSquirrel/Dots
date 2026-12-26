@@ -1,13 +1,12 @@
-# The constellation: seven stars and the hairlines between them.
+# The boot menu's constellation: seven stars and the hairlines between them.
 # (A helper, imported by path: import-tree skips paths containing "/_".)
 #
-# One definition for both places that draw it: the boot splash (plymouth.nix) and
-# Sisyphus's GRUB menu (_grub-constellation.nix). Move a star here and it moves in
-# both.
+# Only Sisyphus's GRUB menu (_grub-constellation.nix) draws it. The boot splash
+# did too until 2026-12-26, when it took the machine's own figure from the
+# rebuild panel, a stag (plymouth.nix).
 #
-# Offsets from the middle of the figure, in the splash's real pixels (the "Boot
-# looks" page drew it at half size on a 1280 x 540 frame; these are its numbers
-# doubled).
+# Offsets from the middle of the figure, in pixels at the size the splash had it;
+# the menu makes it larger.
 {
   stars = [
     { x = -184; y = -16;  r = 4.4; }
@@ -18,7 +17,7 @@
     { x = 144;  y = -36;  r = 5.6; }
     { x = 204;  y = -68;  r = 4.0; }
   ];
-  # Which two stars each line joins, in the order the splash draws them.
+  # Which two stars each line joins.
   links = [ [ 0 1 ] [ 1 2 ] [ 2 3 ] [ 3 4 ] [ 4 5 ] [ 5 6 ] [ 2 5 ] ];
   starColour = "#f1f6fa";
   lineColour = "#cfe6f3";

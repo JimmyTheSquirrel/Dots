@@ -1,11 +1,12 @@
-# Sisyphus's GRUB menu: the splash's constellation, large, in a sky of fainter
-# stars, with the list beside it as stars on a thread.
+# Sisyphus's GRUB menu: seven stars joined by hairlines, large, in a sky of
+# fainter ones, with the list beside it as stars on a thread.
 # (A helper, imported by path: import-tree skips paths containing "/_".)
 #
 # "Big sky", the last of four looks rock compared as real GRUB screenshots
 # (2026-12-25: "The last one with just some more stars"). The words and where
 # they sit are Resources/Rainglass/grub/constellation/theme.txt; this draws the
-# pictures. The figure is the splash's own (./_constellation.nix).
+# pictures. The seven stars are in ./_constellation.nix; the boot splash had the
+# same ones until it became the stag (2026-12-26).
 #
 # sky.png is used twice: behind the menu, and as GRUB's own background
 # (grub.nix, splashImage), so after Enter the words go and the stars stay while
@@ -14,7 +15,7 @@
 let
   inherit (import ./_constellation.nix) stars links starColour lineColour;
 
-  scale = 2.7;        # against the splash's size
+  scale = 2.7;        # against the sizes in _constellation.nix
   midX = 1770;        # the figure's middle, on 2560x1080
   midY = 700;
   fieldStars = 620;   # the small ones around it

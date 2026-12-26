@@ -84,9 +84,10 @@
         # it on SDDM's theme path). The NieR: Automata greeter it replaced is
         # still one line away: my.sddm.theme = "nier-automata".
         my.sddm.theme = "rainglass";
-        # The boot: a menu with the constellation large in a sky of stars
-        # (rock, 2026-12-25), then the splash that draws the same one, both on
-        # black in the lock screen's type. The menus before it are one word
+        # The boot: a menu with seven joined stars large in a sky of small ones
+        # (rock, 2026-12-25), then the splash with Sisyphus's own constellation
+        # from the rebuild panel, the stag (rock, 2026-12-26), both on black in
+        # the lock screen's type. The menus before it are one word
         # away: my.grub.theme = "contents" (the same column with no stars) or
         # "rainglass" (a frame of the rain).
         my.plymouth.theme = "constellation";

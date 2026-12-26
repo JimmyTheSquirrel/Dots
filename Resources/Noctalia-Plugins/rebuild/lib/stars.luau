@@ -184,32 +184,28 @@ end
 -- Sisyphus's own, small and all one colour: the logo, and the bar's icon.
 -- o: w, h, color, clock (ms, for the light while something is being done)
 function S.icon(o)
-  local s = math.min(o.w / 34, o.h / 16) -- draw.py's ICON is 34 by 16
-  local x0, y0 = (o.w - 34 * s) / 2, (o.h - 16 * s) / 2
+  local I = D.icon
+  local s = math.min(o.w / I.w, o.h / I.h)
+  local x0, y0 = (o.w - I.w * s) / 2, (o.h - I.h * s) / 2
   local put, done = stage(o.w, o.h)
   local t = o.clock and o.clock / PACE.quick[1] % 1
   local function lit(x: number, on: number): number
-    local at = x / 34
+    local at = x / I.w
     return t and on * math.max(DIM, bright(t - at, STAR), bright(t + 1 - at, STAR), bright(t - 1 - at, STAR)) or on
   end
   local wide = 1.1 * s
-  for _, line in ipairs(D.icon.lines) do
+  for _, line in ipairs(I.lines) do
     for i = 2, #line do
       local a, b = line[i - 1], line[i]
       local dx, dy = (b[1] - a[1]) * s, (b[2] - a[2]) * s
       local len = math.sqrt(dx * dx + dy * dy)
+      len += wide * 0.7 -- a little over each end, or the bends come apart
       put(x0 + (a[1] + b[1]) / 2 * s - len / 2, y0 + (a[2] + b[2]) / 2 * s - wide / 2, ui.box({
         width = len, height = wide, fill = o.color, rotation = math.deg(math.atan2(dy, dx)), opacity = lit((a[1] + b[1]) / 2, 0.8),
       }))
     end
   end
-  for _, r in ipairs(D.icon.rings) do -- x, y, wide, high
-    put(x0 + r[1] * s, y0 + r[2] * s, ui.box({
-      width = r[3] * s, height = r[4] * s, radius = math.min(r[3], r[4]) * s / 2, border = o.color, borderWidth = wide, rotation = 0,
-      opacity = lit(r[1] + r[3] / 2, 0.8),
-    }))
-  end
-  for _, d in ipairs(D.icon.dots) do -- x, y, how big
+  for _, d in ipairs(I.dots) do -- x, y, how big
     local r = d[3] * s
     put(x0 + d[1] * s - r, y0 + d[2] * s - r, ui.box({
       width = r * 2, height = r * 2, radius = r, fill = o.color, rotation = 0, opacity = lit(d[1], 1),

@@ -1,9 +1,9 @@
 # ============================================================================
 # Constellation: the GRUB menu
 # ============================================================================
-# The boot splash's seven stars, large on the right among fainter ones, and the
-# contents page's column on the left with its list drawn as stars on a thread.
-# "Big sky", picked 2026-12-25 to go with the constellation splash.
+# Seven joined stars, large on the right among fainter ones, and the contents
+# page's column on the left with its list drawn as stars on a thread. "Big sky",
+# picked 2026-12-25 to go with the splash of the time, which had the same seven.
 #
 # Modules/Boot/_grub-constellation.nix draws every picture named here, at
 # 2560x1080, the mode grub.nix asks GRUB for first. On a smaller one the sky is

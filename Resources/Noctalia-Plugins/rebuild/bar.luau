@@ -57,7 +57,7 @@ end
 local function render()
   local n = now()
   local color = n.color or "on_surface" -- the colour the widget is set to
-  local icon = S.icon({ w = 34, h = 16, color = color, clock = n.moving and clock or nil })
+  local icon = S.icon({ w = 24, h = 24, color = color, clock = n.moving and clock or nil })
   local box = barWidget.isVertical() and ui.column or ui.row
   barWidget.render(U.settle(box({ gap = 7, align = "center" }, F.kids(icon,
     n.words and ui.label({ text = n.words, color = color, maxLines = 1 })))))

@@ -1,26 +1,26 @@
 # ============================================================================
 # Constellation: the boot splash
 # ============================================================================
-# Seven stars light one by one and hairlines draw between them, the figure
-# holds, fades, and draws again; the machine's name sits small underneath.
-# Splash H of the "Boot looks" page (2026-12-15), where it was a CSS mock-up at
-# half size: every number below that is a time or a curve is that page's.
+# The machine's own constellation on black, the same drawing as in the rebuild
+# panel (Sisyphus's is a stag, 2026-12-26), its name small underneath and a
+# loading bar under that. A light goes through it from left to right, star after
+# star, again and again. The first time, it leaves the figure behind it; from
+# then on the figure is always whole.
 #
-# Modules/Boot/plymouth.nix puts a header in front of this file with the
-# geometry, and builds the pictures from the same numbers:
-#   star_count, star_x[i], star_y[i]  offsets from the middle of the screen
-#   link_count, link_a[j], link_b[j]  the two stars each line joins
-#   pad                               the margin round each line's picture
-#   name_dy                           the name's centre, below the middle
-#   bar_dy, bar_w                     the loading bar's centre and width
-#   light_w                           the width of the light that runs along it
-# and star-<i>.png, link-<j>.png, name.png, bar.png, light.png beside it.
-#
-# A line draws by CROPPING its picture. link-<j>.png is the whole line on a
-# canvas exactly its bounding box plus `pad`, and a straight line is monotonic
-# in x and in y, so the rectangle from its first star's corner to any point on
-# it holds exactly the part drawn so far. Plymouth draws it itself: nothing is
-# a pre-rendered frame, so it stays sharp and costs a few kilobytes.
+# Modules/Boot/plymouth.nix puts two headers in front of this file:
+#   name_dy          the name's centre, below the middle of the screen
+#   bar_dy, bar_w    the loading bar's centre and width
+#   light_w          the width of the light that runs along it
+# and, from constellation.py, which draws the pictures (offsets are from the
+# middle of the screen):
+#   steps                           how many steps the light takes across
+#   figure_x, figure_y              the whole figure, figure.png
+#   part_x[i], part_y[i]            the light: part-<i>.png. The first line_count
+#   part_at[i]                      are bits of line, the rest stars; at is when
+#                                   the light gets there, 0 to 1 across
+#   cover_x[i], cover_spare         where cover.png is at each step of the first
+#                                   light, starting that many steps early
+# Every picture is cut to what is on it, so only what changes is painted again.
 #
 # Plymouth's script language: a variable that already exists at the top level
 # is found from inside a function, but `global.` is spelled out wherever one
@@ -30,46 +30,37 @@
 Window.SetBackgroundTopColor(0, 0, 0);
 Window.SetBackgroundBottomColor(0, 0, 0);
 
-# With no index these are the space every monitor shares; each monitor shows
-# the middle of it, so the figure is centred on every screen.
-cx = Window.GetX() + Window.GetWidth() / 2;
-cy = Window.GetY() + Window.GetHeight() / 2;
-
 rate = 50;          # Plymouth's refresh rate, frames a second
-cycle = 8;          # seconds, one draw-hold-fade
-star_step = 0.3;    # each star lights this much after the one before
-link_step = 0.35;   # and each line starts this much after the one before
+pass = 2.4;         # seconds the light takes across, one straight after the other
+dim = 0.6;          # the figure under it, so that the light is what shows
+edge = 1 / 24;      # how far ahead of itself it starts to show,
+star_tail = 0.14;   # and how long a star
+line_tail = 0.06;   # and a line stay lit, all as parts of the way across
 
 # ── the pictures ─────────────────────────────────────────────────────────────
-for (i = 0; i < star_count; i++) {
-  star[i].image = Image("star-" + i + ".png");
-  star[i].sprite = Sprite(star[i].image);
-  star[i].sprite.SetX(cx + star_x[i] - star[i].image.GetWidth() / 2);
-  star[i].sprite.SetY(cy + star_y[i] - star[i].image.GetHeight() / 2);
-  star[i].sprite.SetZ(2);
-  star[i].sprite.SetOpacity(0);
-}
+figure.sprite = Sprite(Image("figure.png"));
+figure.sprite.SetZ(1);
+figure.sprite.SetOpacity(dim);
+cover.sprite = Sprite(Image("cover.png"));
+cover.sprite.SetZ(2);
+cover.on = 1;
 
-for (j = 0; j < link_count; j++) {
-  link[j].ax = star_x[link_a[j]];
-  link[j].ay = star_y[link_a[j]];
-  link[j].bx = star_x[link_b[j]];
-  link[j].by = star_y[link_b[j]];
-  # the canvas's top-left corner, in the same offsets as the stars
-  link[j].ox = Math.Min(link[j].ax, link[j].bx) - pad;
-  link[j].oy = Math.Min(link[j].ay, link[j].by) - pad;
-  link[j].image = Image("link-" + j + ".png");
-  link[j].sprite = Sprite();
-  link[j].sprite.SetZ(1);
-  link[j].sprite.SetOpacity(0);
-  link[j].shown = -1;   # how much was last cropped, so a still line is not re-cut
+for (i = 0; i < part_count; i++) {
+  part[i].sprite = Sprite(Image("part-" + i + ".png"));
+  part[i].sprite.SetZ(3);
+  part[i].sprite.SetOpacity(0);
+  part[i].shown = 0;
+  part[i].tail = star_tail;
+  part[i].most = 1;
+  if (i < line_count) {
+    part[i].tail = line_tail;
+    part[i].most = 0.8;
+  }
 }
 
 name.image = Image("name.png");
 name.sprite = Sprite(name.image);
-name.sprite.SetX(cx - name.image.GetWidth() / 2);
-name.sprite.SetY(cy + name_dy - name.image.GetHeight() / 2);
-name.sprite.SetZ(1);
+name.sprite.SetZ(3);
 
 # The loading bar under the name. A faint track that never moves, and a soft
 # light running along it from right to left, again and again (rock,
@@ -77,61 +68,83 @@ name.sprite.SetZ(1);
 # going": Plymouth's boot progress guesses from the last boot's timings, and a
 # bar that stalls or jumps back reads worse than one that never claims a number.
 bar.image = Image("bar.png");
-bar.x = cx - bar_w / 2;
-bar.y = cy + bar_dy - bar.image.GetHeight() / 2;
 bar.track = Sprite(bar.image);
-bar.track.SetX(bar.x);
-bar.track.SetY(bar.y);
-bar.track.SetZ(1);
+bar.track.SetZ(3);
 bar.track.SetOpacity(0.12);
 light.image = Image("light.png");
 light.sprite = Sprite();
-light.sprite.SetY(bar.y);
-light.sprite.SetZ(2);
+light.sprite.SetZ(4);
 light.sprite.SetOpacity(0);
 light.cut = -1;     # how it was last cropped, so a whole light is not re-cut
 light_cycle = 1.8;  # seconds, one run from the right end to the left
 
-# ── the curves (the page's CSS keyframes) ───────────────────────────────────
-fun smooth (u) { return u * u * (3 - 2 * u); }       # ease-in-out
-fun ease_out (u) { return 1 - (1 - u) * (1 - u); }
+# ── where it all goes ───────────────────────────────────────────────────────
+# With no index these are the space every monitor shares, and each monitor shows
+# the middle of it, so the figure is centred on every screen. That space grows if
+# another monitor turns up while the splash is up, so it is looked at every frame.
+wide = 0;
+high = 0;
 
-# Where something is in its loop, 0 to 1, or -1 before its first start.
-fun phase (t, delay) {
-  if (t < delay) return -1;
-  return ((t - delay) % cycle) / cycle;
+fun place () {
+  if (Window.GetWidth() == wide && Window.GetHeight() == high) return;
+  global.wide = Window.GetWidth();
+  global.high = Window.GetHeight();
+  global.cx = Math.Int(Window.GetX() + wide / 2);
+  global.cy = Math.Int(Window.GetY() + high / 2);
+  figure.sprite.SetX(cx + figure_x);
+  figure.sprite.SetY(cy + figure_y);
+  cover.sprite.SetY(cy + figure_y);
+  for (i = 0; i < part_count; i++) {
+    part[i].sprite.SetX(cx + part_x[i]);
+    part[i].sprite.SetY(cy + part_y[i]);
+  }
+  name.sprite.SetX(cx - name.image.GetWidth() / 2);
+  name.sprite.SetY(cy + name_dy - name.image.GetHeight() / 2);
+  bar.x = cx - bar_w / 2;
+  bar.y = cy + bar_dy - bar.image.GetHeight() / 2;
+  bar.track.SetX(bar.x);
+  bar.track.SetY(bar.y);
+  light.sprite.SetY(bar.y);
+}
+place();
+
+# ── the light through the figure ────────────────────────────────────────────
+# How bright a thing is, d after the light got to it: quickly up, slowly down.
+# (The panel's curve, lib/stars.luau. There is no Math.Exp here, so its series.)
+fun bright (d, tail) {
+  if (d <= -edge) return 0;
+  if (d < 0) return 1 + d / edge;
+  d = d / tail;
+  if (d > 3) return 0;
+  d = d * Math.Sqrt(Math.Sqrt(d));
+  return 1 / (1 + d * (1 + d * (1 / 2 + d * (1 / 6 + d / 24))));
 }
 
-# A star: dark until 4%, lit by 12%, held to 82%, gone by the end.
-fun star_alpha (u) {
-  if (u < 0.04) return 0;
-  if (u < 0.12) return ease_out((u - 0.04) / 0.08);
-  if (u < 0.82) return 1;
-  return 1 - ease_out((u - 0.82) / 0.18);
+# The cover moves off to the right as the first light goes through.
+fun uncover (u) {
+  u = Math.Max(u * steps + cover_spare, 0);
+  n = Math.Int(u);
+  if (n >= cover_count - 1) {
+    cover.sprite.SetOpacity(0);
+    cover.on = 0;
+    return;
+  }
+  cover.sprite.SetX(cx + cover_x[n] + (cover_x[n + 1] - cover_x[n]) * (u - n));
 }
 
-# A line: drawn over the first 55%, held to 82%, faded by the end.
-fun link_drawn (u) {
-  if (u < 0.55) return smooth(u / 0.55);
-  return 1;
-}
-fun link_alpha (u) {
-  if (u < 0.82) return 1;
-  return 1 - smooth((u - 0.82) / 0.18);
-}
-
-fun reveal (j, f) {
-  px = link[j].ax + (link[j].bx - link[j].ax) * f;
-  py = link[j].ay + (link[j].by - link[j].ay) * f;
-  left = Math.Int(Math.Min(link[j].ax, px) - link[j].ox - pad);
-  top = Math.Int(Math.Min(link[j].ay, py) - link[j].oy - pad);
-  width = Math.Int(Math.Max(link[j].ax, px) - link[j].ox + pad) - left;
-  height = Math.Int(Math.Max(link[j].ay, py) - link[j].oy + pad) - top;
-  if (width * 10000 + height == link[j].shown) return;
-  link[j].shown = width * 10000 + height;
-  link[j].sprite.SetImage(link[j].image.Crop(left, top, width, height));
-  link[j].sprite.SetX(cx + link[j].ox + left);
-  link[j].sprite.SetY(cy + link[j].oy + top);
+fun run_figure (t) {
+  u = t / pass;
+  now = u % 1 - edge;      # how far across it is
+  if (cover.on) uncover(u - edge);
+  for (i = 0; i < part_count; i++) {
+    v = bright(now - part_at[i], part[i].tail);
+    if (u >= 1) v = Math.Max(v, bright(now + 1 - part_at[i], part[i].tail));   # the one before, still fading
+    v = v * part[i].most;
+    if (v != part[i].shown) {
+      part[i].shown = v;
+      part[i].sprite.SetOpacity(v);
+    }
+  }
 }
 
 frame = 0;
@@ -139,28 +152,12 @@ frame = 0;
 fun refresh () {
   t = global.frame / rate;
   global.frame++;
-
+  place();
+  run_figure(t);
   run_light(t);
-
-  for (i = 0; i < star_count; i++) {
-    u = phase(t, i * star_step);
-    if (u < 0) star[i].sprite.SetOpacity(0);
-    else star[i].sprite.SetOpacity(star_alpha(u));
-  }
-
-  for (j = 0; j < link_count; j++) {
-    u = phase(t, j * link_step);
-    f = 0;
-    if (u >= 0) f = link_drawn(u);
-    if (f <= 0) {
-      link[j].sprite.SetOpacity(0);
-    } else {
-      reveal(j, f);
-      link[j].sprite.SetOpacity(link_alpha(u));
-    }
-  }
 }
 
+# ── the loading bar ─────────────────────────────────────────────────────────
 # The light: starts wholly past the right end, leaves wholly past the left, at
 # one steady speed. Only the part over the track is drawn, so it slides in at
 # one end and out at the other and the loop has no jump in it. For left to
@@ -192,14 +189,14 @@ Plymouth.SetRefreshFunction(refresh);
 fun show_password (prompt, bullets) {
   text = prompt;
   if (text == "") text = "Password";
-  dots = "";
-  for (k = 0; k < bullets; k++) dots = dots + "*";
+  typed = "";    # not `dots`: that is the sprite below, from the second key on
+  for (k = 0; k < bullets; k++) typed = typed + "*";
   global.ask.image = Image.Text(text, 0.73, 0.76, 0.8);
   global.ask.sprite = Sprite(global.ask.image);
   global.ask.sprite.SetX(cx - global.ask.image.GetWidth() / 2);
   global.ask.sprite.SetY(cy + bar_dy + 30);
   global.ask.sprite.SetZ(3);
-  global.dots.image = Image.Text(dots + " ", 0.93, 0.96, 0.97);
+  global.dots.image = Image.Text(typed + " ", 0.93, 0.96, 0.97);
   global.dots.sprite = Sprite(global.dots.image);
   global.dots.sprite.SetX(cx - global.dots.image.GetWidth() / 2);
   global.dots.sprite.SetY(cy + bar_dy + 60);

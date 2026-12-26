@@ -935,17 +935,20 @@ as a cat that has nearly caught a star (Kit-Kat wanted a more detailed cat) and 
 as a key with a sun for its bow. **Asgard** is a tree, as asked, with stars for leaves: one
 of four that were drawn, and rock hasn't said yet whether it's the one.
 
-**Sisyphus** was the boot splash's seven stars until rock wanted something cooler, and not
-the man with his rock: *"more fantasy constalation I like the Egypt theme"*. ⚠ **rock hasn't
-picked one yet.** Of the first six, all Egyptian, rock hated the winged scarab (no beetles)
-and asked for *"a few random options"*: a dragon, a nine-tailed fox, a stag with a star
-between its antlers, a snake in an endless loop with its tail in its mouth, an anglerfish
-with a star for its light, and a d20. They are all in `stars/sisyphus.py` but the scarab,
-with the numbers they had on the pictures rock was sent, and `PICK` there says which is used:
-the stag, until rock says. Once one is picked it goes into `draw.py` with the other machines'
-and that file goes. Each comes with a small drawing of its own for the bar and the logo
-(34 × 16, lines, dots and rings, drawn in boxes by `S.icon`), where the figure would be a
-smudge. The splash and the boot menu still have the seven stars.
+**Sisyphus** is a stag with a star between its antlers (*"Ok love the dear lock it in"*).
+It was the boot splash's seven stars until rock wanted something cooler, and not the man
+with his rock: *"more fantasy constalation I like the Egypt theme"*. Of the first six, all
+Egyptian, rock hated the winged scarab (no beetles) and asked for *"a few random options"*,
+and the stag was one of those. The others (a dragon, a nine-tailed fox, an endless snake, an
+anglerfish, a d20, and five of the Egyptian ones) are in git at `59c85f9`,
+`stars/sisyphus.py`. The boot splash has the stag too, from the same drawing
+(`Claude/architecture.md` → Plymouth boot splash); the boot menu still has the seven stars.
+
+**In the bar and beside the panel's name** it's the same stag drawn again with fewer lines,
+24 × 24 (`ICON` in `draw.py`): the real one would be a smudge there. It's lines and dots in
+boxes (`S.icon`), because noctalia can't tint a picture, and it has to turn amber. Each box
+runs a little over its ends, or the lines come apart at the bends. ⛔ The antlers alone,
+34 × 16, read as a squiggle.
 
 - **Bold, simple, and the same drawing at every size.** The first detailed ones had thin
   lines and many faint dots once they were large, and rock liked the small ones in the

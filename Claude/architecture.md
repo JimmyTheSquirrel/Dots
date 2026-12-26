@@ -158,7 +158,7 @@ that leaves the newest `-N-link` behind, still holding the store and in no menu.
 
 | Value | What it is |
 |-------|------------|
-| `"constellation"` | **What Sisyphus boots (2026-12-25).** The splash's seven stars, large on the right in a sky of small ones, and the contents page's column on the left with its list drawn as stars on a thread. `Modules/Boot/_grub-constellation.nix` draws it, `Resources/Rainglass/grub/constellation/theme.txt` lays it out |
+| `"constellation"` | **What Sisyphus boots (2026-12-25).** Seven stars joined by hairlines, large on the right in a sky of small ones, and the contents page's column on the left with its list drawn as stars on a thread. `Modules/Boot/_grub-constellation.nix` draws it, `Resources/Rainglass/grub/constellation/theme.txt` lays it out |
 | `"contents"` | What it booted 2026-12-15 to 12-25. Black and left-aligned like a book's contents page: the name in Anurati, a hairline, the entries large in Orbitron Light, `BOOTING IN 5` at the foot. No picture, so nothing to re-render when the wallpaper changes. `Resources/Rainglass/grub/contents/theme.txt` |
 | `"rainglass"` | One still frame of the rain behind a centred menu (`Claude/rainglass.md` → The GRUB menu) |
 | `"yorha"` | The NieR: Automata theme this machine booted with before |
@@ -169,11 +169,12 @@ Amber, Fallout, VirtuaVerse; the colourful ones were dropped first).
 `gfxmodeEfi = "2560x1080,auto"` asks for DP-2's own size, which every theme here
 is laid out at, and falls back to GRUB's own pick if the firmware lacks it.
 
-**The constellation menu** was the last of four looks built closer to the splash (*"The
-last one with just some more stars"*). The figure is defined once, in
-`Modules/Boot/_constellation.nix`, for both of them. (Sisyphus in the rebuild panel was
-the same seven stars until 2026-12-26; there it has a figure of its own now,
-`Claude/deploy.md`.) The small stars come from a fixed sequence, so every
+**The constellation menu** was the last of four looks built closer to the splash of the
+time (*"The last one with just some more stars"*). Its seven stars are in
+`Modules/Boot/_constellation.nix`, and nothing else has them any more: the splash and
+Sisyphus in the rebuild panel had the same seven until both became the stag (2026-12-26).
+rock named the splash and the bar, not the menu, so it was left. The small stars come from
+a fixed sequence, so every
 build draws the same sky; `fieldStars` is how many. ⭐ **`splashImage` is the same
 `sky.png`**: it is what GRUB shows from Enter until the kernel draws, and NixOS's default
 there is a grey picture with its logo, which cut in between the menu and the splash. For the
@@ -223,7 +224,8 @@ vt.global_cursor_default=0` (no blinking console cursor in the gaps; getty's
 `/etc/issue` turns it back on for a Ctrl+Alt+F2 login).
 
 `my.plymouth.theme`: `"spinner"` (Plymouth's own, the default, and Elektra's),
-`"constellation"` (**Sisyphus, 2026-12-15**) or `"picture"` (below; the default
+`"constellation"` (**Sisyphus, 2026-12-15**; the stag since 2026-12-26) or
+`"picture"` (below; the default
 once `my.plymouth.picture` is set). NixOS also ships `bgrt`, `fade-in`,
 `solar`, `tribar`; the 80 adi1090x themes are `pkgs.adi1090x-plymouth-themes`
 (on the *Boot looks* page rock compared ten of them before picking the
@@ -231,34 +233,49 @@ constellation).
 
 ### The constellation
 
-Seven stars light one by one, hairlines draw between them, the figure holds and
-fades and draws again, and the host's name sits small underneath in Orbitron
-Light — on pure black, so it ends where the black veil and Rainlock begin
-(`Claude/rainglass.md` → Booting into the lock). It was splash H of the
-*Boot looks* page, a CSS mock-up at half size; every time and curve in the script
-is that page's.
+The machine's own constellation, the one it has in the rebuild panel, 400 px high on
+pure black, the host's name small underneath in Orbitron Light, and a loading bar under
+that. A light goes through the figure from left to right, star after star, 2.4 s a
+crossing, one straight after the other. The first one leaves the figure behind it; from
+then on the figure is always whole. It ends where the black veil and Rainlock begin
+(`Claude/rainglass.md` → Booting into the lock).
 
-- **The figure is defined once**, in `plymouth.nix` (`stars`, `links`, offsets in
-  real pixels from the middle of the screen). The build renders each star and
-  each line to a PNG (rsvg) and writes a header of the same numbers in front of
-  `Resources/Plymouth/constellation.script`. Change a star there and both move.
-- **A line draws by cropping**, not by frames: `link-<j>.png` is the whole line
-  on a canvas its bounding box plus `pad`, and a straight line is monotonic in x
-  and y, so the rectangle from its first star's corner to the head holds exactly
-  what is drawn so far (`Image.Crop`, which this Plymouth has). The theme is
-  ~10 KB; the adi1090x ones hold every frame in memory.
+Sisyphus's is the **stag with a star between its antlers** (rock, 2026-12-26: *"Ok love the
+dear lock it in and also change the Plymouth to have the dear as well"*). Before it, seven
+stars drew themselves into a figure, held and faded: splash H of the *Boot looks* page, in
+git at `59c85f9`.
+
+- **One drawing for the panel and the splash.** `Resources/Plymouth/constellation.py` runs
+  the panel's `stars/draw.py` (`Claude/deploy.md` → The figures) as the splash is built,
+  larger, with finer lines and twice the steps. Move a star in `draw.py` and it moves in
+  both. It draws the figure named after the host, so the theme works on any machine that
+  has one there.
+- **The light is 84 small pictures over the whole figure**: one for each step along the
+  lines, one for each star or few that go off together. `constellation.script` only changes
+  how bright each is. Plymouth paints a picture's whole box again, on every monitor, when
+  that changes, so each is cut to what is on it.
+- **`cover.png`** hides what the first light hasn't reached yet: black, with a soft edge at
+  the light's own slant, moving off to the right with it.
+- The sizes and places are in `plymouth.nix` (`figureH`, `figureDy`, `nameDy`, `barDy`),
+  the speed and the brightness at the top of `constellation.script`.
+- It adds about 630 KB to each version's initrd (the seven stars were ~10), and took about
+  a sixth of one core while it was up (2560x1080, drawn without a GPU).
 - **A light runs along a bar under the name**, right to left (rock, 2026-12-25;
   until then it pulsed out of the middle): a faint 240 px track (`barW`, `barDy`
   in `plymouth.nix`) and a soft-ended light (`lightW`, `light.png`) crossing it
   every 1.8 s (`light_cycle` in the script), cropped at the track's ends. It
   shows no real progress on purpose: Plymouth's progress is a guess from the
-  last boot's timings, and a bar that stalls or jumps reads worse.
+  last boot's timings, and a bar that stalls or jumps reads worse. The light in
+  the figure above it goes the other way, left to right, as rock wants it there.
 - The name is a **PNG, not `Image.Text`** — the initrd carries one font
   (`boot.plymouth.font`, DejaVu Sans), and it is not Orbitron.
 - With no index, `Window.GetWidth()` is the space every monitor shares and each
-  monitor shows its middle, so the figure is centred on both screens.
+  monitor shows its middle, so the figure is centred on both screens. `place()` puts
+  everything again if that space grows, which it does when a monitor turns up late.
 - It has password and message handlers in plain text, though Sisyphus has no
-  encrypted disk: a script theme without them leaves a prompt invisible.
+  encrypted disk: a script theme without them leaves a prompt invisible. ⚠ Don't name a
+  local there `dots` or `ask`: those are the prompt's sprites, and a name that exists at
+  the top level is the one a function finds (the password's dots drew as `#(0x…)`).
 
 ### The picture splash
 
@@ -285,9 +302,13 @@ everything else, and Sisyphus booted to the same black screen again on 2026-12-1
 ### Seeing a theme without rebooting
 
 The real `plymouthd` runs with its **X11 renderer** under `Xvfb` (any
-`DISPLAY` makes it try `x11.so` first), then `plymouth show-splash` and `xwd`.
-As root, in a scratch container — it writes under `/run/plymouth`, so **not on
-a running Sisyphus**. Four things each stopped it, all found 2026-12-15:
+`DISPLAY` makes it try `x11.so` first), then `plymouth show-splash` and `xwd`, or
+`ffmpeg -f x11grab -framerate 50` to film it. As root, in a scratch container — it
+writes under `/run/plymouth`, so **not on a running Sisyphus**.
+`PLY_CREATE_FAKE_MULTI_HEAD_SETUP=1` makes it draw two monitors side by side. To run
+more than one at once, give each its own network namespace (`unshare -mn`): the client
+finds `plymouthd` by a name they would share. Four things each stopped it, all found
+2026-12-15:
 
 - `--kernel-command-line` must **start with `splash`**: Plymouth looks for the
   first occurrence of the word, and inside `plymouth.splash=NAME` it is followed

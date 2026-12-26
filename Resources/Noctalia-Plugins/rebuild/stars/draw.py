@@ -2,7 +2,8 @@
 
 Modules/Desktop/rebuild-panel.nix runs this as the panel is built, so nothing it
 makes is in the repo: PLUGIN/stars/*.svg, and PLUGIN/lib/figures.luau, which
-tells lib/stars.luau how they fit together. Sisyphus's figure is in sisyphus.py.
+tells lib/stars.luau how they fit together. Resources/Plymouth/constellation.py
+draws the boot splash with it too, so a figure is the same drawing in both.
 
 noctalia has no canvas, but it draws an SVG itself (librsvg), so a whole figure
 is one picture to it. The light that goes through it from left to right is a set
@@ -20,10 +21,31 @@ from bisect import bisect_right
 from math import cos, dist, pi, radians, sin
 from pathlib import Path
 
-from sisyphus import ICON, sisyphus
-
 
 # ── the figures ───────────────────────────────────────────────────────────────
+
+def sisyphus():
+    """A stag, with a star between its antlers."""
+    return {
+        "lines": [
+            (2, False, [(-72, -36, 1), (-67, -46, 1), (-50, -58, 1), (-26, -65, 1), (-38, -48, 1), (-30, -30, 1), (-14, -18, 2),
+                        (16, -14, 1), (46, -18, 2), (62, -12, 1), (57, -2, 1), (54, 14, 1), (65, 34, 1), (58, 70, 1), (50, 70),
+                        (52, 38, 1), (36, 19, 1), (4, 23, 1), (-8, 40, 1), (-8, 70, 1), (-16, 70), (-20, 40, 1), (-28, 16, 1),
+                        (-42, -6, 1), (-50, -27, 1), (-72, -36)]),
+            (2, False, [(-28, 16), (-50, 24, 1), (-44, 44, 1)]),
+            # its antlers
+            (2, True, [(-44, -60), (-28, -80, 1), (0, -92, 1), (20, -110, 1), (24, -138, 3)]),
+            (2, False, [(-28, -80), (-18, -110, 2)]),
+            (2, False, [(0, -92), (36, -92, 1)]),
+            (2, False, [(20, -110), (48, -122, 2)]),
+            (2, True, [(-54, -56), (-70, -76, 1), (-96, -88, 1), (-114, -108, 1), (-116, -136, 3)]),
+            (2, False, [(-70, -76), (-76, -108, 2)]),
+            (2, False, [(-96, -88), (-128, -86, 1)]),
+            (2, False, [(-114, -108), (-140, -118, 2)]),
+        ],
+        "loose": [(-54, -45, 1), (-47, -132, 5)],
+    }
+
 
 def elektra():
     """A cat that has nearly caught a star. A leap is where the light goes without a
@@ -101,16 +123,38 @@ def apollo():
     }
 
 
+# Sisyphus's again for the bar and the logo, where the figure would be a smudge: the
+# same stag with far fewer lines, w by h, the long ones on whole pixels so they stay
+# sharp. Dots are x, y, how big. lib/stars.luau draws it out of boxes, because it
+# takes the bar's colour and noctalia can't tint a picture.
+ICON = {
+    "w": 24, "h": 24,
+    "lines": [
+        [(7.6, 12), (10.4, 9.5), (13.8, 8.4)],
+        [(13.8, 8.4), (12.4, 11), (14.6, 13.5), (20.4, 13.5), (22.4, 15), (21.4, 17.6), (22.5, 20), (21.9, 23.5)],
+        [(7.6, 12), (10.4, 12.9), (13.2, 18), (14.5, 23.5)],
+        [(13.2, 18), (16.4, 17.5), (21.4, 17.6)],
+        [(12.4, 16.8), (9.8, 18.2), (10.6, 21)],
+        # its antlers
+        [(11.4, 9.2), (13.2, 6.8), (17, 5.4), (18.5, 1.2)], [(13.2, 6.8), (13.8, 3.4)], [(17, 5.4), (20.8, 4.6)],
+        [(10, 9.8), (8, 7.2), (4.4, 5.8), (3, 1.2)], [(8, 7.2), (7.6, 3.4)], [(4.4, 5.8), (0.8, 5)],
+    ],
+    "dots": [(18.5, 1.4, 1.1), (3, 1.4, 1.1), (10.7, 2.2, 1.6), (14.5, 23.3, 0.8), (21.9, 23.3, 0.8)],
+}
+
+
 # ── how a figure is drawn ─────────────────────────────────────────────────────
 # One drawing for every size, on purpose: bold and simple, also where it's large.
 STEPS = 24                                                            # the pictures it takes the light to cross the lines
 HEIGHT = 124                                                          # a figure is drawn this high
+LEAN = 0.3                                                            # the light is a little sooner higher up: it goes down an upright line, not all of it at once
 
 
 class Cut:
-    """One figure, drawn. Everything here is in the picture's own pixels, and s is how wide the figure is in it."""
+    """One figure, drawn `size` high. Everything here is in the picture's own pixels, and s is how wide the figure is in it.
+    bold is for its stars and lines, steps for the light's. (The boot splash's are larger, finer and more.)"""
 
-    def __init__(self, fig):
+    def __init__(self, fig, size=HEIGHT, bold=1, steps=STEPS):
         t = radians(fig.get("tilt", 0))
         turn = lambda p: (p[0] * cos(t) - p[1] * sin(t), p[0] * sin(t) + p[1] * cos(t), *p[2:])
         lines = [(w, curved, [turn(p) for p in pts]) for w, curved, pts in fig["lines"]]
@@ -120,9 +164,10 @@ class Cut:
         x0, y0 = min(p[0] for p in every), min(p[1] for p in every)
         wide, high = max(p[0] for p in every) - x0, max(p[1] for p in every) - y0
         self.h = high / wide
-        self.s = s = HEIGHT / self.h
-        self.k = (HEIGHT / 76) ** 0.9                                 # 76 high, in the machines' menu, is where it was drawn
-        self.j = (HEIGHT / 76) ** 0.8
+        self.s = s = size / self.h
+        self.steps = steps
+        self.k = bold * (size / 76) ** 0.9                            # 76 high, in the machines' menu, is where it was drawn
+        self.j = bold * (size / 76) ** 0.8
         self.line = {1: 0.88 * self.j, 2: 1.05 * self.j}
         self.pad = 22 * self.k
         put = lambda p: (self.pad + (p[0] - x0) * s / wide, self.pad + (p[1] - y0) * s / wide, *p[2:])
@@ -130,7 +175,7 @@ class Cut:
         self.lines = [(w, [put(p) for p in line]) for (w, _, _), line in zip(lines, drawn)]
         self.stars = [put(p) for p in [q for _, _, pts in lines for q in pts if len(q) > 2] + loose]
         self.leaps = [[put(turn(p)) for p in leap] for leap in fig.get("leaps", ())]
-        lean = lambda p: p[0] + 0.3 * p[1]                            # a little sooner higher up: down an upright line, not all of it at once
+        lean = lambda p: p[0] + LEAN * p[1]
         ends = [lean(p) for p in [q for _, line in self.lines for q in line] + self.stars]
         first, far = min(ends), max(ends) - min(ends)
         self.place = lambda p: (lean(p) - first) / far
@@ -298,7 +343,7 @@ def turns(c):
     """The stars in the order the light gets to them, the ones that are close together as one: when, and which."""
     some = {}
     for star in c.stars:
-        some.setdefault(round(c.when(star) * STEPS), []).append(star)
+        some.setdefault(round(c.when(star) * c.steps), []).append(star)
     return [(sum(map(c.when, group)) / len(group), group) for _, group in sorted(some.items())]
 
 
@@ -319,8 +364,8 @@ def run(c, i, color, levels=5):
     line, light, strong = HOT[color]
     out, uses = [], []
     for n in range(levels):                                           # shorter and shorter pieces, one on another
-        half = (1 - (n + 0.5) / levels) / STEPS
-        d = "".join(path(bit) for _, whole in c.lines for bit in c.between(whole, i / STEPS - half, i / STEPS + half))
+        half = (1 - (n + 0.5) / levels) / c.steps
+        d = "".join(path(bit) for _, whole in c.lines for bit in c.between(whole, i / c.steps - half, i / c.steps + half))
         if not d:
             continue
         uses.append(f'<path id="p{n}" d="{d}"/>')
