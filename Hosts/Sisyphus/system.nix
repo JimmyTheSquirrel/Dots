@@ -34,6 +34,8 @@
       # Rain on the glass over the wallpaper, toggled with Mod+Shift+R. Tuned via
       # my.rainglass (defaults are the look settled on 2026-12-02).
       self.nixosModules.rainglass
+      # Clipboard history on Mod+H.
+      self.nixosModules.stashd
       self.nixosModules.navi
       # rock's admin helpers: system-rebuild, git-sync, nix-gc, apollo-*.
       self.nixosModules.deploy-tools

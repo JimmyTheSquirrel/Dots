@@ -149,6 +149,7 @@ rather than your session — a config typo can't lock you out.
 | `Mod+A` | Toggle overview |
 | `Mod+V` | Toggle floating |
 | `Mod+Shift+F` | Fullscreen |
+| `Mod+H` | Clipboard history: Stashd's popup (`stashd popup`, Sisyphus only; dead on Apollo — `Claude/misc.md` → Clipboard history) |
 | `Mod+Shift+Delete` | Noctalia power menu (its Lock is Rainlock on Sisyphus) |
 | `Mod+L` | Lock screen: Rainlock (`rainlock`, Sisyphus only; dead on Apollo, which has no Rainlock — `Claude/rainglass.md` → Rainlock) |
 | `Mod+M` | Noctalia desktop widget edit mode |

@@ -415,6 +415,46 @@ and a build-time sysconfdir that on NixOS is a store path, never `/etc/gtk-3.0`.
 The block is inert; the live look comes from `~/.config/gtk-3.0/settings.ini`,
 which is imperative leftover state.
 
+## Clipboard history — Stashd (Mod+H, Sisyphus)
+
+**Module:** `Modules/Desktop/stashd.nix` (2026-12-26). [Stashd](https://github.com/d7omdev/stashd):
+a user service (`stashd.service`) that records what is copied, and a Qt popup to search it
+and paste from it. **Mod+H** opens the popup: type to filter, Enter or `1`–`9` pastes, Tab
+shows pinned clips only, Esc closes. The launcher's *Stashd* (or the tray icon) opens the
+full window, with previews, pinning and deleting. A from-source build, through upstream's
+own flake and NixOS module.
+
+**What niri needed**, all in the module:
+
+- **The monitor.** Upstream's README says the popup opens next to the focused window on
+  niri; its code has no niri case, so it opened on the first screen Qt lists.
+  `Resources/Stashd/niri-focused-output.patch` puts it on the **focused** monitor, in the
+  middle. ⚠ Not at the cursor, and it can't be: nothing tells a Wayland client where the
+  pointer is, and niri has no IPC for it.
+- **Pasting into kitty.** Stashd types Ctrl+V, which kitty passes on as `^V`.
+  `stashd-paste` asks niri which window is in front and types Ctrl+Shift+V for text into
+  kitty, Ctrl+V for everything else (pictures into kitty too: Claude Code takes an image
+  on Ctrl+V). Another terminal needs its app-id adding there.
+- **Ignored apps** need `wlrctl` to name the window in front; the package leaves it out.
+
+**Who owns what:** `settings` in the module is a store file, so the Settings page's General
+and Appearance switches snap back. History size (100), expiry and the ignored apps are
+`~/.config/stashd/config.json`, the app's own.
+
+⚠ **The history is a plain SQLite file** (`~/.local/share/stashd/stashd.db`), not encrypted.
+Copies that carry the password-manager hint are skipped, but a browser extension can't set
+that hint, so **a password copied from Bitwarden in Helium is recorded** like any other text.
+`stashd pause` / `stashd resume`, or delete the clip.
+
+⚠ After a `nix flake update`, a patch that no longer applies fails the build. If upstream has
+gained a niri case in `internal/cursor/cursor.go`, drop the patch.
+
+**noctalia has a clipboard history too**, built in and on by default
+(`noctalia msg panel-toggle clipboard`): encrypted at rest, pins, images, Ctrl+Shift+V for
+text by itself, in the wallpaper's colours. It still records alongside Stashd. rock linked
+Stashd, so that is what Mod+H opens; swapping is that command in `mkKeybinds` and dropping
+the module from the host.
+
 ## Media Viewers
 
 Both installed via `base.nix`:

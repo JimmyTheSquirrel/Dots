@@ -1,0 +1,72 @@
+stashd on niri: open the popup on the focused monitor.
+
+Upstream (0.1.1) has no niri case in cursor.Locate(), so the popup is centred on
+the first screen Qt lists, whichever monitor is in use. niri has no way to tell a
+client where the pointer is, so this can't open it at the cursor; it asks for the
+focused output and centres it there. Applied by Modules/Desktop/stashd.nix.
+
+diff --git a/internal/cursor/cursor.go b/internal/cursor/cursor.go
+index 9cf69e6..f4c8570 100644
+--- a/internal/cursor/cursor.go
++++ b/internal/cursor/cursor.go
+@@ -55,6 +55,10 @@ func Locate() Point {
+ 		if p, err := hyprland(); err == nil {
+ 			return p
+ 		}
++	case os.Getenv("NIRI_SOCKET") != "":
++		if p, err := niri(); err == nil {
++			return p
++		}
+ 	case os.Getenv("SWAYSOCK") != "":
+ 		if p, err := sway(); err == nil {
+ 			return p
+@@ -115,6 +119,25 @@ func logicalSize(m hyprMonitor) (int, int) {
+ 	return w, h
+ }
+ 
++// niri can't tell a client where the pointer is, only which output is focused:
++// centre the popup there instead of on whichever screen Qt lists first.
++func niri() (Point, error) {
++	out, err := Runner("niri", "msg", "--json", "focused-output")
++	if err != nil {
++		return Point{}, err
++	}
++	var o struct {
++		Name string `json:"name"`
++	}
++	if err := json.Unmarshal(out, &o); err != nil {
++		return Point{}, err
++	}
++	if o.Name == "" {
++		return Point{}, errors.New("no focused output")
++	}
++	return Point{Monitor: o.Name, Source: Center}, nil
++}
++
+ func sway() (Point, error) {
+ 	out, err := Runner("swaymsg", "-t", "get_tree", "-r")
+ 	if err != nil {
+diff --git a/internal/cursor/cursor_test.go b/internal/cursor/cursor_test.go
+index b356b78..bd67bf1 100644
+--- a/internal/cursor/cursor_test.go
++++ b/internal/cursor/cursor_test.go
+@@ -52,6 +52,19 @@ func TestSwayFocusedWindow(t *testing.T) {
+ 	}
+ }
+ 
++func TestNiriFocusedOutput(t *testing.T) {
++	fake(t, map[string]string{"niri msg --json focused-output": `{"name":"DP-2","logical":{"x":0,"y":1080,"width":2560,"height":1080}}`})
++	t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "")
++	t.Setenv("NIRI_SOCKET", "/run/niri")
++	if p := Locate(); p.Monitor != "DP-2" || p.Source != Center {
++		t.Fatalf("%+v", p)
++	}
++	fake(t, map[string]string{"niri msg --json focused-output": `null`})
++	if p := Locate(); p.Monitor != "" || p.Source != Center {
++		t.Fatalf("no output: %+v", p)
++	}
++}
++
+ func TestX11(t *testing.T) {
+ 	fake(t, map[string]string{"xdotool getmouselocation --shell": "X=812\nY=455\nSCREEN=0\nWINDOW=1234\n"})
+ 	t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "")

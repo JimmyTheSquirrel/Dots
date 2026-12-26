@@ -114,6 +114,14 @@
       action.spawn-sh = "noctalia msg panel-toggle rock/rebuild:panel";
     }
     {
+      key = "Mod+H";
+      title = "Clipboard History";
+      category = "Applications";
+      # Stashd (Modules/Desktop/stashd.nix, Sisyphus only). A bare command like
+      # Mod+L's, so nothing lands in Apollo's closure, where it does nothing.
+      action.spawn-sh = "stashd popup";
+    }
+    {
       key = "Mod+L";
       title = "Lock Screen";
       category = "Applications";
@@ -1173,6 +1181,12 @@ in {
           }
           window-rule {
             match title="^Picture-in-Picture$"
+            open-floating true
+          }
+          // Stashd's main window (Mod+H is its popup, a layer surface no window
+          // rule touches). Phone-sized, so it floats instead of filling a column.
+          window-rule {
+            match app-id="^stashd$"
             open-floating true
           }
 

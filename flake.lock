@@ -419,6 +419,7 @@
         "skwd-wall-v2": "skwd-wall-v2",
         "sops-nix": "sops-nix",
         "spicetify-nix": "spicetify-nix",
+        "stashd": "stashd",
         "wrapper-modules": "wrapper-modules"
       }
     },
@@ -479,6 +480,26 @@
       "original": {
         "owner": "Gerg-L",
         "repo": "spicetify-nix",
+        "type": "github"
+      }
+    },
+    "stashd": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs-unstable"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798029350,
+        "narHash": "sha256-4BSLCaEV9Tlkr6EMxV3IBhGjQjIy53r9sXUlZKY8U+s=",
+        "owner": "d7omdev",
+        "repo": "stashd",
+        "rev": "139080622b3f0610bd4715f893432bf8f563ac67",
+        "type": "github"
+      },
+      "original": {
+        "owner": "d7omdev",
+        "repo": "stashd",
         "type": "github"
       }
     },
