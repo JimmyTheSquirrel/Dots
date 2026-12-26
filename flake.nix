@@ -35,15 +35,6 @@
     # a coin toss. Same reasoning as skwd-wall-v2 below and millennium further down.
     luciole.url = "github:noctalia-dev/luciole";
 
-    # --- Stashd (clipboard history popup, Mod+H — Sisyphus) ---
-    # Not in nixpkgs: a from-source Go + Qt build. Its own nixpkgs is just
-    # nixos-unstable, so it follows ours. Consumed by Modules/Desktop/stashd.nix,
-    # which also patches it for niri.
-    stashd = {
-      url = "github:d7omdev/stashd";
-      inputs.nixpkgs.follows = "nixpkgs-unstable";
-    };
-
     # --- SKWD Wallpaper Selector (v2 — Rust; Sisyphus, Elektra) ---
     # Upstream's official NixOS support. Ships prebuilt release binaries plus
     # nixosModules.default; consumed by Modules/Desktop/skwd.nix.

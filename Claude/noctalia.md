@@ -444,6 +444,24 @@ The skwd daemon runs reload commands with a trimmed PATH covering `/etc/profiles
 
 **On v2 that PATH is ours, not upstream's.** NixOS renders `systemd.user.services.<n>.path` as `Environment=PATH=…`, which **replaces** the inherited PATH — upstream's module lists only its own renderer packages, which would drop the user profile entirely and make every reload exit 127. `Modules/Desktop/skwd.nix` re-adds both dirs. See `Claude/skwd-wall.md`.
 
+## Clipboard history (Mod+H)
+
+noctalia's own (2026-12-26), `noctalia msg panel-toggle clipboard`: not a plugin, and on by
+default, so there is nothing to configure. Type to filter, arrows and Enter paste, the pin
+keeps an entry. 100 unpinned entries, encrypted at rest. Settings are the `clipboard_*` keys
+under `[shell]`.
+
+- Text is pasted with **Ctrl+Shift+V** (`clipboard_auto_paste = "auto"`), pictures with
+  Ctrl+V: right for kitty. An app that doesn't paste on Ctrl+Shift+V still has the entry on
+  the clipboard, so Ctrl+V finishes it.
+- Copies with the password-manager hint are skipped, but a browser extension can't set that
+  hint: a password copied from Bitwarden in Helium is recorded like any other text.
+
+**Stashd was built and tested first, then dropped** (rock: likes its look, but *"let's not
+put bloat on"*): a second recorder beside this one, a from-source Go + Qt build, an
+unencrypted history, and a patch to open on the right monitor under niri. All of it is in
+git at `67340b1` (`Modules/Desktop/stashd.nix`) if it is ever wanted.
+
 ## Desktop Clock Plugin — removed
 
 **The plugin's files were deleted** (`Resources/Noctalia-Plugins/desktop-clock/` is gone); what follows describes what it was. The Anurati font it used is still packaged (below) and installed via `home.packages`.

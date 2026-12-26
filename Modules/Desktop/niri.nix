@@ -117,9 +117,8 @@
       key = "Mod+H";
       title = "Clipboard History";
       category = "Applications";
-      # Stashd (Modules/Desktop/stashd.nix, Sisyphus only). A bare command like
-      # Mod+L's, so nothing lands in Apollo's closure, where it does nothing.
-      action.spawn-sh = "stashd popup";
+      # noctalia's own, built in and on by default (Claude/noctalia.md).
+      action.spawn-sh = "noctalia msg panel-toggle clipboard";
     }
     {
       key = "Mod+L";
@@ -1181,12 +1180,6 @@ in {
           }
           window-rule {
             match title="^Picture-in-Picture$"
-            open-floating true
-          }
-          // Stashd's main window (Mod+H is its popup, a layer surface no window
-          // rule touches). Phone-sized, so it floats instead of filling a column.
-          window-rule {
-            match app-id="^stashd$"
             open-floating true
           }
 
