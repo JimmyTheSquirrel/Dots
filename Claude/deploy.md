@@ -989,8 +989,9 @@ The three parts:
   constellation. Plain when all is quiet; amber with words when something wants doing
   (*Rebuild Asgard*, *2 to rebuild*, *Reboot Sisyphus*, *Sisyphus built*, *Password*);
   the light going through it while a machine builds (*Sisyphus 44%*); red for
-  *Sisyphus failed*; green for five minutes after a job went well. A click opens the
-  window, a right click looks at everything again.
+  *Sisyphus failed*; green for five minutes after a job went well. A build you stop
+  yourself hasn't failed (`M.stopped`): no red, and the bar goes back to what else is
+  waiting. A click opens the window, a right click looks at everything again.
 - **panel** (`panel.luau`) — the window.
 - **service** (`service.luau`) — follows the running job's log (`tail -F --pid`)
   even with the window shut, keeps the status fresh, asks (`needs <Host>`) about
@@ -1009,6 +1010,11 @@ column (a package name longer than its slot) or a row wider than the window.
 It does nothing itself: every action is `system-rebuild-tui --json --detach VERB …`
 (JSON mode, above). Kept builds, the history and `deployed/<Host>.json` are
 shared with the terminal, so a build made in one is reviewed in the other.
+
+⚠ **A kept build's changes are read once** (`reviewTried` in `panel.luau`). Whatever uses
+the build lets go of them with `drop()`, which forgets that they were read as well. Without
+that, a switch that failed left *The changes couldn't be read* on the page when you closed
+it, and nobody had tried (2026-12-26).
 
 **To open it on a page:** `noctalia msg panel-open rock/rebuild:panel <page>`,
 where the page is `home`, a machine (`Asgard`, or one of its tabs: `Asgard/gc`,
@@ -1052,7 +1058,8 @@ node that leaves one out. So write `nil` freely (`fill = sel and … or nil`). A
 of node, or a prop that can come and go, needs its default in `DEFAULTS` there.
 `settle` never touches `visible`, because a glyph's `suppress()` uses it.
 
-More about a panel's UI, learned drawing the constellations (5.6.0):
+More about a panel's UI, learned drawing the constellations (5.6.0; every page was tried
+again in 5.8.0, and nothing had moved):
 
 - `ui.box`'s `softness` is for shadows only: a fill's edge is always sharp. Anything soft
   is a picture.

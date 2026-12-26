@@ -105,6 +105,11 @@ function M.phase(job): string?
   return fin.ok and "finished" or "failed"
 end
 
+-- Stopped by hand, which is not the same as going wrong: no red, and nothing in the bar.
+function M.stopped(job): boolean
+  return job ~= nil and job.fin ~= nil and job.fin.stopped == true
+end
+
 -- "switch" or "boot", for an activate job.
 function M.action(job): string
   return (job and job.args and job.args[2]) or "switch"
@@ -214,6 +219,9 @@ function M.doing(status, job, h): (string, string)
     elseif ph == "review" then
       return "Built, not switched", "warn"
     elseif ph == "buildfail" then
+      if M.stopped(job) then
+        return "Build stopped", "plain"
+      end
       return "The build failed", "bad"
     elseif ph == "actfail" then
       return "The switch failed", "bad"
@@ -294,7 +302,7 @@ function M.headline(status, job)
   local function cap(s)
     return string.upper(string.sub(s, 1, 1)) .. string.sub(s, 2)
   end
-  if ph == "buildfail" or ph == "actfail" or ph == "failed" then
+  if (ph == "buildfail" or ph == "actfail" or ph == "failed") and not M.stopped(job) then
     return "failed", jh, cap((job.fin and job.fin.title) or "That didn't work")
   end
   if ph == "done" or ph == "finished" or ph == "same" then

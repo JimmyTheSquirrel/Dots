@@ -336,7 +336,7 @@ local function finished()
   if not panelOpen and job and job.fin then
     local f = job.fin
     local next = f.next and f.next ~= "" and f.next ~= "review" and f.next ~= "done" and f.next or nil
-    if f.ok then
+    if f.ok or f.stopped then
       noctalia.notify(F.title(f.title or "Done"), next)
     else
       noctalia.notifyError(F.title(f.title or "That didn't work"), next)

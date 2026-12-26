@@ -172,6 +172,12 @@ fetch = function()
   end
 end
 
+-- A kept build's changes, dropped as something is done with it. Forgotten as read
+-- too, so if that fails and the build is still there, they're read again.
+local function drop(name)
+  reviews[name], reviewTried[name] = nil, nil
+end
+
 local function discard(name)
   reviews[name] = nil
   quick({ "discard", name }, function()
@@ -684,7 +690,8 @@ local function jobCard(j)
       stopBtn(j, { size = "sm" })
     ))
   else
-    head = U.head(plain(F.title(fin.title or (fin.ok and "Done" or "That didn't work"))), fin.ok and "circle-check" or "alert-triangle",
+    head = U.head(plain(F.title(fin.title or (fin.ok and "Done" or "That didn't work"))),
+      fin.ok and "circle-check" or fin.stopped and "player-stop" or "alert-triangle",
       U.btn("Done", nil, dismiss, { size = "sm" }))
   end
   F.extend(body, stepRows(j.steps))
@@ -873,7 +880,7 @@ local function reviewCards(h, rv, fresh: boolean)
   local out = {}
   local function act(verb)
     return function()
-      reviews[h.name] = nil
+      drop(h.name)
       if fresh then
         dismiss()
       end
@@ -920,7 +927,7 @@ local function reviewCards(h, rv, fresh: boolean)
     risky and U.btn("Switch at next boot", "power", act("boot"), { main = true }) or U.btn("Switch now", "lock", act("switch"), { main = true }),
     risky and U.btn("Switch now", "lock", act("switch"), { off = busy() }) or U.btn("Switch at next boot", "power", act("boot"), { off = busy() }),
     U.btn("Build again", "refresh", function()
-      reviews[h.name] = nil
+      drop(h.name)
       if fresh then
         dismiss()
       end
@@ -1064,7 +1071,7 @@ local function failed(h)
   if fin.next and fin.next ~= "" then
     table.insert(body, U.text(F.title(plain(fin.next)), { size = 14, color = U.DIM, lines = 3 }))
   end
-  return { pane("failed", U.head(broke(fin) or plain(F.title(fin.title or (build and "The build failed" or "The switch failed"))), "alert-triangle"), body,
+  return { pane("failed", U.head(broke(fin) or plain(F.title(fin.title or (build and "The build failed" or "The switch failed"))), fin.stopped and "player-stop" or "alert-triangle"), body,
     U.row(kids(
       build and U.btn("Build again", "hammer", function()
         dismiss()
@@ -1075,7 +1082,10 @@ local function failed(h)
         reviewTried[h.name] = nil
         go(h.name)
       end, { main = true }),
-      U.btn("Close", nil, dismiss)
+      U.btn("Close", nil, function()
+        dismiss()
+        fetch()
+      end)
     ))) }
 end
 
@@ -1515,7 +1525,7 @@ local function bigJob(h)
     table.insert(words, U.row({ openBtn(h, "Read the changes", "eye") }))
   else
     local why = ph == "buildfail" and string.match((fin.errors or {})[1] or "", "[^\n]+")
-    table.insert(words, U.text(ph == "buildfail" and broke(fin) or plain(F.title(why or fin.title or "")), { lines = 4 }))
+    table.insert(words, U.text(ph == "buildfail" and broke(fin) or plain(F.title(why or fin.stopped and fin.next or fin.title or "")), { lines = 4 }))
     table.insert(words, ui.box({ height = 4 }))
     local bad = not fin.ok
     table.insert(words, U.row({ openBtn(h, bad and "See what happened" or "See what it did", nil, t, bad),
