@@ -61,8 +61,8 @@
       # These binds are baked into the wrapped niri package at `perSystem` (see
       # the header of this file), and that single package is shared by Sisyphus
       # and Apollo. A store path here lands in BOTH closures, so pointing this
-      # at Luciole directly would make `apollo-iso` compile a C++ file manager
-      # plus its Rust librsvg rebuild into a rescue ISO that has no use for one.
+      # at Luciole directly would make `apollo-stick` compile a C++ file manager
+      # plus its Rust librsvg rebuild into a rescue stick that has no use for one.
       #
       # So each host that imports this module says what `file-manager` is:
       #   Sisyphus -> Luciole      (Modules/Desktop/luciole.nix)

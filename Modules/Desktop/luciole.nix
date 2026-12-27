@@ -39,8 +39,8 @@
 # Mod+E is baked into the wrapped niri package at `perSystem` (see the header of
 # Modules/Desktop/niri.nix — the baked store config is the ONLY keybind file the
 # compositor reads), and that one package is shared by Sisyphus AND Apollo. A
-# `lib.getExe pkgs.luciole` in there would put Luciole in the rescue ISO's
-# closure and make `apollo-iso` compile a C++ file manager and a Rust librsvg it
+# `lib.getExe pkgs.luciole` in there would put Luciole in the rescue stick's
+# closure and make `apollo-stick` compile a C++ file manager and a Rust librsvg it
 # has no use for. So niri spawns a bare `file-manager`, and each host that
 # imports niri says what that is: this module on Sisyphus, Thunar on Apollo.
 # ============================================================================

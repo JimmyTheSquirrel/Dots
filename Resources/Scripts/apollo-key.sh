@@ -10,9 +10,9 @@ if [[ -z "$dest" ]]; then
   exit 1
 fi
 
-# The key is a plain file on the stick, never baked into the ISO: an ISO's
-# Nix store is world-readable and this repo is public. The stick is the
-# secret. Rotating the (max 90-day) key is re-running this command.
+# The key is a plain file on the stick's drive part, never baked into the
+# system: a Nix store is world-readable and this repo is public. The stick is
+# the secret. Rotating the (max 90-day) key is re-running this command.
 echo -e "\033[1;33m==> This writes the tailnet installer key in cleartext to:\033[0m"
 # keys/ is where the age backup already lives, so the tailnet key goes
 # there too. The boot unit checks both keys/ts-authkey and the root.

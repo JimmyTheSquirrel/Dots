@@ -36,7 +36,7 @@ HOSTS: list[Host] = [
     Host("Sisyphus", "rock", "sisyphus", "sisyphus", "push", "rock's desktop", ""),
     Host("Elektra", "kitkat", "elektra", "system", "push", "her machine", ""),
     Host("Asgard", "rock", "asgard", "system", "push", "media server", ""),
-    Host("Apollo", "rock", "", "", "stick", "deployer USB", ""),
+    Host("Apollo", "rock", "", "", "stick", "rescue stick", ""),
 ]
 BY_NAME = {h.name: h for h in HOSTS}
 

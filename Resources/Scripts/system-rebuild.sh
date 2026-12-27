@@ -69,7 +69,7 @@ host_info() {
     Sisyphus) H_USER=rock   H_SSH=sisyphus H_PROFILE=sisyphus H_MODE=push    H_ROLE="rock's desktop" H_ICON=$'' ;;
     Elektra)  H_USER=kitkat H_SSH=elektra  H_PROFILE=system   H_MODE=push    H_ROLE="her machine"    H_ICON=$'' ;;
     Asgard)   H_USER=rock   H_SSH=asgard   H_PROFILE=system   H_MODE=push    H_ROLE="media server"   H_ICON=$'' ;;
-    Apollo)   H_USER=rock   H_SSH=-        H_PROFILE=-        H_MODE=stick   H_ROLE="deployer USB"   H_ICON=$'' ;;
+    Apollo)   H_USER=rock   H_SSH=-        H_PROFILE=-        H_MODE=stick   H_ROLE="rescue stick"   H_ICON=$'' ;;
     *) return 1 ;;
   esac
 }
@@ -1019,14 +1019,14 @@ help_utils() {
 
 help_apollo() {
   hp_new "$UI_PURPLE"
-  hp_text "Apollo is the deployer USB stick: a NixOS live system that joins the tailnet by itself when a computer boots from it, so a machine can be installed from here. On the Apollo menu, stick says whether a computer booted from it is on the tailnet, and usb whether the stick is plugged into THIS machine."
+  hp_text "Apollo is the rescue + deploy stick: NixOS installed on a USB drive, wiped at every boot, that joins the tailnet by itself when a computer boots from it — so a machine can be installed from here, and a broken one fixed on the spot (rescue, on the stick). On the Apollo menu, stick says whether a computer booted from it is on the tailnet, and usb whether the stick is plugged into THIS machine."
   has_apollo || hp_note "Only on Sisyphus — this machine doesn't have the apollo tools, so there's no Apollo menu here."
   hp_item "Deploy" "Install one of the machines onto the computer booted from the stick. Pick the machine, then:"
   hp_item "  Dry run" "print the script that will partition the disks. Read the disk name in it. Changes nothing."
   hp_item "  VM test" "try that disk layout in a throwaway VM. Changes nothing."
   hp_item "  INSTALL" "ERASES that computer's disks and installs the machine. You type its name to confirm."
   hp_item "SSH" "connect to the booted stick (waits for it to appear first)"
-  hp_item "Build ISO" "build the Apollo image and copy it onto the stick"
+  hp_item "Write stick" "write the stick (a new drive is erased first), or refresh it: the system is rewritten and its drive part kept"
   hp_item "Tailnet key" "write the Tailscale auth key onto the stick so it can join the tailnet by itself. Keys expire after 90 days: run this again then."
   hp_show "Apollo"
 }
@@ -1038,7 +1038,7 @@ help_machines() {
     host_info "$h"
     case "$H_MODE" in
       push)    mode="Pushed: rebuilt from whichever machine runs this (in place when it's this one)." ;;
-      stick)   mode="A USB stick: its image is built (Apollo › Build ISO), never switched to." ;;
+      stick)   mode="A USB stick: written from here (Apollo › Write stick), never switched to." ;;
     esac
     hp_item "$H_ICON  $h" "$H_ROLE$([[ "$h" == "$THIS_HOST" ]] && echo " — this machine"). $mode$([[ "$H_PROFILE" != system && "$H_PROFILE" != - ]] && echo " Keeps its own boot entry ($H_PROFILE) under GRUB's System Select.")"
   done
@@ -1059,7 +1059,7 @@ help_cli() {
   hp_cmd "git-sync [\"message\"]" "commit, pull --rebase, push"
   hp_cmd "nix-gc" "garbage collect now"
   if has_apollo; then
-    hp_cmd "apollo-iso · apollo-key · apollo-connect" "build the stick's image · its tailnet key · SSH to it"
+    hp_cmd "apollo-stick · apollo-key · apollo-connect" "write the stick · its tailnet key · SSH to it"
     hp_cmd "apollo-deploy [--dry-run|--vm-test] kitkat-Elektra" "install a machine onto the computer booted from the stick"
   fi
   hp_show "Command line"
@@ -1109,7 +1109,7 @@ menu_help() {
     ui_item rebuild "$I_REBUILD" Rebuild "switch · boot · build · other host" "" "$UI_AQUA"
     ui_item remote "$I_REMOTE" Remote "deploying to the other machines" "" "$UI_BLUE"
     ui_item utils "$I_UTILS" Utilities "sync · update · garbage collect · check" "" "$UI_YELLOW"
-    ui_item apollo "$I_APOLLO" Apollo "the deployer USB" "$(has_apollo || echo "not on this machine")" "$UI_PURPLE"
+    ui_item apollo "$I_APOLLO" Apollo "the rescue + deploy stick" "$(has_apollo || echo "not on this machine")" "$UI_PURPLE"
     ui_item machines "$I_HOSTS" "The machines" "who's who, and how each is deployed"
     ui_item cli "$I_TERM" "Command line" "the same jobs without the menus"
     ui_item words "$I_BOOK" Words "generation, profile, closure, inputs…"
@@ -1172,7 +1172,7 @@ menu_main() {
     if has_apollo; then
       peer Apollo
       if [[ -n "$(apollo_mount)" ]]; then usb=$(ui_c "$UI_GREEN" ✔); else usb=$(ui_dim –); fi
-      ui_item apollo "$I_APOLLO" Apollo "the deployer USB" "$(ui_dim stick) $(dot "$P_STATE")  $(ui_dim usb) $usb" "$UI_PURPLE"
+      ui_item apollo "$I_APOLLO" Apollo "the rescue + deploy stick" "$(ui_dim stick) $(dot "$P_STATE")  $(ui_dim usb) $usb" "$UI_PURPLE"
     fi
     ui_item help "$I_HELP" Help "what everything here does" "?" "$UI_GREEN"
     ui_item_quit
@@ -1364,7 +1364,7 @@ menu_apollo() {
     ui_gap
     ui_item deploy "$I_DEPLOY" Deploy "install onto the booted machine" "$(ui_c "$UI_RED" "wipes its disks")"
     ui_item ssh "$I_SSH" SSH "connect to the booted stick" "apollo-connect"
-    ui_item iso "$I_ISO" "Build ISO" "build it and copy it onto the stick" "apollo-iso"
+    ui_item stick "$I_ISO" "Write stick" "write it, or refresh it (keeps its drive part)" "apollo-stick"
     ui_item key "$I_KEY" "Tailnet key" "write the auth key onto the stick" "apollo-key"
     help_and_back
     UI_MENU_SEL=$last UI_MENU_HELP=1
@@ -1374,7 +1374,7 @@ menu_apollo() {
       help) help_show apollo ;;
       deploy) menu_apollo_deploy ;;
       ssh)    job apollo_run SSH "the booted stick" apollo-connect ;;
-      iso)    job apollo_run ISO "build + copy to the stick" apollo-iso ;;
+      stick)  job apollo_run STICK "write the stick" apollo-stick ;;
       key)    job apollo_run KEY "tailnet key → the stick" apollo-key ;;
       quit)   bye ;;
       *)      return 0 ;;

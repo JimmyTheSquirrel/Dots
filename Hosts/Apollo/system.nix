@@ -1,36 +1,92 @@
-# Apollo — the deployer / rescue ISO.
+# Apollo — the rescue + deploy stick.
 #
-# One ISO with two jobs:
-#   1. A full Niri rescue desktop (gparted, claude-code, a browser) for fixing a
-#      machine by hand.
-#   2. A headless deployment target. It joins the tailnet by itself at boot, then
-#      waits. Everything after that is initiated from Sisyphus:
+# NixOS installed straight onto a USB drive (./_stick.nix: the layout, the
+# boot loader, the RAM root). Nothing is kept from one boot to the next except
+# what is saved on purpose to the stick's drive part. Three jobs:
+#
+#   1. Rescue. Boot any PC from it — even one whose own drives are dead — and
+#      get a terminal with the dots, git + gh, Claude Code and the disk tools.
+#      `rescue` mounts a machine from this repo and fixes its boot menu, rolls
+#      it back, or rebuilds it from the dots.
+#   2. A network toolkit. Plugged into a PC on someone's network: `netcheck`
+#      surveys it (devices, Sonos, the router, speed, the cable) and saves a
+#      report to the stick; `capture` records traffic to it.
+#   3. A deployment target, as the ISO was. It joins the tailnet by itself at
+#      boot, then waits. Everything after that is initiated from Sisyphus:
 #        apollo-connect                     -> a shell on the stick
 #        apollo-deploy <attr> <target>      -> nixos-anywhere installs that host
 #
 # It never reaches out to Sisyphus and never deploys anything on its own.
 #
-# Why nixos-anywhere works against this ISO over the tailnet: nixos-anywhere looks
-# for VARIANT_ID=installer in /etc/os-release and, when it finds it, SKIPS the
-# kexec phase. Nothing re-boots mid-install, so the SSH session (and the tailnet
-# link carrying it) survives from start to finish.
+# Why nixos-anywhere works against it over the tailnet: nixos-anywhere looks
+# for VARIANT_ID=installer in /etc/os-release (src/get-facts.sh) and, when it
+# finds it, SKIPS the kexec phase. `system.nixos.variant_id` below sets it, so
+# nothing re-boots mid-install and the SSH session (and the tailnet link
+# carrying it) survives from start to finish.
 #
-# Build + copy to the Ventoy stick:  apollo-iso
-# Put the tailnet key on the stick:  apollo-key
-{ self, inputs, ... }:
+# Write or refresh the stick, from Sisyphus:  apollo-stick
+# Put the tailnet key on it:                  apollo-key
+{ self, inputs, lib, ... }:
 let
   # The tailnet node name. On the tailnet it shows up as the stick it lives on,
   # which is what you type: `ssh rock@apollo`.
   tailnetName = "apollo";
+
+  # The stick's layout. `apollo-stick` (Modules/Shell/deploy-tools.nix) reads
+  # these through flake.lib.apolloStick and partitions the drive from them;
+  # ./_stick.nix mounts the same labels. One definition, two readers.
+  stick = {
+    efi = { label = "apollo-efi"; fsLabel = "APOLLO-EFI"; size = "1G"; };
+    system = { label = "apollo-system"; fsLabel = "apollo-nix"; size = "50G"; };
+    # fsLabel "Apollo" is what Sisyphus mounts it as (/run/media/rock/Apollo)
+    # and what apollo-key looks for — the same name the Ventoy stick had.
+    data = { label = "apollo-data"; fsLabel = "Apollo"; };
+    # Where the drive part is mounted on the stick itself (and ~/Stick).
+    mount = "/stick";
+  };
+
+  # Which profile each machine boots, for `rescue`. Sisyphus builds into the
+  # named profile `sisyphus` (system-rebuild's -p, Resources/Rebuild/rebuild/
+  # hosts.py); everything else uses the default.
+  profiles = { rock-Sisyphus = "system-profiles/sisyphus"; };
+
+  # Every other machine in this repo, as `rescue` needs it: the flake attr, its
+  # user, the profile it boots, and how its disks mount — taken from each
+  # host's own fileSystems, so disko hosts (by partlabel) and Sisyphus (by
+  # UUID) are both covered and a layout change needs nothing here.
+  rescueHosts = lib.mapAttrsToList (attr: sys:
+    let fs = sys.config.fileSystems;
+    in {
+      inherit attr;
+      host = lib.last (lib.splitString "-" attr);
+      user = lib.head (lib.splitString "-" attr);
+      profile = profiles.${attr} or "system";
+      mounts = map (mp: { mountPoint = mp; inherit (fs.${mp}) device fsType options; })
+        (lib.filter (mp: fs ? ${mp}) [ "/" "/nix" "/boot" "/home" ]);
+    })
+    (lib.filterAttrs (attr: _: attr != "rock-Apollo") self.nixosConfigurations);
+
+  # The stick's own commands: plain bash in Resources/Apollo/, shellchecked at
+  # build time like deploy-tools. Plain ANSI colours and numbered prompts only
+  # — they run on a bare Linux console, which has no Nerd Font and no gum.
+  stickScript = pkgs: name: runtimeInputs: pkgs.writeShellApplication {
+    inherit name runtimeInputs;
+    text = builtins.readFile ../../Resources/Apollo/${name}.sh;
+    # SC2088: "~/Stick", "~/Dots" — the scripts print those names on purpose.
+    # SC2024: `sudo tool > file` — the file is meant to be rock's, in his
+    # folders on the stick; only the tool needs root.
+    excludeShellChecks = [ "SC2088" "SC2024" ];
+  };
 in {
+  flake.lib.apolloStick = stick;
+
   flake.nixosConfigurations.rock-Apollo = self.lib.mkHost {
     activeUser = "rock";
     hostName = "Apollo";
     stateVersion = "25.05";
 
     modules = [
-      # ISO base
-      "${inputs.nixpkgs}/nixos/modules/installer/cd-dvd/installation-cd-minimal.nix"
+      (import ./_stick.nix stick)
 
       # Your actual modules — keybinds, shell, browser, all work
       self.nixosModules.niri
@@ -47,12 +103,32 @@ in {
       self.nixosModules.polkit
       self.nixosModules.tailscale
 
-      # Apollo-specific overrides
-      ({ pkgs, lib, activeUser, ... }: {
+      ({ config, pkgs, lib, activeUser, ... }:
+      let
+        status = stickScript pkgs "apollo-status" (with pkgs; [
+          coreutils gawk gnugrep gnused jq util-linux pciutils git tailscale
+        ]);
+        rescue = stickScript pkgs "rescue" (with pkgs; [
+          coreutils findutils gawk gnugrep gnused gnutar jq util-linux git
+          smartmontools
+        ]);
+        netcheck = stickScript pkgs "netcheck" (with pkgs; [
+          coreutils gawk gnugrep gnused jq iproute2 iputils curl
+          arp-scan nmap avahi miniupnpc soco-cli ookla-speedtest mtr dig
+          ethtool iw lldpd networkmanager
+        ]);
+        capture = stickScript pkgs "capture" (with pkgs; [
+          coreutils iproute2 wireshark-cli
+        ]);
+        dots = stickScript pkgs "dots" (with pkgs; [ coreutils git gnugrep ]);
+      in {
         networking.hostName = tailnetName;
         nixpkgs.config.allowUnfree = true;
         nix.settings.experimental-features = [ "nix-command" "flakes" ];
         networking.networkmanager.enable = true;
+
+        # nixos-anywhere's "already in an installer, skip kexec" marker (header).
+        system.nixos.variant_id = "installer";
 
         # ── Keep nouveau away from the console ────────────────────────────────
         #
@@ -61,69 +137,46 @@ in {
         #   [drm] Cannot find any crtc or sizes
         # and owns fb0 with no working output. The machine boots fine and is
         # reachable over SSH the whole time — the screens just go black about ten
-        # seconds in, after Ventoy and GRUB displayed perfectly. Measured on her
-        # machine from the kernel log:
+        # seconds in, after the firmware and the boot menu displayed perfectly.
+        # Measured on her machine from the kernel log:
         #   [ 0.52] Initialized simpledrm ... fb0: simpledrmdrmfb   <- console OK
         #   [ 7.52] nouveau: vgaarb: deactivate vga console
         #   [ 9.15] nouveau: [drm] Cannot find any crtc or sizes
         #   [10.10] fbcon: nouveaudrmfb (fb0) is primary device     <- console dies
         #
-        # A deployer ISO needs no GPU acceleration, so the simplest correct answer
-        # is to leave the EFI framebuffer (simpledrm) in charge. That path works on
-        # essentially any UEFI machine, AMD or NVIDIA, which is what a universal
-        # installer stick wants anyway.
+        # A rescue stick needs no GPU acceleration on NVIDIA, so the simplest
+        # correct answer is to leave the EFI framebuffer (simpledrm) in charge.
+        # AMD and Intel keep their own drivers (Sisyphus's RX 9060 XT included).
+        # Anything else that fails to light up: the "nomodeset" boot entry.
         #
         # Her INSTALLED system is unaffected: it uses the proprietary driver, and
         # the nixpkgs nvidia module blacklists nouveau itself.
         boot.blacklistedKernelModules = [ "nouveau" ];
         boot.kernelParams = [ "nouveau.modeset=0" ];
 
-        # Mount the Ventoy stick's exFAT partition (to read the tailnet key) and
-        # whatever else is plugged in. profiles/base.nix already covers ext*,
-        # ntfs, vfat and friends; exfat is the one it leaves out.
-        boot.supportedFilesystems.exfat = true;
-
-        # The installer profile brings ZFS support, whose forceImportRoot default
-        # (true) warns as a data-loss risk and flips to false in 26.11. The stick
-        # never has a ZFS root, so take the new default now.
-        boot.zfs.forceImportRoot = false;
-
         # ── Console: text, not a desktop ──────────────────────────────────────
         #
-        # This used to greetd-autologin straight into niri. Don't: on unknown
-        # hardware a graphical session is the single most likely thing to fail, and
-        # when it does you get a BLACK SCREEN with no way to tell whether the machine
-        # is alive, still booting, or wedged — which is exactly what happened the
-        # first time this ISO was booted on a real target.
+        # Don't autologin into niri: on unknown hardware a graphical session is
+        # the single most likely thing to fail, and when it does you get a BLACK
+        # SCREEN with no way to tell whether the machine is alive, still booting,
+        # or wedged — which is exactly what happened the first time the ISO was
+        # booted on a real target. A text console always paints, works on every
+        # GPU, and can say something useful. `desktop` starts niri by hand.
         #
-        # A text console always paints, works on every GPU, and can say something
-        # useful. `desktop` starts niri by hand when the rescue GUI is actually wanted.
-        # Turning OFF the display-manager framework entirely is the load-bearing
-        # part. services.xserver.enable = true switches on services.displayManager
-        # — and that framework CLAIMS tty1 for a display manager:
-        # getty.target.wants/ is never populated, so getty@tty1 never starts.
-        # Force sddm and greetd off but leave this on and you get the worst of
-        # both: display-manager.service fails (nothing to launch) AND no console
-        # login appears. Result is a totally black screen on a machine that is
-        # otherwise booted, networked and SSH-able. Diagnosed on her RTX 3070.
-        #
-        # Today nothing on the ISO turns the X server on: it moved out of
-        # Modules/Desktop/niri.nix into Modules/Desktop/desktop.nix (with SDDM in
-        # Modules/Boot/sddm.nix), and Apollo imports neither. The mkForces stay
-        # as a guard, because the failure mode is a black screen with no clue
-        # as to why.
+        # Nothing here turns the X server or a display manager on (Apollo
+        # imports neither desktop.nix nor sddm.nix). The mkForces stay as a
+        # guard: services.displayManager CLAIMS tty1 when it is on, so the
+        # failure mode is no console login at all and a black screen with no
+        # clue as to why. Diagnosed on her RTX 3070, on the ISO.
         services.xserver.enable = lib.mkForce false;
         services.displayManager.enable = lib.mkForce false;
         services.displayManager.sddm.enable = lib.mkForce false;
         services.greetd.enable = lib.mkForce false;
         services.getty.autologinUser = lib.mkForce activeUser;
 
-        # Belt and braces: wire the tty1 getty explicitly. `services.getty` only
-        # adds `autovt@tty1` to getty.target.wants when displayManager is off, and
-        # on this ISO that want did not materialise — getty.target came out as a bare
-        # symlink to systemd's upstream unit with nothing wanting a getty, so the
-        # console stayed dead even after the display manager was disabled. Verified
-        # by checking for the symlink in the built system, not by assuming.
+        # Belt and braces from the ISO, where the autovt@tty1 want did not
+        # materialise and the console stayed dead even with the display manager
+        # off: wire the tty1 getty explicitly.
         systemd.services."getty@tty1" = {
           enable = true;
           wantedBy = [ "getty.target" ];
@@ -136,22 +189,27 @@ in {
         #
         # This user deliberately has NO password. `users.users.*.password` and
         # `.initialPassword` are written verbatim into /nix/store/*-users-groups.json,
-        # which is mode 0444 — on an ISO that means the password is greppable out of
-        # the squashfs without even booting it. Combined with sshd (on by default via
-        # profiles/installation-device.nix), passwordless sudo below, and this node
-        # being on the tailnet, a baked password would hand root to every tailnet
-        # node. Console access doesn't need one: getty autologins this user on tty1
-        # (services.getty.autologinUser above).
-        services.openssh.settings = {
-          PasswordAuthentication = false;
-          KbdInteractiveAuthentication = false;
-          PermitRootLogin = "prohibit-password";
+        # which is mode 0444 — on a stick that means the password is readable off
+        # the drive without even booting it. Combined with sshd, passwordless sudo
+        # below, and this node being on the tailnet, a baked password would hand
+        # root to every tailnet node. Console access doesn't need one: getty
+        # autologins this user on tty1 (services.getty.autologinUser above).
+        services.openssh = {
+          enable = true;
+          settings = {
+            PasswordAuthentication = false;
+            KbdInteractiveAuthentication = false;
+            PermitRootLogin = "prohibit-password";
+          };
         };
 
-        # User
         users.users.${activeUser} = {
           isNormalUser = true;
-          extraGroups = [ "networkmanager" "wheel" "video" "render" "input" ];
+          # Pinned: the drive part is exFAT, mounted with uid=1000
+          # (./_stick.nix), and a machine being rescued has its own rock at
+          # 1000 too.
+          uid = 1000;
+          extraGroups = [ "networkmanager" "wheel" "video" "render" "input" "wireshark" ];
           openssh.authorizedKeys.keys = [ self.lib.sshKeys.jimmy ];
           shell = pkgs.zsh;
         };
@@ -159,40 +217,81 @@ in {
         # Same as Modules/Core/base.nix: Home Manager's zsh already runs compinit.
         programs.zsh.enableGlobalCompInit = false;
         programs.dconf.enable = true;
+        security.sudo.wheelNeedsPassword = false;
+
+        # ~/Stick → the drive part. tmpfiles runs after activation has made the
+        # (fresh, RAM) home directory, every boot.
+        systemd.tmpfiles.rules = [
+          "L+ /home/${activeUser}/Stick - - - - ${stick.mount}"
+        ];
 
         # Helium (Chromium) on native Wayland under the rescue niri session.
-        # Desktop hosts get this from Modules/Desktop/desktop.nix, which the ISO
-        # does not import; niri.nix used to set it for everyone.
+        # Desktop hosts get this from Modules/Desktop/desktop.nix, which the
+        # stick does not import.
         environment.sessionVariables.NIXOS_OZONE_WL = "1";
-        security.sudo.wheelNeedsPassword = false;
 
         # nixos-anywhere --build-on local builds the target's closure on Sisyphus
         # and `nix copy`s it here, which the receiving user must be trusted to
-        # accept. installation-device.nix trusts only `nixos`, so without this the
-        # push fails on the copy with "cannot add path ... untrusted user".
+        # accept. Without this the push fails on the copy with "cannot add path
+        # ... untrusted user".
         nix.settings.trusted-users = [ activeUser ];
+
+        # ── The network toolkit's services ────────────────────────────────────
+        #
+        # No firewall. This stick is for looking at networks, and the NixOS
+        # firewall drops exactly the packets that needs: the UNICAST replies to
+        # a multicast search (SSDP — how Sonos, TVs and routers answer "who's
+        # there?" — comes back from the device's address, which conntrack never
+        # saw a request go to), soco's event listener, an `iperf3 -s`. What it
+        # would be guarding: sshd, keys only. Same trust as every node on the
+        # tailnet that can already reach it.
+        networking.firewall.enable = false;
+
+        # mDNS: `avahi-browse -a`, and `ping living-room.local` resolving.
+        services.avahi = {
+          enable = true;
+          nssmdns4 = true;
+        };
+
+        # Which switch port the cable is in, on a network with a managed switch
+        # (`lldpcli show neighbors`).
+        services.lldpd.enable = true;
+
+        # dumpcap with its capabilities, for the wireshark group: `capture` and
+        # termshark run without sudo.
+        programs.wireshark = {
+          enable = true;
+          package = pkgs.wireshark-cli;
+        };
+
+        # `git push` after one `gh auth login` (each boot — nothing is kept).
+        programs.git = {
+          enable = true;
+          config.credential."https://github.com".helper = "!${lib.getExe pkgs.gh} auth git-credential";
+        };
 
         # ── Join the tailnet with a key carried on the stick ───────────────────
         #
-        # The key is NOT in the ISO. An ISO's store is world-readable and this repo
-        # is public, so the key lives as a plain file (`ts-authkey`) next to the ISO
-        # on the Ventoy stick and is read at boot. The stick is the secret, not the
-        # image — which also means rotating the 90-day key is editing one file
-        # rather than rebuilding and re-copying a 2 GB ISO.
+        # The key is NOT in the system. The Nix store is world-readable and this
+        # repo is public, so the key lives as a plain file (`keys/ts-authkey`) on
+        # the stick's drive part and is read at boot. The stick is the secret,
+        # not the image — which also means rotating the 90-day key is editing one
+        # file (`apollo-key`) rather than rewriting the stick.
         #
-        # Modelled on marsbar-tailscale-up (Modules/Server/marsbar.nix) — the only other
-        # non-interactive tailnet join in this repo.
+        # Modelled on marsbar-tailscale-up (Modules/Server/marsbar.nix) — the only
+        # other non-interactive tailnet join in this repo. The root is RAM, so the
+        # node is new every boot: what the ephemeral key expects.
         systemd.services.apollo-tailscale-up = {
           description = "Join the tailnet using the auth key on the Apollo stick";
           wantedBy = [ "multi-user.target" ];
           wants = [ "network-online.target" ];
-          after = [ "tailscaled.service" "network-online.target" ];
+          after = [ "tailscaled.service" "network-online.target" "stick.mount" ];
           requires = [ "tailscaled.service" ];
           serviceConfig = {
             Type = "oneshot";
             RemainAfterExit = true;
           };
-          path = with pkgs; [ tailscale jq util-linux coreutils gnugrep gawk ];
+          path = with pkgs; [ tailscale jq coreutils gnugrep ];
           script = ''
             set -u
 
@@ -208,50 +307,34 @@ in {
               exit 0
             fi
 
-            # Apollo is tried first by label; anything else mountable is tried
-            # after, so a freshly-made stick with another label still works.
             keyfile=/run/apollo-authkey
-            mnt=/run/apollo-stick
-            mkdir -p "$mnt"
-
-            candidates=""
-            [ -e /dev/disk/by-label/Apollo ] && candidates="/dev/disk/by-label/Apollo"
-            candidates="$candidates $(lsblk -lnpo NAME,FSTYPE | awk '$2 == "exfat" || $2 == "vfat" || $2 == "ntfs" || $2 ~ /^ext[234]$/ { print $1 }')"
-
             found=""
-            # Look in the stick root and in keys/ (where the age backup already
-            # lives, so it is the natural home for a key file).
-            for dev in $candidates; do
-              mountpoint -q "$mnt" && umount "$mnt"
-              mount -o ro "$dev" "$mnt" 2>/dev/null || continue
-              for cand in "$mnt/ts-authkey" "$mnt/keys/ts-authkey"; do
-                [ -f "$cand" ] || continue
-                # Skip comment lines before matching, and require a real body after
-                # "tskey-". Both matter: the placeholder template shipped on the stick
-                # EXPLAINS the format, so it contains the literal string "tskey-" in
-                # its own comments — a bare `grep -m1 tskey-` matches that comment and
-                # yields a 6-character "key" that fails at `tailscale up` with a
-                # useless error. Found exactly that way; do not simplify this.
-                grep -v '^[[:space:]]*#' "$cand" \
-                  | grep -m1 -oE 'tskey-[A-Za-z0-9._-]{8,}' > "$keyfile" || true
-                if [ -s "$keyfile" ]; then
-                  chmod 600 "$keyfile"
-                  found="$dev ($cand)"
-                  break
-                fi
-              done
-              umount "$mnt" 2>/dev/null || true
-              [ -n "$found" ] && break
+            for cand in ${stick.mount}/keys/ts-authkey ${stick.mount}/ts-authkey; do
+              [ -f "$cand" ] || continue
+              # Skip comment lines before matching, and require a real body after
+              # "tskey-". Both matter: the placeholder template shipped on the
+              # stick EXPLAINS the format, so it contains the literal string
+              # "tskey-" in its own comments — a bare `grep -m1 tskey-` matches
+              # that comment and yields a 6-character "key" that fails at
+              # `tailscale up` with a useless error. Found exactly that way; do
+              # not simplify this.
+              grep -v '^[[:space:]]*#' "$cand" \
+                | grep -m1 -oE 'tskey-[A-Za-z0-9._-]{8,}' > "$keyfile" || true
+              if [ -s "$keyfile" ]; then
+                chmod 600 "$keyfile"
+                found="$cand"
+                break
+              fi
             done
 
-            if [ -z "$found" ] || [ ! -s "$keyfile" ]; then
-              echo "no ts-authkey found on any removable device."
-              echo "expected at <stick>/ts-authkey or <stick>/keys/ts-authkey, containing a"
-              echo "line starting tskey-. Fill in keys/ts-authkey on the stick, write one with"
-              echo "'apollo-key' from Sisyphus, or just run 'sudo tailscale up' here."
+            if [ -z "$found" ]; then
+              echo "no ts-authkey on the stick."
+              echo "expected at ${stick.mount}/keys/ts-authkey, containing a line starting"
+              echo "tskey-. Write one with 'apollo-key' from Sisyphus, or just run"
+              echo "'sudo tailscale up' here."
               exit 0
             fi
-            echo "found ts-authkey on $found"
+            echo "found ts-authkey at $found"
 
             # NO --ssh. Tailscale SSH takes over port 22 ON THE TAILSCALE IP, so
             # enabling it means tailscaled — not OpenSSH — answers `ssh rock@apollo`.
@@ -266,92 +349,94 @@ in {
           '';
         };
 
-
-        # ── The status page ───────────────────────────────────────────────────
+        # ── ~/Dots ─────────────────────────────────────────────────────────────
         #
-        # Printed on every login (console and ssh). Answers, without typing anything:
-        # is it on the tailnet, what do I type from Sisyphus, and what hardware is
-        # this — the last being exactly what Hosts/Elektra/system.nix needs for
-        # installDisk and the NVIDIA `open` setting.
-        environment.systemPackages = with pkgs; [
+        # The repo as it was when the stick was written, baked in, so there is a
+        # copy with no network at all. At boot it is laid down as ~/Dots (a git
+        # repo on a `snapshot` branch); once the network is up, and if nothing in
+        # it has been touched, it becomes a real clone of GitHub's main. `dots`
+        # says which, and does the swap by hand. Resources/Apollo/dots.sh.
+        environment.etc."apollo/dots".source = self.outPath;
+        environment.etc."apollo/dots.json".text = builtins.toJSON {
+          rev = self.rev or self.dirtyRev or "unknown";
+          date = self.lastModifiedDate or "";
+        };
+
+        systemd.services.apollo-dots = {
+          description = "Lay the stick's copy of the dots down as ~/Dots";
+          wantedBy = [ "multi-user.target" ];
+          after = [ "home-manager-${activeUser}.service" ];
+          serviceConfig = {
+            Type = "oneshot";
+            User = activeUser;
+            ExecStart = "${lib.getExe dots} snapshot";
+          };
+        };
+        systemd.services.apollo-dots-sync = {
+          description = "Swap the untouched ~/Dots snapshot for a clone of GitHub's main";
+          wantedBy = [ "multi-user.target" ];
+          wants = [ "network-online.target" ];
+          after = [ "apollo-dots.service" "network-online.target" ];
+          serviceConfig = {
+            Type = "oneshot";
+            User = activeUser;
+            ExecStart = "${lib.getExe dots} boot-sync";
+            TimeoutStartSec = "3min";
+          };
+        };
+
+        # The machines `rescue` knows (see rescueHosts above).
+        environment.etc."apollo/hosts.json".text = builtins.toJSON rescueHosts;
+
+        environment.systemPackages = [ status rescue netcheck capture dots ] ++ (with pkgs; [
           # Mod+E. The niri binds are baked into one wrapped package shared with
           # Sisyphus, so they spawn a bare `file-manager` and each host says what
           # that is (see Modules/Desktop/niri.nix). Sisyphus points it at Luciole;
-          # the ISO keeps Thunar, which is also what it has always had — Apollo
-          # never imported Modules/Desktop/thunar.nix, and only ever got the
-          # binary because the old keybind referenced its store path directly.
-          # Thunar stays here because Luciole is a from-source C++/Rust build
-          # that would add a long compile and real weight to a rescue image.
-          (pkgs.writeShellScriptBin "file-manager" ''
-            exec ${lib.getExe pkgs.thunar} "$@"
+          # the stick keeps Thunar, which is what it has always had. Luciole is a
+          # from-source C++/Rust build that would add a long compile and real
+          # weight to a rescue image.
+          (writeShellScriptBin "file-manager" ''
+            exec ${lib.getExe thunar} "$@"
           '')
 
-          (pkgs.writeShellScriptBin "apollo-status" ''
-            #!/usr/bin/env bash
-            ts=${pkgs.tailscale}/bin/tailscale
-            c() { printf '\033[%sm%s\033[0m' "$1" "$2"; }
-
-            echo
-            c "1;36" "  ╭───────────────────────────────────────────────────────────╮"; echo
-            c "1;36" "  │  APOLLO — NixOS deployer                                  │"; echo
-            c "1;36" "  ╰───────────────────────────────────────────────────────────╯"; echo
-            echo
-
-            state=$($ts status --json 2>/dev/null | ${pkgs.jq}/bin/jq -r '.BackendState' 2>/dev/null || echo Unknown)
-            ip=$($ts ip -4 2>/dev/null | head -1)
-            if [ "$state" = "Running" ] && [ -n "$ip" ]; then
-              printf "   tailnet   "; c "1;32" "connected"; printf "  %s  (as '%s')\n" "$ip" "$(hostname)"
-              printf "   from Sisyphus: "; c "1;33" "ssh rock@$(hostname)"; echo
-              printf "                  "; c "1;33" "apollo-connect"; echo
-            else
-              printf "   tailnet   "; c "1;31" "NOT CONNECTED"; printf "  (state: %s)\n" "$state"
-              echo "   why:      journalctl -u apollo-tailscale-up --no-pager | tail -20"
-              echo "   fix:      put a key in <stick>/keys/ts-authkey, or run: sudo tailscale up"
-            fi
-            echo
-
-            echo "   disks     (the name below is what Hosts/<Host>/system.nix installDisk needs)"
-            ${pkgs.util-linux}/bin/lsblk -dno NAME,SIZE,MODEL 2>/dev/null | sed 's/^/     /'
-            echo
-
-            gpu=$(${pkgs.pciutils}/bin/lspci 2>/dev/null | grep -iE 'vga|3d controller' | sed 's/^[^ ]* //' | head -2)
-            [ -n "$gpu" ] && { echo "   gpu"; printf '%s\n' "$gpu" | sed 's/^/     /'; echo; }
-
-            printf "   ram       %s\n" "$(awk '/MemTotal/ {printf "%.1f GB", $2/1048576}' /proc/meminfo)"
-            echo
-            echo "   here      apollo-status   reprint this"
-            echo "             desktop         start the niri rescue desktop"
-            echo "             lsblk / gparted / parted"
-            echo
-          '')
-
-          # Niri is still installed; it just isn't started automatically. Launch it
-          # deliberately when the graphical rescue tools are wanted.
-          (pkgs.writeShellScriptBin "desktop" ''
-            #!/usr/bin/env bash
+          # Niri is installed; it just isn't started automatically. Launch it
+          # deliberately when the graphical tools are wanted.
+          (writeShellScriptBin "desktop" ''
             echo "starting niri — if the screen goes black, switch back with Ctrl-Alt-F1"
             exec niri-session
           '')
-          # ── rescue toolkit + everything needed to install a host from here ──
-          # rescue
+
+          # ── rescue ──
           vim
+          tmux
           home-manager
           gparted
           parted
-          ntfs3g
-          exfatprogs
           nix-output-monitor
           claude-code
-          wl-clipboard
-          grim
-          slurp
-          # deploy
+          gh
           git
           jq
           rsync
-          tmux
+          wl-clipboard
+          grim
+          slurp
+          smartmontools
+          nvme-cli
+          hdparm
+          ddrescue
+          testdisk          # testdisk + photorec: lost partitions, deleted files
+          efibootmgr
           pciutils
           usbutils
+          lshw
+          dmidecode
+          lsof
+          pv
+          file
+          unzip
+          p7zip
+          # ── deploy (nixos-anywhere onto the PC it's plugged into) ──
           nixos-anywhere
           nixos-facter
           ssh-to-age
@@ -359,32 +444,39 @@ in {
           age
           mkpasswd
           inputs.disko.packages.${pkgs.stdenv.hostPlatform.system}.disko
-        ];
+          # ── network ──
+          nmap              # also ncat, and the broadcast-* discovery scripts
+          arp-scan
+          netdiscover
+          avahi
+          gupnp-tools
+          miniupnpc         # upnpc -l: the router's UPnP port forwards
+          soco-cli          # Sonos: sonos-discover, sonos <room> info
+          tcpdump
+          wireshark-cli     # tshark (dumpcap comes with programs.wireshark)
+          termshark         # Wireshark in the terminal
+          iperf3
+          mtr
+          trippy
+          ookla-speedtest
+          dig
+          whois
+          traceroute
+          curl
+          wget
+          bandwhich
+          nethogs
+          ethtool
+          iw
+        ]);
 
-        # Fonts
         fonts = {
           fontconfig.enable = true;
           packages = with pkgs; [
             nerd-fonts.fantasque-sans-mono
           ];
         };
-
-        # ISO config
-        # The produced filename comes from image.baseName, NOT from isoImage.isoName.
-        # isoImage.isoName was renamed to image.fileName in 25.05, and iso-image.nix
-        # passes `"${config.image.baseName}.iso"` to make-iso9660-image regardless of
-        # it — so the old `isoImage.isoName = "nixos-rescue-rock.iso"` here never did
-        # anything and the ISO came out as nixos-minimal-<label>-x86_64-linux.iso.
-        # baseName is set unconditionally upstream, hence mkForce.
-        image.baseName = lib.mkForce "apollo-deployer";
-        isoImage.volumeID = "APOLLO";
-        isoImage.squashfsCompression = "zstd -Xcompression-level 6";
       })
     ];
-  };
-
-  # `nix build .#apollo-iso` — wrapped by the `apollo-iso` helper in Modules/Shell/navi.nix.
-  perSystem = { ... }: {
-    packages.apollo-iso = self.nixosConfigurations.rock-Apollo.config.system.build.isoImage;
   };
 }

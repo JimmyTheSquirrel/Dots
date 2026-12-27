@@ -26,12 +26,12 @@ if [ -z "$node" ]; then
   echo ""
   echo "❌ no online apollo* node after 2 minutes."
   echo "   On the stick: check 'systemctl status apollo-tailscale-up', and that"
-  echo "   keys/ts-authkey is present on the Ventoy partition ('apollo-key' writes it)."
+  echo "   keys/ts-authkey is present on the stick's drive part ('apollo-key' writes it)."
   exit 1
 fi
 echo ":: using node '$node'"
 
-# The ISO is read-only, so it generates a FRESH ssh host key on every boot.
+# The stick's root is RAM, so it generates a FRESH ssh host key on every boot.
 # Without these options every single use of the stick trips
 # "REMOTE HOST IDENTIFICATION HAS CHANGED". A new identity each boot is the
 # expected behaviour here, and the tailnet is already authenticating the node.

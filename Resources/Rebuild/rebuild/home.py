@@ -796,21 +796,21 @@ class HomeScreen(Screen):
                                  f"not booted · {p.seen_text()}", DIM)),
                   Text(f"stick mounted at {mnt}" if mnt else "stick not plugged in", FAINT), w),
                Text(""),
-               Text("The deployer stick. Boot it on the machine you're installing;", DIM),
-               Text("it joins the tailnet by itself and turns up here as online.", DIM),
+               Text("The rescue + deploy stick. Boot any PC from it; it joins the", DIM),
+               Text("tailnet by itself and turns up here as online.", DIM),
                Text("")]
         if not getattr(self.app, "has_apollo", False):
             out.append(Text("The apollo tools live on Sisyphus.", FAINT))
-            return out, [], "deployer USB"
+            return out, [], "rescue stick"
         for k, name, d in (("d", "Deploy a machine", "install Asgard or Elektra from the stick"),
                            ("s", "SSH into the stick", "apollo-connect"),
-                           ("i", "Build the ISO", "and write it to the stick"),
+                           ("w", "Write the stick", "or refresh it — its drive part is kept"),
                            ("k", "Tailnet key", "a fresh auth key on the stick")):
             out.append(cut(Text.assemble((f" {k} ", f"bold {YELLOW} on {LINE}"), ("  ", ""), (f"{name:<21}", f"bold {FG}"),
                                          (d, DIM)), w))
             out.append(Text(""))
         out.append(Text("Installing wipes its disks, so it asks you to type the machine's name.", FAINT))
-        return out, [], "deployer USB"
+        return out, [], "rescue stick"
 
     def pane_control(self, w: int):
         out: list = []
@@ -1290,8 +1290,8 @@ class HomeScreen(Screen):
             return
         if key == "d":
             self.app.do_action("go:apollo-deploy")
-        elif key in ("s", "i", "k"):
-            self.app.do_action({"s": "out:apollo-connect", "i": "out:apollo-iso", "k": "out:apollo-key"}[key])
+        elif key in ("s", "w", "k"):
+            self.app.do_action({"s": "out:apollo-connect", "w": "out:apollo-stick", "k": "out:apollo-key"}[key])
 
     def control_key(self, key: str) -> None:
         rain = self.ctl.get("rain")

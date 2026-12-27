@@ -23,7 +23,9 @@
 # The bodies live in Resources/Scripts/*.sh as plain bash: no `''${` escaping,
 # editor syntax highlighting, and `shellcheck Resources/Scripts/foo.sh` works
 # directly. import-tree never sees them (not .nix); builtins.readFile embeds the
-# text in each script's derivation. They interpolate nothing from Nix.
+# text in each script's derivation. They interpolate nothing from Nix — except
+# apollo-stick, which gets the stick's layout as APOLLO_* variables put in
+# front of its text (from flake.lib.apolloStick, Hosts/Apollo/system.nix).
 #
 # Resources/Scripts/lib/ui.sh is the shared look (palette, header, boxes, gum
 # prompts, spinners). It is PREPENDED to a script's text (`ui = true` below)
@@ -38,11 +40,12 @@
 # command line (`system-rebuild rock Asgard --boot`), `system-rebuild help`,
 # and the old inline menus as `system-rebuild --classic`.
 #
-# ── Apollo: the deployer USB ───────────────────────────────────────────────────
-# Hosts/Apollo/system.nix builds the ISO. These four commands are the whole
-# workflow from this side; nothing is ever initiated by the stick itself.
+# ── Apollo: the rescue + deploy stick ──────────────────────────────────────────
+# Hosts/Apollo/system.nix is NixOS installed onto a USB drive. These four
+# commands are the whole workflow from this side; nothing is ever initiated by
+# the stick itself.
 #
-#   apollo-iso      build the ISO and copy it onto the Ventoy stick
+#   apollo-stick    write the stick, or refresh it (keeps its drive part)
 #   apollo-key      put the tailnet auth key on the stick (from sops)
 #   apollo-connect  wait for the booted stick to appear, then SSH in
 #   apollo-deploy   install a host onto the booted machine (WIPES ITS DISK)
@@ -50,7 +53,7 @@
 # plus apollo-resolve, the "which tailnet node is the live stick" lookup that
 # apollo-connect and apollo-deploy share. It is only their runtime input, not a
 # command on PATH.
-{ ... }: {
+{ self, ... }: {
   flake.nixosModules.deploy-tools = { config, lib, pkgs, activeUser, ... }:
   let
     admin = config.my.deploy-tools.admin;
@@ -80,7 +83,29 @@
 
     git-sync = uiScript "git-sync" [ pkgs.git ];
     nix-gc = uiScript "nix-gc" [ ];
-    apollo-iso = script "apollo-iso" [ pkgs.coreutils pkgs.util-linux ];
+    # The stick's layout, as the variables apollo-stick.sh expects.
+    apolloStickVars = let
+      s = self.lib.apolloStick;
+      v = name: value: "${name}=${lib.escapeShellArg value}\n";
+    in lib.concatStrings [
+      (v "APOLLO_EFI_LABEL" s.efi.label)
+      (v "APOLLO_EFI_FSLABEL" s.efi.fsLabel)
+      (v "APOLLO_EFI_SIZE" s.efi.size)
+      (v "APOLLO_SYSTEM_LABEL" s.system.label)
+      (v "APOLLO_SYSTEM_FSLABEL" s.system.fsLabel)
+      (v "APOLLO_SYSTEM_SIZE" s.system.size)
+      (v "APOLLO_DATA_LABEL" s.data.label)
+      (v "APOLLO_DATA_FSLABEL" s.data.fsLabel)
+    ];
+    apollo-stick = pkgs.writeShellApplication {
+      name = "apollo-stick";
+      runtimeInputs = with pkgs; [
+        coreutils util-linux findutils gnugrep gawk jq
+        gptfdisk parted dosfstools e2fsprogs exfatprogs
+        nixos-install-tools   # nixos-install, nixos-enter
+      ];
+      text = apolloStickVars + builtins.readFile ../../Resources/Scripts/apollo-stick.sh;
+    };
     apollo-key = script "apollo-key" [ pkgs.coreutils pkgs.util-linux pkgs.sops ];
     apollo-connect = script "apollo-connect" [ pkgs.coreutils pkgs.openssh apollo-resolve ];
 
@@ -103,7 +128,7 @@
     # clears it. Tailnet-only, like the backend. See Claude/requests.md.
     requests = script "requests" [ pkgs.coreutils pkgs.curl pkgs.jq ];
 
-    apollo = [ apollo-iso apollo-key apollo-connect apollo-deploy ];
+    apollo = [ apollo-stick apollo-key apollo-connect apollo-deploy ];
 
     # The full-screen app. Only dix, git, ssh, findmnt and notify-send (a job
     # that ends while you're in another window) come from here, in
@@ -233,7 +258,7 @@
         ssh asgard
 
         % SSH
-        # Apollo — the booted deployer USB (waits for it to appear)
+        # Apollo — the booted rescue + deploy stick (waits for it to appear)
         apollo-connect
 
         % SSH

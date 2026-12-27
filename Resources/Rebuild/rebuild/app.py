@@ -64,7 +64,8 @@ from .ui import (AQUA, BG, BLUE, DIM, FG, GREEN, PURPLE, RED, YELLOW, Action, Ca
                  sparkline)
 
 I = dict(apollo="", ssh="", git="", update="", gc="", check="", clone="", reset="",
-         deploy="", dry="", vm="", warn="", help="", history="", books="")
+         deploy="", dry="", vm="", warn="", help="", history="", books="",
+         stick="", key="")
 
 Job = Callable[["JobScreen"], Awaitable[bool]]
 WIDE = 110          # columns from which a menu gets its preview panel
@@ -204,10 +205,10 @@ class RebuildApp(App):
         out.append(Action("go:history", I["history"], "History", "every job the app has run", YELLOW, "History",
                           "log runs"))
         if self.has_apollo:
-            out.append(Action("go:apollo", I["apollo"], "Apollo", "the deployer USB", PURPLE, "Apollo", "usb stick"))
+            out.append(Action("go:apollo", I["apollo"], "Apollo", "the rescue + deploy stick", PURPLE, "Apollo", "usb stick rescue"))
             out.append(Action("go:apollo-deploy", I["deploy"], "Deploy from the stick", "install a machine", PURPLE,
                               "Apollo", "install nixos-anywhere disko"))
-            for k, cmd in (("iso", "apollo-iso"), ("key", "apollo-key"), ("ssh", "apollo-connect")):
+            for k, cmd in (("stick", "apollo-stick"), ("key", "apollo-key"), ("ssh", "apollo-connect")):
                 out.append(Action(f"out:{cmd}", I[k], cmd, PN.APOLLO_TEXT[k][0][:60], PURPLE, "Apollo"))
         for k, (title, accent, icon, _) in HELP.PAGES.items():
             out.append(Action(f"help:{k}", icon, f"Help · {title}", "", accent, "Help"))

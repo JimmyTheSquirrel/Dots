@@ -171,7 +171,7 @@ echo ""
 read -r -p "Type the host name ('${host}') to proceed: " confirm
 [[ "$confirm" == "${host}" ]] || { echo "aborted"; exit 1; }
 
-# nixos-anywhere detects VARIANT_ID=installer on the Apollo ISO and skips
+# nixos-anywhere detects VARIANT_ID=installer on the Apollo stick and skips
 # kexec, so this SSH session (and the tailnet link under it) survives the
 # whole install.
 nixos-anywhere "${args[@]}"

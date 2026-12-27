@@ -16,7 +16,9 @@ Uses **sops-nix** with age keys. Secrets decrypted at system activation, availab
 ## Key Locations
 
 - PC key: `~/.config/sops/age/keys.txt`
-- Apollo USB backup: `/run/media/rock/Apollo/keys/age-keys.txt`
+- Apollo USB backup: `/run/media/rock/Apollo/keys/age-keys.txt` (the stick's drive
+  part; `apollo-stick` copies `keys/` off before it erases a drive, and never touches
+  that partition on a refresh)
 
 ## Adding a Secret
 
@@ -142,7 +144,7 @@ hand, no install-then-reinstall. See `Claude/elektra.md`.
 machine by hand). The ssh-host-key approach above is the better one; rock's hosts have
 not been migrated to it.
 
-⚠️ Never put the age **private** key in an ISO or any other world-readable store path.
-It decrypts everything in `secrets.yaml`. The Apollo installer deliberately carries no
-age key at all — its tailnet auth key is a plain file on the USB stick instead
-(`Claude/deploy.md`).
+⚠️ Never put the age **private** key in a store path — the Apollo stick's `/nix`
+partition, an ISO, anything world-readable. It decrypts everything in `secrets.yaml`.
+The Apollo stick's system deliberately carries no age key at all — its tailnet auth
+key is a plain file on the stick's exFAT drive part instead (`Claude/deploy.md`).

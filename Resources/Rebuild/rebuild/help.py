@@ -153,8 +153,9 @@ MAINTAIN = [
 ]
 
 APOLLO = [
-    ("text", "Apollo is the deployer USB stick: a NixOS live system that joins the tailnet by itself when a "
-             "computer boots from it, so a machine can be installed from here. Its box says whether a computer "
+    ("text", "Apollo is the rescue + deploy stick: NixOS installed on a USB drive, wiped at every boot, that "
+             "joins the tailnet by itself when a computer boots from it — so a machine can be installed from "
+             "here, and a broken one fixed on the spot (rescue, on the stick). Its box says whether a computer "
              "booted from it is on the tailnet, and whether the stick is plugged into THIS machine."),
     ("item", "d  Deploy", "Install one of the machines onto the computer booted from the stick. Pick the "
              "machine, then:"),
@@ -164,7 +165,8 @@ APOLLO = [
     ("item", "  INSTALL", "ERASES that computer's disks and installs the machine. You type its name to "
              "confirm."),
     ("item", "s  SSH", "connect to the booted stick (waits for it to appear first)"),
-    ("item", "i  Build ISO", "build the Apollo image and copy it onto the stick"),
+    ("item", "w  Write", "write the stick (a new drive is erased first), or refresh it: the system is "
+             "rewritten and its drive part kept"),
     ("item", "k  Tailnet key", "write the Tailscale auth key onto the stick so it can join the tailnet by "
              "itself. Keys expire after 90 days: run this again then."),
     ("note", "These run as their own commands: the app steps aside while they do, and comes back after. They "
@@ -192,7 +194,7 @@ def _machines():
     for h in HOSTS:
         mode = ("Deployed from whichever machine runs this (in place when it's this one)."
                 if h.mode == "push" else
-                "A USB stick: its image is built (Apollo, i), never switched to.")
+                "A USB stick: written from here (Apollo, w), never switched to.")
         extra = "" if h.profile in ("system", "") else f" Its own profile ({h.profile}): its own entry under GRUB's System Select."
         out.append(("item", f"{h.icon}  {h.name}", f"{h.role} · {h.key}. {mode}{extra}"))
     out.append(("note", "\"This machine\" is whichever one system-rebuild runs on: on Elektra, Elektra's ⏎ "
@@ -211,7 +213,7 @@ CLI = [
     ("cmd", "system-rebuild rock Asgard", "push to Asgard"),
     ("cmd", 'git-sync ["message"]', "commit, pull --rebase, push"),
     ("cmd", "nix-gc", "garbage collect now"),
-    ("cmd", "apollo-iso · apollo-key · apollo-connect", "build the stick's image · its tailnet key · SSH to it"),
+    ("cmd", "apollo-stick · apollo-key · apollo-connect", "write the stick · its tailnet key · SSH to it"),
     ("cmd", "apollo-deploy [--dry-run|--vm-test] kitkat-Elektra", "install a machine onto the computer booted "
             "from the stick"),
     ("note", "The command line deploys straight through — build, changes, switch — with no review stop. The "
@@ -258,7 +260,7 @@ BLURB = {
     "deploy": "build · review · switch, and the way back",
     "control": "rain · wallpaper · Wolf ⇄ Sunshine",
     "maintain": "sync · update · clean up · check · history",
-    "apollo": "the deployer USB",
+    "apollo": "the rescue + deploy stick",
     "panel": "the bar's hammer, on Sisyphus",
     "machines": "who's who, and how each is deployed",
     "cli": "the same jobs without the app",

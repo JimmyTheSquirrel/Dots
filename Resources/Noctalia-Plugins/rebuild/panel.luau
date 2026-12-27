@@ -1290,11 +1290,11 @@ end
 -- ── Apollo: the stick ───────────────────────────────────────────────────────
 local function pageApollo(h)
   local out = {
-    U.pageHead("usb", U.MUTED, "Apollo", "The deployer and rescue stick · rock-Apollo", netPill(h)),
-    U.callout("info-circle", U.ACCENT, "Boot the stick on the machine you're installing",
-      "It joins the tailnet by itself. Installing wipes that machine's disks, so it happens in a terminal, where you type the machine's name to go ahead."),
+    U.pageHead("usb", U.MUTED, "Apollo", "The rescue and deploy stick · rock-Apollo", netPill(h)),
+    U.callout("info-circle", U.ACCENT, "Boot any PC from the stick",
+      "It joins the tailnet by itself. On it, rescue fixes a machine from the dots. Installing wipes that machine's disks, so it happens in a terminal, where you type the machine's name to go ahead."),
   }
-  if noctalia.commandExists("apollo-iso") then
+  if noctalia.commandExists("apollo-stick") then
     local function row(glyph, title, text, label, cmd)
       return ui.row({ gap = 12, align = "center" }, {
         U.tile(glyph, U.ACCENT, 32),
@@ -1306,7 +1306,7 @@ local function pageApollo(h)
     end
     table.insert(out, U.card({
       U.cardHead("usb", U.ACCENT, "The stick", h.mount and h.mount ~= "" and `mounted at {h.mount}` or "not plugged in"),
-      row("download", "Write the ISO", "Build Apollo and copy it onto the Ventoy stick", "Run", "apollo-iso"),
+      row("download", "Write the stick", "Or refresh it: the system is rewritten, its drive part kept", "Run", "apollo-stick"),
       row("key", "Put the tailnet key on it", "From sops, so the booted stick joins by itself", "Run", "apollo-key"),
       row("plug-connected", "Connect to it", "Wait for the booted stick, then ssh in", "Connect", "apollo-connect"),
       row("device-desktop", "Install a machine from it", "In the terminal app's Apollo menu (wipes that machine)", "Open", CFG.tui),

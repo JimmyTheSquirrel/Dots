@@ -1689,3 +1689,32 @@ Not looked at yet. In this order:
 3. Jellyfin's log around a play attempt (`TranscodeReasons`), and `kodi.log` on the Pi.
 
 ---
+
+## Opened 2026-12-27 — the Apollo stick: first real write
+
+Apollo was rebuilt as **NixOS installed on the USB drive** (`Claude/deploy.md` → *The
+stick*) after the 2026-12-18/19 breakdown, when the ISO wouldn't boot through Ventoy
+and GRUB's own shell was the only way back. All four hosts evaluate and
+`apollo-stick` builds; **not yet written to a real stick or booted on a real PC**.
+In this order:
+
+1. **On Sisyphus, `apollo-stick` with the old Ventoy stick plugged in.** It is not an
+   Apollo stick yet, so it is started over: check that it lists the `keys/` folder,
+   copies it to `~/.local/share/apollo/stick-keys-<date>/`, and puts it back. Keep that
+   copy until the age key is confirmed on the new drive part
+   (`/run/media/rock/Apollo/keys/age-keys.txt`).
+2. `apollo-key` if `keys/ts-authkey` is missing or older than 90 days.
+3. **Boot it on Sisyphus** (F-key boot menu): the status page should say
+   `Sisyphus's disk is in this PC — rescue Sisyphus`. Run `rescue`, look at the
+   generations list, and leave with **q** — don't fix anything that isn't broken.
+4. **Boot it on Elektra** — the NVIDIA machine, where the ISO once came up black. If
+   the screen stays dark, the *nomodeset* entry in the boot menu.
+5. `netcheck home` on the house network, once, to see the report on a network we
+   know (Sonos, the router's forwards, Asgard).
+6. `apollo-connect` from Sisyphus while it's booted, to prove the tailnet join.
+
+Not done, and worth deciding: **`nix-gc` deletes every older generation**
+(`nix-collect-garbage -d`) and never refreshes the boot menu — the likely cause of
+2026-12-18/19. Keeping the last few generations and rewriting the menu afterwards would
+close it (`Resources/Scripts/nix-gc.sh`, and the copy of its steps in
+`Resources/Rebuild/rebuild/jobs.py`).
