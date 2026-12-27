@@ -47,6 +47,13 @@ NeoForge **1.21.1**, Java 21, **10 GB** heap (container capped at 13 GB; Asgard 
 **public**, **no whitelist** (rock's call, 2026-12-04), `allowFlight` on (riding dragons is
 "flying").
 
+**Started by hand** (`autoStart = false`, rock, 2026-12-27): neither a reboot nor a deploy brings it
+up. Start it with *Server → System → Minecraft → Start* in the Asgard app, or
+`ssh -t asgard minecraft start dragons`. It then runs until it is stopped or Asgard restarts; a
+deploy leaves a running one running, or restarts it if its own settings changed. While it is off the
+app says *Off* and nothing goes under *Needs attention*, which lists failed units only; the nightly
+backup finds the world unchanged and passes.
+
 ⛔ **Terralith means a new world.** It rewrites overworld generation and applies only to chunks
 generated from then on, so adding it to a world with terrain already in it leaves a hard seam —
 and **Terralith cannot be removed again**. So `dragons` was given a world of its own,
