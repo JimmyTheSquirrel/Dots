@@ -428,6 +428,7 @@ in {
           xdg-utils
           wl-clipboard
           # rescue
+          pciutils # the Rebuild panel asks it with lspci which graphics card this PC has
           gparted
           ntfs3g
           exfatprogs

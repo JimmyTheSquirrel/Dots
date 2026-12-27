@@ -118,6 +118,13 @@ it could write to the wrong one. On the stick itself, `system-rebuild rock Apoll
 `disk-<name>-<partition>` and Elektra's disk is `main`: with the stick in her machine there
 would be two `disk-main-ESP`, and each system could mount the other's as its `/boot`.
 
+Two flags are for whoever already chose the drive (the panel): **`--update`** refuses to do
+anything else, so a stick that lost its Apollo is never wiped by an update, and **`--is ID`** (its
+serial, size, vendor and model) refuses a drive that isn't the one that was picked, looked at again
+after `apollo` is typed, since `/dev/sda` can be another drive a minute later. The password is
+asked for before anything is looked at. With `APOLLO_STEPS=1` it prints `::step` and `::found`
+lines for the panel.
+
 ## `apollo-rescue` — fixing a machine that won't boot
 
 On the stick. It looks through the machine's own disks for a NixOS, mounts it at `/mnt` with
@@ -869,7 +876,9 @@ saying what it is. Verbs: `status [--local]` (everything the panel shows;
 worked out if `status` had to say `checking`), `build | review | discard | generations <Host>`,
 `activate <Host> switch|boot` (the only one that asks for a password), `bootgen
 <Host> <N>`, `reboot <Host>`, `stream wolf|sunshine on|off`, `gc [Host]`, `sync`,
-`update`, `check`, `books`, `reset`, and `stop` (refused mid-activation).
+`update`, `check`, `books`, `reset`, `stick update|wipe <drive id>` (Apollo onto a USB drive),
+`link <file>` (watches the PC booted from it, until the file goes), and `stop` (refused
+mid-activation, and once a stick is being written).
 `--detach` runs the job in a session of its own and returns at once with
 `{"ev":"detached","pid":…,"log":…}`; `current.json` names the running job, and
 there is one at a time (a second gets `{"ev":"busy"}`). Handy by hand too:
@@ -933,9 +942,36 @@ about one machine on its own page, and **no sentences explaining the screen**.
   changes** with *Switch now* / *Switch at next boot* / *Build again* / *Forget it*
   (*at next boot* is the filled one, under an amber box, when that's safer), then what
   the switch did. *In this build* is its commits.
-- **Apollo**'s page is the stick: put Apollo on it, connect, install.
+- **Apollo**'s page is the stick, and the PC booted from it (below).
 - **Repo**: the branch, the inputs one by one with their dates, and *Git sync*, *Update
   inputs*, *Check every machine*, *Reset to GitHub*.
+
+**Apollo's page** (`lib/apollo.luau`, 2026-12-27: *"it just felt like having to open a termainl
+outside to do everytthing"*). Behind it is `stick.py`.
+
+- **USB stick**: a card for each USB drive plugged in, with what's on it, *Update Apollo* or *Put
+  Apollo on it*. One plugged in while the page is open shows up by itself. Writing is a job like a
+  build (`stick update|wipe <drive id>`): build, check the drive, erase or open it, copy, boot menu,
+  finish writing, with how much is copied, how fast and how long is left. The panel can be shut at
+  any point: the job goes on, the bar says *Apollo 62%*, and the page picks it up where it is.
+- ⛔ **`apollo-install` still does the writing, and every check in it stands** (above): USB only,
+  not the running drive, not with two sticks in, the keys saved and tried first, and `apollo` typed
+  after seeing what's on the drive. The panel only draws its question, and names the drive by its id.
+  From the moment it starts on the drive it **can't be stopped**, since half a system doesn't boot.
+- How much is copied is `statvfs` of the stick's `/nix` against the size of what's missing.
+  *Finish writing* is what is still in memory (`Dirty` + `Writeback`): a slow stick spends minutes
+  there with nothing printed.
+- **Connected PC**: which PC it is, its processor, graphics, memory, network, battery and disks with
+  what's on them, asked over ssh (`ASK` in `stick.py`); files changed in its `~/Dots`, which are gone
+  at shutdown; and the **connection**: a ping a second for the last minute, one bar each, a lost one
+  red, with one word for it (`Trace`: *Steady*, *Uneven*, *Slow*, *Dropping out*, *Not answering*) and
+  whether it's direct or through a Tailscale relay. The service runs that (`link <file>`) only while
+  the page is open.
+- *Install a machine* and *Terminal on it* open a terminal.
+- noctalia measures wrapped text inside nested columns as one line, and draws the next row over it: long
+  values go in one plain list, only short ones in two columns.
+- **To try it without a stick**: a loop device, with an `lsblk` first on PATH that calls it `usb`.
+  ⚠ `lsblk -J` nests partitions under their disk only when `NAME` is among the columns.
 
 **The figures** are points and paths in `stars/figures.py`. `stars/draw.py` makes pictures of
 them while the panel is built (`rebuild-panel.nix` runs it; none is in the repo), along with

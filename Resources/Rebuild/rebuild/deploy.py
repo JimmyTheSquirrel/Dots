@@ -133,10 +133,10 @@ def load_deployed(host: str) -> dict:
     return _load(_deployed_meta(host))
 
 
-def _save_deployed(k: Kept, action: str) -> None:
+def _save_deployed(k: Kept, action: str, **more) -> None:
     p = _deployed_meta(k.host)
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps({"rev": k.rev, "dirty": k.dirty, "path": k.path, "action": action, "t": time.time()}))
+    p.write_text(json.dumps({"rev": k.rev, "dirty": k.dirty, "path": k.path, "action": action, "t": time.time(), **more}))
 
 
 # ── the repo ──────────────────────────────────────────────────────────────────

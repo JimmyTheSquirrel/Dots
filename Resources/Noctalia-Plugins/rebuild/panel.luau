@@ -16,6 +16,7 @@ local F = require("./lib/fmt.luau")
 local M = require("./lib/model.luau")
 local U = require("./lib/ui.luau")
 local S = require("./lib/stars.luau")
+local A = require("./lib/apollo.luau")
 local CFG = require("./config.luau")
 local kids = F.kids
 
@@ -24,6 +25,8 @@ local status = noctalia.state.get("status")
 local job = noctalia.state.get("job")
 local statusError = noctalia.state.get("status_error")
 local refreshing = noctalia.state.get("refreshing") == true
+local link, pc = noctalia.state.get("link"), noctalia.state.get("pc") -- the PC booted from the stick
+local watching = false -- Apollo's page is up, and the service has been told
 
 local isOpen = false
 local page = "home" -- home · a machine's name · repo · history · help
@@ -62,7 +65,7 @@ local function say(text, bad)
 end
 
 local function go(p, t)
-  page, tab = p, t or "job"
+  page, tab = p, t or M.firstTab(status, job, p)
   filter, from, confirm = "all", 0, nil
   U.unhover()
   fetch()
@@ -265,6 +268,7 @@ local PAST = {
   update = { "inputs updated", "inputs didn't update", "download" },
   sync = { "git synced", "git didn't sync", "git-merge" },
   check = { "every machine checked", "a machine doesn't check out", "list-check" },
+  stick = { "written to a drive", "wasn't written", "usb" },
   reset = { "reset to GitHub", "wasn't reset to GitHub", "arrow-back-up" },
   clone = { "repo cloned", "repo wasn't cloned", "git-branch" },
 }
@@ -342,7 +346,9 @@ local function jobNow(j): string
   local step = F.find(j.steps, function(s)
     return s.state == "running"
   end)
-  if step then
+  if step and j.verb == "stick" then
+    return step.name == "build" and "Building" or M.stickStep(step.name)
+  elseif step then
     return F.title(step.name) .. ((step.what and step.what ~= "") and `, {plain(step.what)}` or "")
   end
   local lines = j.lines or {}
@@ -491,11 +497,29 @@ local function askCard()
     o.focus, o.controlSize, o.enabled = true, "lg", not sending
     o.onChange = function(v)
       answerText = v
+      if ask.kind == "word" then
+        render() -- its button waits for the word
+      end
     end
     o.onSubmit = function(v)
-      answer(ask, v)
+      if ask.kind ~= "word" or v == ask.word then
+        answer(ask, v)
+      end
     end
     return ui.input(o)
+  end
+  if ask.kind == "word" then
+    local ok = answerText == ask.word
+    local function yes()
+      if answerText == ask.word then
+        answer(ask, answerText)
+      end
+    end
+    local box = field({ key = `word-{job.id}-{ask.n}`, placeholder = ask.word })
+    return A.word(ask, sending, box, U.row({
+      U.btn("Cancel", nil, cancel, { off = sending }),
+      U.btn(sending and "Starting" or "Erase it", "eraser", yes, { main = true, off = sending or not ok, key = "b-answer" }),
+    }))
   end
   if ask.kind == "password" then
     local boot = M.action(job) == "boot"
@@ -794,7 +818,7 @@ local function stages(j)
         or `{fetched} of {toFetch} from the cache{how}`) or working and "nothing to fetch" or ""),
     row(eval and "idle" or (phase == "done" or not working) and "done" or "on", "Build",
       toBuild > 0 and `{built} of {F.plural(toBuild, "package")}` or working and "nothing to build" or ""),
-    row(compare and (compare.state == "done" and "done" or "on") or "idle", "Compare", ""),
+    j.verb ~= "stick" and row(compare and (compare.state == "done" and "done" or "on") or "idle", "Compare", "") or nil,
   })
 end
 
@@ -1269,11 +1293,20 @@ local function desktop()
   return out
 end
 
+-- What Apollo's page (lib/apollo.luau) borrows from here.
+local borrow = {
+  job = function() return job end,
+  link = function() return link end,
+  pc = function() return pc end,
+  close = function() panel.close() end,
+  run = run, busy = busy, jobIs = jobIs, dismiss = dismiss, stopBtn = stopBtn, askCard = askCard, building = building,
+  broke = broke, pane = pane,
+}
+
 -- ── a machine's page ────────────────────────────────────────────────────────
 local function facts(h)
   if h.mode == "stick" then
-    local plugged = h.stick and h.stick ~= ""
-    return { { "Stick", plugged and `plugged in, at {h.stick}` or "not plugged in" }, { "Tailnet", h.online and "booted, and online" or "not booted" } }
+    return A.facts(h, borrow)
   end
   local dep = h.deployed or {}
   if not h.looked then
@@ -1310,27 +1343,6 @@ local function banner(h, height: number)
   })
 end
 
-local function apollo(h)
-  local rows = {}
-  if noctalia.commandExists("apollo-install") then
-    for _, c in ipairs({
-      { "download", "Put Apollo on it", "apollo-install", "wipes a drive that isn't Apollo yet" },
-      { "plug-connected", "Connect to it", "apollo-connect" },
-      { "device-desktop", "Install a machine", CFG.tui, "wipes that machine's disks" },
-    }) do
-      table.insert(rows, ui.row({ gap = 14, align = "center" }, kids(
-        U.btn(c[2], c[1], function()
-          noctalia.runInTerminal(c[3])
-        end, { main = c[3] == "apollo-install" }),
-        c[4] and U.text(c[4], { size = 14, color = U.warn() })
-      )))
-    end
-  else
-    table.insert(rows, U.text("The Apollo commands are only on Sisyphus", { color = U.MUTED }))
-  end
-  return { U.card(rows, { gap = 12, padV = 18 }) }
-end
-
 -- Is a finished build what its page is about? Not while a job runs on it, or while
 -- the page says how one went wrong (an older build can be waiting behind that).
 local function toRead(h): boolean
@@ -1340,6 +1352,9 @@ end
 
 -- What can be done to a machine, down the side of its page.
 local function tabs(h)
+  if h.mode == "stick" then
+    return A.tabs(h)
+  end
   local mine = jobIs(h) and M.phase(job) or nil
   local first = { "job", "hammer", "Rebuild" }
   local built = toRead(h)
@@ -1372,6 +1387,9 @@ local function tabs(h)
 end
 
 local function details(h)
+  if h.mode == "stick" and tab ~= "past" then
+    return A.details(tab, h, borrow)
+  end
   if jobIs(h) and job.ask and M.jobTab(job) == tab then
     return { askCard() }
   end
@@ -1432,9 +1450,6 @@ local function details(h)
 end
 
 local function pageMachine(h)
-  if h.mode == "stick" then
-    return { banner(h, 260), U.strip(facts(h), { start = true }), ui.column({ gap = 12 }, apollo(h)) }
-  end
   local list = tabs(h)
   if not F.find(list, function(t) return t[1] == tab end) then
     tab = "job"
@@ -1446,7 +1461,7 @@ local function pageMachine(h)
       height = 42, radius = 10, paddingH = 14, gap = 12, align = "center",
       onClick = function()
         if ssh then
-          noctalia.runInTerminal(`ssh {F.sh(h.target)}`)
+          noctalia.runInTerminal(h.mode == "stick" and "apollo-connect" or `ssh {F.sh(h.target)}`)
         else
           go(h.name, t[1])
         end
@@ -1743,6 +1758,7 @@ local function pageHelp()
       { "White stars", "Nothing to do. Amber needs something, hollow is off, and fast lines mean it's working" },
       { "Green and red dots", "Online, and not" },
       { "Green and red changes", "Newer or new, and older or gone" },
+      { "Put Apollo on it", "Builds it first, then asks for your password, and for a word before it erases anything" },
       { "A password", "Goes straight to sudo, and is never kept" },
       { "Closing the panel", "Stops nothing. The bar shows how far it is" },
     }, { key = 190 }) }, U.row({ U.btn("Open the terminal app", "terminal-2", function()
@@ -1795,6 +1811,16 @@ end
 
 local tree, owed = nil, 0
 
+-- The service watches the PC booted from the stick only while Apollo's page is up.
+local function watch()
+  local h = isOpen and M.host(status, page) or nil
+  local on = h ~= nil and h.mode == "stick"
+  if on ~= watching then
+    watching = on
+    noctalia.state.set("apollo_page", on)
+  end
+end
+
 render = function()
   if not isOpen then
     return
@@ -1839,6 +1865,7 @@ render = function()
   }))
   panel.render(tree)
   panel.setNeedsFrameTick(S.moving())
+  watch()
 end
 
 -- The travelling lines: nothing else changes, in the tree that's already up.
@@ -1886,6 +1913,17 @@ noctalia.state.watch("job", function(v)
   render()
 end)
 
+noctalia.state.watch("link", function(v)
+  link = v
+  if watching then
+    render()
+  end
+end)
+
+noctalia.state.watch("pc", function(v)
+  pc = v
+end)
+
 noctalia.state.watch("status_error", function(v)
   statusError = v
   render()
@@ -1902,7 +1940,8 @@ function onOpen(context)
   isOpen = true
   if context and context ~= "" then -- `noctalia msg panel-open rock/rebuild:panel Asgard` opens on Asgard
     local p, t = string.match(context, "^([^/]+)/?(.*)$")
-    page, tab = p or "home", t ~= "" and t or "job"
+    page = p or "home"
+    tab = t ~= "" and t or M.firstTab(status, job, page)
   elseif job and job.ask and status then
     local host = M.jobHost(job, status)
     page, tab = host ~= "" and host or "repo", M.jobTab(job)
@@ -1925,6 +1964,7 @@ function onClose()
   panel.setWantsSecondTicks(false)
   panel.setNeedsFrameTick(false)
   noctalia.state.set("panel_open", false)
+  watch()
 end
 
 function update()

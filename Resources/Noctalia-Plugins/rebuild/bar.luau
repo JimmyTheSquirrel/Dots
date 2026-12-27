@@ -37,6 +37,10 @@ local function now()
     return { words = `{host} {F.pct(M.progress(job))}`, tip = text, moving = true }
   elseif kind == "activate" or kind == "running" then
     local verb = job.verb or ""
+    if verb == "stick" then
+      local p = job.progress or {}
+      return { words = p.frac and (p.kind ~= "stick" or p.phase == "copy") and `Apollo {F.pct(p.frac)}` or "Apollo", tip = text, moving = true }
+    end
     return { words = ALONE[verb] or who and `{who} {DOING[verb] or "working"}`, tip = text, moving = true }
   elseif kind == "review" or kind == "kept" then
     return { words = who and `{who} built`, color = U.warn(), tip = text }

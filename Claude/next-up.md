@@ -536,11 +536,12 @@ once. 32 and 33 can be left out: it works without them.
   `keys/` folder is saved for you, it shows what's on the stick, and nothing is erased until you type
   `apollo`.
 
-  ```bash
-  apollo-install
-  ```
+  Plug it in, press **Mod+R**, then *Apollo* → *USB stick* → **Put Apollo on it**. (Needs Sisyphus
+  rebuilt first, or `apollo-install` in a terminal does the same.) This is the panel's first go at a
+  real stick, so look for: the steps moving along, the copied amount going up, and the panel picking
+  it up again after you shut it halfway.
 
-  After any later change to its keys or wallpaper, run it again: then it only updates, and wipes
+  After any later change to its keys or wallpaper, *Update Apollo* on the same page: that wipes
   nothing.
 
 - [ ] **35. Start a real machine from it.** *(rock)*
@@ -551,6 +552,8 @@ once. 32 and 33 can be left out: it works without them.
   - Wi-Fi joins by itself, and the network icon by the clock lists others (`nmtui` on a text screen)
   - `claude` opens without asking anything (after 32)
   - `apollo-connect` on Sisyphus gets in
+  - the panel's *Apollo* → *Connected PC* names the machine, lists its disks, and calls the connection
+    *Steady*
   - on Elektra as well: the desktop, because no NVIDIA card has run it yet. If the screens stay black,
     start again and pick the **text-only** line; everything works from there
 
