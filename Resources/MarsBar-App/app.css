@@ -578,6 +578,10 @@ details.drop[open] > summary .chev { transform: rotate(90deg); }
 [data-text="xl"] .sh-tab-i { display: none; }
 [data-text="xl"] .bt-name, [data-text="xl"] .ags-play-title { white-space: normal; }
 [data-text="xl"] .ags-play-top { flex-wrap: wrap; }
+[data-text="xl"] .nw-day-h .nw-chev { display: none; }
+/* an opened controller or network: a column that may shrink, or the name
+   field and the address push the card off the screen */
+.bt-list, .bt-more, .bt-field { grid-template-columns: minmax(0, 1fr); }
 [data-text="l"] .ec-stat .ags-sub, [data-text="xl"] .ec-stat .ags-sub { white-space: normal; }
 [data-text="l"] .nw-test .nw-k, [data-text="xl"] .nw-test .nw-k { letter-spacing: 0; font-size: 0.95rem; }
 [data-text="l"] .nw-test .nw-num u, [data-text="xl"] .nw-test .nw-num u { display: block; margin: 0; }
