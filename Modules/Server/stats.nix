@@ -69,7 +69,9 @@
       | {
           state: "active", kname: $k, at: $at,
           temp: (.temperature.current // null),
-          healthy: (.smart_status.passed // null),
+          # No `// null` here: jq's // replaces false as well as null, so a
+          # drive that FAILED its check read as unknown and showed as fine.
+          healthy: .smart_status.passed,
           hours: (.power_on_time.hours // null),
           ssd: (.device.type == "nvme" or .rotation_rate == 0),
           model: (.model_name // null), family: (.model_family // null),

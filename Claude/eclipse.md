@@ -135,7 +135,7 @@ through her `/eclipse-api` serve mount. She has every control he has (`Claude/ma
 |---|---|
 | `GET /events` | SSE: `status`, `tv`, `wolf`, `ctl`, `scan`, `ctlbusy`, `net`, `netscan`, `netsw`, `activity`, `busy` — pushed on change. The Pi is only polled (SSH every 5 s, one channel on the shared ControlMaster) while a page has this open; Wolf every 3 s; Jellyfin every 5 s |
 | `GET /status` | the Pi's state as JSON (cached 5 s, in-flight de-duplicated) |
-| `POST /act/<name>` | `restart-kodi`, `sync-library` (Movies then TV Shows), `sync-movies`, `sync-shows`, `speedtest` (the Pi→Asgard link test), `jellyfin-toggle`, `reboot`, `bt-on`, `subs-on`, `subs-off`. One run per action at a time (409 otherwise); every result lands in the shared activity log |
+| `POST /act/<name>` | `restart-kodi`, `sync-library` (Movies then TV Shows), `sync-movies`, `sync-shows`, `speedtest` (the Pi→Asgard link test), `jellyfin-toggle`, `reboot`, `bt-on`, `subs-on`, `subs-off`, `tv-pause`, `tv-play` (MarsBar's Home). One run per action at a time (409 otherwise); every result lands in the shared activity log |
 | `POST /ctl/connect/<MAC>` · `/ctl/disconnect/<MAC>` | Connect or drop a paired device. The MAC is checked against `MAC_RE` **and** the Pi's own `bluetoothctl devices` list before it reaches a root shell (`_ctl_guard`) — same precedent as `wolf_stop`'s `isdigit()` |
 | `POST /ctl/pair/<MAC>` | Pair + trust + connect a device a search found (stops the search first). The MAC must be one BlueZ knows |
 | `POST /ctl/forget/<MAC>` · `/ctl/trust/<MAC>` · `/ctl/untrust/<MAC>` | `bluetoothctl remove` / `trust` / `untrust` — trust is **Auto-connect** |

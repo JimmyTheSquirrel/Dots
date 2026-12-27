@@ -115,7 +115,7 @@
 
   // ── state ─────────────────────────────────────────────────────────────────
   var CFG = null;
-  var st = { view: "home", settings: false, ha: {}, tv: null, bulb: 0, minute: "", drops: {} };
+  var st = { view: "home", settings: false, ha: {}, tv: null, tvBusy: false, tvNote: "", bulb: 0, minute: "", drops: {} };
 
   // ── rendering, batched ────────────────────────────────────────────────────
   var dirty = {}, raf = 0;
@@ -279,10 +279,27 @@
         '<div class="tv-b"><b>' + esc(p.title) + "</b><small>" + esc(p.sub || "") + "</small>" +
         '<div class="bar"><i style="width:' + clamp(pct, 0, 100).toFixed(1) + '%"></i></div>' +
         '<div class="tv-p"><span>' + (p.paused ? "paused" : "playing") + "</span><span>" + (p.remaining_s != null ? D.dur(p.remaining_s) + " left" : "") + "</span></div></div></div>" +
+        '<button type="button" class="btn tv-btn" data-act="tvpp"' + (st.tvBusy ? " disabled" : "") + ">" + ic(p.paused ? "play" : "pause") + (p.paused ? "Play" : "Pause") + "</button>" +
+        (st.tvNote ? '<span class="note" style="margin-top:.8rem">' + esc(st.tvNote) + "</span>" : "") +
         (T.playing.length > 1 ? '<span class="note" style="margin-top:.8rem">and ' + (T.playing.length - 1) + " more on Eclipse</span>" : "");
     }
     D.paint($("home-tv"), card('<div class="head"><span class="head-l">' + ic("tv") + "<b>On the TV</b></span>" +
       '<button type="button" class="more" data-go="eclipse">Eclipse' + ic("chev") + "</button></div>" + body));
+  }
+
+  // Pause or play what's on the TV. It asks for the one the button says, so a
+  // tap on a page that is a moment behind can't do the opposite.
+  function tvPlayPause() {
+    var p = st.tv && (st.tv.playing || [])[0];
+    if (!p || st.tvBusy) return;
+    st.tvBusy = true; st.tvNote = ""; soon("tv");
+    D.post("eclipse-api/act/" + (p.paused ? "tv-play" : "tv-pause"))
+      .then(function (j) { return j.ok ? "" : j.message || "The TV didn't answer"; }, function () { return "Couldn't reach the TV box"; })
+      .then(function (note) {
+        st.tvBusy = false; st.tvNote = note; soon("tv");
+        clearTimeout(st.tvT);
+        if (note) st.tvT = setTimeout(function () { st.tvNote = ""; soon("tv"); }, 8000);
+      });
   }
 
   function buildWatch() {
@@ -569,6 +586,7 @@
       var a = t.getAttribute("data-act");
       if (a === "done") closeSettings();
       else if (a === "alloff") allOff();
+      else if (a === "tvpp") tvPlayPause();
       else if (a === "edit") openPick();
       else if (a === "pickdone") closePick();
       return;

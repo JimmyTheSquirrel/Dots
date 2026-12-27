@@ -237,8 +237,12 @@
   function poll(what, url, every, done) {
     if (busy[what] || Date.now() - (st[what + "At"] || 0) < every) return;
     busy[what] = true;
-    getJSON(url).then(function (j) { st[what] = j; st[what + "At"] = Date.now(); done(); })
-      .catch(function () { st[what + "At"] = Date.now() - every + 10000; })   // try again in 10 s
+    getJSON(url).then(function (j) { st[what] = j; st[what + "At"] = st[what + "Ok"] = Date.now(); st[what + "Err"] = false; done(); })
+      .catch(function (e) {
+        st[what + "At"] = Date.now() - every + 10000;   // try again in 10 s
+        // Asgard answered, and it was a no. A phone with no signal proves nothing.
+        if (/^HTTP/.test(e && e.message)) { st[what + "Err"] = true; done(); }
+      })
       .then(function () { busy[what] = false; });
   }
 
@@ -271,7 +275,7 @@
   // ══ HOME ══════════════════════════════════════════════════════════════════
   function svcLine() {
     var v = st.svc && st.svc.services;
-    if (!v) return { text: "checking", cls: "" };
+    if (!v) return st.svcErr ? { text: "couldn't check", cls: "warn" } : { text: "checking", cls: "" };
     var up = v.filter(function (x) { return x.up; }).length;
     return { text: up + " of " + v.length + " up", cls: up === v.length ? "ok" : up >= v.length - 1 ? "warn" : "bad" };
   }
@@ -300,21 +304,89 @@
       '<div class="head"><span class="head-l">' + ic("server") + "<b>Asgard</b><small>" + (s ? "up " + upFor(s.uptime) : "connecting") + "</small></span>" +
       '<span class="head-r ' + sv.cls + '">' + (sv.cls === "ok" ? ic("check") : "") + sv.text + ic("chev") + "</span></div>" + rings + "</button>";
 
-    var out = hero + asg;
+    var out = asg;
     if (P.watching) out += watchCard();
     if (P.network) out += netCard();
-    D.paint($("home"), out);
+    var n = attention();
+    D.paint($("home"), hero + (n.length ? attentionCard(n) : "") + out);
 
     // The extras turned on in Settings → Home page, under the rest, in that
     // order: Lights in a box of their own (buildHomeLights), then these.
     var more = "";
     if (P.services) more += svcCard(true);
-    if (P.downloads && s) more += dlCard(s.downloads);
+    if (P.downloads && s) more += dlCard(s.downloads, s.media);
     if (P.drives && s) more += drivesCard(s);
     if (P.power && CFG) more += powerCard("home-power");
     if (P.tailnet) more += tsCard();
     D.paint($("home-more"), more);
     updateHomeLights();
+  }
+
+  // ── Needs attention ───────────────────────────────────────────────────────
+  // On Home only while something is wrong, worst first; a tap opens the page
+  // that has it. Only what a reading really says: a feed that hasn't answered
+  // yet adds nothing.
+  var SPEED_LATE = 13 * 3600000;     // one runs every 6 hours, so two were missed
+  var SMART_LATE = 1800;             // s; it is read every 5 minutes
+  var KEY_SOON = 14 * 86400000;
+  var POOL_FULL = 90;
+  // The drive's own warnings, short of failing its check. null: nothing.
+  function driveTrouble(d) {
+    if (d.healthy === false) return ["failing its health check", "bad"];
+    var n = (d.pending || 0) + (d.uncorrectable || 0);
+    if (n) return [n + (n === 1 ? " unreadable sector" : " unreadable sectors"), "warn"];
+    if (d.nvme && (d.nvme.warning || d.nvme.media_errors)) return ["reporting errors", "warn"];
+    return null;
+  }
+  function speedLate() {
+    var t = st.speed && st.speed.ok ? Date.parse(st.speed.timestamp) : NaN;
+    return isFinite(t) && Date.now() - t > SPEED_LATE ? t : 0;
+  }
+  // When a sign-in runs out: "" if it never does.
+  function keyEnd(n) { var t = Date.parse(n.expires || ""); return isFinite(t) ? t : 0; }
+  function keyWord(n) {
+    var t = keyEnd(n), d = new Date(t);
+    if (!t) return n.expired ? "Sign-in has run out" : "Sign-in never runs out";
+    return (n.expired || t < Date.now() ? "Sign-in ran out " : "Sign-in runs out ") + d.getDate() + " " + MON[d.getMonth()] + " " + d.getFullYear();
+  }
+  function keySoon(n) { var t = keyEnd(n); return t && Math.abs(t - Date.now()) < KEY_SOON; }
+  function unitName(u) {
+    var m = /^(.+?)-backup(?:@(.+))?\.service$/.exec(u);
+    if (m) return "The " + ((m[2] ? m[1] + " " + m[2] : m[1]).replace(/-/g, " ")) + " backup";
+    return u.replace(/\.service$/, "").replace(/^podman-/, "");
+  }
+  function attention() {
+    var out = [], s = st.stats, sys = "server/system", net = "server/network";
+    var add = function (lv, icon, title, sub, go) { out.push({ lv: lv, icon: icon, title: title, sub: sub, go: go }); };
+    if (s) {
+      (s.disks || []).forEach(function (d) {
+        var name = d.label || d.id, t = driveTrouble(d);
+        if (d.mounted === false) add("bad", "drive", name, "not mounted", sys);
+        if (t) add(t[1], "drive", name, t[0], sys);
+        if (d.mount === "/" && d.size && 100 * d.used / d.size > POOL_FULL) add("bad", "drive", name, Math.round(100 * d.used / d.size) + "% full", sys);
+      });
+      var p = s.pool || {};
+      if (p.mounted === false) add("bad", "drive", "The media pool", "not mounted", sys);
+      else if (p.size && 100 * p.used / p.size > POOL_FULL) add("bad", "drive", "The media pool", Math.round(100 * p.used / p.size) + "% full", sys);
+      if (s.smart_at && s.ts - s.smart_at > SMART_LATE) add("warn", "drive", "Drive health", "last read " + ago(s.smart_at * 1000), sys);
+    }
+    var failed = st.svc && st.svc.failed || [];
+    (st.svc && st.svc.services || []).forEach(function (x) { if (!x.up) add("bad", "server", x.title, "not answering", sys); });
+    failed.forEach(function (u) { if (u !== "speedtest.service") add("bad", "server", unitName(u), "failed", sys); });
+    var late = speedLate();
+    if (failed.indexOf("speedtest.service") >= 0 || late) add("warn", "speed", "Speed tests", failed.indexOf("speedtest.service") >= 0 ? "the last one failed" : "the last one was " + ago(late), net);
+    (st.ts && st.ts.nodes || []).forEach(function (n) {
+      if (keySoon(n)) add(keyEnd(n) < Date.now() ? "bad" : "warn", "mesh", n.name, keyWord(n), net);
+    });
+    if (st.tsErr) add("warn", "mesh", "Tailscale", "not answering", net);
+    return out.sort(function (a, b) { return (a.lv === "bad" ? 0 : 1) - (b.lv === "bad" ? 0 : 1); });
+  }
+  function attentionCard(items) {
+    var bad = items[0].lv === "bad";
+    return card(head("info", "Needs attention", "", String(items.length), bad ? "bad" : "warn") + '<div style="margin-top:.4rem">' + items.map(function (x) {
+      return '<button type="button" class="row att ' + x.lv + '" data-go="' + x.go + '"><span class="ti">' + ic(x.icon) + '</span><span class="row-b"><span class="row-t">' + esc(x.title) +
+        '</span><span class="row-s">' + esc(x.sub) + '</span></span><span class="chev">' + ic("chev") + "</span></button>";
+    }).join("") + "</div>", ' style="padding-bottom:.6rem"');
   }
 
   // ── Home's Lights (Settings → Home page) ──────────────────────────────────
@@ -396,7 +468,11 @@
   // at the end of the line a long series name swallowed it), then what, in
   // full: the title and the series wrap rather than being cut off.
   function watchCard() {
-    var items = watchItems();
+    var items = watchItems(), s = st.stats;
+    // `media`: asgard-stats asks Jellyfin only while a page is open, so its
+    // first reading may be from before it asked. After that, no list means
+    // no answer, which is not the same as nothing playing.
+    var asked = s && s.media, down = asked && !s.streams;
     var rows = items.map(function (w) {
       return '<div class="watch' + (w.paused ? " paused" : "") + '"><span class="poster' + (w.wolf ? " sq" : "") + '"' +
         (w.poster ? ' style="background-image:url(\'' + esc(w.poster) + '\')"' : "") + ">" + (w.poster ? "" : ic(w.icon)) + "</span>" +
@@ -409,7 +485,9 @@
         '<div class="watch-p">' + bar(w.pct, w.wolf ? "ter" : "") + "<span>" + esc(w.end) + "</span></div></div></div>";
     }).join("");
     return card(head("play", "Watching", "", items.length ? items.length + " now" : "") +
-      (items.length ? '<div style="margin-top:1.1rem">' + rows + "</div>" : empty("Nothing playing on Jellyfin or Wolf", "play")));
+      (items.length ? '<div style="margin-top:1.1rem">' + rows + "</div>" : "") +
+      (down ? empty("Jellyfin isn't answering", "info") : items.length ? "" : !asked ? empty("Asking Jellyfin", "clock")
+        : empty(st.wolf && st.wolf.wolf === "up" ? "Nothing playing on Jellyfin or Wolf" : "Nothing playing on Jellyfin", "play")));
   }
   function lastSpeedWhen() {
     var t = st.speed && st.speed.timestamp ? Date.parse(st.speed.timestamp) : NaN;
@@ -478,17 +556,22 @@
       '<div class="legend"><span><i style="background:var(--sec)"></i>apps <b>' + gib(apps) + '</b></span><span><i style="background:var(--sec);opacity:.45"></i>cache <b>' + gib(cache) +
       '</b></span><span><i style="background:var(--track)"></i>free <b>' + gib(free) + " GiB</b></span><span>swap " + (m.swap_used ? gib(m.swap_used) + " GiB" : "0 B") + "</span></div>");
 
-    D.paint($("srv-system"), now + cpuCard + memCard + drivesCard(s) + svcCard() + dlCard(s.downloads));
+    D.paint($("srv-system"), now + cpuCard + memCard + drivesCard(s) + svcCard() + dlCard(s.downloads, s.media));
   }
 
   // The pool and each drive (System, and Home when it is turned on there).
   function drivesCard(s) {
-    var disks = s.disks || [], failing = disks.filter(function (d) { return d.healthy === false; }).length;
+    var disks = s.disks || [], count = function (f) { return disks.filter(f).length; };
+    var failing = count(function (d) { return d.healthy === false; }), gone = count(function (d) { return d.mounted === false; });
+    var iffy = count(driveTrouble), unknown = count(function (d) { return d.healthy == null; });
+    // "SMART ok" only when every drive said so.
+    var word = failing ? [failing + " failing", "bad"] : gone ? [gone + " not mounted", "bad"] : iffy ? [iffy + " with errors", "warn"]
+      : unknown || !disks.length ? ["health unknown", "warn"] : ["SMART ok", ""];
     var pool = s.pool || {};
     var poolPct = pool.size ? 100 * pool.used / pool.size : 0;
     var drows = disks.map(function (d) {
       var pct = d.size ? 100 * d.used / d.size : 0;
-      var state = d.healthy === false ? ["failing", "bad"] : d.state === "standby" ? ["asleep", "asleep"] : d.ssd ? ["solid state", ""] : d.state === "active" ? ["spinning", ""] : ["", ""];
+      var state = d.healthy === false ? ["failing", "bad"] : driveTrouble(d) ? driveTrouble(d) : d.state === "standby" ? ["asleep", "asleep"] : d.ssd ? ["solid state", ""] : d.state === "active" ? ["spinning", ""] : ["", ""];
       var bits = [];
       if (d.size) bits.push(D.tb(d.used) + " of " + D.tb(d.size));
       if (d.temp != null) bits.push(deg(d.temp) + "°");
@@ -497,7 +580,7 @@
         (d.model ? "<small>" + esc(d.model) + "</small>" : "") + "</span><span>" + (d.mounted === false ? "not mounted" : Math.round(pct) + "%") + "</span></div>" +
         bar(pct, pct > 90 ? "bad" : pct > 80 ? "warn" : "") + '<div class="drive-sub"><span>' + bits.join(" · ") + '</span><span class="st ' + state[1] + '">' + state[0] + "</span></div></div></div>";
     }).join("");
-    return card(head("drive", "Drives", "", failing ? failing + " failing" : "SMART ok", failing ? "bad" : "") +
+    return card(head("drive", "Drives", "", word[0], word[1]) +
       (pool.size ? '<div class="pool"><div><span>Pool · ' + esc(pool.fstype || "mergerfs") + "</span><b>" + D.tb(pool.used) + " of " + D.tb(pool.size) + " · " +
         Math.round(poolPct) + "%</b></div>" + bar(poolPct, poolPct > 90 ? "bad" : "", true) + "</div>" : "") + drows +
       (s.smart_at ? '<span class="note" style="margin-top:.2rem">SMART read ' + ago(s.smart_at * 1000) + "</span>" : ""));
@@ -506,7 +589,8 @@
   // On Home (`home`), the logos only: the containers stay on System.
   function svcCard(home) {
     var v = st.svc;
-    if (!v) return card(head("check", "Services", "", "checking") + empty("Asking each service", "clock"));
+    if (!v) return st.svcErr ? card(head("check", "Services") + empty("Couldn't check the services"))
+      : card(head("check", "Services", "", "checking") + empty("Asking each service", "clock"));
     var sv = svcLine();
     // Two to a row, each with its logo (services/, named by asgard-app.nix's
     // `icon`) and a dot on it for up or down. Each opens the service, as
@@ -527,8 +611,9 @@
       (c.length && !home ? '<div class="hr"></div>' + head("box", "Containers", "", running + " of " + c.length + " running") + '<div class="ctr">' + rows + "</div>" : ""));
   }
 
-  function dlCard(d) {
+  function dlCard(d, asked) {
     if (d === undefined) return "";
+    if (!d && !asked) return card(head("dl", "Downloads") + empty("Asking SABnzbd", "clock"));
     if (!d) return card(head("dl", "Downloads", '<a href="' + esc(svcUrl((CFG && CFG.sabPort) || 8080)) + '" target="_blank" rel="noopener">SABnzbd</a>') + empty("SABnzbd isn't answering", "dl"));
     var state = d.paused ? "paused" : d.count ? "downloading" : "idle";
     var rows = (d.slots || []).map(function (x) {
@@ -569,6 +654,8 @@
       '<div class="speed3">' + trio + "</div>" +
       '<span class="note">' + (when ? "Last run " + when + " · " : "") + "one every 6 hours" +
       (sp ? " · " + esc(sp.server) + (sp.jitter != null ? " · jitter " + sp.jitter + " ms" : "") : "") + "</span>";
+    var late = speedLate();
+    if (late && !running) top += '<div class="empty late">' + ic("info") + "<span>Tests have stopped. The last one was " + ago(late) + "</span></div>";
     return card(top + histBlock());
   }
 
@@ -685,16 +772,18 @@
     var banner = '<div class="ygg" role="img" aria-label="Yggdrasil, the world tree"></div>';
     var title = '<div class="ygg-t"><h4>YGGDRASIL</h4><div class="ygg-n"><span class="ok"><b>' + (t ? t.online : "–") + "</b>online</span><span><b>" + (t ? t.offline : "–") +
       "</b>offline</span></div></div>";
-    if (!t) return card(head("mesh", "Tailnet") + banner + title + empty("Asking Tailscale", "clock"));
+    if (!t) return card(head("mesh", "Tailnet") + banner + title + (st.tsErr ? empty("Tailscale isn't answering") : empty("Asking Tailscale", "clock")));
     var nodes = t.nodes || [], shown = st.tsMore ? nodes : nodes.slice(0, 10);
     var rows = shown.map(function (n) {
       var colr = !n.online ? "var(--bad)" : n.self ? "var(--pri)" : /^relay/.test(n.link) ? "var(--ter)" : "var(--ok)";
       var right = n.online ? (n.self ? "this machine" : n.link) : n.seen ? "seen " + ago(Date.parse(n.seen)) : "offline";
       return '<div class="row"><span class="ti" style="color:' + colr + (n.self ? ";background:color-mix(in srgb, var(--pri) 16%, transparent)" : "") + '">' + ic(osIcon(n)) +
         '</span><span class="row-b"><span class="row-t">' + esc(n.name) + '</span><span class="row-s">' + esc([n.ip, n.os].filter(Boolean).join(" · ")) +
+        '</span><span class="row-s key' + (keySoon(n) ? (keyEnd(n) < Date.now() ? " bad" : " warn") : "") + '">' + keyWord(n) +
         '</span></span><span class="row-v' + (n.online ? (n.self ? " mut" : "") : " bad") + '">' + esc(right) + "</span></div>";
     }).join("");
-    return card(head("mesh", "Tailnet", "", "MagicDNS") + banner + title + '<div style="margin-top:1rem">' + rows + "</div>" +
+    return card(head("mesh", "Tailnet", "", "MagicDNS") + banner + title +
+      (st.tsErr ? '<div class="empty late">' + ic("info") + "<span>Tailscale isn't answering. This is from " + ago(st.tsOk) + "</span></div>" : "") + '<div style="margin-top:1rem">' + rows + "</div>" +
       (nodes.length > 10 && !st.tsMore ? '<button type="button" class="ts-more" data-act="tsmore">Show ' + (nodes.length - 10) + " more</button>" : ""));
   }
 
@@ -1220,7 +1309,7 @@
     if (document.hidden) return;
     var v = st.settings ? "settings" : st.view;
     if (v === "home" || (v === "server" && st.server === "system")) poll("svc", "app-api/services", 60000, function () { soon(); });
-    if ((v === "server" && st.server === "network") || (v === "home" && P.tailnet)) poll("ts", "ts-api/status", 60000, function () { soon(); });
+    if ((v === "server" && st.server === "network") || v === "home") poll("ts", "ts-api/status", 60000, function () { soon(); });
     if (v === "house" || (v === "home" && P.power)) poll("power", "ha/history", 300000, function () { soon(); });
     soon("top");
   }
@@ -1292,6 +1381,7 @@
     $("house").innerHTML = card(empty("Couldn't load the house's setup (config.json). Pull down to try again.", "info"));
   });
 
+  tick();
   setInterval(tick, 5000);
   document.addEventListener("visibilitychange", function () { if (!document.hidden) { dirty.all = 1; tick(); soon(); } });
 })();

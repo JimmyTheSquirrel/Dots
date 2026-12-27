@@ -788,9 +788,11 @@
           description = "Back up the Minecraft worlds to the data drive";
           unitConfig.WantsMountsFor = [ backupMount ];
           serviceConfig.Type = "oneshot";
-          script = lib.concatMapStringsSep "\n"
-            (name: "${backup}/bin/minecraft-backup ${lib.escapeShellArg name} || echo '${name}: backup failed' >&2")
-            (lib.attrNames enabled);
+          # Every world gets its turn, then the unit fails if any did: that is
+          # what puts it under the dashboard's Needs attention.
+          script = "failed=0\n" + lib.concatMapStringsSep "\n"
+            (name: "${backup}/bin/minecraft-backup ${lib.escapeShellArg name} || { echo '${name}: backup failed' >&2; failed=1; }")
+            (lib.attrNames enabled) + "\nexit $failed\n";
         };
       } // v6Relays;
 

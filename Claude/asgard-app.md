@@ -36,6 +36,26 @@ The Minecraft drop-down is there **only while a server has `enable = true`**
 `minecraft.js` is served, and `config.json`'s `minecraft`). Folded it says how the server is;
 open, it is the old Minecraft page — `Claude/minecraft.md` → The dashboard.
 
+## Needs attention (2026-12-27)
+
+A card at the top of Home, **there only while something is wrong**, worst first; a tap opens the
+page that has it (`attention()` in `app.js`). It lists: a drive failing its SMART check, with
+unreadable sectors or not mounted; the pool or the system drive over 90 %; drive health not read
+for 30 minutes; a service that doesn't answer; any systemd unit that has **failed** (backups
+among them: `failed` in `/app-api/services`); speed tests that failed or are over 13 hours old; a
+Tailscale sign-in that runs out within 14 days, or did in the last 14 (older ones are dead
+devices, left alone); Tailscale not answering. It only shows: no phone alerts (see the top).
+
+- ⛔ In `stats.nix`'s jq, never write `.passed // null`: jq's `//` replaces **false** too, so a
+  failed drive read as unknown and the card said *SMART ok*. *SMART ok* now needs every drive to
+  have said so.
+- "Nothing" and "no answer" are different: `streams: null` with `media: true` is Jellyfin not
+  answering. A failed fetch counts against a backend only when Asgard itself replied with an
+  error (`poll()`), so a phone with no signal raises nothing.
+- The nightly shopping, requests and messages backups end cleanly when the data drive is missing
+  or the file doesn't parse, so those don't show as failed (the missing drive itself does).
+- **The mux carries at most 8 streams** (`MUX_MAX`) and the app uses all 8 with Minecraft on.
+
 ## How it is built
 
 **`asgard-app.py`** (stdlib Python, DynamicUser) does four things — its docstring has the
