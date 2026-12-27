@@ -38,7 +38,7 @@
 
   // ── her settings, per phone ────────────────────────────────────────────────
   var KEY = "marsbar-app";
-  var DEF = { theme: "lavender", font: "plain", clock: "12", bfly: true, ff: true, sway: true, vine: true, glass: 0.55, home: null };
+  var DEF = { theme: "lavender", font: "plain", text: "m", clock: "12", bfly: true, ff: true, sway: true, vine: true, glass: 0.55, home: null };
   var P = (function () {
     var s = {}, o = {};
     try { s = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { s = {}; }
@@ -71,6 +71,10 @@
     { k: "serif", name: "Serif", sub: "like a cookbook" },
     { k: "script", name: "Handwritten", sub: "the cursive one" }
   ];
+  // Her text size: the root's font size in app.css (html[data-text]), so
+  // everything on every tab grows with it, not the words alone.
+  var SIZES = [["s", "Small"], ["m", "Normal"], ["l", "Large"], ["xl", "Largest"]];
+  function textSize() { return SIZES.some(function (s) { return s[0] === P.text; }) ? P.text : "m"; }
   function theme() { return THEMES.filter(function (t) { return t.k === P.theme; })[0] || THEMES[0]; }
 
   // ── line icons (24 grid) ───────────────────────────────────────────────────
@@ -488,6 +492,9 @@
   function renderSettings() {
     var top = '<div class="ptitle"><div class="ptitle-row"><h2>Settings</h2><button type="button" class="btn" data-act="done">' + ic("back") +
       "Done</button></div><p>For this phone</p></div>";
+    var sizes = card(head("type", "Text size") + '<div class="sizes">' + SIZES.map(function (s) {
+      return '<button type="button" data-text-size="' + s[0] + '" aria-pressed="' + (s[0] === textSize()) + '"><b aria-hidden="true">Aa</b><span>' + s[1] + "</span></button>";
+    }).join("") + "</div>");
     var fonts = card(head("type", "Headings") + '<span class="note" style="margin-top:.6rem">How the page titles and card names look. Tap one to try it on every page.</span>' +
       FONTS.map(function (f) {
         return '<button type="button" class="pickrow hf-' + f.k + '" data-font="' + f.k + '" aria-pressed="' + (f.k === P.font) + '"><span class="pick-b">' +
@@ -522,7 +529,7 @@
     }).join("") + "</div>");
     var about = card('<div class="head"><span class="head-l">' + ic("info") + "<b>MarsBar</b></span><span class=\"head-r\">" + esc(location.host) + "</span></div>" +
       '<span class="note" style="margin-top:.6rem">Settings here are kept on this phone. What you add to the shopping list and requests is marked Kit-Kat.</span>');
-    D.paint($("settings"), top + fonts + colours + home + garden + clock + phoneCard() + about);
+    D.paint($("settings"), top + sizes + fonts + colours + home + garden + clock + phoneCard() + about);
   }
 
   // ── her phone app (Modules/Server/phone-apps.nix) ─────────────────────────
@@ -551,6 +558,7 @@
     root.classList.toggle("no-ff", !P.ff);
     root.classList.toggle("no-sway", !P.sway);
     root.classList.toggle("no-vine", !P.vine);
+    root.setAttribute("data-text", textSize());
     root.style.setProperty("--glass", P.glass);
     var m = q('meta[name="theme-color"]');
     if (m) m.setAttribute("content", theme().base);
@@ -595,7 +603,7 @@
   document.addEventListener("click", function (e) {
     var d = e.target && e.target.closest ? e.target.closest("[data-drop]") : null;
     if (d) { toggleDrop(d); return; }
-    var t = e.target && e.target.closest ? e.target.closest("[data-tab],[data-go],#tb-cog,#scrim,[data-act],[data-pref],[data-theme],[data-font],[data-clock],[data-bulb],[data-pick]") : null;
+    var t = e.target && e.target.closest ? e.target.closest("[data-tab],[data-go],#tb-cog,#scrim,[data-act],[data-pref],[data-theme],[data-font],[data-text-size],[data-clock],[data-bulb],[data-pick]") : null;
     if (!t) return;
     if (t.hasAttribute("data-tab")) {
       var tab = t.getAttribute("data-tab");
@@ -623,6 +631,11 @@
     }
     if (t.hasAttribute("data-theme")) { P.theme = t.getAttribute("data-theme"); save(); applyLook(); soon("settings"); return; }
     if (t.hasAttribute("data-font")) { P.font = t.getAttribute("data-font"); save(); applyLook(); soon("settings"); return; }
+    if (t.hasAttribute("data-text-size")) {
+      P.text = t.getAttribute("data-text-size"); save(); applyLook(); soon("settings");
+      window.dispatchEvent(new Event("resize"));   // messages.js measures the top bar
+      return;
+    }
     if (t.hasAttribute("data-clock")) { P.clock = t.getAttribute("data-clock"); save(); st.minute = ""; soon("settings"); return; }
     if (t.hasAttribute("data-bulb")) { st.bulb = +t.getAttribute("data-bulb"); updateLights(); }
   });

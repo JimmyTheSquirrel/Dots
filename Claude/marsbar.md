@@ -35,7 +35,7 @@ here, the same as rock's.
 | **Eclipse** | `ec-main · ec-tv · ec-wolf · ec-ctl · ec-net · ec-log`, then **Asgard's network** (read-only) | `eclipse.js`, `net.js` |
 | **Requests** | her list of changes for rock | `requests.js` (`data-who="Kit-Kat"`) |
 | **Messages** (a bar in the **top bar**, on every tab; 2026-12-16, in place of what's on the TV) | little messages, hearts and emoji to and from rock: hold the bar for the circle in the middle (her design: ✕ on top), tap it for the box; on a narrow phone *MarsBar* in the top bar gives way so its name fits whole (`.topbar.ms-tight`, `Claude/messages.md`) | `messages.js` (`data-who="Kit-Kat"`, `data-them="Rock"`, `data-into="tb-msg"`) |
-| **Settings** (the cog) | Headings · Your colours · Home (which lights) · The garden · Clock (12/24 h) · **MarsBar as an app** (in an Android browser only, or inside the app when a newer build is out) · About | `app.js` |
+| **Settings** (the cog) | Text size · Headings · Your colours · Home (which lights) · The garden · Clock (12/24 h) · **MarsBar as an app** (in an Android browser only, or inside the app when a newer build is out) · About | `app.js` |
 
 The bar on top: **MarsBar**, the **messages bar** (*My Honey ❤️*), the cog, the clock. The
 messages bar took the place of a now-playing chip on 2026-12-16 (rock: the round button was to
@@ -123,6 +123,12 @@ Each takes its API from `data-api` on its script tag (`ha`, `eclipse-api`, `net-
 - **Headings** (Settings → Headings): Plain (the default — she didn't like a heading font on
   every card), Rounded (Quicksand), Serif (Fraunces), Handwritten (Dancing Script). Home's date
   stays handwritten whichever she picks.
+- **Text size** (Settings → Text size, 2026-12-27, rock's ask): Small, Normal, Large, Largest,
+  which is the root's font size (`html[data-text]`: 9, 10, 11.5, 13 px), so everything in rem
+  grows, the shared cards too. Her phone is 360 px wide, and at Largest that is about 277 px
+  worth of Normal: the `[data-text="xl"]` block in `app.css` is what gives way (swatches in two
+  rows, themes two across, names wrapping instead of cut, the messages bar as its icon).
+  ⚠ **Look at a new card at Largest and 360 px.** Rock's app has three sizes of its own.
 - **The garden:** the sky (fixed, behind everything), the frame (the vine along the top; it
   sways; two switches, *Vine* and *Breeze*), fireflies and a butterfly — each its own switch in Settings → The garden. Reduced
   motion stills them all. They sit in `.air`, `pointer-events: none`.
