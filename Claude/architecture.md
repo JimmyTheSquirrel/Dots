@@ -251,8 +251,9 @@ did in the first splash, of 2026-12-15 (`0a5ab66`).
   dark? That seems really strange"*. (That one is in git at `870ae70`.)
 - **The gas has to look like gas, not like paint.** *"They look very painted lines like"*, of a
   version with a pale line along every edge and with fine shapes drawn out by the stirring. So
-  nothing in it follows an edge, and only its large shapes are stirred. The colours are the ones
-  rock picked out of four: red and plum, pale on top, under a blue haze.
+  nothing in it follows an edge, and only its large shapes are stirred.
+- **The colours are peach and violet**, in large soft patches, under a blue haze: rock's pick out
+  of six on 2026-12-27.
 - *"Subtle animate the nebula"*: it drifts, and that's all.
 - **Neither too little nor too much**: *"keep the background minimal but look good"*. In between
   it was a stag, on plain black (`e503c08`, *"super basic"*), and then in a misty forest under
@@ -270,20 +271,31 @@ until it covers it; each monitor shows its middle, so the constellation, the nam
 keep to the middle 1920.
 
 The nebula is three banks of gas, one behind the other, each of ten thin veils. The light on it
-comes from above, and the colour of a place is how much of that gets through to it. It's painted
-wider than the screen, and cut into 160 rows of 4 pixels (`gas-*.bmp`): each slides a little
-faster than the one above it, and sways a little later than the one below it. The small stars in
-front of the gas, the name and the bar are pictures of their own, or they would drift with it.
+comes from above, and how pale or dark a place is depends on how much of that gets through to it.
+It's painted wider than the screen, and cut into 160 rows of 4 pixels (`gas-*.bmp`): each slides a
+little faster than the one above it, and sways a little later than the one below it. The small
+stars in front of the gas, the name and the bar are pictures of their own, or they would drift
+with it.
 
-To change something: `SKY`, `HAZE`, `PALE`, `RED` and `PLUM` at the top of `constellation.py` are
-the colours, `BANKS` the gas's shape, `SPEED` and `SWAY` how it moves. How fast the lines are is at
-the top of `constellation.script`. This paints it into the folder `OUT`; then look at it moving
-(*Seeing a theme without rebooting*, below):
+To change something: `SKY`, `GAS` and `HAZE` at the top of `constellation.py` are the colours,
+`BANKS` the gas's shape, `SPEED` and `SWAY` how it moves. How fast the lines are is at the top of
+`constellation.script`. This paints it into the folder `OUT`; then look at it moving (*Seeing a
+theme without rebooting*, below):
 
 ```bash
 nix eval --json --file Modules/Boot/_constellation.nix > figure.json
 python3 Resources/Plymouth/constellation.py figure.json SISYPHUS "…/Orbitron Light.otf" OUT
 ```
+
+Four of the other looks rock saw are a swap of those three lines (the fifth, pink to teal from
+left to right, had three colours of gas):
+
+| Look | `SKY` | `GAS` | `HAZE` |
+|------|-------|-------|--------|
+| Orange-pink over blue | `"#010207", "#03060f", "#07101f"` | `("#ffdcba", "#e0603a", "#6a1c50")`, twice | `"#2a62c4"` |
+| Aurora: green and sea blue over purple | `"#010208", "#050412", "#0d0a26"` | `("#e2ffe4", "#1fcf86", "#07505a"), ("#d6faff", "#10a2cc", "#103a80")` | `"#6a38d4"` |
+| Gold and copper over turquoise | `"#010306", "#02070d", "#04121a"` | `("#fff0cc", "#f79a34", "#7a2430"), ("#ffd9bc", "#d9663a", "#54203e")` | `"#1292a8"` |
+| Ice blue over purple | `"#010208", "#030512", "#080c28"` | `("#ecfbff", "#34b0f0", "#123a7c"), ("#e4e8ff", "#5a78f4", "#20206e")` | `"#5a34c8"` |
 
 What it costs: 3 MB in each version's initrd, and about a fifth of one core at 2.1 GHz while it's
 up (2560x1080, no GPU).

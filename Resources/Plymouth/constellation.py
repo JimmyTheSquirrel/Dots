@@ -5,10 +5,11 @@ as JSON: the seven stars, and the lines between them, which the boot menu has to
 pictures, and layout.script, which tells constellation.script where they go.
 
 The night is nearly black, with small stars, and along the bottom of it lies a nebula: billows of gas,
-made of many thin veils, one behind the other. The light on it comes from above, from the constellation,
-and the colour of a place is how much of that gets there: pale where all of it does, red further in, then
-plum, and next to nothing deep down. A blue haze hangs over it. (An edge that is drawn as one, or fine
-shapes that are pulled along with the large ones, look like brush strokes: rock saw it at once.)
+made of many thin veils, one behind the other. It is peach in some places and violet in others. The light
+on it comes from above, from the constellation, and how much of that gets to a place is how bright it is:
+pale where all of it does, then the gas's own colour, then dark purple, and next to nothing deep down. A
+blue haze hangs over it. (An edge that is drawn as one, or fine shapes that are pulled along with the
+large ones, look like brush strokes: rock saw it at once.)
 
 The gas is painted wider than the screen, and cut into thin rows (gas-*.bmp). The script slides each
 of them a little faster than the one above it, so the gas drifts, and what is near drifts faster. It is
@@ -31,8 +32,9 @@ NAME_Y, BAR_Y, BAR_W, LIGHT_W = MY + 231, MY + 266, 240, 110
 PAD = 3                                                               # the margin round each line's picture
 K = 4                                                                 # things are drawn this much larger, and made small again
 
-SKY = "#010207", "#03060f", "#07101f"                                 # from the top down
-HAZE, PALE, RED, PLUM = "#2a62c4", "#ffdcba", "#e0603a", "#6a1c50"    # the haze, and the gas from the most light to the least
+SKY = "#010208", "#040512", "#0b0c26"                                 # from the top down
+GAS = ("#ffe9d6", "#f8867a", "#5c2060"), ("#ffe0f0", "#b464dc", "#301c78")     # peach, violet: each from the most light to the least
+HAZE = "#3a66e0"
 SKY_STARS, SPECKS = 430, 60                                           # the small stars behind the gas, and those in front of it
 
 # The gas begins at row TOP. Down to row CLEAR there is only some on the left, up to column LEFT: right of that is where the
@@ -138,7 +140,8 @@ def under(a, by):
 
 
 def bank(which, pool):
-    """One bank: the light it gives, and how much of what's behind it can still be seen."""
+    """One bank: how much light it gives, the pale, the gas's own colour, the dark and the haze each by itself, and how much of
+    what's behind it can still be seen."""
     seed, fine, middle, left, right, ragged, bright, thick, pale, haze = BANKS[which]
     x, y = U * fine + 51.2, V * fine * 1.15 + 1.7
     px, py = noise(x * .75, y * .75, seed, n=3), noise(x * .75 + 5.2, y * .75 + 1.3, seed + 1, n=3)                 # stirs the rest
@@ -167,28 +170,32 @@ def bank(which, pool):
     above = sum(pool.map(lambda a, b: under(spread(whole, max(2, round(b * .42))), b) * (b - a) / H, ways, ways[1:]))
 
     def lit(i):
-        """How much of what's behind it a veil hides, and the light it gives."""
+        """How much of what's behind it a veil hides, and how much light it gives: pale, its own colour, dark."""
         d, near = veils[i]
         way = 126 * ((1.35 - .8 * i / VEILS) * above + 9 * near)
-        return 1 - np.exp(-thick * d), \
-            (5.3 * pale * np.exp(-2.4 * way))[..., None] * light(PALE) + \
-            (4.5 * np.exp(-.7 * way) * (1 - .8 * np.exp(-2 * way)))[..., None] * light(RED) + \
-            ((2.6 * np.exp(-.28 * way) * (1 - .6 * np.exp(-way)) + .07) * (.23 + 1.4 * d))[..., None] * light(PLUM)
+        return 1 - np.exp(-thick * d), np.dstack([
+            5.3 * pale * np.exp(-2.4 * way),
+            4.5 * np.exp(-.7 * way) * (1 - .8 * np.exp(-2 * way)),
+            (2.6 * np.exp(-.28 * way) * (1 - .6 * np.exp(-way)) + .07) * (.23 + 1.4 * d)])
 
-    img, clear = np.zeros(U.shape + (3,), np.float32), np.ones(U.shape, np.float32)
+    much, clear = np.zeros(U.shape + (4,), np.float32), np.ones(U.shape, np.float32)
     for hides, glow in pool.map(lit, range(VEILS)):                   # the nearest veil first: each hides some of the next
-        img[first:] += (clear[first:] * hides * bright)[..., None] * glow
+        much[first:, :, :3] += (clear[first:] * hides * bright)[..., None] * glow
         clear[first:] *= 1 - hides
-    return img + (clear * mist)[..., None] * light(HAZE), clear
+    much[..., 3] = clear * mist
+    return much, clear
 
 
 def nebula(pool):
     """The gas's light, and how much of what's behind it can still be seen."""
-    img, clear = np.zeros(U.shape + (3,), np.float32), np.ones(U.shape, np.float32)
+    much, clear = np.zeros(U.shape + (4,), np.float32), np.ones(U.shape, np.float32)
     for which in range(len(BANKS)):
         more, open_ = bank(which, pool)
-        img += clear[..., None] * more
+        much += clear[..., None] * more
         clear *= open_
+    # its colours: here the one, there the other, in large soft patches, and the haze is the same all over
+    one, other = (much @ np.array([light(c) for c in (*gas, HAZE)], np.float32) for gas in GAS)
+    img = one + (other - one) * step(-.16, .20, noise(U * 1.25 + 9.1, V * 1.9 + 4.4, 91, n=3))[..., None]
     # brightest under the constellation, dark along the bottom of the screen, and some of it glows more than the rest
     img *= ((.42 + .70 / (1 + (np.hypot(U * .62, V + .09) / .62) ** 2.6)) * (1 - .6 * step(.36, .50, V))
             * np.clip(1 + 3.5 * noise(U * 1.6 + 31.3, V * 2.72 + 12.1, 311, n=4), .16, 2.4))[..., None]

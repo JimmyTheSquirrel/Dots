@@ -143,8 +143,8 @@ It has to be on Sisyphus itself: a session in the cloud can't reach your machine
 
   All of it has only been seen on a copy so far.
   1. **Boot menu:** the stars aren't squashed or stretched. If they are, take a photo.
-  2. **Boot screen:** seven stars over a nebula. The stars stay put, the lines between them go across
-     left to right, and the nebula slowly drifts and stays lit the whole time.
+  2. **Boot screen:** seven stars over a peach and violet nebula. The stars stay put, the lines
+     between them go across left to right, and the nebula slowly drifts and stays lit the whole time.
   3. **The rebuild panel (Mod+R):** every machine's stars stay put and the lines travel through them,
      left to right, smoothly: slowly on its own page, fast while it builds, and in the bar too.
      Asgard is a new tree, holding a star. Open Apollo's page once as well.
