@@ -198,14 +198,19 @@
           # StateDirectory, so reboots and rebuilds keep it; the dashboard's
           # "Clear" empties it. Mb/s, like everything on the panel — Ookla
           # reports bytes/s. Capped at 5000 runs (~3½ years at four a day,
-          # under 1 MB) so it can never grow without bound.
+          # about 2 MB) so it can never grow without bound.
           hist=/var/lib/speedtest/history.jsonl
           ${pkgs.jq}/bin/jq -c --argjson bg "$bg" --argjson manual "$manual" '{
               t: .timestamp, down: (.download.bandwidth * 8 / 1e6),
               up: (.upload.bandwidth * 8 / 1e6), ping: .ping.latency,
               jitter: .ping.jitter, loss: (.packetLoss // null),
               server: ([.server.name, .server.location] | map(select(. != null)) | join(", ")),
-              isp: (.isp // ""), bg: $bg, manual: $manual}' \
+              isp: (.isp // ""), bg: $bg, manual: $manual,
+              ping_low: .ping.low, ping_high: .ping.high,
+              down_ping: .download.latency.iqm, up_ping: .upload.latency.iqm,
+              down_mb: ((.download.bytes // null) | if . then . / 1e6 else . end),
+              up_mb: ((.upload.bytes // null) | if . then . / 1e6 else . end),
+              url: .result.url} | with_entries(select(.value != null))' \
             "$out" >> "$hist" || true
           ${pkgs.coreutils}/bin/tail -n 5000 "$hist" > "$hist.tmp" && ${pkgs.coreutils}/bin/mv "$hist.tmp" "$hist"
         else

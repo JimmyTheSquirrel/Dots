@@ -222,7 +222,8 @@ def latency():
 # ── Speed-test history ───────────────────────────────────────────────────────
 # One JSON object per line, appended by speedtest.service. Older lines carry
 # only t/down/up/ping; newer ones add jitter, loss, server, isp, bg (background
-# Mb/s at test start) and manual. Parsed once per change of the file, not per
+# Mb/s at test start) and manual, and since 2026-12-27 the ping's range, the
+# ping under load, the data each way and Ookla's result page. Parsed once per change of the file, not per
 # request: every open tab asks for the summary on each new result.
 _hist = {"key": None, "runs": []}
 _hist_lock = threading.Lock()
@@ -257,14 +258,15 @@ def history():
                     continue
                 if run["down"] is None or run["up"] is None or run["ping"] is None:
                     continue
-                for k in ("jitter", "loss", "bg"):
+                for k in ("jitter", "loss", "bg", "ping_low", "ping_high", "down_ping", "up_ping",
+                          "down_mb", "up_mb"):
                     if r.get(k) is not None:
                         run[k] = _num(r[k])
-                for k in ("server", "isp"):
+                for k in ("server", "isp", "url"):
                     if r.get(k):
                         run[k] = str(r[k])
-                if r.get("manual"):
-                    run["manual"] = True
+                if r.get("manual") is not None:  # absent on the oldest lines: not known
+                    run["manual"] = bool(r["manual"])
                 runs.append(run)
         runs.sort(key=lambda x: x["at"])
         _hist.update(key=key, runs=runs)
@@ -310,7 +312,8 @@ def day_runs(day):
 
 
 CSV_FIELDS = ["time", "download_mbps", "upload_mbps", "ping_ms", "jitter_ms", "loss_pct",
-              "background_mbps", "manual", "server", "isp"]
+              "background_mbps", "manual", "server", "isp", "ping_low_ms", "ping_high_ms",
+              "ping_downloading_ms", "ping_uploading_ms", "downloaded_mb", "uploaded_mb", "result_url"]
 
 
 def history_csv():
@@ -320,7 +323,9 @@ def history_csv():
     for r in history():
         w.writerow([datetime.fromtimestamp(r["at"]).astimezone().isoformat(timespec="minutes"),
                     r["down"], r["up"], r["ping"], r.get("jitter", ""), r.get("loss", ""),
-                    r.get("bg", ""), "yes" if r.get("manual") else "", r.get("server", ""), r.get("isp", "")])
+                    r.get("bg", ""), "yes" if r.get("manual") else "", r.get("server", ""), r.get("isp", ""),
+                    r.get("ping_low", ""), r.get("ping_high", ""), r.get("down_ping", ""), r.get("up_ping", ""),
+                    r.get("down_mb", ""), r.get("up_mb", ""), r.get("url", "")])
     return buf.getvalue().encode()
 
 
