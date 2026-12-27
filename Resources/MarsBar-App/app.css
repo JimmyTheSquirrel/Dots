@@ -81,6 +81,12 @@
   --sky: url("walls/clouds.jpg"); --frame: url("garden/frame-clouds.svg"); --bloom: url("garden/bloom-clouds.svg");
 }
 
+/* Her own photo (Settings → Your photo): one of the themes above lends it the
+   colours, vine and blossom. --photo is set from what her phone kept, --dim
+   darkens a bright one so the words on it stay readable, --photo-pos slides
+   whichever way the photo is bigger than the screen */
+html.own-photo { --solid: 0.16; }
+
 /* the heading fonts; --hk and --ck even out how big each one looks */
 .hf-plain { --hf: system-ui, "Roboto", "Segoe UI", sans-serif; --hw: 700; --cw: 600; --hk: 1; --ck: 1; --hls: -0.02em; }
 .hf-round { --hf: "Quicksand", system-ui, sans-serif; --hw: 700; --cw: 700; --hk: 1.02; --ck: 1.04; --hls: 0; }
@@ -174,6 +180,10 @@ svg.i { width: 2rem; height: 2rem; flex: none; display: block; fill: none; strok
 .sky {
   position: fixed; inset: 0; z-index: -3;
   background: var(--base) var(--sky) 50% 0 / cover no-repeat;
+}
+.own-photo .sky {
+  background-image: linear-gradient(rgb(0 0 0 / var(--dim, 0)) 0 0), var(--photo);
+  background-position: 0 0, var(--photo-pos, 50%) var(--photo-pos, 50%); background-size: auto, cover;
 }
 .frame {
   position: fixed; z-index: -2; left: 0; right: 0; margin: 0 auto;
@@ -507,19 +517,6 @@ details.drop[open] > summary .chev { transform: rotate(90deg); }
 .ags-live:not(.off) { display: none; }
 
 /* ── Settings ─────────────────────────────────────────────────────────────── */
-/* Text size: each choice wears its own size */
-.sizes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.6rem; margin-top: 1.2rem; }
-.sizes button {
-  appearance: none; border: 0; background: var(--hi); cursor: pointer; min-width: 0; padding: 1rem 0.2rem 0.9rem; border-radius: 1.6rem;
-  display: flex; flex-direction: column; align-items: center; gap: 0.4rem; transition: background 0.2s, box-shadow 0.2s;
-}
-.sizes button[aria-pressed="true"] { background: color-mix(in srgb, var(--pri) 14%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--pri) 55%, transparent); }
-.sizes b { height: 3rem; display: flex; align-items: center; line-height: 1; font-weight: 600; font-size: 1.8rem; }
-.sizes button:nth-child(1) b { font-size: 1.4rem; }
-.sizes button:nth-child(3) b { font-size: 2.3rem; }
-.sizes button:nth-child(4) b { font-size: 2.9rem; }
-.sizes span { font-size: 1.15rem; color: var(--mut); white-space: nowrap; }
-.sizes button[aria-pressed="true"] span { color: var(--fg); }
 .pickrow {
   appearance: none; border: 0; background: none; cursor: pointer; text-align: left;
   display: flex; align-items: center; gap: 1.2rem; width: 100%;
@@ -553,6 +550,15 @@ details.drop[open] > summary .chev { transform: rotate(90deg); }
 .pic-on { position: absolute; right: 0.6rem; top: 0.6rem; width: 2rem; height: 2rem; border-radius: 50%; color: #1d1826; display: flex; align-items: center; justify-content: center; }
 .pic-on .i { width: 1.3rem; height: 1.3rem; stroke-width: 2.6; }
 .pic[aria-pressed="false"] .pic-on { display: none; }
+.pic.mine { width: 100%; height: 14rem; --pos: var(--photo-pos, 50%) var(--photo-pos, 50%); }
+.mine-btns { display: flex; flex-wrap: wrap; gap: 0.8rem; margin-top: 1rem; }
+.mine-btns .btn { position: relative; overflow: hidden; }
+.mine-btns input { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 0; }
+.mine-btns .btn:focus-within { outline: 2px solid var(--pri); outline-offset: 2px; }
+.tints { display: grid; grid-template-columns: repeat(6, 1fr); justify-items: center; gap: 0.8rem 0; margin-top: 0.8rem; }
+.tints button { appearance: none; border: 0; background: none; padding: 0.4rem; cursor: pointer; }
+.tints i { display: block; width: 3rem; height: 3rem; border-radius: 50%; }
+.tints button[aria-pressed="true"] i { box-shadow: 0 0 0 2px var(--base), 0 0 0 4px var(--pri); }
 .set-glass { display: flex; align-items: center; gap: 1.2rem; margin-top: 1.6rem; padding: 0.4rem 0; font-size: 1.3rem; font-weight: 600; }
 .set-glass input { flex: 1; min-width: 0; accent-color: var(--pri); }
 .set-glass output { width: 3.8rem; text-align: right; font-size: 1.2rem; font-weight: 400; color: var(--mut); }
@@ -574,6 +580,7 @@ details.drop[open] > summary .chev { transform: rotate(90deg); }
 [data-text="xl"] .navbar { padding: 0 0.9rem; }
 [data-text="xl"] .nb-pill { width: 4.6rem; }
 [data-text="xl"] .nb-l { font-size: 1rem; }
+[data-text="xl"] .sizes button { padding: 0; font-size: 1.2rem; }
 [data-text="xl"] .pics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 [data-text="xl"] .sh-tab-i { display: none; }
 [data-text="xl"] .bt-name, [data-text="xl"] .ags-play-title { white-space: normal; }

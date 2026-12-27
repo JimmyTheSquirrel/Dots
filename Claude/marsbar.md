@@ -123,6 +123,12 @@ Each takes its API from `data-api` on its script tag (`ha`, `eclipse-api`, `net-
 - **Headings** (Settings → Headings): Plain (the default — she didn't like a heading font on
   every card), Rounded (Quicksand), Serif (Fraunces), Handwritten (Dancing Script). Home's date
   stays handwritten whichever she picks.
+- **Her own photo** (Settings → Your colours → *Your photo*, 2026-12-27): kept on her phone only, in
+  `localStorage["marsbar-photo"]` as a JPEG no taller than 2000 px, never sent to Asgard; clearing
+  the app's data loses it. It **borrows a theme's colours, vine and blossom** (`tint`: the nearest
+  to the photo's main colour, and she can tap another), a bright photo is dimmed (`photoDim`), and
+  *Position* slides it. Picking a garden or picture keeps the photo for later; *Remove* deletes
+  it. ⚠ In the phone app it needs **1.6** (`Claude/phone-apps.md`), and says so on an older one.
 - **Text size** (Settings → Text size, 2026-12-27, rock's ask): Small, Normal, Large, Largest,
   which is the root's font size (`html[data-text]`: 9, 10, 11.5, 13 px), so everything in rem
   grows, the shared cards too. Her phone is 360 px wide, and at Largest that is about 277 px

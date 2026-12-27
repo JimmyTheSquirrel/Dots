@@ -25,8 +25,8 @@
 # ══════════════════════════════════════════════════════════════════════════════
 { pkgs, lib }:
 let
-  version = "1.5";   # 1.1: message notifications (Notify.java). 1.2: I love you on them, and vibration. 1.3: no status bar. 1.4: "Ready for messages" hides (a tap, "Hide it", a swipe that sticks). 1.5: finds its dashboard when the phone can't look its name up (Reach.java), and says exactly why when it can't
-  code = 6;
+  version = "1.6";   # 1.1: message notifications (Notify.java). 1.2: I love you on them, and vibration. 1.3: no status bar. 1.4: "Ready for messages" hides (a tap, "Hide it", a swipe that sticks). 1.5: finds its dashboard when the phone can't look its name up (Reach.java), and says exactly why when it can't. 1.6: opens the photo picker (MarsBar's own background)
+  code = 7;
   minSdk = 26;    # Android 8
   targetSdk = 35; # Android 15
 

@@ -27,6 +27,10 @@ under the camera, and keeps its own top bar clear of it (*No status bar*, below)
 found it permanent). A tap on it opens the switch that turns it off, the message box offers
 **Hide it**, and a swipe now stays gone because it is no longer re-posted on every open.
 `Claude/messages.md` → *Phone notifications*.
+**Version 1.6 (code 7, 2026-12-27):** **opens the photo picker** when a page asks for a file
+(`onShowFileChooser`): MarsBar's *Your photo* (`Claude/marsbar.md`). A WebView does nothing with
+`<input type="file">` by itself, so MarsBar asks for the update first on an older build.
+⚠ Compiled, but **not yet run on a phone**.
 **Version 1.5 (code 6, 2026-12-24):** **finds its dashboard when the phone can't look its name
 up**, and says exactly why when it can't (*Finding the dashboard*, below). rock's Asgard app sat
 on *Your phone can't find asgard* with Tailscale on and `asgard:8888` open in the browser. The
@@ -262,6 +266,10 @@ change recolour the bars; no status bar (1.3), the picture runs up behind the ca
 top bar sits just below it, and a swipe down from the top shows the bar for a moment; the keyboard doesn't cover the shopping box; Jellyfin opens in the
 browser; Tailscale off → the offline screen, and turning it back on brings the page back by
 itself; the requests list's Copy works.
+
+**The photo picker (1.6), on Kit-Kat's:** Settings → Your colours → *Choose a photo* opens
+Android's picker, the photo becomes the background, and it is still there after closing the app.
+Backing out of the picker and tapping it again opens it again.
 
 **Then the notifications (1.1):**
 - The first open asks to allow notifications. The *Ready for messages from …* notification

@@ -38,7 +38,7 @@
 
   // ── her settings, per phone ────────────────────────────────────────────────
   var KEY = "marsbar-app";
-  var DEF = { theme: "lavender", font: "plain", text: "m", clock: "12", bfly: true, ff: true, sway: true, vine: true, glass: 0.55, home: null };
+  var DEF = { theme: "lavender", font: "plain", text: "m", clock: "12", bfly: true, ff: true, sway: true, vine: true, glass: 0.55, home: null, photo: false, tint: "lavender", photoPos: 50, photoDim: 0 };
   var P = (function () {
     var s = {}, o = {};
     try { s = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { s = {}; }
@@ -75,7 +75,97 @@
   // everything on every tab grows with it, not the words alone.
   var SIZES = [["s", "Small"], ["m", "Normal"], ["l", "Large"], ["xl", "Largest"]];
   function textSize() { return SIZES.some(function (s) { return s[0] === P.text; }) ? P.text : "m"; }
-  function theme() { return THEMES.filter(function (t) { return t.k === P.theme; })[0] || THEMES[0]; }
+  function named(k) { return THEMES.filter(function (t) { return t.k === k; })[0] || THEMES[0]; }
+  // The theme whose colours, vine and blossom are on: her photo borrows one.
+  function theme() { return named(photoOn() ? P.tint : P.theme); }
+
+  // ── her own photo ─────────────────────────────────────────────────────────
+  // Made small enough to keep on this phone (localStorage, as a JPEG data: URL);
+  // it never leaves it. index.html puts it up before the first paint.
+  var PHOTO = "marsbar-photo", photoNote = "", photoBusy = false;
+  var photo = "", photoSrc = window.photoNow || "";   // photoSrc: its blob: URL, made once per photo
+  try { photo = localStorage.getItem(PHOTO) || ""; if (photo) photoCss(); } catch (e) { photo = photoSrc = ""; }
+  function photoOn() { return !!(P.photo && photo); }
+  function photoCss() {
+    if (photo && !photoSrc) photoSrc = window.photoUrl(photo);
+    return "url(" + photoSrc + ")";
+  }
+  function hue(r, g, b) {
+    var x = Math.max(r, g, b), d = x - Math.min(r, g, b);
+    if (!d) return 0;
+    var h = x === r ? (g - b) / d : x === g ? 2 + (b - r) / d : 4 + (r - g) / d;
+    return (h * 60 + 360) % 360;
+  }
+  // How bright it is, and the theme nearest its main colour.
+  function readPhoto(img) {
+    var n = 40, c = document.createElement("canvas"); c.width = c.height = n;
+    var x = c.getContext("2d"); x.drawImage(img, 0, 0, n, n);
+    var d = x.getImageData(0, 0, n, n).data, light = 0, bins = [], i;
+    for (i = 0; i < 36; i++) bins.push(0);
+    for (i = 0; i < d.length; i += 4) {
+      light += (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255;
+      bins[Math.floor(hue(d[i], d[i + 1], d[i + 2]) / 10) % 36] += Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]);
+    }
+    light /= n * n;
+    var smooth = bins.map(function (v, k) { return v + (bins[(k + 1) % 36] + bins[(k + 35) % 36]) / 2; });
+    var top = smooth.indexOf(Math.max.apply(null, smooth)), grey = smooth[top] < n * n * 4, h = top * 10 + 5;
+    var near = THEMES.map(function (t) {
+      var v = parseInt(t.a.slice(1), 16), a = Math.abs(hue(v >> 16, v >> 8 & 255, v & 255) - h);
+      return { k: t.k, d: Math.min(a, 360 - a) };
+    }).sort(function (a, b) { return a.d - b.d; })[0].k;
+    return { tint: grey ? "moon" : near, dim: +clamp((light - 0.3) * 0.9, 0, 0.55).toFixed(2) };
+  }
+  function shrink(img, tall, wide, q) {
+    var k = Math.min(1, tall / img.naturalHeight, wide / img.naturalWidth), c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+    var x = c.getContext("2d");
+    x.fillStyle = "#000"; x.fillRect(0, 0, c.width, c.height);   // a see-through PNG
+    x.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", q);
+  }
+  function usePhoto(file) {
+    if (!file || photoBusy) return;
+    var url = URL.createObjectURL(file), img = new Image();
+    photoBusy = true; photoNote = ""; soon("settings");
+    function done(note) { URL.revokeObjectURL(url); photoBusy = false; photoNote = note || ""; applyLook(); soon("settings"); }
+    img.onerror = function () { done("That picture couldn't be opened. Try another one."); };
+    img.onload = function () {
+      try {
+        var look = readPhoto(img), data = "";
+        // a smaller copy if the phone won't keep the first
+        var ok = [[2000, 2800, 0.82], [1500, 2000, 0.72], [1100, 1400, 0.6]].some(function (s) {
+          data = shrink(img, s[0], s[1], s[2]);
+          try { localStorage.setItem(PHOTO, data); return true; } catch (e) { return false; }
+        });
+        if (!ok) return done("This phone has no room to keep that picture.");
+        if (photoSrc) URL.revokeObjectURL(photoSrc);
+        photo = data; photoSrc = "";
+        P.photo = true; P.photoPos = 50; P.photoDim = look.dim; P.tint = look.tint; save();
+        done();
+      } catch (e) { done("That picture couldn't be opened. Try another one."); }
+    };
+    img.src = url;
+  }
+  function dropPhoto() {
+    try { localStorage.removeItem(PHOTO); } catch (e) { /* private window */ }
+    if (photoSrc) URL.revokeObjectURL(photoSrc);
+    photo = photoSrc = photoNote = ""; P.photo = false; save(); applyLook(); soon("settings");
+  }
+  // The phone app opens the photo picker from build 7 on; before that a tap
+  // on it does nothing, so say what to do instead.
+  function canPick() { var m = /AsgardPhoneApp\/(\d+)/.exec(navigator.userAgent); return !m || +m[1] >= 7; }
+  function photoPart() {
+    var out = '<span class="pics-h">Your photo</span>';
+    if (photo) out += '<button type="button" class="pic mine" style="margin-top:.7rem;--pic:' + photoCss() + '" data-act="photo" aria-label="Your photo" aria-pressed="' + photoOn() + '"><span class="pic-on" style="background:' + named(P.tint).a + '">' + ic("check") + "</span></button>";
+    if (photoOn()) out += '<label class="set-glass"><span>Position</span><input type="range" min="0" max="100" step="1" value="' + P.photoPos + '" id="set-photo"></label>' +
+      '<span class="pics-h">Colours to go with it</span><div class="tints">' + THEMES.map(function (t) {
+        return '<button type="button" data-tint="' + t.k + '" aria-label="' + t.name + '" aria-pressed="' + (t.k === P.tint) + '"><i style="background:linear-gradient(135deg,' + t.a + " 50%," + t.b + ' 50%)"></i></button>';
+      }).join("") + "</div>";
+    if (canPick()) out += '<div class="mine-btns"><label class="btn' + (photo ? "" : " filled") + '">' + (photoBusy ? "One moment" : photo ? "Change photo" : "Choose a photo") +
+      '<input type="file" accept="image/*" id="set-file" aria-label="Choose a photo"></label>' + (photo ? '<button type="button" class="btn" data-act="nophoto">Remove</button>' : "") + "</div>";
+    else out += '<span class="note" style="margin-top:.7rem">To use a photo, update the app first: the new version is near the bottom of this page.</span>';
+    return out + (photoNote ? '<span class="note" role="status" style="margin-top:.8rem">' + photoNote + "</span>" : "");
+  }
 
   // ── line icons (24 grid) ───────────────────────────────────────────────────
   var LI = {
@@ -492,8 +582,8 @@
   function renderSettings() {
     var top = '<div class="ptitle"><div class="ptitle-row"><h2>Settings</h2><button type="button" class="btn" data-act="done">' + ic("back") +
       "Done</button></div><p>For this phone</p></div>";
-    var sizes = card(head("type", "Text size") + '<div class="sizes">' + SIZES.map(function (s) {
-      return '<button type="button" data-text-size="' + s[0] + '" aria-pressed="' + (s[0] === textSize()) + '"><b aria-hidden="true">Aa</b><span>' + s[1] + "</span></button>";
+    var sizes = card(head("type", "Text size") + '<div class="seg sizes" style="margin-top:1.2rem">' + SIZES.map(function (o) {
+      return '<button type="button" data-text-size="' + o[0] + '" aria-pressed="' + (o[0] === textSize()) + '"><span>' + o[1] + "</span></button>";
     }).join("") + "</div>");
     var fonts = card(head("type", "Headings") + '<span class="note" style="margin-top:.6rem">How the page titles and card names look. Tap one to try it on every page.</span>' +
       FONTS.map(function (f) {
@@ -503,7 +593,7 @@
       }).join("") + '<span class="note" style="margin-top:1rem">The date on Home stays handwritten.</span>');
     var tiles = function (list) {
       return '<div class="pics">' + list.map(function (t) {
-        return '<button type="button" class="pic" data-theme="' + t.k + '" aria-pressed="' + (t.k === theme().k) + '" style="--pic:url(\'' + (t.wall ? "walls/" + t.wall + ".jpg" : "garden/sky-" + t.k + ".svg") +
+        return '<button type="button" class="pic" data-theme="' + t.k + '" aria-pressed="' + (!photoOn() && t.k === theme().k) + '" style="--pic:url(\'' + (t.wall ? "walls/" + t.wall + ".jpg" : "garden/sky-" + t.k + ".svg") +
           (t.wall ? "" : "');--vine:url('garden/frame-" + t.k + ".svg") + "');--pos:" + (t.pos || "50% 0") + '"><span class="pic-l"><b>' + t.name + "</b><span>" +
           [t.a, t.b, t.c].map(function (c) { return '<i style="background:' + c + '"></i>'; }).join("") +
           '</span></span><span class="pic-on" style="background:' + t.a + '">' + ic("check") + "</span></button>";
@@ -511,7 +601,7 @@
     };
     var g = Math.round(P.glass * 100);
     var colours = card(head("palette", "Your colours") + '<span class="note" style="margin-top:.6rem">Each brings its own colours, vine and blossom.</span>' +
-      '<span class="pics-h">Gardens</span>' + tiles(THEMES.filter(function (t) { return !t.wall; })) +
+      photoPart() + '<span class="pics-h">Gardens</span>' + tiles(THEMES.filter(function (t) { return !t.wall; })) +
       '<span class="pics-h">Pictures</span>' + tiles(THEMES.filter(function (t) { return t.wall; })) +
       '<label class="set-glass"><span>Glass</span><input type="range" min="0" max="100" step="1" value="' + g + '" id="set-glass"><output id="set-glass-v">' + g + "%</output></label>" +
       '<span class="note">Lower shows more of the background through the cards.</span>');
@@ -554,6 +644,12 @@
     THEMES.forEach(function (t) { root.classList.toggle("g-" + t.k, t.k === theme().k); });
     FONTS.forEach(function (f) { root.classList.toggle("hf-" + f.k, f.k === P.font); });
     if (!FONTS.some(function (f) { return f.k === P.font; })) root.classList.add("hf-plain");
+    root.classList.toggle("own-photo", photoOn());
+    if (photoOn()) {
+      root.style.setProperty("--photo", photoCss());
+      root.style.setProperty("--photo-pos", P.photoPos + "%");
+      root.style.setProperty("--dim", P.photoDim);
+    }
     root.classList.toggle("no-bfly", !P.bfly);
     root.classList.toggle("no-ff", !P.ff);
     root.classList.toggle("no-sway", !P.sway);
@@ -603,7 +699,7 @@
   document.addEventListener("click", function (e) {
     var d = e.target && e.target.closest ? e.target.closest("[data-drop]") : null;
     if (d) { toggleDrop(d); return; }
-    var t = e.target && e.target.closest ? e.target.closest("[data-tab],[data-go],#tb-cog,#scrim,[data-act],[data-pref],[data-theme],[data-font],[data-text-size],[data-clock],[data-bulb],[data-pick]") : null;
+    var t = e.target && e.target.closest ? e.target.closest("[data-tab],[data-go],#tb-cog,#scrim,[data-act],[data-pref],[data-tint],[data-theme],[data-font],[data-text-size],[data-clock],[data-bulb],[data-pick]") : null;
     if (!t) return;
     if (t.hasAttribute("data-tab")) {
       var tab = t.getAttribute("data-tab");
@@ -619,6 +715,8 @@
       else if (a === "alloff") allOff();
       else if (a === "tvpp") tvPlayPause();
       else if (a === "edit") openPick();
+      else if (a === "photo") { P.photo = true; save(); applyLook(); soon("settings"); }
+      else if (a === "nophoto") dropPhoto();
       else if (a === "pickdone") closePick();
       return;
     }
@@ -629,7 +727,8 @@
       t.setAttribute("aria-checked", String(P[k]));
       return;
     }
-    if (t.hasAttribute("data-theme")) { P.theme = t.getAttribute("data-theme"); save(); applyLook(); soon("settings"); return; }
+    if (t.hasAttribute("data-tint")) { P.tint = t.getAttribute("data-tint"); save(); applyLook(); soon("settings"); return; }
+    if (t.hasAttribute("data-theme")) { P.theme = t.getAttribute("data-theme"); P.photo = false; save(); applyLook(); soon("settings"); return; }
     if (t.hasAttribute("data-font")) { P.font = t.getAttribute("data-font"); save(); applyLook(); soon("settings"); return; }
     if (t.hasAttribute("data-text-size")) {
       P.text = t.getAttribute("data-text-size"); save(); applyLook(); soon("settings");
@@ -644,6 +743,12 @@
   document.addEventListener("input", function (e) {
     var r = e.target;
     if (r && r.matches && r.matches(".slide input")) fillSlide(r);
+    if (r && r.id === "set-photo") {
+      P.photoPos = +r.value;
+      root.style.setProperty("--photo-pos", P.photoPos + "%");
+      clearTimeout(glassT);
+      glassT = setTimeout(save, 300);
+    }
     if (r && r.id === "set-glass") {
       P.glass = +r.value / 100;
       root.style.setProperty("--glass", P.glass);
@@ -651,6 +756,10 @@
       clearTimeout(glassT);
       glassT = setTimeout(save, 300);
     }
+  });
+  document.addEventListener("change", function (e) {
+    var f = e.target;
+    if (f && f.id === "set-file" && f.files && f.files[0]) { usePhoto(f.files[0]); f.value = ""; }
   });
   document.addEventListener("ha:state", function (e) {
     var d = e.detail || {};

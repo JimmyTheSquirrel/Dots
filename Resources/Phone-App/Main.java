@@ -28,6 +28,7 @@ import android.webkit.DownloadListener;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.URLUtil;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -82,6 +83,7 @@ public class Main extends Activity {
     private static final long GIVE_UP_MS = 25000;  // a load that hasn't drawn by now has failed
     private static final long RETRY_MS = 8000;     // the offline screen tries again this often
     private static final int ASK_NOTIFY = 1;
+    private static final int PICK_FILE = 2;
 
     // Tells the page it is in the app (and which build), so Settings can offer
     // a newer one: "AsgardPhoneApp/<versionCode>".
@@ -118,6 +120,7 @@ public class Main extends Activity {
     private boolean chat;         // opened from a message notification: show it once the page is up
     private volatile float top;   // the camera's height in CSS px: the page pads itself by it (--app-top)
     private ConnectivityManager.NetworkCallback net;
+    private ValueCallback<Uri[]> picking;  // the page is waiting for a file (MarsBar's own photo)
 
     private final Runnable slow = new Runnable() {
         @Override public void run() { if (!shown) connecting.setVisibility(View.VISIBLE); }
@@ -179,7 +182,7 @@ public class Main extends Activity {
         s.setUserAgentString(s.getUserAgentString() + UA + code);
         web.addJavascriptInterface(new Bridge(), "AsgardPhone");
         web.setWebViewClient(new Client());
-        web.setWebChromeClient(new WebChromeClient());
+        web.setWebChromeClient(new Chrome());
         web.setDownloadListener(new DownloadListener() {
             @Override public void onDownloadStart(String url, String agent, String disposition, String mime, long length) {
                 download(url, agent, disposition, mime);
@@ -536,6 +539,35 @@ public class Main extends Activity {
             recreate();
             return true;
         }
+    }
+
+    // ── a file for the page: Kit-Kat's own photo as MarsBar's background ─────
+    // WebView does nothing with <input type="file"> unless the app opens the
+    // picker. The picked file is readable by this app alone, so no permission.
+
+    private final class Chrome extends WebChromeClient {
+        @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
+            picked(null);           // one at a time: the page must hear about each
+            try {
+                startActivityForResult(p.createIntent(), PICK_FILE);
+            } catch (ActivityNotFoundException e) {
+                Toast.makeText(Main.this, "Nothing on this phone can pick a photo", Toast.LENGTH_SHORT).show();
+                return false;
+            }
+            picking = cb;
+            return true;
+        }
+    }
+
+    private void picked(Uri[] files) {
+        ValueCallback<Uri[]> cb = picking;
+        picking = null;
+        if (cb != null) cb.onReceiveValue(files);
+    }
+
+    @Override protected void onActivityResult(int req, int result, Intent data) {
+        super.onActivityResult(req, result, data);
+        if (req == PICK_FILE) picked(WebChromeClient.FileChooserParams.parseResult(result, data));
     }
 
     // ── leaving the app: other sites, downloads, Tailscale ───────────────────
