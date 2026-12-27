@@ -89,10 +89,45 @@ install=(sudo env "PATH=$PATH" "$(command -v disko-install)" --flake "$HOME/Dots
 step look
 sudo -v || { echo "❌ no password. Nothing was looked at or changed."; exit 1; }
 
+part() { lsblk -lnpo NAME,PARTLABEL "$dev" | awk -v p="disk-apollo-$1" '$2 == p { print $1 }'; }
+
+# Make room: every version but the newest goes, and what only they used. The stick
+# tidies itself as it boots, so one that is only ever updated from here would fill up.
+tidy() {
+  local at out
+  at=$(mktemp -d)
+  mkdir "$at/nix"
+  if sudo mount "$(part nix)" "$at/nix"; then
+    if out=$(sudo env "PATH=$PATH" nix-env --store "$at" -p "$at/nix/var/nix/profiles/system" --delete-generations old 2>&1 \
+      && sudo env "PATH=$PATH" nix-store --store "$at" --gc 2>&1); then
+      echo ":: made room: $(tail -n 1 <<<"$out")"
+    else
+      echo ":: couldn't make room on it first, going on: $(tail -n 1 <<<"$out")"
+    fi
+    sudo umount "$at/nix"
+  fi
+  rmdir "$at/nix" "$at"
+}
+
+# The names it gets when it's wiped (_disko.nix), for a stick from before they were
+# those. Storage is unmounted for it; one that is in use keeps the name it has.
+name_parts() {
+  local p
+  p=$(part nix)
+  [[ "$(lsblk -dnro LABEL "$p")" == "Apollo\x20-\x20System" ]] || sudo env "PATH=$PATH" e2label "$p" "Apollo - System" || true
+  p=$(part storage)
+  if [[ -n "$p" && "$(lsblk -dnro LABEL "$p")" != "Apollo\x20Data" ]]; then
+    while findmnt -n "$p" >/dev/null; do sudo umount "$p" || return 0; done
+    sudo env "PATH=$PATH" exfatlabel "$p" "Apollo Data" >/dev/null || true
+  fi
+}
+
 # ── already Apollo: update ────────────────────────────────────────────────────
 if (( has && ! wipe )); then
-  echo ":: Apollo is on it already: updating it. Nothing is wiped, Storage included."
+  echo ":: Apollo is on it already: updating it. Nothing is wiped, and your files on it stay."
   step ready
+  tidy
+  name_parts
   "${install[@]}" --mode mount
   sync
   echo -e "\033[1;32m==> Updated. The version it had is still in its boot menu.\033[0m"
@@ -145,7 +180,7 @@ echo -e "\n:: secrets key: $key"
 
 # ── wipe and install ──────────────────────────────────────────────────────────
 echo -e "\033[1;31m==> This ERASES everything on $dev ($(describe "$dev")).\033[0m"
-echo "    $(gb "$rest") of it will be Storage, an ordinary USB drive."
+echo "    $(gb "$rest") of it will be Apollo - Storage, an ordinary USB drive."
 read -r -p "Type 'apollo' to go ahead: " ok
 [[ "$ok" == apollo ]] || { echo "aborted. Nothing was changed."; exit 1; }
 # It may have sat at that question for a while.

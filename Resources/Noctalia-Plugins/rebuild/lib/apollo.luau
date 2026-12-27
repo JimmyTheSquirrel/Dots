@@ -336,6 +336,30 @@ local function ended(j, P)
     U.head(P.broke(fin) or F.title(fin.title or "It didn't finish"), fin.stopped and "player-stop" or "alert-triangle"), body, U.row({ again, close() })))
 end
 
+-- Its two parts, by the names they have in the file manager: a bar each, filled
+-- as far as it's full. No bar while that isn't known.
+local BAR = 590
+
+local function parts(d, used: number?)
+  local function one(name: string, size: number, full: number?, what: string)
+    return ui.column({ gap = 6, key = "part-" .. name }, kids(
+      ui.row({ gap = 10 }, { U.bold(name, { grow = 1 }),
+        U.text(full and `{F.space(full)} used of {F.space(size)}` or `{F.space(size)}{what}`, { color = U.DIM }) }),
+      full and ui.row({ height = 6, radius = 3, fill = "on_surface/0.12" }, {
+        ui.box({ width = math.max(6, math.floor(BAR * math.min(1, full / size))), height = 6, radius = 3, fill = "on_surface/0.75" }) })
+    ))
+  end
+  if d.apollo then
+    local s = d.storage
+    return kids(one("Apollo - System", d.system, used, ""),
+      s and one("Apollo - Storage", s.size, s.used, " for your files")
+        or U.facts({ { "Apollo - Storage", "none until it's wiped", U.warn() } }, { key = 150 }))
+  elseif d.leaves and d.leaves > 0 and (d.needs or 0) == 0 then
+    return { U.sub("With Apollo on it"), one("Apollo - System", d.takes, nil, ""), one("Apollo - Storage", d.leaves, nil, " for your files") }
+  end
+  return {}
+end
+
 -- ── the drives plugged in, and what can be done with them ───────────────────
 local function driveCard(d, h, P, alone: boolean, twin: boolean)
   local w = h.written
@@ -348,24 +372,24 @@ local function driveCard(d, h, P, alone: boolean, twin: boolean)
     end
   end
   local holds = table.concat(d.holds or {}, ", ")
-  return U.card(kids(
+  local body = kids(
     U.head(d.name, "usb", U.text(d.dev, { size = 13, mono = true, color = U.DIM })),
     U.facts({
       { "Size", F.space(d.size) },
       { "On it", d.apollo and (ours and `Apollo {F.short(w.rev)}, written {F.ago(w.t)}` or "Apollo") or holds ~= "" and holds or "nothing that can be read" },
-      d.apollo and { "Storage", d.storage > 0 and `{F.space(d.storage)} for your files` or "none until it's wiped", d.storage == 0 and U.warn() or nil }
-        or { "Storage", d.leaves and not small and `{F.space(d.leaves)} for your files once Apollo is on it` or "" },
       { "Port", port(d.speed), (d.speed or 0) > 0 and d.speed < 5000 and U.warn() or nil },
       { "Usually takes", d.apollo and h.usual and F.about(h.usual) or "" },
-    }, { key = 104 }),
-    U.row(kids(
-      d.apollo and U.btn("Update Apollo", "download", put("update"), { main = true, off = off, key = "b-up-" .. d.dev }),
-      U.btn(d.apollo and "Wipe and start again" or "Put Apollo on it", d.apollo and "eraser" or "download", put("wipe"),
-        { main = not d.apollo and alone, off = off or small, key = "b-wipe-" .. d.dev }),
-      small and U.text(`Too small, Apollo needs {F.space(d.needs)}`, { size = 14, color = U.warn() })
-        or U.text(d.apollo and d.storage > 0 and "Wiping erases Storage too" or "Wipes it, after asking", { size = 14, color = U.warn() })
-    ), { gap = 12 })
-  ), { gap = 12, key = "drive-" .. d.dev })
+    }, { key = 104 })
+  )
+  F.extend(body, parts(d, ours and w.used or nil))
+  table.insert(body, U.row(kids(
+    d.apollo and U.btn("Update Apollo", "download", put("update"), { main = true, off = off, key = "b-up-" .. d.dev }),
+    U.btn(d.apollo and "Wipe and start again" or "Put Apollo on it", d.apollo and "eraser" or "download", put("wipe"),
+      { main = not d.apollo and alone, off = off or small, key = "b-wipe-" .. d.dev }),
+    small and U.text(`Too small, Apollo needs {F.space(d.needs)}`, { size = 14, color = U.warn() })
+      or U.text(d.apollo and d.storage and "Wiping erases Storage too" or "Wipes it, after asking", { size = 14, color = U.warn() })
+  ), { gap = 12 }))
+  return U.card(body, { gap = 12, key = "drive-" .. d.dev })
 end
 
 local function stickTab(h, P)
@@ -433,7 +457,7 @@ function A.word(ask, sending: boolean, field, foot)
   return U.card(kids(
     U.head(`Erase everything on the {d.name or "drive"}?`, "alert-triangle", U.text(`{F.space(d.size)}, {d.dev or ""}`, { size = 14, color = U.DIM })),
     n == 0 and U.text("Nothing on it can be read", { color = U.MUTED }) or ui.column({ gap = 3 }, rows),
-    d.leaves and U.facts({ { "Leaves", `{F.space(d.leaves)} for your files` } }),
+    d.leaves and U.facts({ { "Apollo - System", F.space(d.takes) }, { "Apollo - Storage", `{F.space(d.leaves)} for your files` } }, { key = 150 }),
     U.text(`Type {ask.word} to go ahead`),
     field, foot
   ), { key = "ask", gap = 13, border = U.a(U.bad(), 0.6) })

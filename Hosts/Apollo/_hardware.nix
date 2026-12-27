@@ -66,7 +66,7 @@
     efi.canTouchEfiVariables = false;
     systemd-boot = {
       enable = true;
-      configurationLimit = 3; # apollo-tidy keeps the same three
+      configurationLimit = 2; # apollo-tidy keeps the same two
     };
   };
 }

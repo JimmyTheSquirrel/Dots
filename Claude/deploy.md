@@ -40,9 +40,20 @@ home folder through Home Manager. There is no list of things to clean, and no
 | Stays on the stick | |
 |---|---|
 | `/boot` | the boot menu and its kernels |
-| `/nix/store`, `/nix/var` | the system and its last three versions. A rebuild made on the stick is kept |
+| `/nix/store`, `/nix/var` | the system and the version before it. A rebuild made on the stick is kept |
 | `/nix/keys/age-keys.txt` | the age key that opens `Secrets/secrets.yaml` |
-| `/mnt/storage` | **Storage**: all of the stick past the first 33 GiB (1 for `/boot`, 32 for `/nix`), an ordinary exFAT USB drive that Windows and macOS open too. About 220 GB on a 256 GB stick |
+| `/mnt/storage` | **Apollo - Storage**: all of the stick past the first 33 GiB (1 for `/boot`, 32 for `/nix`), an ordinary exFAT USB drive that Windows and macOS open too. About 220 GB on a 256 GB stick |
+
+**The two parts by name** (rock, 2026-12-28): *Apollo - System* and *Apollo - Storage*, in the panel
+and in our file managers. The file manager's come from a udev rule (`UDISKS_NAME`,
+`Modules/Core/polkit.nix`), so any stick has them without being touched. On other computers the
+label on the stick shows, and exFAT's holds only 11 characters, so Storage is *Apollo Data* there. An
+update sets both labels on an older stick.
+
+**Why 32 GiB for a system of about 11**: none of it is for temporary files, which are in RAM. It's
+two versions, and most of a third while an update copies in: after a big `nix flake update` they
+share almost nothing. `apollo-install` clears out all but the newest version before it updates, and
+`apollo-tidy` all but two when the stick boots. The size can only change with a wipe.
 
 - ⚠️ **`~/Dots` goes too.** It is cloned fresh from GitHub at boot (`apollo-dots.service`),
   so a change made on the stick is lost unless it is pushed before the shutdown.
@@ -955,7 +966,8 @@ about one machine on its own page, and **no sentences explaining the screen**.
 outside to do everytthing"*). Behind it is `stick.py`.
 
 - **USB stick**: a card for each USB drive plugged in, with what's on it, *Update Apollo* or *Put
-  Apollo on it*, and how much Storage it has or would have. One plugged in while the page is open shows up by itself. Writing is a job like a
+  Apollo on it*, its two parts and how full they are.
+  How full the system is was read as it was written, and Storage says only while it's mounted. One plugged in while the page is open shows up by itself. Writing is a job like a
   build (`stick update|wipe <drive id>`): build, check the drive, erase or open it, copy, boot menu,
   finish writing, with how much is copied, how fast and how long is left. The panel can be shut at
   any point: the job goes on, the bar says *Apollo 62%*, and the page picks it up where it is.

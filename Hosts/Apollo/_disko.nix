@@ -38,8 +38,10 @@
             };
           };
           # Sized, not "100%", so that the rest of the stick is ordinary USB
-          # space. The system itself is about 11G; the headroom is for the
-          # versions a rebuild on the stick keeps.
+          # space. The system itself is about 11G. None of the rest is for temporary
+          # files, which are in RAM: an update copies the new version in before the
+          # old one goes, and after a big `nix flake update` they share almost nothing.
+          # Two are kept, so 32G is two, and most of a third on its way in.
           nix = {
             priority = 2;
             size = "32G";
@@ -47,12 +49,14 @@
               type = "filesystem";
               format = "ext4";
               mountpoint = "/nix";
+              extraArgs = [ "-L" "Apollo - System" ]; # 16 characters at most
               mountOptions = [ "noatime" ];
             };
           };
           # Just a USB drive. Nothing on here belongs to Apollo — it is for
           # carrying files about, and every other machine sees it as a normal
-          # removable volume named Storage.
+          # removable volume named Apollo Data (exFAT stops at 11 characters; our own
+          # machines show both by their full names, Modules/Core/polkit.nix).
           #
           # exFAT because Windows and macOS both read it and it has no 4G file
           # size limit (FAT32 would refuse an 8G Windows ISO). ⚠️ disko has no
@@ -69,7 +73,7 @@
               type = "filesystem";
               format = "exfat";
               mountpoint = "/mnt/storage";
-              extraArgs = [ "-L" "Storage" ];
+              extraArgs = [ "-L" "Apollo Data" ];
               # exFAT carries no ownership, so it is handed to the user (uid is
               # pinned to 1000 in Hosts/Apollo/system.nix) at mount time.
               mountOptions = [ "uid=1000" "gid=100" "umask=0022" "nofail" ];
