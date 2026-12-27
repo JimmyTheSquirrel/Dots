@@ -143,9 +143,12 @@ It has to be on Sisyphus itself: a session in the cloud can't reach your machine
 
   All of it has only been seen on a copy so far.
   1. **Boot menu:** the stars aren't squashed or stretched. If they are, take a photo.
-  2. **Boot screen:** a stag in a misty forest, the light running left to right.
-  3. **The rebuild panel (Mod+R):** Sisyphus is the stag, there and in the bar, and it all moves
-     smoothly. Open Apollo's page once too.
+  2. **Boot screen:** seven stars over a peach and violet nebula. The stars stay put, the lines
+     between them go across left to right, and the nebula slowly drifts as one soft cloud, without
+     jerks, and stays lit the whole time.
+  3. **The rebuild panel (Mod+R):** every machine's stars stay put and the lines travel through them,
+     left to right, smoothly: slowly on its own page, fast while it builds, and in the bar too.
+     Asgard is a new tree, holding a star. Open Apollo's page once as well.
   4. **Steam:** quit it completely and open it again, then plug in a controller, or wait for a friend
      to come online. One notification with the Steam logo, and nothing from Steam itself. If Steam's
      own still shows: `Claude/steam.md` → *Notifications*.
@@ -557,8 +560,8 @@ once. 32 and 33 can be left out: it works without them.
 
 ## Part 8 · When you feel like deciding
 
-- [ ] **36. The boot menu:** should it get the stag as well? It still has the old seven stars, and the
-  boot screen after it has the stag.
+- [x] **36. The boot menu:** nothing left to decide, it and the boot screen have the same seven stars
+  again (2026-12-27).
 - [ ] **37. This repo is public.** No passwords are in it, but the names and addresses of your machines
   are, and an email address. Private is possible, but the stick fetches the repo when it starts and
   would need a way to sign in. A middle way is taking those lines out, though git keeps the old ones.

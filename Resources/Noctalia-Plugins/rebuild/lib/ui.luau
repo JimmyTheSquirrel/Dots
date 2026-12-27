@@ -42,7 +42,7 @@ end
 -- it written in. `visible` isn't used here and is left alone: a glyph hides
 -- itself when its name doesn't resolve.
 local DEFAULTS = {
-  box = { translateX = 0, translateY = 0, rotation = 0 },
+  box = { translateX = 0, translateY = 0, rotation = 0, scaleX = 1 },
   image = { translateX = 0, translateY = 0, rotation = 0 },
   button = { variant = "default", enabled = true, selected = false },
   -- lib/render/scene/text_node.h: no line limit, no width limit, start-aligned

@@ -1,10 +1,10 @@
 /* ════════════════════════════════════════════════════════════════════════════
    app.css — the Asgard phone app (Resources/Asgard-App/), the Round 7 design
-   "Asgard in the rain": glass cards over one of three pictures, with Rainglass's
+   "Asgard in the rain": glass cards over the picked picture, with Rainglass's
    rain running on the glass behind them.
 
-   Every colour comes from the picked picture's roles (.th-cove / .th-autumn /
-   .th-jungle on <html>): --pri primary, --onpri text on it, --pc/--onpc its
+   Every colour comes from the picked picture's roles (.th-cove, .th-autumn
+   and so on, on <html>; the same list as THEMES in app.js): --pri primary, --onpri text on it, --pc/--onpc its
    container, --sec/--ter the other two, --fg/--mut text, --ok/--warn/--bad
    status, --surf-rgb the glass. --glass (Settings → Glass) is how much of the
    glass you see.
@@ -25,7 +25,7 @@
   font-display: swap;
 }
 
-/* ── the three pictures, each with its own colours ─────────────────────────── */
+/* ── the pictures, each with its own colours ───────────────────────────────── */
 .th-cove {
   --pri: #a9c7c1; --onpri: #14302c; --pc: #2f4542; --onpc: #d6e7e3;
   --sec: #bfcac6; --ter: #b6c6d4; --fg: #e8eceb; --mut: #bac5c3;
@@ -46,6 +46,69 @@
   --base: #071a1e; --surf-rgb: 6 22 26;
   --ok: #a7d9a0; --warn: #ecd08c; --bad: #f5a898;
   --wall: url("walls/jungle.jpg");
+}
+.th-aurora {
+  --pri: #7fdcb5; --onpri: #00382a; --pc: #17493a; --onpc: #c2f3df;
+  --sec: #c9d08c; --ter: #f0b27c; --fg: #e6f0ea; --mut: #b3c6bc;
+  --base: #07140f; --surf-rgb: 7 19 16;
+  --ok: #a6d98a; --warn: #f0cf7e; --bad: #f8a594;
+  --wall: url("walls/aurora.jpg");
+}
+.th-lavender {
+  --pri: #c9b8ec; --onpri: #2f2350; --pc: #443766; --onpc: #e9ddff;
+  --sec: #f0c39a; --ter: #96c6cf; --fg: #eeeaf3; --mut: #c4bdce;
+  --base: #12131f; --surf-rgb: 19 19 32;
+  --ok: #a9d5a5; --warn: #f0d08c; --bad: #f7a6a4;
+  --wall: url("walls/lavender.jpg");
+}
+.th-sunset {
+  --pri: #ffa694; --onpri: #551a10; --pc: #6b2c25; --onpc: #ffdad2;
+  --sec: #f3c288; --ter: #8fd0cb; --fg: #f8e9e6; --mut: #dcc1bd;
+  --base: #210d12; --surf-rgb: 36 14 20;
+  --ok: #b4d793; --warn: #f7d47e; --bad: #ff8f8f;
+  --wall: url("walls/sunset.jpg");
+}
+.th-starry {
+  --pri: #a5c9ea; --onpri: #12324b; --pc: #2f4560; --onpc: #d5e8fb;
+  --sec: #f2cdb8; --ter: #c3bfe8; --fg: #e9eaf2; --mut: #bcbfd0;
+  --base: #12121c; --surf-rgb: 20 20 31;
+  --ok: #a8d6a9; --warn: #efd193; --bad: #f3a6b0;
+  --wall: url("walls/starry.jpg");
+}
+.th-neon {
+  --pri: #86b8ff; --onpri: #04285a; --pc: #1a3b6e; --onpc: #d6e5ff;
+  --sec: #a9bad0; --ter: #f3a0d0; --fg: #e6ecf6; --mut: #b0bccd;
+  --base: #080c14; --surf-rgb: 10 15 25;
+  --ok: #8fd8b0; --warn: #f2cf80; --bad: #ff8d8d;
+  --wall: url("walls/neon.jpg");
+}
+.th-jellyfish {
+  --pri: #f5b1b8; --onpri: #4f1c28; --pc: #5c3345; --onpc: #ffdadf;
+  --sec: #b3b9ec; --ter: #f0cc8f; --fg: #f3e9ef; --mut: #cbbdcb;
+  --base: #141022; --surf-rgb: 23 18 38;
+  --ok: #a8d6ae; --warn: #f4d284; --bad: #ff9c8c;
+  --wall: url("walls/jellyfish.jpg");
+}
+.th-snow {
+  --pri: #f2bda6; --onpri: #4a2415; --pc: #573a34; --onpc: #ffdccf;
+  --sec: #b9c3e2; --ter: #d3b5d2; --fg: #f2ebec; --mut: #cdc1c6;
+  --base: #1a151c; --surf-rgb: 30 24 32;
+  --ok: #b2d5a8; --warn: #f1d08b; --bad: #ff9e98;
+  --wall: url("walls/snow.jpg");
+}
+.th-pines {
+  --pri: #dcc275; --onpri: #3a2d00; --pc: #4d4320; --onpc: #f8e6b0;
+  --sec: #a9c4bb; --ter: #e0a987; --fg: #eeece2; --mut: #c5c4b5;
+  --base: #11150f; --surf-rgb: 19 24 19;
+  --ok: #a5d29a; --warn: #f5cf74; --bad: #f6a48f;
+  --wall: url("walls/pines.jpg");
+}
+.th-clouds {
+  --pri: #9ccbf0; --onpri: #07334f; --pc: #24465f; --onpc: #d2eaff;
+  --sec: #f1c5a3; --ter: #f0a095; --fg: #eaeff3; --mut: #b9c6d0;
+  --base: #0d1720; --surf-rgb: 14 25 35;
+  --ok: #a9d79c; --warn: #f1d089; --bad: #ff9b93;
+  --wall: url("walls/clouds.jpg");
 }
 
 :root {

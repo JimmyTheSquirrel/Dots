@@ -68,10 +68,20 @@
   })();
   function save() { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch (e) { /* private window */ } }
 
+  // The pictures: a new one is walls/<k>.jpg, a line here and a .th-<k> in app.css.
   var THEMES = [
     { k: "cove", name: "Cove", pri: "#a9c7c1", onpri: "#14302c", sec: "#bfcac6", ter: "#b6c6d4", fg: "#e8eceb", surf: "rgba(14,21,23,.62)", base: "#0e1719", pos: "50% 52%" },
     { k: "autumn", name: "Autumn", pri: "#f2ab84", onpri: "#4a1f0a", sec: "#e2c48e", ter: "#93cbc9", fg: "#f4e8e1", surf: "rgba(30,16,12,.6)", base: "#1d0f0b", pos: "50% 22%" },
-    { k: "jungle", name: "Jungle", pri: "#8fcad3", onpri: "#003640", sec: "#a9c6a3", ter: "#e3d4a6", fg: "#e5eff0", surf: "rgba(6,22,26,.6)", base: "#071a1e", pos: "50% 40%" }
+    { k: "jungle", name: "Jungle", pri: "#8fcad3", onpri: "#003640", sec: "#a9c6a3", ter: "#e3d4a6", fg: "#e5eff0", surf: "rgba(6,22,26,.6)", base: "#071a1e", pos: "50% 40%" },
+    { k: "aurora", name: "Aurora", pri: "#7fdcb5", onpri: "#00382a", sec: "#c9d08c", ter: "#f0b27c", fg: "#e6f0ea", surf: "rgba(7,19,16,.6)", base: "#07140f", pos: "50% 45%" },
+    { k: "lavender", name: "Lavender", pri: "#c9b8ec", onpri: "#2f2350", sec: "#f0c39a", ter: "#96c6cf", fg: "#eeeaf3", surf: "rgba(19,19,32,.6)", base: "#12131f", pos: "50% 62%" },
+    { k: "sunset", name: "Sunset", pri: "#ffa694", onpri: "#551a10", sec: "#f3c288", ter: "#8fd0cb", fg: "#f8e9e6", surf: "rgba(36,14,20,.6)", base: "#210d12", pos: "50% 55%" },
+    { k: "starry", name: "Starry", pri: "#a5c9ea", onpri: "#12324b", sec: "#f2cdb8", ter: "#c3bfe8", fg: "#e9eaf2", surf: "rgba(20,20,31,.6)", base: "#12121c", pos: "50% 45%" },
+    { k: "neon", name: "Neon", pri: "#86b8ff", onpri: "#04285a", sec: "#a9bad0", ter: "#f3a0d0", fg: "#e6ecf6", surf: "rgba(10,15,25,.6)", base: "#080c14", pos: "50% 25%" },
+    { k: "jellyfish", name: "Jellyfish", pri: "#f5b1b8", onpri: "#4f1c28", sec: "#b3b9ec", ter: "#f0cc8f", fg: "#f3e9ef", surf: "rgba(23,18,38,.6)", base: "#141022", pos: "50% 18%" },
+    { k: "snow", name: "Snow", pri: "#f2bda6", onpri: "#4a2415", sec: "#b9c3e2", ter: "#d3b5d2", fg: "#f2ebec", surf: "rgba(30,24,32,.6)", base: "#1a151c", pos: "50% 45%" },
+    { k: "pines", name: "Pines", pri: "#dcc275", onpri: "#3a2d00", sec: "#a9c4bb", ter: "#e0a987", fg: "#eeece2", surf: "rgba(19,24,19,.6)", base: "#11150f", pos: "50% 70%" },
+    { k: "clouds", name: "Clouds", pri: "#9ccbf0", onpri: "#07334f", sec: "#f1c5a3", ter: "#f0a095", fg: "#eaeff3", surf: "rgba(14,25,35,.6)", base: "#0d1720", pos: "50% 62%" }
   ];
   function theme() { return THEMES.filter(function (t) { return t.k === P.theme; })[0] || THEMES[0]; }
 

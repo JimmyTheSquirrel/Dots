@@ -2,7 +2,7 @@
 #
 # The plugin is Resources/Noctalia-Plugins/rebuild (Luau): a service that follows
 # the job that runs, a panel (the window, mid-screen), and a bar widget (Sisyphus's
-# constellation, with a light going through it as a machine builds). It does nothing
+# constellation, its lines travelling as a machine builds). It does nothing
 # itself: every job is `system-rebuild-tui --json --detach VERB…` (Resources/Rebuild/rebuild/
 # jsonmode.py), the same jobs as the terminal app, sharing its history and its
 # kept builds. A password goes from the panel's field straight into the job's

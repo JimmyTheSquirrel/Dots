@@ -426,9 +426,10 @@ local function sideFoot()
     ui.column({ gap = 0, flexGrow = 1 }, {
       U.text(dirty == 0 and "Repo clean" or `{F.plural(dirty, "file")} not committed`,
         { size = 14, color = dirty > 0 and U.warn() or nil, lines = 2 }),
-      U.small(where, nil, { lines = 2 }),
+      U.small(where, nil, { lines = 3 }),
     }),
-    U.small(refreshing and "Looking" or `Looked {F.ago(status.t)}`),
+    -- on two lines like the ones beside it, or those would have no room for theirs
+    ui.column({ gap = 0, align = "end" }, refreshing and { U.small("Looking") } or { U.small("Looked"), U.small(F.ago(status.t)) }),
     U.tap("refresh", function()
       send("refresh")
     end, { tooltip = "Look again", box = 32, size = 17 }),
@@ -855,8 +856,8 @@ local function changeRows(rv)
   return rows, n, unnamed
 end
 
--- A long list goes a page at a time: every step of the light lays the whole
--- panel out again, and a hundred rows already show in it.
+-- A long list goes a page at a time: every step of the travelling lines lays the
+-- whole panel out again, and a hundred rows already show in it.
 local PAGE = 50
 local function pager(count: number, total: number)
   if total <= PAGE then
@@ -1739,7 +1740,7 @@ local function pageHelp()
       { "Clean up", "Deletes old versions, keeps the newest and the one it started from" },
       { "Needs a rebuild", "Building it now would change it" },
       { "Reboot to finish", "The new version is in place and starts with a restart" },
-      { "White stars", "Nothing to do. Amber needs something, hollow is off, and light runs through while it works" },
+      { "White stars", "Nothing to do. Amber needs something, hollow is off, and fast lines mean it's working" },
       { "Green and red dots", "Online, and not" },
       { "Green and red changes", "Newer or new, and older or gone" },
       { "A password", "Goes straight to sudo, and is never kept" },
@@ -1840,7 +1841,7 @@ render = function()
   panel.setNeedsFrameTick(S.moving())
 end
 
--- The light: only the pieces it touches change, in the tree that's already up.
+-- The travelling lines: nothing else changes, in the tree that's already up.
 function onFrameTick(ms)
   owed += tonumber(ms) or 16
   if not isOpen or not tree or owed < S.every() then

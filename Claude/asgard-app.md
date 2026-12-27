@@ -3,7 +3,7 @@
 **Module:** `Modules/Server/asgard-app.nix` (part of `nixosModules.server`)
 **Server:** `Resources/Asgard-App/asgard-app.py` · unit `asgard-app` · **:8888**, tailnet only
 **Page:** `Resources/Asgard-App/` — `index.html`, `app.js`, `app.css`, `mux.js`, `rain.js` +
-`rain.fs`, `minecraft.js` + `minecraft.css`, `walls/{cove,autumn,jungle}.jpg`, `yggdrasil.png`,
+`rain.fs`, `minecraft.js` + `minecraft.css`, `walls/*.jpg`, `yggdrasil.png`,
 `icon.svg`, `manifest.webmanifest`
 **Shared with MarsBar, loaded unchanged:** `Resources/Glance/{dash.js,lights.js,eclipse.js,
 shopping.js,requests.js,messages.js,cards.css}` — and **the server itself**: MarsBar runs this same
@@ -29,7 +29,7 @@ for now") — a page can't send any without a push service, which would be a new
 | **Eclipse** | the whole Eclipse panel, the same as MarsBar's | `eclipse.js` |
 | **Lists → Shopping / Requests** | the shared shopping list; *Kit-Kat's requests* with Copy | `shopping.js` (`data-who="Rock"`), `requests.js` (`data-who="Rock"`, `data-admin`) |
 | **Messages** (a bar in the **top bar**, on every view; 2026-12-16, in place of what's playing) | little messages, hearts and emoji to and from Kit-Kat: hold the bar for the circle in the middle (Kit-Kat's design: ✕ on top), tap it for the box; on a narrow phone *Asgard* in the top bar gives way so its name fits whole (`.topbar.ms-tight`, `Claude/messages.md`) (hers is the same since 2026-12-16) | `messages.js` (`data-who="Rock"`, `data-them="Kit-Kat"`, `data-into="tb-msg"`) |
-| **Settings** | picture (Cove · Autumn · Jungle — each brings its colours), glass, text size S/M/L, **rain on/off**, Home's cards on/off (Watching and Network on; Lights, Services, Downloads, Drives, Power and Tailnet off until wanted), °C/°F, Mb/s or MB/s, 12/24 h | `app.js`; kept per phone in `localStorage["asgard-app"]` |
+| **Settings** | picture (twelve, each brings its colours: *The look* below), glass, text size S/M/L, **rain on/off**, Home's cards on/off (Watching and Network on; Lights, Services, Downloads, Drives, Power and Tailnet off until wanted), °C/°F, Mb/s or MB/s, 12/24 h | `app.js`; kept per phone in `localStorage["asgard-app"]` |
 
 The Minecraft drop-down is there **only while a server has `enable = true`**
 (`asgard-app.nix`: `minecraft = lib.any …` decides the `/mc-api` mount, whether
@@ -135,9 +135,17 @@ repainted (`updateHouse`).
 
 ### The look
 
-- **Three pictures** in `walls/` — `cove.jpg` (the default), `autumn.jpg`, `jungle.jpg` — and
-  their colours in `THEMES` in `app.js` (primary, secondary, tertiary, text, surface, base, and
-  where to crop). ⚠ The repo is public, and so are these pictures.
+- **Twelve pictures** in `walls/`: `cove.jpg` (the default), `autumn.jpg`, `jungle.jpg`, and since
+  2026-12-27 (rock: "some more themes or like background combos") Aurora, Lavender, Sunset,
+  Starry, Neon, Jellyfish, Snow, Pines and Clouds, cropped from his own `Resources/Wallpapers`.
+  Each brings its colours. ⚠ The repo is public, and so are these pictures.
+- **Adding one** takes three things under one name: `walls/<name>.jpg` (780×1440, upright; darken
+  a bright one until its mean brightness is about 115 of 255 or less, since the headings sit right
+  on it), a line in `THEMES` in `app.js` (what the Settings tile shows, and `pos`, where the tile
+  crops) and a `.th-<name>` block in `app.css` (the colours the page uses). The nix module links
+  the folder whole.
+- The rain loads a picture only when it is picked. It used to load all three at the start, but
+  twelve is about 50 MB of a phone's memory; the Settings tiles have already fetched the files.
 - **Rain on the glass** — `rain.js` runs Rainglass's shader (`rain.fs`, a WebGL2 port of
   `Resources/Rainglass/rain.frag`) over the picture on one canvas behind the cards, with
   Rainglass's defaults and no lightning; one switch, on or off. Off dries the glass and stops
@@ -172,7 +180,7 @@ The build, the signing on Asgard and updates: `Claude/phone-apps.md`.
 
 - **Notifications** ("Tell me when") — see the top.
 - **The admin Glance's extras** — the HUD, the colour picker and skins, the ravens and the
-  garden skin, the fun themes; the app's look is its three pictures.
+  garden skin, the fun themes; the app's look is its pictures.
 - **The Terminal page** — ttyd in an iframe; now a tile on Services that opens `:7681`.
 - **What no backend can give it yet**: following Sisyphus's wallpaper, starting/stopping
   containers, the LAN device list, HA automations, range chips (1 h / 24 h / 7 d) and a long
