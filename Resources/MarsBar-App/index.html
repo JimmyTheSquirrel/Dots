@@ -41,8 +41,14 @@
         r.style.setProperty("--photo-pos", (s.photoPos == null ? 50 : s.photoPos) + "%");
         r.style.setProperty("--dim", s.photoDim || 0);
       }
-      r.className = (mine ? "own-photo " : "") + "g-" + (mine && s.tint || s.theme || "lavender") + " hf-" + (s.font || "plain") +
+      r.className = (mine ? "own-photo " : "") + "g-" + (s.look && s.look.k || mine && s.tint || s.theme || "lavender") + " hf-" + (s.font || "plain") +
         (s.bfly === false ? " no-bfly" : "") + (s.ff === false ? " no-ff" : "") + (s.sway === false ? " no-sway" : "") + (s.vine === false ? " no-vine" : "");
+      // Colours that aren't the background's own (app.js, applyLook). Ones no
+      // theme has need their vine recoloured first, so it comes a moment later.
+      var set = s.look && s.look.set || {};
+      Object.keys(set).forEach(function (n) { r.style.setProperty(n, set[n]); });
+      if (set["--pri"]) { r.style.setProperty("--frame", "none"); r.style.setProperty("--bloom", "none"); }
+      else if (s.look && s.vineStyle && s.vineStyle !== "classic") r.style.setProperty("--frame", "url(garden/vine-" + s.vineStyle + "-" + s.look.k + ".svg)");
       if (s.text) r.setAttribute("data-text", s.text);
       if (s.glass != null) r.style.setProperty("--glass", s.glass);
     } catch (e) { /* private window */ }

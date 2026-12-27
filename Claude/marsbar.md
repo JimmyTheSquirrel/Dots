@@ -106,8 +106,7 @@ Each takes its API from `data-api` on its script tag (`ha`, `eclipse-api`, `net-
   (`Resources/Asgard-App/walls`, linked whole; *Meadow* is his *Lavender*, a name her garden
   already had). ⚠ **Changing or removing a picture there changes hers.** Each still has her vine
   and blossom in its colours. Settings shows them all as tiles like his, *Gardens* then
-  *Pictures*, with his **Glass** slider under them (`--glass`; 55% is the look from before it) and
-  a switch for the vine. Her default is still the Lavender garden. No rain on the glass: that is his.
+  *Pictures*, with his **Glass** slider under them (`--glass`; 55% is the look from before it). Her default is still the Lavender garden. No rain on the glass: that is his.
 - **Five gardens** (Settings → Your colours): **Lavender** (hers,
   `#ca99f5` with the vine's green — the default), **Cherry blossom**, **Cotton candy**,
   **Lagoon**, **Moonlight**. *Cotton candy* (`#ffadd2` + `#9fd0ff`, pink and sky blue) came
@@ -126,9 +125,24 @@ Each takes its API from `data-api` on its script tag (`ha`, `eclipse-api`, `net-
 - **Her own photo** (Settings → Your colours → *Your photo*, 2026-12-27): kept on her phone only, in
   `localStorage["marsbar-photo"]` as a JPEG no taller than 2000 px, never sent to Asgard; clearing
   the app's data loses it. It **borrows a theme's colours, vine and blossom** (`tint`: the nearest
-  to the photo's main colour, and she can tap another), a bright photo is dimmed (`photoDim`), and
+  to the photo's main colour) until its own colours have been read (next point), a bright photo is dimmed (`photoDim`), and
   *Position* slides it. Picking a garden or picture keeps the photo for later; *Remove* deletes
   it. ⚠ In the phone app it needs **1.6** (`Claude/phone-apps.md`), and says so on an older one.
+- **Colours, apart from the background** (Settings → Your colours → *Colours*, 2026-12-28, rock's
+  ask; `P.col`): match the background (the default, and what picking a background goes back to), any
+  theme's, twelve more (`COLOURS` in `app.js`: a line each, nothing to draw), or **From a picture**
+  (the dropper): the background she has on or any picture from her phone, where she taps a spot for
+  *Main*, *Second* and *Leaves*. A new background photo has its colours taken at once. Colours that
+  aren't a theme's have no pictures of their own: `recolour()` turns the Lavender vine and blossom
+  into them on the phone, by hue (petals, leaves), and leaves gold, bark and near-greys alone.
+  `bright()` keeps the text colours light enough to read whatever she picks. `P.look` is what
+  `index.html` puts up before the first paint.
+- **The vine** (Settings → The garden → *Vine*, 2026-12-28): Classic (each theme's `frame-`),
+  Wisteria, Roses, Moonflower, Blossom, Bells, or None. The fancy ones are drawn by
+  **`vines.py`** as `marsbar.nix` builds, in every theme's colours, so they aren't in the repo. A new
+  one is a function there in `STYLES`, plus a line in `VINES` in `app.js`. ⚠ rock turned down the
+  first drafts as *"repetitive and not at all natural"*: uneven gaps, flowers seen from different
+  sides, fullest in the top right corner and thinning out from there.
 - **Text size** (Settings → Text size, 2026-12-27, rock's ask): Small, Normal, Large, Largest,
   which is the root's font size (`html[data-text]`: 9, 10, 11.5, 13 px), so everything in rem
   grows, the shared cards too. Her phone is 360 px wide, and at Largest that is about 277 px
@@ -136,7 +150,7 @@ Each takes its API from `data-api` on its script tag (`ha`, `eclipse-api`, `net-
   rows, themes two across, names wrapping instead of cut, the messages bar as its icon).
   ⚠ **Look at a new card at Largest and 360 px.** Rock's app has three sizes of its own.
 - **The garden:** the sky (fixed, behind everything), the frame (the vine along the top; it
-  sways; two switches, *Vine* and *Breeze*), fireflies and a butterfly — each its own switch in Settings → The garden. Reduced
+  sways, with a *Breeze* switch), fireflies and a butterfly — each its own switch in Settings → The garden. Reduced
   motion stills them all. They sit in `.air`, `pointer-events: none`.
 - Her settings live in `localStorage["marsbar-app"]`, **per phone**; a small script in
   `index.html` sets the classes before the first paint, and the address bar's colour follows.
