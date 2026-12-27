@@ -351,7 +351,7 @@ in {
           serviceConfig = { Type = "oneshot"; Nice = 19; IOSchedulingClass = "idle"; };
           path = [ config.nix.package ];
           script = ''
-            nix-env -p /nix/var/nix/profiles/system --delete-generations +3
+            nix-env -p /nix/var/nix/profiles/system --delete-generations +2
             nix-store --gc
           '';
         };

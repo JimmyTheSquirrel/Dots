@@ -433,7 +433,7 @@ async def v_stick(sink: JsonSink, how: str = "", drive_id: str = "") -> bool:
     finally:
         poll.cancel()
     if ok:
-        S.remember(res.kept, drive)
+        S.remember(res.kept, drive, w.used)
         return over(True, "Apollo is on it", "", bytes=w.done, took=round(time.monotonic() - m0, 1), rev=res.kept.rev)
     if w.untouched or w.step in ("", "look"):
         if why == "cancelled" or why.startswith("aborted"):

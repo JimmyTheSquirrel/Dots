@@ -83,6 +83,7 @@
     # same disko input the layout in Hosts/Apollo/_disko.nix is read with.
     apollo-install = script "apollo-install" [
       pkgs.coreutils
+      pkgs.e2fsprogs
       pkgs.exfatprogs
       pkgs.findutils
       pkgs.gawk

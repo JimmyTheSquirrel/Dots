@@ -58,6 +58,14 @@ def _lsblk(out: str) -> list[dict]:
         return []
 
 
+def _part(parts: list[dict], name: str) -> dict | None:
+    """One of an Apollo stick's partitions. `used` is there only while it's mounted."""
+    for x in parts:
+        if x.get("partlabel") == f"disk-apollo-{name}":
+            return {"size": x.get("size") or 0, "used": int(x["fsused"]) if x.get("fsused") else None}
+    return None
+
+
 # ── the drives plugged in here ────────────────────────────────────────────────
 def usb_drives(out: str) -> list[dict]:
     """lsblk's JSON → the USB drives in it that could take Apollo."""
@@ -75,8 +83,9 @@ def usb_drives(out: str) -> list[dict]:
             "holds": [_words(x.get("label") or x.get("partlabel"), f"({x['fstype']})")
                       for x in parts if x.get("fstype")],
             "mounts": mounts,
-            # the part of an Apollo stick that is an ordinary USB drive
-            "storage": next((x.get("size") or 0 for x in parts if x.get("partlabel") == "disk-apollo-storage"), 0),
+            # an Apollo stick's two parts: Apollo itself, and the ordinary USB drive
+            "system": sum(p["size"] for p in (_part(parts, "ESP"), _part(parts, "nix")) if p),
+            "storage": _part(parts, "storage"),
         })
     return found
 
@@ -103,24 +112,26 @@ def takes(repo_path) -> int:
 
 
 async def drives(repo_path=None) -> list[dict]:
-    rc, out, _ = await P.run(["lsblk", "-Jbo", "NAME,PATH,TRAN,SIZE,VENDOR,MODEL,SERIAL,FSTYPE,LABEL,PARTLABEL,MOUNTPOINTS"],
+    rc, out, _ = await P.run(["lsblk", "-Jbo", "NAME,PATH,TRAN,SIZE,VENDOR,MODEL,SERIAL,FSTYPE,FSUSED,LABEL,PARTLABEL,MOUNTPOINTS"],
                              timeout=5)
     found = usb_drives(out) if rc == 0 else []
     own = takes(repo_path)
     for d in found:
         d["speed"] = usb_speed(d["dev"])
         d["leaves"] = max(0, d["size"] - own) if own else None      # what a wipe would make its Storage
+        d["takes"] = own
         d["needs"] = own + GIB if own and d["size"] < own + GIB else 0   # set when it's too small
     return found
 
 
 async def written(repo: H.Repo) -> dict | None:
     """What was last put on a stick from here: {rev, t, drive, dirty}, and the
-    commits since ("waiting", None when that can't be told)."""
+    commits since ("waiting", None when that can't be told); "used" is how much
+    of it Apollo took, read then because it isn't mounted here afterwards."""
     dep = D.load_deployed("Apollo")
     if not dep.get("drive"):
         return None
-    return {k: dep.get(k) for k in ("rev", "t", "drive", "dirty")} | {"waiting": await D.commits_since(repo, dep.get("rev", ""))}
+    return {k: dep.get(k) for k in ("rev", "t", "drive", "dirty", "used")} | {"waiting": await D.commits_since(repo, dep.get("rev", ""))}
 
 
 # ── the PC booted from it ─────────────────────────────────────────────────────
@@ -355,14 +366,17 @@ class Write:
         self.rate = 0.0
         self.seen: deque[tuple[float, int]] = deque(maxlen=20)
         self.left0 = 0
+        self.used = 0                                        # of the whole /nix, versions it keeps included
         self.untouched = False                               # it stopped before it began on the drive
 
     def measure(self) -> None:
         nix = ROOT / "nix"
-        if self.step not in ("open", "copy") or not os.path.ismount(nix):
+        if self.step not in ("open", "copy", "start") or not os.path.ismount(nix):
             return
         st = os.statvfs(nix)
-        used = (st.f_blocks - st.f_bfree) * st.f_frsize
+        used = self.used = (st.f_blocks - st.f_bfree) * st.f_frsize
+        if self.step == "start":
+            return
         if not self.total:                                   # just opened: what of it is there already?
             new = self.sizes if self.wipe else {p: n for p, n in self.sizes.items() if not os.path.exists(f"{ROOT}{p}")}
             self.start = 0 if self.wipe else used            # an erased one is all new, however late this looks
@@ -483,9 +497,9 @@ async def put(sink, drive: dict, wipe: bool, k: D.Kept, ask: Callable[..., Await
     return rc == 0, w, why
 
 
-def remember(k: D.Kept, drive: dict) -> None:
+def remember(k: D.Kept, drive: dict, used: int) -> None:
     """What is on the stick now, for its page; and the build isn't waiting any more."""
-    D._save_deployed(k, "stick", drive=drive["id"])
+    D._save_deployed(k, "stick", drive=drive["id"], used=used)
     D.discard(k.host)
 
 
