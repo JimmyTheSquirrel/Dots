@@ -6,14 +6,14 @@
     # Seven stars over a nebula, with the host's name and a loading bar under
     # them. The stars stay where they are; the lines between them are drawn from
     # one to the next, left to right, again and again. The gas below slowly
-    # drifts, and is always lit. (rock, 2026-12-27: the figure and the motion of
-    # the first one, 2026-12-15, with a sky worth looking at. In between it was a
-    # stag, on plain black, "super basic", and then in a misty forest, "kinda too
-    # much"; that one is in git at 0b85937.) The GRUB menu has the same seven
-    # stars.
+    # drifts, as one cloud, and is always lit. (rock, 2026-12-27: the figure and
+    # the motion of the first one, 2026-12-15, with a sky worth looking at. In
+    # between it was a stag, on plain black, "super basic", and then in a misty
+    # forest, "kinda too much"; that one is in git at 0b85937.) The GRUB menu has
+    # the same seven stars.
     #
     # None of it is a picture in the repo: Resources/Plymouth/constellation.py
-    # paints it all as the theme is built, about twenty seconds, and writes
+    # paints it all as the theme is built, under a minute, and writes
     # down where everything goes (layout.script). constellation.script moves it.
     figure = pkgs.writeText "constellation.json" (builtins.toJSON (import ./_constellation.nix));
     constellation = pkgs.runCommand "plymouth-constellation" {

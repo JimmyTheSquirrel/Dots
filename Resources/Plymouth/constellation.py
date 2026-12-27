@@ -7,13 +7,18 @@ pictures, and layout.script, which tells constellation.script where they go.
 The night is nearly black, with small stars, and along the bottom of it lies a nebula: billows of gas,
 made of many thin veils, one behind the other. It is peach in some places and violet in others. The light
 on it comes from above, from the constellation, and how much of that gets to a place is how bright it is:
-pale where all of it does, then the gas's own colour, then dark purple, and next to nothing deep down. A
-blue haze hangs over it. (An edge that is drawn as one, or fine shapes that are pulled along with the
-large ones, look like brush strokes: rock saw it at once.)
+pale where all of it does, then the gas's own colour, then dark purple. A blue haze hangs behind it. (An
+edge that is drawn as one, or fine shapes that are pulled along with the large ones, look like brush
+strokes, and billows that are bright along their edge and dark right below it look like layers: rock
+saw both straight away.)
 
-The gas is painted wider than the screen, and cut into thin rows (gas-*.bmp). The script slides each
-of them a little faster than the one above it, so the gas drifts, and what is near drifts faster. It is
-lit all the time: a light that passed over it, and left it dark behind, looked "really strange" (rock).
+It drifts the way a cloud does: what is near a little faster than what is far, some places a little faster
+than others, and nowhere an edge where that changes. (Rows that each had a speed of their own, and swayed,
+looked like "4 layers moving out of sync".) Every bit of gas has its own speed for that, and is shared out
+between two of BODIES pictures, those whose speeds are nearest to it. All the script does is slide them,
+one over the other. They are cut into strips: only their soft edges have to be see-through, which costs
+Plymouth a lot more than a solid picture does, and what is hidden all the time needn't be there at all.
+The gas is always lit: a light that passed over it, and left it dark behind, looked "really strange" (rock).
 
 Every random number comes from a fixed seed, so a build always paints the same.
 """
@@ -38,21 +43,28 @@ HAZE = "#3a66e0"
 SKY_STARS, SPECKS = 430, 60                                           # the small stars behind the gas, and those in front of it
 
 # The gas begins at row TOP. Down to row CLEAR there is only some on the left, up to column LEFT: right of that is where the
-# constellation glows, and nothing may move there. It's cut into rows of ROW pixels, and drifts to the right: the top one and
-# the bottom one this many pixels a second, but slower and slower, and never further than in REST seconds. Painted here is
-# how it looks after EVEN of them. The rows also sway a little, SWAY pixels either way, each just after the one below it.
-TOP, CLEAR, LEFT, ROW = 440, 600, 640, 4
-SPEED, REST, EVEN, SWAY = (9, 21), 25, 5, 5
-X0, X1 = -SPEED[1] * (REST - EVEN) - SWAY - 4, W + SPEED[1] * EVEN + SWAY + 4       # so this is how wide it has to be
-ENDS = LEFT + SPEED[0] * REST + 40                                    # and this is how far to the right those upper ones ever get
+# constellation glows, and nothing may move there.
+TOP, CLEAR, LEFT = 440, 600, 640
+
+# Its strips are STRIP high, and a number of BLOCKs wide. It takes SETS frames to move them all: every so many of them at a time.
+STRIP, BLOCK, SETS = 16, 32, 3
+
+# It drifts to the right: the nearest of the BODIES and the farthest this many pixels a second, and the others in between, but
+# slower and slower, and never further than in REST seconds. Painted here is how it looks after EVEN of them. DIFFER is how much
+# the speed differs from place to place, in banks: at 1, some of a bank drifts as fast as the one in front of it does elsewhere.
+BODIES, SPEED, REST, EVEN, DIFFER = 6, (20, 9), 25, 5, 1.
+SPEEDS = np.linspace(*SPEED, BODIES)
+X0 = -SPEED[0] * (REST - EVEN) - 4                                    # so this is how wide it has to be
+X1 = X0 + -(-(W + SPEED[0] * EVEN + 4 - X0) // BLOCK) * BLOCK
+ENDS = LEFT + SPEED[1] * (REST - EVEN) + 40                           # and this is how far to the right that on the left ever gets
 
 # Three banks of gas, the nearest first: a seed, how fine, how far down it begins (in the middle, far left, far right), how
-# ragged, how bright, how thick, how much of it gets to be pale, and how much haze is over it. Places in it are in screen
-# heights from the middle. Each is of VEILS veils, and the last one reaches this much higher than the first.
-BANKS = [(71, 3.1, .535, .345, .410, .19, .35, 1.5, .35, .18),
-         (5, 2.3, .490, .240, .335, .23, 1.0, 1.0, 1., .30),
-         (33, 1.6, .440, .140, .260, .23, .85, .7, 1., .51)]
-VEILS, DEPTH = 10, .070
+# ragged, how soft its edge is, how bright, how thick, and how much of it gets to be pale. Places in it are in screen heights from
+# the middle. Each is of VEILS veils, and the last one reaches DEPTH higher than the first. In some places it's SOFT softer.
+BANKS = [(71, 3.1, .535, .345, .410, .19, .15, .34, 1.5, .30),
+         (5, 2.3, .490, .240, .335, .23, .08, .90, 1.0, .55),
+         (33, 1.6, .440, .140, .260, .23, .08, .78, .7, .55)]
+VEILS, DEPTH, SOFT = 10, .14, .12
 V, U = np.mgrid[0:H - TOP, 0:X1 - X0].astype(np.float32)
 U, V = (U + .5 + X0 - W / 2) / H, (V + .5 + TOP - H / 2) / H
 
@@ -140,29 +152,25 @@ def under(a, by):
 
 
 def bank(which, pool):
-    """One bank: how much light it gives, the pale, the gas's own colour, the dark and the haze each by itself, and how much of
-    what's behind it can still be seen."""
-    seed, fine, middle, left, right, ragged, bright, thick, pale, haze = BANKS[which]
+    """One bank's veils, the nearest first: of each, how much gas is at each place, and how much light that gives: the pale, the
+    gas's own colour, and the dark, each by itself. And how far into the bank a place is."""
+    seed, fine, middle, left, right, ragged, soft, bright, thick, pale = BANKS[which]
     x, y = U * fine + 51.2, V * fine * 1.15 + 1.7
     px, py = noise(x * .75, y * .75, seed, n=3), noise(x * .75 + 5.2, y * .75 + 1.3, seed + 1, n=3)                 # stirs the rest
 
     # how far into the bank a place is, going by its large shapes; less than 0 is outside
     edge = middle + (np.where(U < 0, left, right) - middle) * step(0, 1.15, np.abs(U)) + .02 * np.sin(U * 4.1 + which)
     deep = V - edge + ragged * noise(x + .55 * px, y + .55 * py, seed + 2, n=9, gain=.58, only=range(3))
-
-    # the haze over it, and from here on only the rows that have gas in them
-    mist = haze * np.exp(-(np.clip(deep, None, 0) / .085) ** 2) * step(.06, -.03, deep) \
-        * np.clip(.40 + 1.8 * noise(x * 1.5 + 4, y * 1.5 + 9, 200 + which, n=7, gain=.6), .02, None)
-    first = int(np.argmax(deep.max(1) > -DEPTH / 2 - .03))
-    x, y, px, py, deep = (a[first:] for a in (x, y, px, py, deep))
+    soft = soft + SOFT * step(-.12, .22, noise(U * 1.7 + 7.7, V * 1.7 + 3.1 + 5 * which, 640 + which, n=3))
 
     def veil(i):
-        """How much gas is at each place of a veil, and how much of it is just above that. Its fine shapes are hardly stirred:
-        they'd be drawn out into strokes."""
+        """How much gas is at each place of a veil, and how much of the light that takes just below it: some for its fine shapes,
+        more for its billows. Its fine shapes are hardly stirred: they'd be drawn out into strokes."""
         z = (i + .5) / VEILS
         d = deep + DEPTH * (z - .5) + ragged * noise(x + .12 * px, y + .12 * py, seed + 2, z * .9, 8, .58, range(3, 8), .35)
-        d = step(0, .05, d) * np.clip(.42 + 1.92 * noise(x * 1.3 + 7.7 + .1 * py, y * 1.3 + 2.2 - .1 * px, seed + 60, z * .7, 8, .56, puff=.35), 0, 1.8)
-        return d, (6 * under(spread(d, 2), 4) + 14 * under(spread(d, 5), 12)) / H
+        d = step(0, soft, d) * np.clip(.42 + 1.92 * noise(x * 1.3 + 7.7 + .1 * py, y * 1.3 + 2.2 - .1 * px, seed + 60, z * .7, 8, .56,
+                                                          puff=.35), 0, 1.8)
+        return d, 1.8 * under(spread(d, 2), 4) + 3.6 * under(spread(d, 5), 12) + 12 * under(spread(d, 13), 32)
 
     veils = list(pool.map(veil, range(VEILS)))
     # what stands in the light's way further up: the further, the softer its shadow
@@ -170,45 +178,119 @@ def bank(which, pool):
     above = sum(pool.map(lambda a, b: under(spread(whole, max(2, round(b * .42))), b) * (b - a) / H, ways, ways[1:]))
 
     def lit(i):
-        """How much of what's behind it a veil hides, and how much light it gives: pale, its own colour, dark."""
         d, near = veils[i]
-        way = 126 * ((1.35 - .8 * i / VEILS) * above + 9 * near)
-        return 1 - np.exp(-thick * d), np.dstack([
+        way = 105 * (1.35 - .8 * i / VEILS) * above + near
+        way = 9 * (1 - np.exp(-way / 9))                              # some light gets everywhere: it's gas, not ground
+        return thick * d, bright * np.dstack([
             5.3 * pale * np.exp(-2.4 * way),
             4.5 * np.exp(-.7 * way) * (1 - .8 * np.exp(-2 * way)),
             (2.6 * np.exp(-.28 * way) * (1 - .6 * np.exp(-way)) + .07) * (.23 + 1.4 * d)])
 
-    much, clear = np.zeros(U.shape + (4,), np.float32), np.ones(U.shape, np.float32)
-    for hides, glow in pool.map(lit, range(VEILS)):                   # the nearest veil first: each hides some of the next
-        much[first:, :, :3] += (clear[first:] * hides * bright)[..., None] * glow
-        clear[first:] *= 1 - hides
-    much[..., 3] = clear * mist
-    return much, clear
+    return list(pool.map(lit, range(VEILS))), deep
 
 
 def nebula(pool):
-    """The gas's light, and how much of what's behind it can still be seen."""
-    much, clear = np.zeros(U.shape + (4,), np.float32), np.ones(U.shape, np.float32)
+    """The gas, as BODIES pictures, the nearest first: their colours, and how much of what's behind them they hide. The last one has
+    the haze and the sky in it, and hides everything."""
+    much, clear = np.zeros((BODIES,) + U.shape + (3,), np.float32), np.ones((BODIES,) + U.shape, np.float32)
+    differs = np.clip(2.6 * noise(U * 1.35 + 17.3, V * 2.2 + 6.1, 777, n=2), -1, 1)
     for which in range(len(BANKS)):
-        more, open_ = bank(which, pool)
-        much += clear[..., None] * more
-        clear *= open_
-    # its colours: here the one, there the other, in large soft patches, and the haze is the same all over
-    one, other = (much @ np.array([light(c) for c in (*gas, HAZE)], np.float32) for gas in GAS)
-    img = one + (other - one) * step(-.16, .20, noise(U * 1.25 + 9.1, V * 1.9 + 4.4, 91, n=3))[..., None]
-    # brightest under the constellation, dark along the bottom of the screen, and some of it glows more than the rest
-    img *= ((.42 + .70 / (1 + (np.hypot(U * .62, V + .09) / .62) ** 2.6)) * (1 - .6 * step(.36, .50, V))
-            * np.clip(1 + 3.5 * noise(U * 1.6 + 31.3, V * 2.72 + 12.1, 311, n=4), .16, 2.4))[..., None]
-    # what is brighter than what is round it gets brighter still, and what is darker, darker; then the glow of it all
-    grey = img.mean(2) + .01
-    soft = list(pool.map(lambda i: spread(*i), [(grey, 3), (grey, 9)] + [(img[..., i], r) for r in (13, 60) for i in range(3)]))
-    img = .84 * img * np.clip((grey ** 2 / soft[0] / soft[1]) ** .5, .4, 2.2)[..., None] + .286 * np.dstack(soft[2:5]) + .237 * np.dstack(soft[5:])
-    grey = img.mean(2, keepdims=True)
-    img = 1.1 * np.clip(grey + 1.15 * (img - grey), 0, None)
+        veils, deep = bank(which, pool)
 
+        def take(k):
+            """A body's share of each veil, the nearest first: each hides some of the next."""
+            for i, (d, glow) in enumerate(veils):
+                at = np.clip((which + (i + .5) / VEILS + DIFFER * (1 + differs)) / (len(BANKS) + 2 * DIFFER), 0, 1) * (BODIES - 1)
+                share = np.clip(1 - np.abs(at - k), 0, 1)
+                if share.any():
+                    left = np.exp(-d * share)
+                    much[k] += (clear[k] * (1 - left))[..., None] * glow
+                    clear[k] *= left
+
+        list(pool.map(take, range(BODIES)))
+    haze = .51 * np.exp(-(np.clip(deep, None, 0) / .085) ** 2) * step(.06, -.03, deep) \
+        * np.clip(.42 + 1.5 * noise(U * BANKS[-1][1] * 1.5 + 80.8, V * BANKS[-1][1] * 1.725 + 11.55, 202, n=5, gain=.5), .02, None)
+
+    # its colours: here the one, there the other, in large soft patches; and it's brightest under the constellation, dark along the
+    # bottom of the screen, and some of it glows more than the rest
+    other = step(-.16, .20, noise(U * 1.25 + 9.1, V * 1.9 + 4.4, 91, n=3))[..., None]
+    bright = ((.42 + .70 / (1 + (np.hypot(U * .62, V + .09) / .62) ** 2.6)) * (1 - .6 * step(.36, .50, V))
+              * np.clip(1 + 3.5 * noise(U * 1.6 + 31.3, V * 2.72 + 12.1, 311, n=4), .16, 2.4))[..., None]
+
+    def coloured(k):
+        a, b = (much[k] @ np.array([light(c) for c in gas], np.float32) for gas in GAS)
+        img = a + (b - a) * other
+        return (img if k < BODIES - 1 else img + (clear[k] * haze)[..., None] * light(HAZE)) * bright
+
+    bodies = list(pool.map(coloured, range(BODIES)))
+    img, seen = 0, 1                                                  # all of them, one over the other, for the glow
+    for body, open_ in zip(bodies, clear):
+        img, seen = img + seen * body, seen * open_[..., None]
+    soft = list(pool.map(lambda i: spread(img[..., i[0]], i[1]), [(i, r) for r in (13, 60) for i in range(3)]))
+    glow = .286 * np.dstack(soft[:3]) + .237 * np.dstack(soft[3:])
     x, y = (np.arange(X0, X1) + .5)[None], (np.arange(TOP, H) + .5)[:, None]
-    here = step(TOP, TOP + 210, y) * (1 - step(LEFT - 160, LEFT, x) * step(CLEAR + 60, CLEAR, y))
-    return (img * here[..., None]).astype(np.float32), 1 - (1 - clear) * here
+
+    def finished(k):
+        """What is brighter than what is round it gets brighter still, and what is darker, darker; then the glow of it all."""
+        last = k == BODIES - 1
+        there = np.ones(U.shape, np.float32) if last else 1 - clear[k] + 1e-3
+        img = bodies[k] / there[..., None]                            # as bright as it is by itself, also where there's little of it
+        grey = img.mean(2) + .01
+        around = [spread(grey * there, r) / spread(there, r) for r in (3, 9)]
+        img = .84 * img * np.clip((grey ** 2 / around[0] / around[1]) ** .4, .4, 2.)[..., None] + glow
+        grey = img.mean(2, keepdims=True)
+        img = .98 * np.clip(grey + 1.22 * (img - grey), 0, None)
+        end = LEFT - (SPEEDS[k] - SPEED[1]) * (REST - EVEN)           # what is faster gets further
+        here = step(TOP, TOP + 210, y) * (1 - step(end - 160, end, x) * step(CLEAR + 60, CLEAR, y))
+        if last:
+            return screen(sky(TOP, H) * (1 - (1 - clear[k]) * here)[..., None] + img * here[..., None]), None
+        return screen(img), np.clip(1.2 * (1 - clear[k]) - .05, 0, 1) * here         # next to nothing is nothing, and nearly solid is solid
+
+    return list(pool.map(finished, range(BODIES)))
+
+
+def cut(bodies):
+    """The bodies in strips, the farthest first, and of each body those that move in the same frame together: (body, set, left, top,
+    colours, how solid). Nothing that is behind something solid, or off the screen, for as long as it drifts."""
+    rows, columns = (H - TOP) // STRIP, (X1 - X0) // BLOCK
+    bodies = [(img, a if a is None else np.where(a > .985, 1, a)) for img, a in bodies]
+    blocks = [a.reshape(rows, STRIP, columns, BLOCK) for img, a in bodies[:-1]]
+    least, most = ([getattr(b, m)((1, 3)) for b in blocks] for m in ("min", "max"))
+
+    def runs(line):
+        """A row's stretches of one kind: (kind, from, to)."""
+        ends = [0, *np.flatnonzero(np.diff(line)) + 1, columns]
+        return [(line[a], a, b) for a, b in zip(ends, ends[1:])]
+
+    out = []
+    for k in reversed(range(BODIES)):
+        seen = np.zeros((rows, columns))
+        for gone in np.arange(-EVEN, REST - EVEN + 1):
+            at = X0 + BLOCK * np.arange(columns) + SPEEDS[k] * gone   # where its blocks are by then
+            open_ = np.tile((at > -BLOCK) & (at < W), (rows, 1)).astype(float)
+            for j in range(k):                                        # and what is in front of them
+                on = np.clip((at - SPEEDS[j] * gone - X0) // BLOCK, 0, columns - 2).astype(int)
+                open_ *= 1 - np.minimum(least[j][:, on], least[j][:, on + 1])
+            seen = np.maximum(seen, open_)
+        img, a = bodies[k]
+        if k == BODIES - 1:                                           # the solid one: whole rows, but plain where nobody can see it
+            kind = np.full((rows, columns), 2)
+            kind[:(CLEAR - TOP) // STRIP, -(-(LEFT - X0) // BLOCK):] = 0
+            img = np.where(np.repeat(np.repeat(seen > .004, STRIP, 0), BLOCK, 1)[..., None], img, .02)
+        else:                                                         # 0: nothing to see, 1: something, 2: solid
+            kind = np.where(seen * most[k] < .004, 0, np.where(least[k] == 1, 2, 1))
+            a = a * np.repeat(np.repeat(kind > 0, STRIP, 0), BLOCK, 1)
+            for line in kind:                                         # a short gap, or a short solid piece, isn't worth a strip of its own
+                for what, from_, to in runs(line):
+                    if what != 1 and to - from_ < 6 and 0 < from_ and to < columns and line[from_ - 1] == 1 == line[to]:
+                        line[from_:to] = 1
+        for s in range(SETS):
+            for row in range(s, rows, SETS):
+                for what, from_, to in runs(kind[row]):
+                    if what:
+                        part = np.s_[row * STRIP:(row + 1) * STRIP, from_ * BLOCK:to * BLOCK]
+                        out.append((k, s, from_ * BLOCK, row * STRIP, img[part], None if what == 2 else a[part]))
+    return out
 
 
 # ── the sky ─────────────────────────────────────────────────────────────────
@@ -282,19 +364,21 @@ def main(figure, name, font, out):
         im.putpalette(np.tile(np.round(color * 255).astype(np.uint8), 256).tobytes())
         im.save(out / f"{name}.png", transparency=bytes(range(256)), compress_level=9)
 
-    # The gas, in rows; each has the row above it and the one below it as well, or there would be gaps between them on a
-    # screen of another size. Under it is the sky without any.
     with ThreadPoolExecutor(min(8, os.cpu_count() or 1)) as pool:
-        gas, clear = nebula(pool)
-    gas = dither(screen(sky(TOP, H) * clear[..., None] + gas))
-    back = dither(screen(night(at, stars, np.array([(at[a], at[b]) for a, b in links], np.float32))))
-    Image.fromarray(back).save(out / "back.bmp")
-    for i in range((H - TOP) // ROW):
-        y = i * ROW
-        part = gas[max(0, y - 1):y + ROW + 1, :LEFT - X0 if TOP + y < CLEAR else None]
-        Image.fromarray(np.pad(part, ((y == 0, y + ROW == H - TOP), (0, 0), (0, 0)), "edge")).save(out / f"gas-{i}.bmp")
-    value(picture_w=W, picture_h=H, gas_count=(H - TOP) // ROW, gas_row=ROW, gas_x=X0, gas_y=TOP, gas_slow=SPEED[0], gas_fast=SPEED[1],
-          gas_rest=REST, gas_even=EVEN, gas_sway=SWAY)
+        bodies = nebula(pool)
+    Image.fromarray(dither(screen(night(at, stars, np.array([(at[a], at[b]) for a, b in links], np.float32))))).save(out / "back.bmp")
+    strips, order = cut(bodies), []
+    for i, (k, s, x, y, img, a) in enumerate(strips):
+        order.append((BODIES - 1 - k) * SETS + s)
+        img, file = dither(img), f"gas-{i}." + ("bmp" if a is None else "png")
+        if a is not None:
+            a = np.round(a * 255).astype(np.uint8)[..., None]
+            img = np.dstack([img * (a > 0), a])
+        Image.fromarray(img).save(out / file, compress_level=0)       # all of the start-up image is packed anyway, and this loads faster
+        script.append(f'gas_file[{i}] = "{file}"; gas_x[{i}] = {x}; gas_y[{i}] = {TOP + y};')
+    value(picture_w=W, picture_h=H, gas_count=len(strips), gas_left=X0, gas_rest=REST, gas_even=EVEN, gas_bodies=BODIES, gas_sets=SETS)
+    script.extend(f"gas_speed[{i}] = {speed:.2f};" for i, speed in enumerate(reversed(SPEEDS)))
+    script.extend(f"gas_from[{i}] = {np.searchsorted(order, i)};" for i in range(BODIES * SETS + 1))
 
     # a few small stars in front of the gas, in six sizes, none of them near the name or the bar
     for i, (size, much) in enumerate(((.62, .30), (.66, .42), (.72, .55), (.80, .70), (.95, .85), (1.15, 1))):

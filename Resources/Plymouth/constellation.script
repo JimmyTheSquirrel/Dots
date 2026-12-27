@@ -15,8 +15,8 @@
 #
 # Plymouth paints a picture's whole box again when it moves, or gets brighter or fainter
 # by more than a hundredth. A BMP is copied there, which costs next to nothing, but
-# anything see-through is worked out pixel by pixel. So the sky and the gas are BMPs, and
-# nothing large is see-through.
+# anything see-through is worked out pixel by pixel. So the sky and most of the gas are
+# BMPs, only the gas's soft edges are see-through, and a frame moves a part of it.
 #
 # Plymouth's script language: a name that exists at the top level is the one a
 # function finds, also when it assigns to it, so nothing here is named after
@@ -35,7 +35,7 @@ bar_pass = 1.8;     # seconds the light takes along the bar
 # ── the pictures ─────────────────────────────────────────────────────────────
 line = []; line_whole = []; line_cut = [];
 star = [];
-gas = [];
+gas = []; gas_at = []; gas_was = [];
 speck = [];
 size = 0;           # how large the painting is shown; 0 is not yet
 t = 0;              # seconds since it began
@@ -44,6 +44,16 @@ fun picture (file) {
   loaded = Image(file);
   if (size == 1) return loaded;
   return loaded.Scale(Math.Int(loaded.GetWidth() * size + 0.5), Math.Int(loaded.GetHeight() * size + 0.5));
+}
+
+fun pixels (length) { return Math.Int(length * size + 0.5); }   # how long that is on the screen
+
+# A strip of the gas. Whatever the size, it ends where the next one begins.
+fun strip (i) {
+  loaded = Image(gas_file[i]);
+  if (size == 1) return loaded;
+  return loaded.Scale(pixels(gas_x[i] + loaded.GetWidth()) - pixels(gas_x[i]),
+                      pixels(gas_y[i] + loaded.GetHeight()) - pixels(gas_y[i]));
 }
 
 fun sprite (shown, z, opacity) {
@@ -61,7 +71,10 @@ fun middle (it, x, y) {
 
 fun build () {
   global.back = sprite(picture("back.bmp"), 0, 1);
-  for (i = 0; i < gas_count; i++) gas[i] = sprite(picture("gas-" + i + ".bmp"), 1, 1);     # each over the one before
+  for (i = 0; i < gas_count; i++) {
+    gas[i] = sprite(strip(i), 1, 1);                          # each over the ones before, so the farthest are first
+    gas_at[i] = pixels(gas_x[i]);
+  }
   for (i = 0; i < speck_sizes; i++) dot[i] = picture("speck-" + i + ".png");
   for (i = 0; i < speck_count; i++) speck[i] = sprite(dot[speck_size[i]], 3, 1);
   global.name = sprite(picture("name.png"), 3, 1);
@@ -99,7 +112,9 @@ fun place () {
   for (i = 0; i < line_count; i++) line_cut[i] = -1;
   for (i = 0; i < star_count; i++) middle(star[i], star_x[i], star_y[i]);
   for (i = 0; i < speck_count; i++) middle(speck[i], speck_x[i], speck_y[i]);
-  for (i = 0; i < gas_count; i++) gas[i].SetY(Math.Int(top + (gas_y + i * gas_row - 1) * size + 0.5));
+  for (i = 0; i < gas_count; i++) gas[i].SetY(top + pixels(gas_y[i]));
+  for (i = 0; i < gas_bodies * gas_sets; i++) gas_was[i] = NULL;
+  for (k = 0; k < gas_sets; k++) run_gas(k);
   middle(name, name_x, name_y);
   middle(track, bar_x + bar_w / 2, bar_y);
   global.light_cut = -1;
@@ -159,14 +174,18 @@ fun run_lines () {
 }
 
 # ── the gas ─────────────────────────────────────────────────────────────────
-# Each row of it drifts a little faster than the one above, and all of them more and more
-# slowly: a picture is only so wide, and a boot can take longer than expected. On the way
-# they sway a little, one after the other from the bottom up, so that the gas billows.
-fun run_gas () {
+# Its bodies drift to the right, the nearer the faster, and all of them more and more slowly: a
+# picture is only so wide, and a boot can take longer than expected. In each frame it's the turn
+# of one set of strips: every so many of them, all the way down.
+fun run_gas (set) {
   gone = gas_rest * t / Math.Sqrt(gas_rest * gas_rest + t * t) - gas_even;
-  for (i = 0; i < gas_count; i++) {
-    along = gas_x + (gas_slow + (gas_fast - gas_slow) * i / gas_count) * gone + gas_sway * Math.Sin(i * 0.11 + t * 0.9);
-    gas[i].SetX(Math.Int(left + along * size + 0.5));
+  for (b = 0; b < gas_bodies; b++) {
+    j = b * gas_sets + set;
+    x = Math.Int(left + (gas_left + gas_speed[b] * gone) * size + set / gas_sets);
+    if (x != gas_was[j]) {
+      gas_was[j] = x;
+      for (i = gas_from[j]; i < gas_from[j + 1]; i++) gas[i].SetX(x + gas_at[i]);
+    }
   }
 }
 
@@ -208,7 +227,7 @@ fun refresh () {
   global.t = t + Math.Clamp(1 / rate + (clock - began - t) * 0.1, 1 / rate, 0.08);
   global.frame++;
   place();
-  run_gas();
+  run_gas(frame % gas_sets);
   if (night && frame % 2) {                                   # the whole screen, so every other time
     if (t < rise) night.SetOpacity(1 - t / rise);
     else global.night = NULL;
