@@ -221,7 +221,7 @@
     view: "home", server: "system", lists: "shopping", settings: false,
     stats: null, statsAt: 0, cpu: [],
     net: null, down: [], up: [], lat: null, speed: null, running: false, sent: false, days: null,
-    hist: { range: "30", metric: "down", more: false, cache: {}, loading: {}, arm: 0, note: "" },
+    hist: { range: "30", metric: "down", more: false, cache: {}, loading: {}, failed: {}, arm: 0, note: "" },
     open: {},
     ha: {}, wolf: null,
     ts: null, tsAt: 0, tsMore: false,
@@ -628,32 +628,48 @@
     var sub = x.n + (x.n === 1 ? " test" : " tests") + (x.manual ? " · " + x.manual + " manual" : "");
     var body = "";
     if (open) {
-      if (!runs) body = empty("Loading", "clock");
-      else {
-        var lo = Math.min.apply(null, runs.map(function (r) { return r.down; })), hi = Math.max.apply(null, runs.map(function (r) { return r.down; }));
-        body = '<span class="note" style="margin-bottom:.4rem">' + dayWord(x.d, true) + " · down " + rate(lo) + " to " + rate(hi) + " " + rateU() + '</span><ol class="runs">' +
-          runs.slice().reverse().map(function (r) {
-            var bits = [];
-            if (r.jitter != null) bits.push("jitter " + r.jitter + " ms");
-            if (r.loss != null) bits.push(r.loss ? r.loss + "% loss" : "no loss");
-            if (r.server) bits.push(esc(r.server));
-            return '<li><div class="run"><span>' + hm(new Date(r.at * 1000)) + '</span><span class="n">' + rate(r.down) + ' <span class="unit">↓</span></span><span class="n">' + rate(r.up) +
-              ' <span class="unit">↑</span></span><span class="n">' + Math.round(r.ping) + ' <span class="unit">ms</span></span>' + (r.manual ? '<span class="tag">manual</span>' : "") +
-              "</div>" + (bits.length ? '<span class="run-s">' + bits.join(" · ") + "</span>" : "") + "</li>";
-          }).join("") + "</ol>";
-      }
+      if (runs && runs.length) body = '<ol class="runs">' + runs.slice().reverse().map(runRow).join("") + "</ol>";
+      else if (runs) body = empty("No tests recorded that day", "clock");
+      else body = st.hist.failed[x.d] ? empty("Couldn't load that day's tests. Close it and open it again to retry.") : empty("Loading", "clock");
     }
     return '<details class="drop day" data-k="day:' + x.d + '"' + (open ? " open" : "") + '><summary><span class="day-b"><b>' + dayWord(x.d) + "</b><small>" + sub +
       '</small></span><span class="day-v"><span>' + rate(x.down[0]) + ' <span class="unit">↓</span></span><span>' + rate(x.up[0]) + ' <span class="unit">↑</span></span><span>' +
       Math.round(x.ping[0]) + ' <span class="unit">ms</span></span></span><span class="chev">' + ic("chev") + "</span></summary>" + body + "</details>";
   }
 
+  // One test in full. Only what was recorded: the oldest runs have just the
+  // three figures, and the ping under load, data used and result page started
+  // on 2026-12-27.
+  function runRow(r) {
+    function ms(v) { return Math.round(v * 10) / 10 + " ms"; }
+    function data(mb) { return mb >= 1000 ? (mb / 1000).toFixed(2) + " GB" : Math.round(mb) + " MB"; }
+    var figs = [["Download", rate(r.down), rateU()], ["Upload", rate(r.up), rateU()], ["Ping", Math.round(r.ping), "ms"]].map(function (x) {
+      return "<div><span>" + x[0] + "</span><b>" + x[1] + ' <span class="unit">' + x[2] + "</span></b></div>";
+    }).join("");
+    var more = [];
+    if (r.ping_low != null && r.ping_high != null) more.push(["Ping, lowest to highest", ms(r.ping_low) + " to " + ms(r.ping_high)]);
+    if (r.jitter != null) more.push(["Jitter", ms(r.jitter)]);
+    if (r.down_ping != null) more.push(["Ping while downloading", ms(r.down_ping)]);
+    if (r.up_ping != null) more.push(["Ping while uploading", ms(r.up_ping)]);
+    if (r.loss != null || r.jitter != null) more.push(["Packet loss", r.loss == null ? "not measured" : r.loss ? r.loss + "%" : "none"]);
+    if (r.bg != null) more.push(["Other downloads as it started", rate(r.bg) + " " + rateU()]);
+    if (r.down_mb != null && r.up_mb != null) more.push(["Data used", data(r.down_mb) + " down, " + data(r.up_mb) + " up"]);
+    if (r.server) more.push(["Test server", esc(r.server)]);
+    if (r.isp) more.push(["Provider", esc(r.isp)]);
+    return '<li><div class="run"><b>' + hm(new Date(r.at * 1000)) + "</b>" +
+      (r.manual == null ? "" : '<span class="tag' + (r.manual ? "" : " auto") + '">' + (r.manual ? "Run by hand" : "Scheduled") + "</span>") + "</div>" +
+      '<div class="speed3">' + figs + "</div>" +
+      (more.length ? '<dl class="run-more">' + more.map(function (m) { return "<div><dt>" + m[0] + "</dt><dd>" + m[1] + "</dd></div>"; }).join("") + "</dl>" : "") +
+      (/^https:\/\//.test(r.url || "") ? '<a class="run-link" href="' + esc(r.url) + '" target="_blank" rel="noopener">Open on speedtest.net</a>' : "") + "</li>";
+  }
+
   function fetchDay(d) {
     if (st.hist.loading[d]) return;
     st.hist.loading[d] = true;
+    st.hist.failed[d] = false;
     getJSON("net-api/history?day=" + encodeURIComponent(d))
-      .then(function (j) { st.hist.cache[d] = Array.isArray(j) ? j : j.runs || []; })
-      .catch(function () { st.hist.cache[d] = []; })
+      .then(function (j) { st.hist.cache[d] = j.tests; })
+      .catch(function () { st.hist.failed[d] = true; })   // not cached, so opening it again retries
       .then(function () { st.hist.loading[d] = false; soon("net"); });
   }
 

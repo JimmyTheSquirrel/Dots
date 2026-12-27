@@ -1410,12 +1410,14 @@ One process, three jobs:
 - **Speed-test history** — `/var/lib/speedtest/history.jsonl`, one JSON line per run:
   - t, down, up, ping, plus jitter, loss, server, isp, bg (background Mb/s at test start)
     and manual — older lines have only the first four;
+  - since 2026-12-27 also `ping_low`/`ping_high`, `down_ping`/`up_ping` (ping while the line is
+    busy), `down_mb`/`up_mb` and `url` (Ookla's result page). Earlier runs can't be filled in;
   - it is the unit's **StateDirectory, so it survives reboots and rebuilds**;
-  - capped at 5000 runs (~3½ years at four a day, under 1 MB).
+  - capped at 5000 runs (~3½ years at four a day, about 2 MB).
 
   Endpoints:
   - `GET /history` — every day's count + avg/min/max of down, up and ping (local days);
-  - `GET /history?day=YYYY-MM-DD` — that day's runs in full;
+  - `GET /history?day=YYYY-MM-DD` — that day's runs in full, as `{day, tests: [...]}`;
   - `GET /history.csv` — all of it, as a download;
   - `POST /history/clear` (needs `X-Dash: 1`) — empties the file; `latest.json` stays, so
     the tiles keep the last result.
