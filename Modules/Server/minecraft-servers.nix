@@ -2,6 +2,9 @@
   flake.nixosModules.server = {...}: {
     my.minecraft.instances = {
       dragons = {
+        # Off until rock starts it: `minecraft start dragons`, or Start in the
+        # Asgard app. Neither a reboot nor a deploy brings it up (2026-12-27).
+        autoStart = false;
         port = 25565;
         public = true;
         java = "21";
