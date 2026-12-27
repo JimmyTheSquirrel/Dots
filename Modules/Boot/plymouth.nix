@@ -5,11 +5,12 @@
     # ── the constellation ─────────────────────────────────────────────────────
     # Seven stars over a nebula, with the host's name and a loading bar under
     # them. The stars stay where they are; the lines between them are drawn from
-    # one to the next, left to right, again and again, and the gas below lights
-    # up with them. (rock, 2026-12-27: the figure and the motion of the first one,
-    # 2026-12-15, with a sky worth looking at. In between it was a stag, on plain
-    # black, "super basic", and then in a misty forest, "kinda too much"; that one
-    # is in git at 0b85937.) The GRUB menu has the same seven stars.
+    # one to the next, left to right, again and again, and the light in the gas
+    # below comes and goes the same way. (rock, 2026-12-27: the figure and the
+    # motion of the first one, 2026-12-15, with a sky worth looking at. In between
+    # it was a stag, on plain black, "super basic", and then in a misty forest,
+    # "kinda too much"; that one is in git at 0b85937.) The GRUB menu has the same
+    # seven stars.
     #
     # None of it is a picture in the repo: Resources/Plymouth/constellation.py
     # paints it all as the theme is built, about twenty seconds, and writes

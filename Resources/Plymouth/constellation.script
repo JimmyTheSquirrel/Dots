@@ -3,9 +3,9 @@
 # ============================================================================
 # Seven stars, the boot menu's, over a nebula. They stay where they are, and from one
 # after the other a hairline slowly reaches out to the next; the figure holds, its lines
-# fade the same way, and are drawn again. The gas below lights up with the lines, and
-# goes dim with them. The machine's name sits small underneath, and under that a soft
-# light runs along a bar. All of it goes from left to right.
+# fade the same way, and are drawn again. The gas below slowly drifts, and its light comes
+# in with the lines and leaves with them. The machine's name sits small underneath, and
+# under that a soft light runs along a bar. All of it goes from left to right.
 #
 # constellation.py paints it when the splash is built, and writes the header that
 # Modules/Boot/plymouth.nix puts in front of this file, layout.script: the stars and
@@ -14,8 +14,9 @@
 # Sisyphus's two it is its own size.
 #
 # Plymouth paints a picture's whole box again when it moves, or gets brighter or fainter
-# by more than a hundredth. So the night is one still picture, with only the lines, the
-# bar's light and the glow of the gas on it.
+# by more than a hundredth. A BMP is copied there, which costs next to nothing, but
+# anything see-through is worked out pixel by pixel. So the sky and the gas are BMPs, and
+# the only large see-through picture is the shade that passes over the gas.
 #
 # Plymouth's script language: a name that exists at the top level is the one a
 # function finds, also when it assigns to it, so nothing here is named after
@@ -30,16 +31,20 @@ rise = 0.6;         # seconds it takes to come up out of black
 cycle = 8;          # seconds: drawn, held, faded
 line_step = 0.35;   # each line sets off this much after the one before
 bar_pass = 1.8;     # seconds the light takes along the bar
-glow_steps = 25;    # from dim to lit
+light_pass = 2.6;   # seconds the gas's light takes across the screen, coming and leaving
+light_leaves = 5.8; # when it begins to leave, on the left; it's back there with the first line
 
 # ── the pictures ─────────────────────────────────────────────────────────────
 line = []; line_whole = []; line_cut = [];
 star = [];
-glow = [];
+gas = [];
+speck = [];
 size = 0;           # how large the painting is shown; 0 is not yet
+t = 0;              # seconds since it began
+dawn = 1;           # until the gas has had light once
 
 fun picture (file) {
-  loaded = Image(file + ".png");
+  loaded = Image(file);
   if (size == 1) return loaded;
   return loaded.Scale(Math.Int(loaded.GetWidth() * size + 0.5), Math.Int(loaded.GetHeight() * size + 0.5));
 }
@@ -58,17 +63,27 @@ fun middle (it, x, y) {
 }
 
 fun build () {
-  painting = Image("back.bmp");        # a BMP is copied, not blended
-  if (size != 1) painting = painting.Scale(Math.Int(picture_w * size + 0.5), Math.Int(picture_h * size + 0.5));
-  global.back = sprite(painting, 0, 1);
-  for (i = 0; i < line_count; i++) {
-    line_whole[i] = picture("line-" + i);
-    line[i] = sprite(line_whole[i], 1, 0);
+  global.back = sprite(picture("back.bmp"), 0, 1);
+  for (i = 0; i < gas_count; i++) gas[i] = sprite(picture("gas-" + i + ".bmp"), 1, 1);     # each over the one before
+  global.shade_whole = picture("shade.png");
+  global.shade = sprite(shade_whole, 2, 1);
+  if (dawn) {
+    high_as = shade_whole.GetHeight();
+    global.shade_cut = Math.Int(shade_flat * size);
+    shade.SetImage(shade_whole.Crop(0, 0, shade_cut, high_as));
+    global.ahead = sprite(shade_whole.Crop(shade_cut, 0, 8, high_as).Tile(Math.Int(picture_w * size) + 200, high_as), 2, 1);
   }
-  for (i = 0; i < star_count; i++) star[i] = sprite(picture("star-" + i), 2, 1);
-  for (i = 0; i < glow_count; i++) glow[i] = sprite(picture("glow-" + i), 0.5, 0);
-  global.light_whole = picture("light");
-  global.light = sprite(light_whole, 2, 0);
+  for (i = 0; i < speck_sizes; i++) dot[i] = picture("speck-" + i + ".png");
+  for (i = 0; i < speck_count; i++) speck[i] = sprite(dot[speck_size[i]], 3, 1);
+  global.name = sprite(picture("name.png"), 3, 1);
+  global.track = sprite(picture("track.png"), 3, 1);
+  for (i = 0; i < line_count; i++) {
+    line_whole[i] = picture("line-" + i + ".png");
+    line[i] = sprite(line_whole[i], 4, 0);
+  }
+  for (i = 0; i < star_count; i++) star[i] = sprite(picture("star-" + i + ".png"), 5, 1);
+  global.light_whole = picture("light.png");
+  global.light = sprite(light_whole, 5, 0);
 }
 
 # With no index these are the space every monitor shares, and each monitor shows the
@@ -79,8 +94,8 @@ wide = 0;
 high = 0;
 
 fun place () {
-  if (Window.GetWidth() == wide && Window.GetHeight() == high) return;
-  if (Window.GetWidth() < 1 || Window.GetHeight() < 1) return;
+  if (Window.GetWidth() == wide && Window.GetHeight() == high) return 0;
+  if (Window.GetWidth() < 1 || Window.GetHeight() < 1) return 0;
   global.wide = Window.GetWidth();
   global.high = Window.GetHeight();
   fits = Math.Max(wide / picture_w, high / picture_h);
@@ -94,10 +109,12 @@ fun place () {
   back.SetY(top);
   for (i = 0; i < line_count; i++) line_cut[i] = -1;
   for (i = 0; i < star_count; i++) middle(star[i], star_x[i], star_y[i]);
-  for (i = 0; i < glow_count; i++) {
-    glow[i].SetX(Math.Int(left + glow_x[i] * size + 0.5));
-    glow[i].SetY(Math.Int(top + glow_y[i] * size + 0.5));
-  }
+  for (i = 0; i < speck_count; i++) middle(speck[i], speck_x[i], speck_y[i]);
+  for (i = 0; i < gas_count; i++) gas[i].SetY(Math.Int(top + (gas_y + i * gas_row - 1) * size + 0.5));
+  shade.SetY(Math.Int(top + shade_y * size));
+  if (dawn) ahead.SetY(shade.GetY());
+  middle(name, name_x, name_y);
+  middle(track, bar_x + bar_w / 2, bar_y);
   global.light_cut = -1;
   light.SetY(Math.Int(top + bar_y * size - light_whole.GetHeight() / 2));
   if (night) {
@@ -105,6 +122,7 @@ fun place () {
     night.SetX(Window.GetX());
     night.SetY(Window.GetY());
   }
+  return 1;
 }
 night = sprite(Image("black.png"), 9, 1);
 place();
@@ -155,12 +173,28 @@ fun run_lines () {
 }
 
 # ── the gas ─────────────────────────────────────────────────────────────────
-# Its left part goes with the lines on the left, and so on. A part is a good piece of
-# the screen, so only one of them changes at a time, and in steps too small to see.
-fun run_glow () {
-  i = frame % glow_count;
-  u = phase((i + 0.5) / glow_count * (line_count - 1) * line_step);
-  glow[i].SetOpacity(Math.Int(drawn(u) * there(u) * glow_steps + 0.5) / glow_steps);
+# Each row of it drifts a little faster than the one above, and all of them more and more
+# slowly: a picture is only so wide, and a boot can take longer than expected. On the way
+# they sway a little, one after the other from the bottom up, so that the gas billows.
+fun run_gas () {
+  gone = gas_rest * t / Math.Sqrt(gas_rest * gas_rest + t * t) - gas_even;
+  for (i = 0; i < gas_count; i++) {
+    along = gas_x + (gas_slow + (gas_fast - gas_slow) * i / gas_count) * gone + gas_sway * Math.Sin(i * 0.11 + t * 0.9);
+    gas[i].SetX(Math.Int(left + along * size + 0.5));
+  }
+}
+
+# The shade passes once a cycle, and behind it the gas is lit again. At the start there is
+# no light yet, so that first time it's dark all the way ahead of it.
+fun run_shade () {
+  at = Math.Int(left + picture_w / light_pass * ((t - light_leaves + cycle) % cycle) * size - shade_whole.GetWidth());
+  shade.SetX(at);
+  if (!dawn) return;
+  ahead.SetX(at + shade_cut);
+  if (t < light_leaves) return;
+  global.dawn = 0;
+  global.ahead = NULL;
+  shade.SetImage(shade_whole);
 }
 
 # ── the loading bar ─────────────────────────────────────────────────────────
@@ -189,7 +223,6 @@ fun run_bar () {
 # Plymouth has no clock to look at, but it says how long it has been up, some thirty times a
 # second. Counting frames instead, everything would run slow whenever the machine is busy.
 frame = 0;
-t = 0;              # seconds since it began
 clock = 0;
 began = 0;
 
@@ -201,13 +234,15 @@ fun keep_time (seconds, share) {
 fun refresh () {
   global.t = t + Math.Clamp(1 / rate + (clock - began - t) * 0.1, 1 / rate, 0.08);
   global.frame++;
-  place();
+  if (place() || frame % 2) {
+    run_gas();
+    run_shade();
+  }
   if (night && frame % 2) {                                   # the whole screen, so every other time
     if (t < rise) night.SetOpacity(1 - t / rise);
     else global.night = NULL;
   }
   run_lines();
-  run_glow();
   run_bar();
 }
 

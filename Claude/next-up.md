@@ -143,8 +143,8 @@ It has to be on Sisyphus itself: a session in the cloud can't reach your machine
 
   All of it has only been seen on a copy so far.
   1. **Boot menu:** the stars aren't squashed or stretched. If they are, take a photo.
-  2. **Boot screen:** seven stars over a nebula. The stars stay put, the lines between them go across
-     left to right, and the nebula lights up with them.
+  2. **Boot screen:** seven stars over a nebula. The stars stay put. The lines between them go across
+     left to right, the light in the nebula comes and goes the same way, and the nebula slowly drifts.
   3. **The rebuild panel (Mod+R):** Sisyphus is the stag, there and in the bar, and it all moves
      smoothly. Open Apollo's page once too.
   4. **Steam:** quit it completely and open it again, then plug in a controller, or wait for a friend
