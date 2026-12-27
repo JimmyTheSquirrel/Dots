@@ -402,7 +402,13 @@ there in detail.
   `XBMCAddon::RetardedAsyncCallbackHandler::~RetardedAsyncCallbackHandler()`, racing
   Jellyfin's service thread as it exited. `ExecStopPost` is still worth adding.
 
-### ⭐ Open — Moonlight into Sisyphus's real desktop (added 2026-10-05)
+### ✅ Built 2026-12-27 — Moonlight into Sisyphus's real desktop (added 2026-10-05)
+
+**Done for the Apollo stick** (`Claude/streaming.md`, `Modules/Gaming/sunshine.nix`):
+Sunshine on base port 48989 beside Wolf, capturing DP-2, woken by a socket when Moonlight
+looks for it and stopped 10 minutes after the stream ends. Not done from the list below:
+picking the screen at connect time (DP-2 only), and the dead `allowedUDPPorts` entries.
+The niri `^steam_app_` rule already points at DP-2. The original notes:
 
 Rock wants to reach Sisyphus's actual desktop from his phone. **~90% is already written:**
 Sunshine captures the real seat (`capture = wlr`, `output_name` force-enforced each
@@ -1704,14 +1710,22 @@ In this order:
    copy until the age key is confirmed on the new drive part
    (`/run/media/rock/Apollo/keys/age-keys.txt`).
 2. `apollo-key` if `keys/ts-authkey` is missing or older than 90 days.
-3. **Boot it on Sisyphus** (F-key boot menu): the status page should say
-   `Sisyphus's disk is in this PC — rescue Sisyphus`. Run `rescue`, look at the
-   generations list, and leave with **q** — don't fix anything that isn't broken.
-4. **Boot it on Elektra** — the NVIDIA machine, where the ISO once came up black. If
-   the screen stays dark, the *nomodeset* entry in the boot menu.
-5. `netcheck home` on the house network, once, to see the report on a network we
-   know (Sonos, the router's forwards, Asgard).
+3. **Boot it on Sisyphus** (F-key boot menu): it should go straight into niri, with the
+   **Tailscale dot** first in the bar's end turning green once the key has joined.
+   Click it: the drop-down lists the machines.
+4. **Pair Moonlight, at home** (`Claude/deploy.md` → *Moonlight into Sisyphus's
+   desktop*) — but from the stick booted on **another PC** (Elektra, a laptop): a
+   stream of Sisyphus from Sisyphus shows itself. Add `100.70.29.3:48989`, type the PIN
+   into https://localhost:48990 on Sisyphus, then *Sisyphus desktop* in the launcher.
+   Leave it 10 minutes after closing: `systemctl --user status sunshine` on Sisyphus
+   should be inactive again, and the socket listening (`ss -ltn | grep 4898`).
+5. **Boot it on Elektra** — the NVIDIA machine, where the ISO once came up black. If
+   the screen stays dark, the *console* entry in the boot menu (text only).
 6. `apollo-connect` from Sisyphus while it's booted, to prove the tailnet join.
+7. **The tailnet policy** — if the drop-down shows Sisyphus but Moonlight never finds
+   it, the policy (Tailscale admin console, not this repo) has no grant **from
+   `tag:installer` to Sisyphus** (the deploy grant is the other way round) on TCP
+   48984/48989/48990/49010 and UDP 48998–49010.
 
 Not done, and worth deciding: **`nix-gc` deletes every older generation**
 (`nix-collect-garbage -d`) and never refreshes the boot menu — the likely cause of

@@ -1073,6 +1073,9 @@ in {
           // therefore been Wolf, on its own virtual display, with nothing to pin —
           // and this rule went on dragging every LOCAL game onto the 1080p panel
           // for no benefit at all. Repointed to DP-2 on 2026-11-07.
+          // (Since 2026-12-27 Sunshine runs beside Wolf on its own ports, woken on
+          // demand, and captures DP-2 — the real desktop from the Apollo stick — so
+          // DP-2 is also where a game started inside that stream must land.)
           //
           // ⚠️ KEEP THE RULE — do not delete it. Two reasons:
           //   1. `focus-follows-mouse` is on (input.focus-follows-mouse, above), so

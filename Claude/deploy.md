@@ -3,18 +3,23 @@
 **Apollo is NixOS installed straight onto a USB drive** (rebuilt 2026-12-27; it was
 a live ISO on a Ventoy stick until then). It boots any UEFI PC from the firmware's
 one-time boot menu — even one whose own drives are dead — and **forgets everything
-at every reboot**. Three jobs:
+at every reboot**. It boots straight into **niri + noctalia**, with:
 
-1. **Rescue** — a terminal with the dots, git + `gh`, Claude Code and the disk
-   tools; `rescue` mounts a machine from this repo and fixes it (below).
-2. **A network toolkit** — plugged into a PC on someone else's network, `netcheck`
-   surveys it and `capture` records it, both onto the stick (below).
-3. **The deployment target** — it joins the tailnet by itself and waits;
+1. **The tailnet in the bar** — noctalia's community Tailscale drop-down: connected
+   or not, the stick's address, the machines, Connect / Disconnect (below).
+2. **Sisyphus's real desktop** — *Sisyphus desktop* in the launcher (Moonlight →
+   Sunshine over the tailnet; Sunshine wakes on Sisyphus when it is looked for).
+3. **A terminal with everything** — the dots, git + `gh`, **Claude Code**, the disk,
+   boot and network tools. There are **no fix-it commands of our own** (rock,
+   2026-12-27: *"I can ask a Claude session"*) — `rescue`, `netcheck` and `capture`
+   were written that day and dropped the same day; the tools they drove are all
+   still on the stick for a Claude session to use (below).
+4. **The deployment target** — it joins the tailnet by itself and waits;
    everything is initiated from Sisyphus, exactly as with the ISO.
 
 Built from `Hosts/Apollo/system.nix` (the host) + `Hosts/Apollo/_stick.nix` (the
-layout, the boot loader, the RAM root). The stick's own commands are plain bash in
-`Resources/Apollo/`.
+layout, the boot loader, the RAM root). The stick's own scripts (`apollo-status`,
+`dots`) are plain bash in `Resources/Apollo/`.
 
 ## The whole workflow
 
@@ -61,8 +66,8 @@ reboot is a clean stick. What does persist:
 
 - **the Nix store** — something fetched with `nix shell` stays cached until the next
   refresh reformats partition 2;
-- **`/stick` (`~/Stick`)** — what you save there on purpose: `netcheck/`,
-  `captures/`, `keys/`.
+- **`/stick` (`~/Stick`)** — what you save there on purpose, plus `keys/` (the
+  tailnet key, the age backup) and `moonlight/` (Moonlight's PCs and its pairing).
 
 `users.mutableUsers = false` (a RAM root would rerun the uid allocator every boot),
 rock is **uid 1000** (the exFAT part is mounted `uid=1000`), `zramSwap` for low-RAM
@@ -73,8 +78,9 @@ PCs. Logins — `gh auth login`, `claude`, Wi-Fi in `nmtui` — last until the r
 - **systemd-boot**, `canTouchEfiVariables = false`: `bootctl` also writes the
   fallback `EFI/BOOT/BOOTX64.EFI`, which is what a firmware boot menu boots, so the
   stick needs **no NVRAM entry** — and writing it from Sisyphus adds none to
-  Sisyphus. Entries: the system, **nomodeset** (a specialisation: firmware
-  framebuffer only, for a GPU nothing else lights) and **memtest86+**.
+  Sisyphus. Entries: the system, **console** (a specialisation: `nomodeset`, the
+  firmware framebuffer only, and no desktop — for a GPU nothing else lights) and
+  **memtest86+**.
 - **systemd initrd**, USB/storage modules for any controller,
   `hardware.enableAllHardware`, redistributable firmware. Default kernel — the one
   Sisyphus runs, so its RX 9060 XT is known to work.
@@ -113,83 +119,96 @@ whole write was tested, on a loop device.
 BIOS boot partition — and a refresh must reformat 1 and 2 while keeping 3, which
 disko's format step can't do.
 
-### On the stick: what to type
+### On the stick: what you get
 
-The status page at every login (`apollo-status`) says: tailnet, this network, the
-drive part's free space, where `~/Dots` came from, **whose disks are in this PC**
-(`Sisyphus's disk is in this PC — rescue Sisyphus`), GPU and RAM.
+**The desktop starts by itself.** rock logs in on tty1 with no password, and the
+login shell runs `desktop` (`niri-session`) once — only on tty1, never under the
+**console** boot entry (`apollo.console` on the kernel command line), and only the
+first time (a marker in `$XDG_RUNTIME_DIR`), so leaving niri drops to the console
+instead of starting it again. `desktop` starts it again; **Ctrl-Alt-F2** is a
+console behind it, and the status page (`apollo-status`) prints at every login:
+tailnet (connected / joining / no key / logged out), this network, the drive
+part's free space, where `~/Dots` came from, GPU and RAM.
 
-| command | what |
-|---------|------|
-| `rescue` | mount a repo machine's disks at `/mnt` and fix it (below) |
-| `netcheck [name] [--deep] [--no-speed]` | survey this network → `~/Stick/netcheck/<date>/` |
-| `capture [name]` | record this network's traffic → `~/Stick/captures/` |
+| | what |
+|---|---|
+| the **Tailscale dot** first in the bar's end | drops down the tailnet (below) |
+| **Sisyphus desktop** in the launcher | Moonlight into Sisyphus's own desktop (below) |
+| `claude` | Claude Code, in `~/Dots` — the way to fix or check anything |
 | `dots` / `dots sync` | where `~/Dots` came from; make it a clone of GitHub's main |
-| `desktop` | the niri desktop (Helium, kitty) |
+| `desktop` | the niri desktop again, after leaving it |
 
-### `rescue`
+What a Claude session finds there: `smartctl`, `nvme`, `parted`/`gparted`, `ddrescue`,
+`testdisk`, `efibootmgr`, `nixos-enter`/`nixos-install`, `nixos-anywhere`; and for a
+network `nmap`, `arp-scan`, `mtr`, `iperf3`, `tshark`/`termshark` (the wireshark
+group: no sudo), `soco-cli` (Sonos), `miniupnpc` (`upnpc -l`: the router's
+forwards), `speedtest` (Ookla), `ethtool`, `lldpd`, avahi. rock has passwordless
+sudo. The RAM root means anything a Claude session saves is gone at the reboot —
+**`~/Stick`** is the place for what should outlive it.
 
-Knows every other machine in the repo from **`/etc/apollo/hosts.json`**, generated in
-`Hosts/Apollo/system.nix` from each host's own `fileSystems` (`/`, `/nix`, `/boot`,
-`/home`) — Sisyphus by UUID, the disko hosts by partlabel — plus the profile it boots
-(`system-profiles/sisyphus` for Sisyphus). With no argument it looks for whichever
-machine's root is in this PC.
+⚠ **Fixing a machine from the stick** (what `rescue` did): Nix refuses a git repo
+owned by another user, so build a copy of the machine's tracked files with
+`path:`; build into its store with `--store /mnt --eval-store auto`; give
+`nixos-enter --system` a generation that still exists (Sisyphus's `system` profile
+is stale — its profile is `system-profiles/sisyphus`); and finish with
+`NIXOS_INSTALL_BOOTLOADER=1 <system>/bin/switch-to-configuration boot` inside
+`nixos-enter`. The whole script is in git at `323b0c3` (`Resources/Apollo/rescue.sh`),
+as are `netcheck.sh` and `capture.sh`.
 
-It mounts that machine at `/mnt`, shows the disk's SMART health and **every
-generation, marking the ones garbage collection deleted as `gone`** — the
-2026-12-18/19 failure, when `nix-gc` (`nix-collect-garbage -d`) removed every older
-generation while the current one was broken, and the boot menu still listed the
-deleted ones. Then:
+### The tailnet drop-down
 
-1. **Fix the boot menu** — reinstall the boot loader from the generation it's on;
-2. **Roll back** — `nix-env --switch-generation N` on its profile, then the same;
-3. **Rebuild from the dots** — the machine's own `~/Dots` (uncommitted changes
-   included) or the stick's, built into the machine's store, set as the profile,
-   then the same;
-4. **a shell inside it** (`nixos-enter`);
-5. unmount.
+noctalia's community plugin **`davemhammer/tailscale`** (1.1.3, MIT), pinned to a
+commit of `noctalia-dev/community-plugins` in `Hosts/Apollo/system.nix`
+(`tailscalePlugin`, a sparse `fetchFromGitHub` of its folder — in the store, so it
+is there offline) and wired as a `path` source the way the rebuild panel is
+(`my.noctalia.plugins`, `barEndFirst = [ "tailscale" ]`,
+`lockedSettingsExtra.widget.tailscale.type = "davemhammer/tailscale:status"`).
+Read before it was pinned: it runs only `tailscale`, `jq` and `xdg-open`, every
+argument shell-quoted. noctalia keeps the **last** source's copy of an id, so the
+pinned one wins over the community repo's (which the shared lock lists for the
+keybind cheatsheet).
 
-Every fix ends in `NIXOS_INSTALL_BOOTLOADER=1 <system>/bin/switch-to-configuration
-boot` inside `nixos-enter`, nixos-install's own last step. Things that are load-bearing:
+The dot is green when connected; the drop-down has the address, every machine
+(online, ping, copy an address), Connect / Disconnect and exit nodes. Connect and
+Disconnect are a plain `tailscale up` / `down` run as rock, so **rock is the
+daemon's operator** (`services.tailscale.extraSetFlags = [ "--operator=rock" ]`).
+A bare `tailscale up` from the operator, once logged in, changes nothing else
+(`cmd/tailscale/cli/up.go`), so it never trips *"requires mentioning all
+non-default flags"* against the boot unit's `--hostname=apollo`. ⚠ A `tailscale up`
+**with** flags replaces every setting, the operator too, unless it names it: that is
+why the boot unit passes `--operator=rock` as well — it and `tailscale set` aren't
+ordered. And after a long Disconnect the ephemeral node may have been removed, so
+Connect has nothing to log in with: `sudo systemctl restart apollo-tailscale-up`
+joins again with the key.
 
-- **The rebuild copies the tracked files to RAM and builds `path:`** — Nix refuses a
-  git repo owned by another user (*"repository path … is not owned by current
-  user"*, reproduced against Nix 2.34), and root is not the machine's rock.
-- **`--store /mnt --eval-store auto --extra-substituters "auto?trusted=1"`**: inputs
-  are fetched and evaluated in the stick's store, only the build lands on the
-  machine's disk, and what the stick has is copied rather than downloaded.
-- **nixos-enter is given `--system`** of a generation that still exists: its default,
-  the `system` profile, is stale on Sisyphus and may be gone after a cleanup.
-- Generation dates come from **the link itself** (`stat`), never its target: from
-  the stick, `/nix/store/…` is the stick's own store.
+### Moonlight into Sisyphus's desktop
 
-`rescue --mounted [Host]` works on anything mounted by hand at `/mnt`;
-`rescue --unmount` lets go.
+*Sisyphus desktop* in the launcher (`sisyphus-desktop`) is
+`moonlight stream 100.70.29.3:48989 Desktop`: the address Sisyphus has on the
+tailnet (`flake.lib.tailnet.sisyphus`), and **Sunshine's** port — Sisyphus's own
+desktop, not Wolf (Wolf streams its own sessions; `Claude/streaming.md`). Sunshine
+is asleep on Sisyphus until something knocks on that port, starts in a few seconds
+and stops itself 10 minutes after the stream ends (`Modules/Gaming/sunshine.nix`).
+⚠ Give Moonlight an **address**, never a bare name: its `stream` matches a saved PC
+by name, UUID or address and *adds* one it doesn't know, so the address+port has to
+be exactly what the PC was saved as.
 
-### `netcheck` and `capture`
+**Pair once, at home** — the pairing is a client certificate, kept on the drive
+part: `apollo-moonlight` (a boot unit) links `~/.config/Moonlight Game Streaming
+Project` to `~/Stick/moonlight/`, so it survives reboots and refreshes.
 
-`netcheck` (≈2 min, read-only and local apart from the speed test and a few pings
-and lookups) writes `report.txt` and the tools' own output (`raw/`) into one dated
-folder: this PC's address, router and DNS and **the cable's negotiated speed** (or
-Wi-Fi signal/rate); **every device** (ARP + nmap + mDNS + UPnP broadcast, merged into
-one table: address, MAC maker, name, what it announces); **Sonos** — every live
-address asked for `:1400/xml/device_description.xml` (room, model, software, serial),
-then soco-cli's `sysinfo`/`groups`; the router's **UPnP status and port forwards**;
-loss/delay to the router and to `1.1.1.1`, DNS timings, `mtr`, and an Ookla speed
-test; with `--deep`, the top 100 ports on every device. A *Worth a look* list at the
-end says what stood out (a 100 Mb/s cable, lost packets to the router, slow DNS,
-UPnP forwards). A network bigger than a /22 is swept as this PC's /24 only.
+1. On the stick, open Moonlight, add a PC by hand: `100.70.29.3:48989`.
+2. It shows a PIN. On Sisyphus open **https://localhost:48990** (Sunshine's web UI;
+   it is awake — the knock woke it), the first visit sets its admin login, then
+   *PIN* → type it in.
+3. *Desktop* streams DP-2, the 2560x1080 screen. Ctrl+Alt+Shift+Q leaves the stream.
 
-`capture` runs `dumpcap` (the wireshark group, so no sudo) into a ring buffer of 20 ×
-100 MB; `termshark -r` opens it. ⚠ On a switched network a PC sees **its own
-traffic plus broadcasts/multicast** (DHCP, ARP, mDNS, SSDP — how Sonos finds its
-app), not other devices' traffic: that needs a mirror port.
-
-**The firewall is off** on the stick: NixOS's drops exactly what discovery needs —
-the **unicast replies to a multicast search** (SSDP comes back from the device's
-address, which conntrack never saw a request to), soco's event listener, an
-`iperf3 -s`. What it would be guarding is sshd, keys only. avahi (`nssmdns4`) and
-`lldpd` run so `.local` names resolve and the switch port shows.
+⚠ **The tailnet's policy decides whether the stick may reach Sisyphus at all** — it
+joins as `tag:installer`, and the policy lives in the Tailscale admin console, not in
+this repo. The grant set up for deploying is the other way round (rock's devices →
+`tag:installer`, `Claude/next-up.md`); a stream is the stick connecting to Sisyphus, so
+unless the policy allows everything it needs a grant **from `tag:installer` to
+Sisyphus** on TCP 48984, 48989, 48990, 49010 and UDP 48998–49010.
 
 ### `~/Dots` on the stick
 
@@ -223,7 +242,7 @@ backup), and the boot unit also accepts it at that partition's root.
 `apollo-tailscale-up` (in `Hosts/Apollo/system.nix`, modelled on
 `marsbar-tailscale-up` in `Modules/Server/marsbar.nix`) reads it from `/stick` —
 **skipping comment lines, and requiring at least 8 characters after `tskey-`** — and
-runs `tailscale up --authkey=file:… --hostname=apollo` (never `--ssh`, below).
+runs `tailscale up --authkey=file:… --hostname=apollo --operator=rock` (never `--ssh`, below).
 
 Both of those guards are load-bearing, and the second was found the hard way. The
 placeholder template shipped on the stick *explains the key format*, so it contains
@@ -246,7 +265,8 @@ exFAT has no Unix permissions, so **physical possession of the stick is the
 control** — the same trust model as the age key already kept on it.
 
 If the key is missing the unit logs and exits 0. It never fails the boot; you can
-always `sudo tailscale up` at the console. The root is RAM, so the node is new every
+always `sudo tailscale up --operator=rock` at the console (without `--operator` the
+bar's Connect / Disconnect are refused). The root is RAM, so the node is new every
 boot — which is what an ephemeral key expects.
 
 Source of record: sops `tailscale-installer-key`. Mint it
@@ -614,17 +634,17 @@ session is the most fragile thing you can autostart, and when it fails you get b
 screens and no way to tell whether the machine is alive, still booting, or wedged —
 which is exactly what happened on the first real boot.
 
-The stick autologins to a text console and prints `apollo-status`
-(`Resources/Apollo/apollo-status.sh`): tailnet state and IP, this network, the drive
-part, `~/Dots`, the disk list (which is what `installDisk` in
-`Hosts/<Host>/_disko.nix` needs — the stick's own disk is marked), whose machine's
-disk is in the PC, the GPU (which is what `hardware.nvidia.open` needs), RAM, and
-the commands. If the tailnet is down it says so in red along with the `journalctl`
-command and the fix. It prints on ssh login too. Plain ANSI colours only, and the
-stick's commands take numbered answers: a bare Linux console has no Nerd Font and
-no gum.
+The stick autologins and prints `apollo-status` (`Resources/Apollo/apollo-status.sh`)
+before the desktop starts — so it is what the console shows behind niri, and what an
+ssh login shows: tailnet state and IP, this network, the drive part, `~/Dots`, the
+disk list (which is what `installDisk` in `Hosts/<Host>/_disko.nix` needs — the
+stick's own disk is marked), the GPU (which is what `hardware.nvidia.open` needs),
+RAM, and the commands. If the tailnet is down it says so in red along with the
+`journalctl` command and the fix. Plain ANSI colours only: a bare Linux console has
+no Nerd Font and no gum.
 
-`desktop` starts niri by hand when the graphical rescue tools are actually wanted.
+Since 2026-12-27 the stick goes on into the desktop by itself (*On the stick: what
+you get*, above); the **console** boot entry is the old text-only stick.
 
 ## Ventoy scans the whole partition, including the trash (retired)
 

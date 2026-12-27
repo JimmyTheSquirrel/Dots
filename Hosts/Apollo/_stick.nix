@@ -92,10 +92,11 @@ in {
   boot.loader.efi.canTouchEfiVariables = false;
   boot.loader.timeout = 5;
 
-  # A second entry for a GPU nothing else can light up: the firmware's own
-  # framebuffer only. (systemd-boot lists it as "nomodeset".)
-  specialisation.nomodeset.configuration = {
-    boot.kernelParams = [ "nomodeset" ];
+  # A second entry for a PC whose GPU won't draw the desktop: the console only
+  # (apollo.console — system.nix's login skips niri), on the firmware's own
+  # framebuffer (nomodeset). systemd-boot lists it as "console".
+  specialisation.console.configuration = {
+    boot.kernelParams = [ "nomodeset" "apollo.console" ];
   };
 
   # USB in the initrd, whatever the controller, and enough storage drivers to

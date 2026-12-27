@@ -155,7 +155,8 @@ MAINTAIN = [
 APOLLO = [
     ("text", "Apollo is the rescue + deploy stick: NixOS installed on a USB drive, wiped at every boot, that "
              "joins the tailnet by itself when a computer boots from it — so a machine can be installed from "
-             "here, and a broken one fixed on the spot (rescue, on the stick). Its box says whether a computer "
+             "here, and a broken one fixed on the spot (Claude Code, on the stick). It boots into a desktop with "
+             "the tailnet in the bar and Moonlight into Sisyphus. Its box says whether a computer "
              "booted from it is on the tailnet, and whether the stick is plugged into THIS machine."),
     ("item", "d  Deploy", "Install one of the machines onto the computer booted from the stick. Pick the "
              "machine, then:"),

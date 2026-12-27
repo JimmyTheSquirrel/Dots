@@ -1,7 +1,7 @@
 # Noctalia — Desktop Shell
 
 **Module:** `Modules/Desktop/noctalia.nix`
-**Used on:** Sisyphus (Niri), Elektra (Hyprland), and the Apollo ISO's rescue niri session
+**Used on:** Sisyphus (Niri), Elektra (Hyprland), and the Apollo stick's niri session (which adds the community Tailscale drop-down, `Claude/deploy.md`)
 
 ## Architecture (v5)
 

@@ -233,8 +233,7 @@ This is the Apollo stick's drive part: an ordinary drive for any computer.
 Booted from the stick, it is ~/Stick, and the only place anything outlives a
 reboot. What the stick keeps here:
   keys/       the tailnet key (and the age key backup) — keep the stick safe
-  netcheck/   one folder per `netcheck` run: report.txt and the raw output
-  captures/   `capture` recordings (.pcapng — open with Wireshark)
+  moonlight/  Moonlight's PCs and its pairing with Sisyphus
 
 Rewriting the stick from Sisyphus (apollo-stick) never touches this part.
 README

@@ -24,6 +24,8 @@
   # already, and a stale copy in SABnzbd's host whitelist went unnoticed).
   config.flake.lib.tailnet = {
     asgard = "100.126.205.100";
+    # What the Apollo stick's Moonlight streams from (Claude/streaming.md).
+    sisyphus = "100.70.29.3";
   };
 
   # mkHost — the boilerplate every Hosts/<Host>/system.nix used to copy-paste:

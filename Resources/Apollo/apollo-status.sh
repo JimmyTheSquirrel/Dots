@@ -2,7 +2,7 @@
 # ssh). Packaged by Hosts/Apollo/system.nix.
 #
 # Answers, without typing anything: is it on the tailnet, which network is it
-# on, is the drive part there to save to, where ~/Dots came from, whose disks
+# on, is the drive part there to save to, where ~/Dots came from, which disks
 # are in this PC — and what to type next. Plain ANSI only: it runs on a bare
 # Linux console.
 #
@@ -34,7 +34,7 @@ elif [ "$(systemctl is-active apollo-tailscale-up 2>/dev/null)" = "activating" ]
 else
   c "1;31" "not connected"; printf "  (%s)\n" "${state:-Unknown}"
   echo "             why: journalctl -u apollo-tailscale-up | tail"
-  echo "             fix: 'apollo-key' on Sisyphus with the stick plugged in, or: sudo tailscale up"
+  echo "             fix: 'apollo-key' on Sisyphus with the stick plugged in, or: sudo tailscale up --operator=rock"
 fi
 
 # ── this network ──
@@ -80,13 +80,6 @@ lsblk -dno NAME,SIZE,TRAN,MODEL 2>/dev/null | while read -r name size rest; do
   [ "$name" = "$stickdisk" ] && mark="  ← this stick"
   printf '     %-9s %8s  %s%s\n' "$name" "$size" "$rest" "$mark"
 done
-# A machine from the dots whose disks are here: the first thing to say.
-jq -r '.[] | [.host, (.mounts[] | select(.mountPoint == "/") | .device)] | @tsv' \
-  /etc/apollo/hosts.json 2>/dev/null | while IFS=$'\t' read -r host dev; do
-  if [ -e "$dev" ]; then
-    printf "     "; c "1;32" "$host's disk is in this PC"; printf " — "; c "1;33" "rescue $host"; echo
-  fi
-done
 gpu=$(lspci 2>/dev/null | grep -iE 'vga|3d controller' | sed 's/^[^ ]* //' | head -2)
 [ -n "$gpu" ] && printf '%s\n' "$gpu" | sed 's/^/   gpu       /'
 printf "   ram       %s\n" "$(awk '/MemTotal/ {printf "%.1f GB", $2/1048576}' /proc/meminfo)"
@@ -94,10 +87,8 @@ echo
 
 # ── what to type ──
 cmd() { printf '   '; c "1;33" "$(printf '%-9s' "$1")"; printf ' %s\n' "$2"; }
-cmd rescue   "fix a machine from the dots: its boot menu, a rollback, a rebuild"
-cmd netcheck "survey this network (devices, Sonos, router, speed) → ~/Stick/netcheck"
-cmd capture  "record this network's traffic → ~/Stick/captures"
+cmd desktop  "the desktop: the tailnet in the bar, Moonlight to Sisyphus, Helium, kitty"
+cmd claude   "Claude Code — fix a machine, look at a network (the tools are all here)"
 cmd dots     "where ~/Dots came from; dots sync for GitHub's"
-cmd desktop  "the niri desktop (Helium, kitty)"
 echo "             gh auth login · claude · nmtui — logins last until the next reboot"
 echo
