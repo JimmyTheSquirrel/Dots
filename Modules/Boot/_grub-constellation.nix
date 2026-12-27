@@ -5,8 +5,8 @@
 # "Big sky", the last of four looks rock compared as real GRUB screenshots
 # (2026-12-25: "The last one with just some more stars"). The words and where
 # they sit are Resources/Rainglass/grub/constellation/theme.txt; this draws the
-# pictures. The seven stars are in ./_constellation.nix; the boot splash had the
-# same ones until it became the stag (2026-12-26).
+# pictures. The seven stars are in ./_constellation.nix, and the boot splash has the
+# same ones.
 #
 # sky.png is used twice: behind the menu, and as GRUB's own background
 # (grub.nix, splashImage), so after Enter the words go and the stars stay while
@@ -90,8 +90,7 @@ let
     <circle cx="${str dotX}" cy="${str dotY}" r="${str r}" fill="${colour}" fill-opacity="${str opacity}"/>
   '';
 
-  # A loading bar, still, with the light on it: the one the splash had when it
-  # had the seven stars.
+  # A loading bar, still, with the light on it: the splash's.
   bar = svg "bar" 520 2 ''
     <linearGradient id="light">
       <stop offset="0" stop-color="${lineColour}" stop-opacity="0"/>

@@ -3,18 +3,18 @@
     cfg = config.my.plymouth;
 
     # ── the constellation ─────────────────────────────────────────────────────
-    # A stag, as a constellation, in a misty forest under the Milky Way: the
-    # host's name in Anurati underneath, and a loading bar under that. A light
-    # goes through the stag from star to star, left to right, and a small star
-    # runs along the bar the same way. (rock, 2026-12-26, out of three nights; the
-    # other two are in git at a7c494d. The one before was the rebuild panel's
-    # drawing on plain black, "super basic", with a bar that went right to left;
-    # before that, seven stars, which the GRUB menu still has:
-    # ./_constellation.nix.)
+    # Seven stars over a nebula, with the host's name and a loading bar under
+    # them. The stars stay where they are; the lines between them are drawn from
+    # one to the next, left to right, again and again, and the gas below lights
+    # up with them. (rock, 2026-12-27: the figure and the motion of the first one,
+    # 2026-12-15, with a sky worth looking at. In between it was a stag, on plain
+    # black, "super basic", and then in a misty forest, "kinda too much"; that one
+    # is in git at 0b85937.) The GRUB menu has the same seven stars.
     #
     # None of it is a picture in the repo: Resources/Plymouth/constellation.py
-    # paints it all as the theme is built, about a quarter of a minute, and writes
+    # paints it all as the theme is built, about twenty seconds, and writes
     # down where everything goes (layout.script). constellation.script moves it.
+    figure = pkgs.writeText "constellation.json" (builtins.toJSON (import ./_constellation.nix));
     constellation = pkgs.runCommand "plymouth-constellation" {
       nativeBuildInputs = [ (pkgs.python3.withPackages (p: [ p.numpy p.pillow ])) ];
     } ''
@@ -22,7 +22,8 @@
       mkdir -p $d
 
       python3 -B ${../../Resources/Plymouth}/constellation.py \
-        ${lib.escapeShellArg (lib.toUpper hostName)} ${../../Resources/Fonts/Anurati-Regular.otf} $d
+        ${figure} ${lib.escapeShellArg (lib.toUpper hostName)} \
+        "${pkgs.orbitron}/share/fonts/opentype/Orbitron Light.otf" $d
 
       cat $d/layout.script ${../../Resources/Plymouth}/constellation.script > $d/constellation.script
       rm $d/layout.script
@@ -30,7 +31,7 @@
       cat > $d/constellation.plymouth <<EOF
       [Plymouth Theme]
       Name=Constellation
-      Description=A stag made of stars, in a misty forest
+      Description=Seven stars, joined up over a nebula
       ModuleName=script
 
       [script]
@@ -169,9 +170,9 @@
         default = if cfg.picture == null then "spinner" else "picture";
         defaultText = lib.literalExpression ''if config.my.plymouth.picture == null then "spinner" else "picture"'';
         description = ''
-          The boot splash. "spinner" is Plymouth's own. "constellation" is a
-          stag made of stars in a misty forest at night, a light going through
-          it, with the host's name and a loading bar underneath
+          The boot splash. "spinner" is Plymouth's own. "constellation" is
+          seven stars over a nebula, the lines between them drawn again and
+          again, with the host's name and a loading bar underneath
           (Resources/Plymouth/constellation.script).
           "picture" is my.plymouth.picture filling every screen with three
           dots breathing under it, and is the default once a picture is set.

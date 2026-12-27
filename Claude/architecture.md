@@ -171,10 +171,8 @@ is laid out at, and falls back to GRUB's own pick if the firmware lacks it.
 
 **The constellation menu** was the last of four looks built closer to the splash of the
 time (*"The last one with just some more stars"*). Its seven stars are in
-`Modules/Boot/_constellation.nix`, and nothing else has them any more: the splash and
-Sisyphus in the rebuild panel had the same seven until both became the stag (2026-12-26).
-rock named the splash and the bar, not the menu, so it was left. The small stars come from
-a fixed sequence, so every
+`Modules/Boot/_constellation.nix`, and the boot splash after it has the same ones (Plymouth
+boot splash, below). The small stars come from a fixed sequence, so every
 build draws the same sky; `fieldStars` is how many. ⭐ **`splashImage` is the same
 `sky.png`**: it is what GRUB shows from Enter until the kernel draws, and NixOS's default
 there is a grey picture with its logo, which cut in between the menu and the splash. For the
@@ -224,8 +222,7 @@ vt.global_cursor_default=0` (no blinking console cursor in the gaps; getty's
 `/etc/issue` turns it back on for a Ctrl+Alt+F2 login).
 
 `my.plymouth.theme`: `"spinner"` (Plymouth's own, the default, and Elektra's),
-`"constellation"` (**Sisyphus, 2026-12-15**; the stag in a misty forest since
-2026-12-26) or `"picture"` (below; the default
+`"constellation"` (**Sisyphus, 2026-12-15**; over a nebula since 2026-12-27) or `"picture"` (below; the default
 once `my.plymouth.picture` is set). NixOS also ships `bgrt`, `fade-in`,
 `solar`, `tribar`; the 80 adi1090x themes are `pkgs.adi1090x-plymouth-themes`
 (on the *Boot looks* page rock compared ten of them before picking the
@@ -233,58 +230,66 @@ constellation).
 
 ### The constellation
 
-A stag, as a constellation, in a misty forest under the Milky Way, with fireflies: the host's
-name in Anurati underneath, and a loading bar under that. The stag is made of light, with
-another sky inside it. A light goes through it from star to star, 2.4 s a crossing, one
-straight after the other, and a small star with a tail runs along the bar in 1.8 s.
+Seven stars over a nebula, the host's name small underneath in Orbitron, and a loading bar
+under that. The stars stay where they are. From one after the other a hairline slowly reaches
+out to the next, each setting off 0.35 s after the one before; the figure holds, the lines
+fade the same way, and are drawn again, 8 s a round. The gas along the bottom lights up with
+the lines and goes dim with them, and a soft light runs along the bar in 1.8 s.
 
-rock picked it out of three nights (*"Ok love it lets go with forest"*, 2026-12-26). The
-other two are in git at `a7c494d`: the stag on a lake under northern lights, and dark in
-front of a big orange moon.
+The stars are the boot menu's (`Modules/Boot/_constellation.nix`), and the lines move as they
+did in the first splash, of 2026-12-15 (`0a5ab66`).
 
-**What rock asked for, to keep to** (2026-12-26). The one before (`e503c08`) was the rebuild
-panel's own drawing on plain black: *"dont love the dear tbh on the splash screen"*, *"the
-loading bar is going right to left not left to right like it should be"*, *"the entire splash
-is super basic"*.
+**What rock asked for, to keep to** (2026-12-26 and 27):
 
-- **Everything that travels goes left to right**: the light, the bar, the mist, the falling
-  stars, the fireflies.
-- **The stag is whole from the first frame.** The picture comes up out of black in 0.6 s,
-  and that is all: nothing joins itself up, and no band sweeps across. The light sets off
-  star after star, as in the panel (`Claude/deploy.md` → The figures).
+- *"really just want the lines of the constellations to literally travel along the path
+  connecting the stars"*, *"keep the stars in place and let's have the lines as the thing that
+  are going across"*. No band that sweeps across, and nothing else that competes with them.
+- **Everything that travels goes left to right**: the lines, their fading, the bar, the glow.
+- **Neither too little nor too much**: *"keep the background minimal but look good"*. In between
+  it was a stag, on plain black (`e503c08`, *"super basic"*), and then in a misty forest under
+  the Milky Way, with falling stars and fireflies (`0b85937`, *"kinda too much"*).
+- **No planet.** A glow along the bottom with a curved edge already looks like one.
 - The bar shows no real progress on purpose: Plymouth's is a guess from the last boot's
   timings, and a bar that stalls or jumps reads worse.
-- It's a finer stag than the panel's, with an outline of its own. The one in the panel and
-  the bar stays as it is: rock loves that one.
 
 **How it's made.** Nothing is a picture in the repo. `Resources/Plymouth/constellation.py`
-paints it all as the theme is built (numpy and Pillow, about 15 s; `paint.py` has the
-brushes), at 2560x1080, cuts it into what moves and what doesn't, and writes
-`layout.script`: how many of everything there are, where, and when. `plymouth.nix` puts that
-in front of `constellation.script`, which moves it. The random numbers have fixed seeds, so a
+paints it all as the theme is built (numpy and Pillow, about 20 s), at 2560x1080, and writes
+`layout.script`: how many of everything there are, and where. `plymouth.nix` puts that in
+front of `constellation.script`, which moves it. The random numbers have fixed seeds, so a
 build always paints the same picture. On a screen of another size the painting is scaled
-until it covers it; each monitor shows its middle, so the stag, the name and the bar keep to
-the middle 1920.
+until it covers it; each monitor shows its middle, so the constellation, the name and the bar
+keep to the middle 1920.
 
-To change something: `python3 Resources/Plymouth/constellation.py SISYPHUS
-Resources/Fonts/Anurati-Regular.otf OUT` paints it into the folder `OUT`; then look at it
-moving (*Seeing a theme without rebooting*, below). The speeds are at the top of
-`constellation.script`.
+The nebula is twenty thin veils of gas in three banks, one behind the other, each with its
+own dust. How far a place is from the edge that faces the constellation decides its colour.
+It's painted twice, dim (`back.bmp`) and lit (`glow-0` to `glow-2.png`, left to right, over
+it). ⚠ Whatever is painted into one has to be in the other: the name wasn't, once, and went
+out whenever the gas lit up.
 
-What it costs: 2.3 MB more in each version's initrd (the stag on black was 0.6), and a bit
-under 40% of one core at 2.3 GHz while it's up, at some 30 frames a second (2560x1080, no
-GPU).
+To change something: `SKY` and `GAS` at the top of `constellation.py` are the colours, `DIM`
+and `LIT` how strongly the gas glows, `BANKS` its shape. The speeds are at the top of
+`constellation.script`. This paints it into the folder `OUT`; then look at it moving (*Seeing
+a theme without rebooting*, below):
+
+```bash
+nix eval --json --file Modules/Boot/_constellation.nix > figure.json
+python3 Resources/Plymouth/constellation.py figure.json SISYPHUS "…/Orbitron Light.otf" OUT
+```
+
+What it costs: 3 MB in each version's initrd, and about a quarter of one core at 2.3 GHz
+while it's up (2560x1080, no GPU).
 
 What Plymouth does with a script's pictures (26.134, from its source and a profiler):
 
 - It paints a picture's **whole box again**, on every monitor, when the picture moves or
   gets brighter or fainter by more than a hundredth, along with everything over and under it
-  there. So the light is a hundred small pictures, each cut to what is on it, and the mist
-  moves two pixels at a time. Whole columns of light, and the lake's northern lights at
-  full height, took 76% of a core and left 12 frames a second.
+  there. So a line is a small picture of its own, cut off where it has got to, and the glow is
+  three parts that change one at a time, in 25 steps. (All three together in 50 steps took
+  42% of a core. Northern lights at full height, on a lake rock didn't pick, took 76% and left
+  12 frames a second.)
 - **A BMP loads as well**, counts as solid, and is copied where a PNG is blended: the
-  background is one. **PNGs with a palette load too**: every light is one, a quarter of the
-  size.
+  background is one. **PNGs with a palette load too**: the stars and the lines are, a quarter
+  of the size.
 - **There is no clock**, but `Plymouth.SetBootProgressFunction` says how long Plymouth has
   been up, some 30 times a second. Counting frames instead, everything ran slow as soon as
   frames were dropped.

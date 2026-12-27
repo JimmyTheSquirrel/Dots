@@ -1596,7 +1596,7 @@ before we make changes"*. **Nothing has been changed.** ⛔ Don't start on the l
 the timings are in and rock has picked. Everything here was worked out in a cloud session from
 the evaluated config and an initrd built there, never on the machine.
 
-⚠️ The forest boot screen came the day after (2026-12-26). Its pictures add 2.3 MB to the initrd, so
+⚠️ The boot screen was redrawn after this (2026-12-27). Its pictures add 3 MB to the initrd, so
 time it with that one in, and expect the sizes under E to be that much bigger.
 
 ### 1. The tests (after a **cold** boot, not a restart)

@@ -941,8 +941,8 @@ with his rock: *"more fantasy constalation I like the Egypt theme"*. Of the firs
 Egyptian, rock hated the winged scarab (no beetles) and asked for *"a few random options"*,
 and the stag was one of those. The others (a dragon, a nine-tailed fox, an endless snake, an
 anglerfish, a d20, and five of the Egyptian ones) are in git at `59c85f9`,
-`stars/sisyphus.py`. The boot splash has a stag too, a finer drawing in a misty forest
-(`Claude/architecture.md` → Plymouth boot splash); the boot menu still has the seven stars.
+`stars/sisyphus.py`. The boot menu and the boot splash have the seven stars; the splash
+was a stag too, for a day (`Claude/architecture.md` → Plymouth boot splash).
 
 **In the bar and beside the panel's name** it's the same stag drawn again with fewer lines,
 24 × 24 (`ICON` in `draw.py`): the real one would be a smudge there. It's lines and dots in

@@ -1,349 +1,282 @@
-"""The boot splash's pictures: python3 constellation.py NAME FONT OUT
+"""Paints Sisyphus's boot splash: python3 constellation.py FIGURE NAME FONT OUT
 
-Modules/Boot/plymouth.nix runs this as the splash is built. paint.py has the brushes. OUT gets
-    back.bmp       what is behind everything that moves (a BMP, which plymouth can simply copy)
-    front.png      what is in front of it: the stag, the ground, the nearest firs, the name
-    layer-*.png    the mist that drifts between the two
-    part-*.png     the light on the stag's lines, a picture for each step from left to right
-    …              a star as the light gets to it, one in the sky, a firefly, and so on
-    layout.script  where they all go and when, in the picture's own pixels
+Modules/Boot/plymouth.nix runs this as the splash is built. FIGURE is Modules/Boot/_constellation.nix
+as JSON: the seven stars, and the lines between them, which the boot menu has too. OUT gets the
+pictures, and layout.script, which tells constellation.script where they go.
+
+The night is nearly black, with small stars, and along the bottom of it lies a nebula: glowing gas in
+thin veils, one behind the other. Which colour it glows in depends on how far a place is from the edge
+that faces the constellation, as in the pictures from space: a haze over it, the pale edge itself, a
+strong colour under it and a dark one deep in, and dark dust in front. It's painted twice, dim and lit.
+The dim one is the night (back.bmp); the lit one goes over it in three parts (glow-*.png), and the
+script lights each up with the lines above it.
+
+Every random number comes from a fixed seed, so a build always paints the same.
 """
+import json
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from paint import *
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
 
-NAME_Y, BAR_Y, BAR_W = 902, 962, 360
-STEPS = 44                                                            # the light's, across the stag
-LEAN = .22                                                            # its front leans: the feet have their turn a little before the head
+W, H = 2560, 1080                                                     # DP-2's own size
+MX, MY = W // 2, H // 2                                               # the figure's places are from the middle of the screen
+NAME_Y, BAR_Y, BAR_W, LIGHT_W = MY + 231, MY + 266, 240, 110
+PAD = 3                                                               # the margin round each line's picture
+K = 4                                                                 # things are drawn this much larger, and made small again
 
-# ── the stag ──────────────────────────────────────────────────────────────────
-# In its own measures: the ground is 0, up is minus, 640 to the tips of its antlers. In the
-# outlines a third number is a corner; in the stars it is how large.
-BODY = [(-206, -333), (-207, -342), (-199, -351), (-178, -361), (-158, -373), (-141, -389), (-126, -396), (-110, -393), (-97, -380),
-        (-88, -358), (-74, -330), (-52, -304), (-24, -290), (8, -281), (52, -272), (98, -272), (136, -276), (164, -264), (182, -242),
-        (190, -212), (187, -180), (175, -150), (172, -130), (183, -112), (176, -92), (169, -64), (167, -34), (173, -18), (167, 0, 1),
-        (147, 0, 1), (152, -18), (154, -36), (153, -64), (156, -92), (144, -122), (122, -146), (104, -160), (66, -158), (22, -150),
-        (-14, -150), (-44, -156), (-74, -168), (-95, -186), (-108, -206), (-107, -222), (-114, -238), (-112, -254), (-118, -270),
-        (-117, -286), (-123, -299), (-131, -309), (-148, -316), (-170, -319), (-188, -322), (-200, -326)]
-EARS = [[(-114, -386), (-96, -406), (-66, -418, 1), (-73, -396), (-94, -372)], [(-134, -390), (-143, -410), (-141, -430, 1), (-126, -412), (-120, -392)]]
-LEGS = [[(-40, -176), (-52, -150), (-72, -134), (-94, -122), (-95, -108), (-86, -86), (-82, -70), (-80, -60), (-84, -46, 1), (-100, -52, 1),
-         (-97, -66), (-97, -84), (-108, -110), (-116, -126), (-110, -140), (-102, -164), (-96, -196)],                    # the lifted one
-        [(-34, -172), (-18, -146), (-22, -112), (-26, -86), (-24, -60), (-27, -34), (-22, -18), (-27, 0, 1), (-47, 0, 1), (-42, -18),
-         (-40, -34), (-38, -60), (-42, -86), (-42, -112), (-54, -150)],
-        [(118, -170), (112, -140), (104, -122), (114, -106), (106, -86), (98, -60), (94, -34), (100, -18), (94, 0, 1), (74, 0, 1),
-         (79, -18), (82, -34), (84, -60), (88, -88), (78, -114), (66, -136), (72, -165)]]
-TAIL = [(178, -250), (194, -236), (201, -212), (194, -196, 1), (185, -212)]
-MID = -120                                                            # the middle of its antlers; they are drawn for the right one
-BEAM = [(7, -384), (20, -420), (58, -450), (104, -484), (132, -532), (132, -584), (112, -636)]
-TINES = [([(14, -404), (6, -436), (12, -470)], 9), ([(58, -450), (66, -490), (52, -532)], 10), ([(90, -473), (136, -480), (172, -508)], 10),
-         ([(123, -512), (110, -550), (84, -584)], 9), ([(133, -548), (160, -576), (172, -612)], 9)]
-ANTLER_STARS = [(112, -636, 3), (172, -612, 2), (172, -508, 2), (84, -584, 2), (52, -532, 2), (12, -470, 1), (20, -420, 1), (58, -450, 1),
-                (104, -484, 1), (132, -532, 1), (133, -556, 1)]
-NORTH = MID, -566                                                     # the big star between them
-RIM_STARS = [(-205, -341, 2), (-150, -380, 1), (-66, -418, 1), (-52, -304, 2), (8, -281, 1), (70, -271, 1), (136, -276, 2), (189, -214, 2),
-             (183, -112, 1), (157, -2, 2), (113, -106, 1), (84, -2, 1), (22, -150, 1), (-24, -86, 1), (-37, -2, 2), (-116, -126, 2),
-             (-91, -50, 1), (-108, -206, 1), (-118, -270, 1), (-148, -316, 1), (-156, -359, 1)]
+SKY = "#010207", "#03060f", "#07101f"                                 # from the top down
+GAS = "#2a62c4", "#ffdcba", "#e0603a", "#6a1c50"                      # the haze over the edge, the edge, under it, deep in
+MUCH = .36, 1.0, 1.55, 1.0                                            # how much light each of the four gives
+DIM, LIT = .34, 1.10                                                  # all of it, before the lines reach it and with them
+SKY_STARS = 430
+
+# The gas is soft, so it's worked out at half size. Places in it are measured in screen heights from the middle.
+w, h = W // 2, H // 2
+V, U = np.mgrid[0:h, 0:w].astype(np.float32)
+U, V = (U + .5 - w / 2) / h, (V + .5 - h / 2) / h
+
+# Three banks of it, the nearest first: a seed, how fine, how far down it begins (in the middle, far left, far right),
+# how ragged, how much light, how much dust, and of how many veils.
+BANKS = [(71, 3.1, .535, .345, .410, .19, .28, 2.8, 6),
+         (5, 2.3, .490, .240, .335, .23, 1.0, 1.1, 8),
+         (33, 1.6, .440, .140, .260, .23, .80, .6, 6)]
 
 
-class Stag:
-    """The stag standing at x, y, k times its own size: its shape, and where the light on it goes."""
-
-    def __init__(self, x, y, k):
-        self.x, self.y, self.k = x, y, k
-        body, horns = Shape(4), Shape(4)
-        for part in (*LEGS, BODY, *EARS, TAIL):
-            body.poly(self.at(curve(part, True)))
-        for side in (-1, 1):
-            for line, w0, w1 in ((BEAM, 18, 3), *((line, w, 2) for line, w in TINES)):
-                line = curve([(MID + side * x, y) for x, y in line])
-                horns.poly(self.at(taper(line, w0, w1)))
-        self.body, self.horns = body.done(), horns.done()
-        self.all = np.maximum(self.body, self.horns)
-        b = blur(self.all, 1.5)
-        self.rim = clip(4 * b * (1 - b)) ** 1.4
-        self.up = clip((y - Y) / (636 * k))                           # how high in it a place is
-
-    def at(self, pts):
-        return [(self.x + p[0] * self.k, self.y + p[1] * self.k, *p[2:]) for p in pts]
-
-    def stars(self):
-        return self.at(RIM_STARS + [(MID + side * x, y, z) for side in (-1, 1) for x, y, z in ANTLER_STARS])
+def rgb(text):
+    return np.array([int(text[i:i + 2], 16) for i in (1, 3, 5)], np.float32) / 255
 
 
-def shine(img, places, soft, white):
-    """The stag's stars."""
-    for x, y, z in places:
-        spot(img, x, y, 8 + 7 * z, soft, .6, 2.2)
-        spot(img, x, y, 2.2 + 1.25 * z, white, 1, .55)
-        glint(img, x, y, 9 + 7 * z, white, .95)
+def light(text):
+    """A colour as an amount of light: two lights on one place add up, two screen colours don't."""
+    return rgb(text) ** 2.2
 
 
-def big(img, x, y, soft, warm, white, a=1.0):
-    """The one between its antlers."""
-    spot(img, x, y, 130, soft, .34 * a, 2.6)
-    spot(img, x, y, 36, warm, .7 * a, 2)
-    glint(img, x, y, 62, white, a)
-    glint(img, x, y, 34, white, a)
-    spot(img, x, y, 9, white, a, .5)
+def screen(img):
+    """Light as screen colours: very bright only gets close to white."""
+    return (1 - np.exp(-1.15 * img)) ** (1 / 2.2)
 
 
-def galaxy(s, deep, *clouds):
-    """The sky inside a stag made of light: a picture. clouds: a seed, how wide and high, how much there is of it, how sharp, its colour and how strong."""
-    img = np.zeros((H, W, 3), np.float32) + rgb(deep)
-    for seed, wide, high, low, sharp, color, a in clouds:
-        light(img, rgb(color), clip((cloud(seed, wide, high, 6, .58) - low) * sharp) * a)
-    stars(img, 95, 30000, 1, lambda x, y: s.all[int(y), int(x)])
-    return img
+def step(a, b, x):
+    """0 up to a, 1 from b, and smooth in between."""
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
 
 
-def of_light(img, s, inside, far, near, soft, white):
-    """A stag made of light, with another sky in it. How much of what is behind it is hidden."""
-    hoof = clip(s.up / .22)                                           # its legs fade towards the ground
-    light(img, rgb(far), blur(s.all, 80) * .48)
-    light(img, rgb(near), blur(s.all, 20) * .32)
-    solid = s.body * (.35 + .6 * hoof)
-    img *= 1 - solid[..., None]
-    img += inside * solid[..., None]
-    alive = .55 + .9 * cloud(96, 120, 120, 4, .6)
-    light(img, soft, clip(blur(1 - s.all, 13) * s.all * 1.8) * (.25 + .45 * hoof) * alive * .8)
-    horns = s.horns * clip((s.y - 388 * s.k - Y) / 30) * .8           # they grow out of its head
-    lay(img, soft * .82 + white * .06, horns)                         # not white yet: the light that goes through it is
-    light(img, white, clip(s.rim * (.35 + .5 * hoof) * alive * .72))
-    light(img, soft, clip(blur(s.rim, 4) * alive * (.3 + .7 * hoof) * 1.2))
-    return np.maximum(solid, horns)
+def lay(img, color, a):
+    """Paint a colour over the picture, a of it (0 to 1, for every pixel)."""
+    img += (color - img) * a[..., None]
 
 
-# ── what the forest is made of ────────────────────────────────────────────────
-def wood(img, seed, y, rough, small, tall, step, color, mist, a, keep=lambda x: 1):
-    """A forest with mist at its foot."""
-    r, line, shape, x = seeded(seed), ridge(seed + 1, y, rough, 420, 6), Shape(), -40
-    while x < W + 40:
-        if r.rand() < keep(x):
-            fir(shape, r, x, line[min(W - 1, max(0, int(x)))] + 8, small + (tall - small) * r.rand() ** 1.6, .2 * (.8 + .4 * r.rand()), (r.rand() - .5) * .03)
-        x += step * (.5 + r.rand())
-    lay(img, rgb(color), np.maximum(shape.done(), under(line)))
-    lay(img, rgb(mist), clip(a * np.exp(-((Y - line[None, :] - 26) / 58) ** 2) * (.45 + .8 * cloud(seed + 2, 520, 60, 5, .52))))
+def drawn(w, h, draw):
+    """How much of each pixel of a w x h picture a drawing covers."""
+    im = Image.new("L", (w * K, h * K))
+    draw(ImageDraw.Draw(im))
+    return np.asarray(im.resize((w, h), Image.BOX), np.float32) / 255
 
 
-def aside(a, b):
-    """Fewer trees in the middle: none within a of it, all of them b further out."""
-    return lambda x: min(1, max(0, (abs(x - W / 2) - a) / b))
+def away(x, y, ends):
+    """How far a place is from the nearest of the lines."""
+    a, b = ends[:, 0], ends[:, 1] - ends[:, 0]
+    t = np.clip(((np.array([x, y]) - a) * b).sum(1) / (b * b).sum(1), 0, 1)
+    return np.hypot(*(np.array([x, y]) - a - t[:, None] * b).T).min()
 
 
-def ground(img, seed, grass, dark, firs):
-    """The hill it stands on, the tall firs at the sides, and the dark below for the name. How much of what is behind is hidden."""
-    line = 838 - 46 * np.exp(-((np.arange(W) - 1290) / 420) ** 2) + ridge(seed, 0, 5, 60, 4)
-    r, blades = seeded(seed + 1), Shape()
-    for _ in range(2600):
-        x, h, k = r.rand() * W, 5 + 13 * r.rand() ** 2, (r.rand() - .5) * 9
-        y = line[int(x)] + 3
-        blades.poly([(x - 1.3, y), (x + k, y - h), (x + 1.3, y)])
-    hill = np.maximum(under(line), blades.done())
-    lay(img, rgb(grass), hill)
-    r, trees = seeded(seed + 10), Shape()
-    for x, h in ((-30, 900), (110, 760), (250, 560), (395, 420), (505, 300), (2590, 940), (2455, 800), (2320, 610), (2190, 450), (2085, 320), (30, 520), (2520, 560)):
-        fir(trees, r, x, 1130, h + 90, .2 + .03 * r.rand())
-    trees = trees.done()
-    lay(img, rgb(firs), trees)
-    all_ = np.maximum(hill, trees)
-    lay(img, rgb(dark), all_ * clip((Y - 790) / 130))
-    return all_
-
-
-def mist(seed, high, color, a, cx=520, cy=70):
-    """A strip of mist as wide as the picture, whose right end meets its left."""
-    m = clip((cloud(seed, cx, cy, 5, .55, W, high, loop=True) - .38) / .62) ** 1.25
-    return m * np.sin(np.linspace(0, np.pi, high))[:, None] ** 1.5 * a, rgb(color)
-
-
-# ── the night ─────────────────────────────────────────────────────────────────
-# It paints what is behind, says what moves in front of that, and then paints the rest on a
-# copy; what the copy has more of is the front.
-def forest():
-    """Misty blue forest under the Milky Way, the stag made of stars, fireflies."""
-    img = sky((0, "#02050c"), (.22, "#061325"), (.45, "#0c2740"), (.62, "#174459"), (.74, "#2d6a7a"), (.8, "#3b7c88"), (1, "#3b7c88"))
-    d = (X - 1290 + (Y - 760) * .36) / (250 + (760 - Y) * .12)        # across the Milky Way
-    c = cloud(12, 260, 180, 7, .6)
-    way = np.exp(-d * d) * (.35 + .9 * cloud(11, 420, 300, 7, .56) - .55 * np.exp(-((d + .12 + (c - .5) * .8) / .22) ** 2) * (.4 + .6 * c))
-    way = clip(way) * clip((820 - Y) / 500)
-    light(img, rgb("#5d86b8"), way * .62)
-    light(img, rgb("#a988ee"), clip(way - .36) * .85)
-    light(img, rgb("#ffdcc8"), clip(way - .58) * 1.1)
-    light(img, rgb("#2a5b86"), cloud(13, 700, 340, 5) ** 2 * .16 * clip((760 - Y) / 500))
-    bright = stars(img, 21, 9000, .8, lambda x, y: max(0, min(1, (770 - y) / 330)) ** .8, clip(way * 1.6))
-    wood(img, 31, 742, 60, 40, 92, 15, "#2a6172", "#4d8f9a", .55)
-    wood(img, 41, 762, 70, 70, 165, 24, "#17414f", "#3a7683", .5, aside(40, 420))
-    wood(img, 51, 800, 70, 130, 300, 44, "#0b2733", "#235361", .5, aside(250, 380))
-    back = img.copy()
-
-    soft, white, gold = rgb("#a9e2f5"), rgb("#f2fbff"), rgb("#ffd98e")
-    solid = ground(img, 61, "#04101a", "#01040a", "#020912")
-    s = Stag(1322, 792, .92)
-    inside = galaxy(s, "#071a33", (91, 190, 130, .35, 1.7, "#1f7fb8", .8), (92, 150, 110, .5, 2.2, "#7b5cf0", .75),
-                    (118, 110, 70, .64, 3, "#ff9fd6", .5), (94, 90, 60, .7, 3, "#9ff0ff", .5))
-    solid = np.maximum(solid, of_light(img, s, inside, "#2f8fc0", "#6cc4e0", soft, white))
-    places = s.stars()
-    shine(img, places, soft, white)
-    r = seeded(5)
-    return dict(
-        back=back, img=img, solid=solid, stag=s, places=places, bright=bright, soft=soft, white=white,
-        north=(gold, rgb("#ffe9bd"), rgb("#fffaf0")),
-        layers=[(mist(71, 150, "#5b9aa6", .50), 664, 13), (mist(72, 120, "#6fb0ba", .42, 420, 60), 728, 26)],
-        mote=(22, 2.6, rgb("#ffc766"), rgb("#fff1cf")),
-        motes=[(W / 2 + (r.rand() - .5) * 1750, 812 - r.rand() ** 1.4 * 230, 70 + 80 * r.rand(), -46 * r.rand() + 12, 5 + 4 * r.rand(), r.rand(), 8 + 10 * r.rand(), .55 + .45 * r.rand()) for _ in range(26)])
-
-
-# ── cutting it up ─────────────────────────────────────────────────────────────
-def lift(img, back, solid):
-    """What has to lie on back to make img of it: as little as will do, but at least solid. A picture with an alpha."""
-    a = np.maximum((img - back) / np.maximum(1 - back, 1e-3), (back - img) / np.maximum(back, 1e-3)).max(2)
-    a = clip(np.maximum(a, solid))
-    a[a < 1 / 255] = 0
-    return np.dstack([clip(back + (img - back) / np.maximum(a, 1e-4)[..., None]) * (a > 0)[..., None], a])
-
-
-def dark(w, h):
-    """Something to draw a light on: how much of it there is."""
-    return np.zeros((h, w, 1), np.float32)
-
-
-class Out:
-    """The folder the pictures go into, and the script that says where they belong."""
-
-    def __init__(self, folder):
-        self.folder, self.script = Path(folder), ["# Written by Resources/Plymouth/constellation.py as the splash is built."]
-
-    def picture(self, name, pic):
-        Image.fromarray(np.round(clip(pic) * 255).astype(np.uint8), "RGBA").save(self.folder / f"{name}.png", compress_level=9)
-
-    def light(self, name, much, soft, white=None):
-        """A light as a picture with a palette, a quarter of the size: much of it (0 to 1), soft where there is little and white where there is a lot."""
-        much, k = much[..., 0] if much.ndim > 2 else much, np.linspace(0, 1, 256)[:, None]
-        im = Image.fromarray(np.round(clip(much) * 255).astype(np.uint8), "P")
-        im.putpalette(np.round((soft + ((soft if white is None else white) - soft) * k) * 255).astype(np.uint8).tobytes())
-        im.save(self.folder / f"{name}.png", transparency=bytes(range(256)), compress_level=9)
-
-    def value(self, **values):
-        self.script += [f"{name} = {number(v)};" for name, v in values.items()]
-
-    def table(self, name, fields, rows):
-        self.value(**{f"{name}_count": len(rows)})
-        self.script += [" ".join(f"{name}_{f}[{i}] = {number(v)};" for f, v in zip(fields.split(), row)) for i, row in enumerate(rows)]
-
-
-def number(v):
-    return f"{v:.4f}".rstrip("0").rstrip(".") if v % 1 else str(int(v))
-
-
-def edges(a):
-    """The part of a picture that has something on it."""
-    ys, xs = (np.flatnonzero((a > 1.5 / 255).any(axis)) for axis in (1, 0))
-    return slice(ys[0], ys[-1] + 1), slice(xs[0], xs[-1] + 1)
-
-
-def main(name, font, folder):
-    out, t = Out(folder), forest()
-    s, soft, white, img = t["stag"], t["soft"], t["white"], t["img"]
-
-    # the light: when it gets to a place, half by where that is and half by how many stars have had
-    # their turn by then, so that they come at an even beat (as in the rebuild panel, stars/draw.py)
-    (nx, ny), = s.at([NORTH])
-    ends = np.sort([x + LEAN * y for x, y, *_ in (*t["places"], (nx, ny))])
-    first, far = ends[0], ends[-1] - ends[0]
-    beat = [0, *(ends - first) / far, 1], [0, *(np.arange(len(ends)) + .5) / len(ends), 1]
-
-    def when(x, y):
-        at = clip((x + LEAN * y - first) / far)
-        return (at + np.interp(at, *beat)) / 2
-
-    # the front gets the name, the bar's track and the big star too
-    big(img, nx, ny, *t["north"], .72)
-    letters, halo = word(name, font, 46, 26), np.zeros((H, W), np.float32)
-    h, w = letters.shape
-    x, y = round((W - w) / 2), round(NAME_Y - h / 2)
-    halo[y:y + h, x:x + w] = letters
-    light(img, white, clip(blur(halo, 9) * .55))
-    lay(img, white, halo * .96)
-    x = (W - BAR_W) // 2
-    light(img[BAR_Y:BAR_Y + 2, x:x + BAR_W], soft, np.full((2, BAR_W), .22, np.float32))
-    Image.fromarray(dither(t["back"])).save(out.folder / "back.bmp")
-    front = lift(img, t["back"], t["solid"])
-    ys, xs = edges(front[..., 3])
-    out.picture("front", front[ys, xs])
-    out.value(picture_w=W, picture_h=H, front_x=xs.start, front_y=ys.start, bar_x=x, bar_y=BAR_Y, bar_w=BAR_W)
-
-    # the mist between them: how far down, and how fast it drifts
-    for i, (pic, *_) in enumerate(t["layers"]):
-        out.light(f"layer-{i}", *pic)
-    out.table("layer", "y speed", [rest for _, *rest in t["layers"]])
-
-    # the light along the lines, then the stars
-    u, rows = when(X, Y), []
-    much = 1 - (1 - clip(s.rim * 1.1)) * (1 - clip(blur(s.rim, 5) * 1.1))
-    for i in range(STEPS):
-        here = much * clip(1 - abs(u * (STEPS - 1) - i))
-        high = np.flatnonzero((here > 1.5 / 255).any(1))
-        for lot in np.split(high, np.flatnonzero(np.diff(high) > 16) + 1):      # its back and its feet are pictures of their own
-            if len(lot):
-                ys, xs = edges(here[lot[0]:lot[-1] + 1])
-                out.light(f"part-{len(rows)}", here[lot[0]:lot[-1] + 1][ys, xs], soft, white)
-                rows.append((xs.start, lot[0] + ys.start, i / (STEPS - 1)))
-    out.table("part", "x y at", rows)
-    for z in (1, 2, 3):
-        r = 32 + 14 * z
-        pic = dark(2 * r + 1, 2 * r + 1)
-        spot(pic, r, r, r, 1, .85, 2.2)
-        spot(pic, r, r, 7 + 3 * z, 1, 1, .8)
-        glint(pic, r, r, r, 1, 1)
-        glint(pic, r, r, r * .6, 1, 1)
-        out.light(f"flare-{z}", pic, soft, white)
-    out.table("star", "x y size at", sorted(((round(x), round(y), z, float(when(x, y))) for x, y, z in t["places"]), key=lambda p: p[3]))
-    pic = dark(221, 221)
-    spot(pic, 110, 110, 110, 1, .55, 2.4)
-    big(pic, 110, 110, 1, 1, 1)
-    glint(pic, 110, 110, 108, 1, .9)
-    out.light("north", pic, *t["north"][::2])
-    out.value(north_x=round(nx), north_y=round(ny), north_at=float(when(nx, ny)))
-
-    # stars that twinkle: bright ones with nothing in front of them, well apart
-    for i, r in enumerate((17, 26)):
-        pic = dark(2 * r + 1, 2 * r + 1)
-        spot(pic, r, r, r * .7, 1, .5, 2.4)
-        spot(pic, r, r, 3.2 + i, 1, 1, .7)
-        glint(pic, r, r, r, 1, 1)
-        out.light(f"twinkle-{i}", pic, rgb("#cfe6ff"), rgb("#ffffff"))
-    chosen, r = [], seeded(9)
-    for x, y, q in sorted(t["bright"], key=lambda p: -p[2]):
-        if 330 < x < W - 330 and y > 20 and front[int(y), int(x), 3] == 0 and all(np.hypot(x - a, y - b) > 150 for a, b, *_ in chosen):
-            chosen.append((round(x), round(y), int(q > .9), 2.6 + 3.4 * r.rand(), r.rand()))
-    out.table("twinkle", "x y size every from", chosen[:16])
-
-    # a shooting star: the way it goes is the way its tail lies, to the right
-    pic, n = dark(330, 130), 260
+# ── the nebula ──────────────────────────────────────────────────────────────
+def noise(x, y, seed, z, n=5, gain=.5):
+    """Perlin's noise, and finer noise on that, n times. It changes smoothly with z: one veil's shape carries on into the next."""
+    out, a, total = 0, 1., 0
     for i in range(n):
-        spot(pic, 12 + 300 * i / n, 10 + 104 * i / n, 1 + 1.9 * i / n, 1, .10 + .55 * (i / n) ** 2, .9)
-    spot(pic, 312, 114, 15, 1, .7, 2.2)
-    out.light("shooting", pic, soft, white)
-    out.table("shot", "x y", [(1500, 30), (40, 40), (1560, 110), (0, 150)])
+        r = np.random.RandomState(seed * 101 + i)
+        p = np.concatenate([r.permutation(256)] * 2)
+        turn = r.rand(256) * 2 * np.pi + z * (1 + .35 * i) * (r.rand(256) * 2 - 1) * 2.2
+        gx, gy = np.cos(turn).astype(np.float32), np.sin(turn).astype(np.float32)
+        x0, y0 = np.floor(x), np.floor(y)
+        fx, fy, xi, yi = x - x0, y - y0, x0.astype(np.int32) & 255, y0.astype(np.int32) & 255
 
-    # the fireflies
-    r, core, *colors = t["mote"]
-    pic = dark(2 * r + 1, 2 * r + 1)
-    spot(pic, r, r, r, 1, .6, 2.4)
-    spot(pic, r, r, core, 1, .95, .7)
-    out.light("mote", pic, *colors)
-    out.table("mote", "x y dx dy life from sway most", t["motes"])
+        def corner(dx, dy):
+            q = p[p[(xi + dx) & 255] + yi + dy]
+            return gx[q] * (fx - dx) + gy[q] * (fy - dy)
 
-    # the loading bar's light: a small star and the tail behind it
-    out.light("tail", np.repeat(np.linspace(0, 1, 170)[None] ** 2, 2, 0), soft, white)
-    pic = dark(41, 41)
-    spot(pic, 20, 20, 18, 1, .55, 2.4)
-    glint(pic, 20, 20, 15, 1, 1)
-    spot(pic, 20, 20, 3.6, 1, 1, .7)
-    out.light("head", pic, soft, white)
-    Image.new("RGB", (8, 8)).save(out.folder / "black.png")
-    (out.folder / "layout.script").write_text("\n".join(out.script) + "\n")
+        u, v = (t * t * t * (t * (t * 6 - 15) + 10) for t in (fx, fy))
+        top, low = corner(0, 0), corner(0, 1)
+        top += u * (corner(1, 0) - top)
+        low += u * (corner(1, 1) - low)
+        out = out + a * 1.5 * (top + v * (low - top))
+        total += a
+        a *= gain
+        x, y = 1.62 * x + 1.18 * y + 13.7, 1.62 * y - 1.18 * x - 7.3  # twice as fine, and turned, so that no grid shows
+    return (out / total).astype(np.float32)
+
+
+def threads(x, y, seed, z):
+    """Fine bright threads: folds in the noise, and finer folds along those."""
+    out, a, total, near = 0, 1., 0, 1.
+    for i in range(8):
+        fold = np.clip(1 - 1.9 * np.abs(noise(x, y, seed + 3 * i, z * (1 + .4 * i), 1)), 0, 1) ** 2 * near
+        near = np.clip(1.7 * fold + .08, 0, 1)
+        out = out + a * fold
+        total += a
+        a *= .68
+        x, y = 1.58 * x + 1.12 * y + 3.1, 1.58 * y - 1.12 * x + 7.7
+    return (out / total * 1.9).astype(np.float32)
+
+
+def veil(job):
+    """One veil of a bank: how much of each of the four kinds of light it gives, and how much dust is in it."""
+    bank, i = job
+    seed, fine, middle, left, right, ragged, glow, dust, veils = BANKS[bank]
+    x, y, z = U * fine + 51.2, V * fine * 1.15 + 1.7, i * .05
+    px, py = noise(x * .75, y * .75, seed, z, 3), noise(x * .75 + 5.2, y * .75 + 1.3, seed + 1, z, 3)       # stirs the rest
+    n = noise(x + .55 * px, y + .55 * py, seed + 2, z, 9, .58)
+    f = threads(x * 1.1 + .45 * py, y * 1.1 + .45 * px, seed + 10, z)
+    edge = middle + (np.where(U < 0, left, right) - middle) * step(0, 1.15, np.abs(U)) + .02 * np.sin(U * 4.1 + bank)
+    deep = V - edge + ragged * n + .02 * (i / veils - .5)             # how far into the bank a place is; less than 0 is outside
+    inside = np.clip(deep, 0, None)
+    return np.stack([
+        glow * np.exp(-(np.clip(deep, None, 0) / .070) ** 2) * step(.09, -.03, deep) * (.45 + .6 * n + .6 * f),
+        glow * np.exp(-((deep - .010) / .015) ** 2) * (.04 + 1.25 * f ** 1.5),
+        glow * step(-.005, .05, deep) * np.exp(-inside / .055) * (.10 + f),
+        glow * step(.01, .14, deep) * np.exp(-inside / .20) * (.22 + .8 * f),
+        dust * step(0, .10, deep) * np.clip(.35 + 1.2 * n + .5 * (1 - f), 0, 1.6),
+    ]).astype(np.float32) / veils
+
+
+def spread(a, r):
+    """The light in a, spread about r pixels out."""
+    kernel = np.exp(-np.arange(-4, 5) ** 2 / 5)
+    q = np.asarray(Image.fromarray(a).resize((w // (r // 3), h // (r // 3)), Image.BOX))
+    for axis in (0, 1):
+        q = np.apply_along_axis(lambda row: np.convolve(np.pad(row, 4, "edge"), kernel / kernel.sum(), "valid"), axis, q)
+    return np.asarray(Image.fromarray(q.astype(np.float32)).resize((w, h), Image.BICUBIC))
+
+
+def nebula():
+    """The gas's light, and how much of what's behind it can still be seen; both at the picture's full size."""
+    clear, lights, gas = np.ones((h, w), np.float32), np.zeros((4, h, w), np.float32), np.zeros((h, w, 3), np.float32)
+    with ThreadPoolExecutor(4) as pool:                               # the nearest veil first, and each hides some of the ones behind it
+        for v in pool.map(veil, [(bank, i) for bank, b in enumerate(BANKS) for i in range(b[-1])]):
+            lights += clear * v[:4]
+            clear *= np.exp(-1.6 * v[4])
+    # brightest under the constellation, whose light it is, and dark along the bottom of the screen
+    fall = (.42 + .70 / (1 + (np.hypot(U * .62, V + .09) / .62) ** 2.6)) * (1 - .55 * step(.34, .50, V))
+    for a, much, color in zip(lights, MUCH, GAS):
+        a = (a * much * fall).astype(np.float32)
+        gas += (.80 * a + .30 * spread(a, 14) + .16 * spread(a, 60))[..., None] * light(color)
+
+    def large(a):
+        return np.asarray(Image.fromarray(a).resize((W, H), Image.BICUBIC)).clip(0, None)
+
+    return np.dstack([large(np.ascontiguousarray(gas[..., i])) for i in range(3)]), large(clear).clip(0, 1)
+
+
+# ── the sky ─────────────────────────────────────────────────────────────────
+def night(clear, at, stars, ends):
+    """What's behind the gas, as light: the sky, its small stars, and a faint glow round each of the seven. None of the small
+    ones is close enough to the constellation, the name or the bar to be taken for a part of them."""
+    y, x = np.mgrid[0:H, 0:W].astype(np.float32)
+    v, (top, middle, low) = ((y + .5) / H)[..., None], (light(c) for c in SKY)
+    img = np.where(v < .5, top + (middle - top) * step(0, .5, v), middle + (low - middle) * step(.5, 1, v)) * clear[..., None]
+
+    def around(px, py, r):
+        part = np.s_[max(0, int(py) - r):int(py) + r + 1, max(0, int(px) - r):int(px) + r + 1]
+        return part, np.hypot(x[part] - px, y[part] - py)
+
+    r, left, tints = np.random.RandomState(8), SKY_STARS, [light(c) for c in ("#ffffff", "#cfe4ff", "#dcebff", "#f4f1ff")]
+    while left:
+        px, py, q = r.rand() * W, r.rand() * H, r.rand() ** 9         # q: nearly all are faint, and a few bright
+        near = away(px, py, ends)
+        if near < 46 or (abs(px - MX) < 210 and NAME_Y - 56 < py < BAR_Y + 54):
+            continue
+        left -= 1
+        if near < 230:
+            q *= .3
+        size, much = .5 + .75 * q, (.03 + .22 * r.rand() ** 2.5 + .9 * q) * clear[int(py), int(px)] ** 2
+        part, d = around(px, py, 16)
+        img[part] += (much * (np.exp(-d ** 2 / (2 * size ** 2)) + .010 * np.exp(-d ** 2 / 30)))[..., None] * tints[r.randint(4)]
+    for (px, py), s in zip(at, stars):
+        part, d = around(px, py, 130)
+        d = d * 5 / s["r"]
+        img[part] += (.024 * np.exp(-(d / 13) ** 2) + .0072 * np.exp(-(d / 34) ** 1.6))[..., None] * light("#bcd9f2")
+    return img.astype(np.float32)
+
+
+def dither(img):
+    """To whole numbers with a grain finer than one step, so that a dark sky doesn't show as bands. (One small square of
+    it over and over: nobody can see that, and the picture packs into a good deal less.)"""
+    grain = np.tile(np.random.RandomState(5).rand(64, 64), (H // 64 + 1, W // 64 + 1))[:H, :W, None]
+    return np.clip(np.round(img * 255 + grain - .5), 0, 255).astype(np.uint8)
+
+
+def word(text, font, size, track):
+    """Letters set wide apart: how much of each pixel they cover."""
+    font, at, x = ImageFont.truetype(font, size * K), [], K
+    for c in text:
+        at.append(x)
+        x += font.getlength(c) + track * K
+    a = drawn(int(x / K) - track + 2, size * 2, lambda pen: [pen.text((x, size), c, font=font, fill=255) for c, x in zip(text, at)])
+    rows = np.flatnonzero(a.max(1) > .02)
+    return a[rows[0]:rows[-1] + 1]
+
+
+def main(figure, name, font, out):
+    figure, out = json.loads(Path(figure).read_text()), Path(out)
+    stars, links, star, line = figure["stars"], figure["links"], rgb(figure["starColour"]), rgb(figure["lineColour"])
+    at = [(MX + s["x"], MY + s["y"]) for s in stars]
+    script = ["# Written by Resources/Plymouth/constellation.py as the splash is built."]
+
+    def value(**values):
+        script.extend(f"{n} = {v};" for n, v in values.items())
+
+    def picture(name, color, a):
+        """One colour, as much of it as a says, as a picture with a palette: a quarter of the size."""
+        im = Image.fromarray(np.round(np.clip(a, 0, 1) * 255).astype(np.uint8), "P")
+        im.putpalette(np.tile(np.round(color * 255).astype(np.uint8), 256).tobytes())
+        im.save(out / f"{name}.png", transparency=bytes(range(256)), compress_level=9)
+
+    # what stays where it is: the night, the name, and the bar's track; once with the gas dim, once with it lit
+    gas, clear = nebula()
+    sky, letters = night(clear, at, stars, np.array([(at[a], at[b]) for a, b in links], np.float32)), word(name, font, 18, 14)
+    x, y = round(MX - letters.shape[1] / 2), round(NAME_Y - letters.shape[0] / 2)
+    bar_x, both = MX - BAR_W // 2, []
+    for much in (DIM, LIT):
+        img = screen(sky + much * gas)
+        lay(img[y:y + letters.shape[0], x:x + letters.shape[1]], rgb("#c6d0d8"), letters)
+        lay(img[BAR_Y - 1:BAR_Y + 1, bar_x:bar_x + BAR_W], line, np.full((2, BAR_W), .16, np.float32))
+        both.append(dither(img))
+    Image.fromarray(both[0]).save(out / "back.bmp")
+
+    # The lit one in three, left, middle and right, each fading out into the next. (By the square root, or there would be
+    # a darker gap between two of them: they're laid one over the other, not added up.)
+    x, down = np.arange(W), step(560, 700, np.arange(H))[:, None]
+    a, b = step(330, 1190, x), step(1370, 2230, x)
+    for i, much in enumerate((1 - a, a - b, b)):
+        alpha = np.round(255 * down * np.sqrt(much)).astype(np.uint8)
+        xs, ys = np.flatnonzero(alpha.any(0)), np.flatnonzero(alpha.any(1))
+        cut = np.s_[ys[0]:, xs[0]:xs[-1] + 1]
+        Image.fromarray(np.dstack([both[1][cut], alpha[cut]]), "RGBA").save(out / f"glow-{i}.png", compress_level=9)
+        script.append(f"glow_x[{i}] = {xs[0]}; glow_y[{i}] = {ys[0]};")
+    value(picture_w=W, picture_h=H, bar_x=bar_x, bar_y=BAR_Y, bar_w=BAR_W, pad=PAD, glow_count=3, star_count=len(stars), line_count=len(links))
+
+    for i, (s, (x, y)) in enumerate(zip(stars, at)):
+        n, r = 2 * int(np.ceil(s["r"])) + 4, s["r"]
+        picture(f"star-{i}", star, drawn(n, n, lambda pen: pen.ellipse([(n / 2 - r) * K, (n / 2 - r) * K, (n / 2 + r) * K, (n / 2 + r) * K], fill=255)))
+        script.append(f"star_x[{i}] = {x}; star_y[{i}] = {y};")
+
+    # a line's picture is the box round it and a margin, nothing else on it: the script shows as much of it as is drawn by then
+    for i, (a, b) in enumerate(links):
+        (ax, ay), (bx, by) = at[a], at[b]
+        x, y = min(ax, bx) - PAD, min(ay, by) - PAD
+        picture(f"line-{i}", line, .6 * drawn(abs(ax - bx) + 2 * PAD, abs(ay - by) + 2 * PAD, lambda pen: pen.line(
+            [(ax - x) * K, (ay - y) * K, (bx - x) * K, (by - y) * K], fill=255, width=round(1.8 * K))))
+        script.append(f"line_ax[{i}] = {ax}; line_ay[{i}] = {ay}; line_bx[{i}] = {bx}; line_by[{i}] = {by};")
+
+    # the light that runs along the bar: brightest in the middle, nothing at both ends
+    picture("light", star, np.repeat(np.interp(np.linspace(0, 1, LIGHT_W), [0, .25, .5, .75, 1], [0, .25, 1, .25, 0])[None], 2, 0))
+    Image.new("RGB", (8, 8)).save(out / "black.png")
+    (out / "layout.script").write_text("\n".join(script) + "\n")
 
 
 if __name__ == "__main__":
