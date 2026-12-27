@@ -4,9 +4,10 @@
 -- part that talks to system-rebuild-tui about jobs:
 --
 --   status  `system-rebuild-tui --json status` every minute while the panel is
---           open, every ten otherwise, and after every job → state "status"
---   needs   `--json needs HOST` for each machine that look couldn't say needs a
---           rebuild or not, one at a time → folded into "status"
+--           open, every ten otherwise, after every job, and as soon as the
+--           checkout moves (a pull, a commit) → state "status"
+--   needs   `--json needs HOST…` for the machines that look couldn't say need a
+--           rebuild or not, all at once → folded into "status"
 --   jobs    `--json --detach VERB…` starts one in a session of its own; its
 --           events go to a log file, which this follows with `tail -F --pid`
 --           and folds into one table → state "job"
@@ -30,11 +31,12 @@ local dirty, urgent = false, false
 local lastPublish = 0
 local refreshing, refreshAgain = false, false
 local lastRefresh = 0
-local asking = nil -- the machine being worked out ("does it need a rebuild?")
+local asking = false -- some machines are being worked out ("does it need a rebuild?")
 local asked = {} -- the ones asked about since the last look
 -- The panel says whether it's open in shared state rather than a command, so a
 -- reloaded service still knows (and doesn't notify over an open panel).
 local panelOpen = noctalia.state.get("panel_open") == true
+local ref, moved = nil, nil -- the commit the checkout is on, and one it has just moved to
 local quiet = 0 -- ticks since the followed job's process went away without an "end"
 
 local IDLE_MS, BUSY_MS = 2000, 250
@@ -156,41 +158,64 @@ local follow -- below
 
 -- Does a machine need a rebuild? The look only says what's known already, because
 -- finding out takes Nix ten seconds or so a machine (deploy.py's check()). So
--- whatever it calls "checking" is asked for afterwards, one at a time and once a look:
+-- whatever it calls "checking" is asked for afterwards, all together and once a look:
 -- the answer is kept until the repo changes, so most looks ask about nothing.
+--
+-- ⚠ A stream, because noctalia stops a runAsync after a minute whatever it's told,
+-- and the first check after an input update downloads the new inputs. A stream
+-- doesn't say when it's over, so the shell does, with a line of its own.
 local function ask()
-  local h = not asking and F.find(status and status.hosts, function(x)
-    return x.needs == "checking" and not asked[x.name]
-  end)
-  if not h then
+  if asking then
     return
   end
-  local name = h.name
-  asking = name
-  asked[name] = true
-  local function answer(d)
-    asking = nil
-    local now = F.find(status and status.hosts, function(x)
+  local left, args = {}, ""
+  for _, h in ipairs(status and status.hosts or {}) do
+    if h.needs == "checking" and not asked[h.name] then
+      left[h.name] = true
+      args ..= " " .. F.sh(h.name)
+    end
+  end
+  if args == "" then
+    return
+  end
+  for name in pairs(left) do
+    asked[name] = true
+  end
+  asking = true
+  local said = "" -- the last thing it printed that wasn't an answer: why it died, if it did
+  local function answer(name, needs, why)
+    left[name] = nil
+    local h = F.find(status and status.hosts, function(x)
       return x.name == name
     end)
-    if now then
-      now.needs, now.why = d.needs, d.why
+    if h then
+      h.needs, h.why = needs, why
       noctalia.state.set("status", status)
     end
-    ask()
   end
-  local ok = noctalia.runAsync({ CFG.tui, "--json", "needs", name }, function(r)
-    local got
-    for _, line in ipairs(F.lines(r.stdout)) do
-      local d = noctalia.json.decode(line)
-      if type(d) == "table" and d.ev == "needs" then
-        got = d
-      end
+  local function over()
+    asking = false
+    for name in pairs(table.clone(left)) do
+      answer(name, "unsure", said ~= "" and said or "It stopped without an answer.")
     end
-    answer(got or { needs = "unsure", why = r.timedOut and "It took more than a minute." or F.last(r.stderr ~= "" and r.stderr or `exit {r.exitCode}`, 2) })
-  end, 60000)
+    ask() -- a look since then may have found the checkout somewhere else
+  end
+  local cmd = `{F.sh(CFG.tui)} --json needs{args} 2>&1; echo; echo '\{"ev":"over"}'`
+  local ok = noctalia.runStream(cmd, function(line)
+    local d = noctalia.json.decode(line)
+    if type(d) ~= "table" then
+      if string.find(line, "%S") then
+        said = line
+      end
+    elseif d.ev == "needs" then
+      answer(d.host, d.needs, d.why)
+    elseif d.ev == "over" then
+      over()
+    end
+  end)
   if not ok then
-    answer({ needs = "unsure", why = `couldn't run {CFG.tui}` })
+    said = `couldn't run {CFG.tui}`
+    over()
   end
 end
 
@@ -346,6 +371,43 @@ local function finished()
   refresh()
 end
 
+-- The commit the checkout is on, read straight from .git: two small files, so it
+-- can be asked on every idle tick. nil when it can't be read, and then the regular
+-- look is what notices. deploy.py's repo_ref() does the same: keep them in step.
+local function repoRef(): string?
+  local path = status and status.repo and status.repo.path
+  if not path or path == "" then
+    return nil
+  end
+  local function read(name)
+    local text = noctalia.readFile(`{path}/.git/{name}`)
+    return text and string.match(text, "^%s*(.-)%s*$")
+  end
+  local head = read("HEAD")
+  local branch = head and string.match(head, "^ref: (.+)$")
+  return branch and read(branch) or not branch and head or nil
+end
+
+-- True once the checkout has moved and stayed put for a tick (a rebase moves it
+-- many times over).
+local function repoMoved(): boolean
+  local now = repoRef()
+  if not now or now == ref then
+    moved = nil
+    return false
+  end
+  if not ref then
+    ref = now
+    return false
+  end
+  if now ~= moved then
+    moved = now
+    return false
+  end
+  ref, moved = now, nil
+  return true
+end
+
 -- ── the loop ────────────────────────────────────────────────────────────────
 local wasRunning = job ~= nil and job.running
 
@@ -387,7 +449,7 @@ function update()
   wasRunning = running
   if not refreshing and not running then
     local age = now - lastRefresh
-    if (panelOpen and age > 60) or age > 600 then
+    if repoMoved() or (panelOpen and age > 60) or age > 600 then
       refresh()
     end
   end

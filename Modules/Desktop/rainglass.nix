@@ -61,6 +61,9 @@
   flake.nixosModules.rainglass = { pkgs, lib, config, activeUser, ... }:
   let
     cfg = config.my.rainglass;
+    # ⚠ Read a file of it with `src + "/x"`, never "${src}/x": the second needs the
+    # folder in the store first, so system-rebuild's read-only check (deploy.py's
+    # check()) failed on every change in here until the next build.
     src = ../../Resources/Rainglass;
     skwd = inputs.skwd-wall-v2.packages.${pkgs.stdenv.hostPlatform.system};
 
@@ -74,7 +77,7 @@
     sources = pkgs.writeShellApplication {
       name = "rainglass-sources";
       runtimeInputs = [ skwd.deck pkgs.jq pkgs.ffmpeg-headless pkgs.coreutils ];
-      text = builtins.readFile "${src}/rainglass-sources.sh";
+      text = builtins.readFile (src + "/rainglass-sources.sh");
     };
 
     # my.rainglass, handed to shell.qml as a JS library. A rebuild changes the
@@ -124,7 +127,7 @@
       name = "rainglass";
       runtimeInputs = [ pkgs.quickshell pkgs.coreutils pkgs.systemd ];
       text = builtins.replaceStrings [ "@shell@" ] [ "${shell}" ]
-        (builtins.readFile "${src}/rainglass.sh");
+        (builtins.readFile (src + "/rainglass.sh"));
     };
 
     # ââ Rainlock ââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââ
@@ -298,7 +301,7 @@
       text = builtins.replaceStrings
         [ "@dir@" "@output@" ]
         [ greeterDir (toString cfg.greeter.output) ]
-        (builtins.readFile "${src}/greeter-wall.sh");
+        (builtins.readFile (src + "/greeter-wall.sh"));
     };
 
     fraction = desc: default: lib.mkOption {

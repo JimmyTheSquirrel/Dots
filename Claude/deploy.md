@@ -689,12 +689,22 @@ change that had been switched to first and committed after.
   path it names is the one a build would make, so if the machine runs it, a rebuild
   would change nothing. `--read-only` means nothing is built **and nothing is
   written to the store**, not even the `.drv` files.
-- It takes ten seconds or so a machine, so it runs behind the screen, one machine
-  at a time. The answer is kept in `target/<Host>.json` under the checkout's
+- **A pull or a commit is noticed within a few seconds** (2026-12-27): both front
+  ends read the checkout's commit straight from `.git` every 2 s (`repo_ref()` in
+  `deploy.py`, `repoRef()` in `service.luau`, keep them in step). An edit that
+  isn't committed waits for the regular look (30 s in the terminal, a minute with the
+  panel open, ten with it closed).
+- It takes ten seconds or so a machine, so it runs behind the screen, **all of them
+  at once** (2026-12-27; one after another, Asgard always came last). The answer is kept in `target/<Host>.json` under the checkout's
   `tree_key()` (the commit, plus a hash of whatever isn't committed) and is only
   worked out again when that moves. A finished build writes it too. It runs at
-  `nice 5`; ⚠ at 19, a build on every core starved it past noctalia's 60 s limit
-  on a command.
+  `nice 5`; ⚠ at 19, a build on every core starved it past its limit. The limit is
+  4 minutes, for the inputs Nix downloads first after an update; ⚠ the panel runs it
+  with `runStream`, since noctalia stops a `runAsync` after 60 s whatever it's told.
+- ⛔ **Never `builtins.readFile "${src}/x"` in a module**, where `src` is a folder of
+  this repo: it needs the folder in the store, and `--read-only` puts nothing there, so
+  the check fails (*path … is not valid*) after any change in that folder. Write
+  `src + "/x"`. Rainglass did this until 2026-12-27.
 - **`verdict()`** turns it into the word: `rebuild`, `reboot` (what it boots next
   is the new build, or its new kernel waits), `fine`, `checking`, `unsure` (the
   checkout doesn't evaluate: it shows Nix's reason, and tries again when the
