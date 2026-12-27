@@ -34,6 +34,7 @@ from . import probe as P
 from .runner import PtyRun, plain
 
 ROOT = Path("/mnt/disko-install-root")       # where disko-install has the drive open
+GIB = 1024 ** 3
 SYSTEM = {"/", "/nix", "/nix/store", "/boot"}
 # The stick makes a new host key at every boot (Claude/deploy.md → Things that will bite).
 SSH = ["ssh", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
@@ -74,6 +75,8 @@ def usb_drives(out: str) -> list[dict]:
             "holds": [_words(x.get("label") or x.get("partlabel"), f"({x['fstype']})")
                       for x in parts if x.get("fstype")],
             "mounts": mounts,
+            # the part of an Apollo stick that is an ordinary USB drive
+            "storage": next((x.get("size") or 0 for x in parts if x.get("partlabel") == "disk-apollo-storage"), 0),
         })
     return found
 
@@ -89,12 +92,25 @@ def usb_speed(dev: str) -> int:
     return 0
 
 
-async def drives() -> list[dict]:
+def takes(repo_path) -> int:
+    """How much of a stick Apollo itself takes, from its layout: the rest is Storage.
+    0 when that can't be told. apollo-install reads it the same way."""
+    try:
+        text = Path(repo_path, "Hosts/Apollo/_disko.nix").read_text()
+    except (OSError, TypeError):
+        return 0
+    return sum(int(n) for n in re.findall(r'^ *size = "(\d+)G";', text, re.M)) * GIB
+
+
+async def drives(repo_path=None) -> list[dict]:
     rc, out, _ = await P.run(["lsblk", "-Jbo", "NAME,PATH,TRAN,SIZE,VENDOR,MODEL,SERIAL,FSTYPE,LABEL,PARTLABEL,MOUNTPOINTS"],
                              timeout=5)
     found = usb_drives(out) if rc == 0 else []
+    own = takes(repo_path)
     for d in found:
         d["speed"] = usb_speed(d["dev"])
+        d["leaves"] = max(0, d["size"] - own) if own else None      # what a wipe would make its Storage
+        d["needs"] = own + GIB if own and d["size"] < own + GIB else 0   # set when it's too small
     return found
 
 

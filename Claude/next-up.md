@@ -543,6 +543,9 @@ once. 32 and 33 can be left out: it works without them.
   real stick, so look for: the steps moving along, the copied amount going up, and the panel picking
   it up again after you shut it halfway.
 
+  Everything past the first 33 GiB becomes **Storage**, a normal USB drive (about 220 GB on a 256 GB
+  stick). Check it opens on another computer. Updating keeps what's in it, wiping doesn't.
+
   After any later change to its keys or wallpaper, *Update Apollo* on the same page: that wipes
   nothing.
 

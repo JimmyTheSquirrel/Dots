@@ -219,7 +219,7 @@ async def host_status(h: H.Host, net: P.Tailnet, local_only: bool, key: str) -> 
         peer = net.peer(h.name)
         d["online"], d["ip"] = peer.state == "online", peer.ip
         d["drives"], d["written"], d["pc"] = await asyncio.gather(
-            S.drives(), S.written(REPO), S.ask_pc(peer.ip) if d["online"] and not local_only else asyncio.sleep(0))
+            S.drives(REPO.path), S.written(REPO), S.ask_pc(peer.ip) if d["online"] and not local_only else asyncio.sleep(0))
         d["stick"] = next((x["dev"] for x in d["drives"] if x["apollo"]), "")
         d["usual"] = HIST.typical(h.name, ("stick",))
         return d
@@ -402,7 +402,7 @@ async def v_stick(sink: JsonSink, how: str = "", drive_id: str = "") -> bool:
     """Apollo onto a USB drive: built, then written (stick.py)."""
     if how not in ("update", "wipe"):
         raise SystemExit("stick takes update or wipe, then the drive's id")
-    h, drive = H.BY_NAME["Apollo"], next((d for d in await S.drives() if d["id"] == drive_id), None)
+    h, drive = H.BY_NAME["Apollo"], next((d for d in await S.drives(REPO.path) if d["id"] == drive_id), None)
     if drive is None:
         emit("end", ok=False, title="That drive isn't plugged in any more", next="nothing was changed")
         return False

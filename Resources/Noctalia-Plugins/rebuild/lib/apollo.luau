@@ -340,6 +340,7 @@ end
 local function driveCard(d, h, P, alone: boolean, twin: boolean)
   local w = h.written
   local ours = d.apollo and w and w.drive == d.id
+  local small = (d.needs or 0) > 0
   local off = P.busy() or twin
   local function put(how: string)
     return function()
@@ -352,14 +353,17 @@ local function driveCard(d, h, P, alone: boolean, twin: boolean)
     U.facts({
       { "Size", F.space(d.size) },
       { "On it", d.apollo and (ours and `Apollo {F.short(w.rev)}, written {F.ago(w.t)}` or "Apollo") or holds ~= "" and holds or "nothing that can be read" },
+      d.apollo and { "Storage", d.storage > 0 and `{F.space(d.storage)} for your files` or "none until it's wiped", d.storage == 0 and U.warn() or nil }
+        or { "Storage", d.leaves and not small and `{F.space(d.leaves)} for your files once Apollo is on it` or "" },
       { "Port", port(d.speed), (d.speed or 0) > 0 and d.speed < 5000 and U.warn() or nil },
       { "Usually takes", d.apollo and h.usual and F.about(h.usual) or "" },
     }, { key = 104 }),
     U.row(kids(
       d.apollo and U.btn("Update Apollo", "download", put("update"), { main = true, off = off, key = "b-up-" .. d.dev }),
       U.btn(d.apollo and "Wipe and start again" or "Put Apollo on it", d.apollo and "eraser" or "download", put("wipe"),
-        { main = not d.apollo and alone, off = off, key = "b-wipe-" .. d.dev }),
-      not d.apollo and U.text("Wipes it, after asking", { size = 14, color = U.warn() })
+        { main = not d.apollo and alone, off = off or small, key = "b-wipe-" .. d.dev }),
+      small and U.text(`Too small, Apollo needs {F.space(d.needs)}`, { size = 14, color = U.warn() })
+        or U.text(d.apollo and d.storage > 0 and "Wiping erases Storage too" or "Wipes it, after asking", { size = 14, color = U.warn() })
     ), { gap = 12 })
   ), { gap = 12, key = "drive-" .. d.dev })
 end
@@ -429,6 +433,7 @@ function A.word(ask, sending: boolean, field, foot)
   return U.card(kids(
     U.head(`Erase everything on the {d.name or "drive"}?`, "alert-triangle", U.text(`{F.space(d.size)}, {d.dev or ""}`, { size = 14, color = U.DIM })),
     n == 0 and U.text("Nothing on it can be read", { color = U.MUTED }) or ui.column({ gap = 3 }, rows),
+    d.leaves and U.facts({ { "Leaves", `{F.space(d.leaves)} for your files` } }),
     U.text(`Type {ask.word} to go ahead`),
     field, foot
   ), { key = "ask", gap = 13, border = U.a(U.bad(), 0.6) })
