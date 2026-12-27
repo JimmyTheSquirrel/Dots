@@ -193,7 +193,6 @@
     if (window.ResizeObserver) new ResizeObserver(function () { if (prog) { resize(); draw(); } }).observe(canvas);
     canvas.addEventListener("webglcontextlost", function (e) { e.preventDefault(); stopped = true; show(false); });
 
-    var preload = 0;
     return {
       ready: ready,
       set: function (o) {
@@ -201,8 +200,6 @@
         active = !!o.active;
         setWall(o.wall);
         if (!pics[o.wall]) load(o.wall);
-        // The other pictures, once this one is in, so a pick fades at once.
-        if (!preload) preload = setTimeout(function () { ["cove", "autumn", "jungle"].forEach(load); }, 4000);
         wake();
       }
     };
