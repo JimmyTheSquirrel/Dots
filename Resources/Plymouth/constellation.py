@@ -10,9 +10,9 @@ and the colour of a place is how much of that gets there: pale where all of it d
 plum, and next to nothing deep down. A blue haze hangs over it. (An edge that is drawn as one, or fine
 shapes that are pulled along with the large ones, look like brush strokes: rock saw it at once.)
 
-The gas is painted lit, wider than the screen, and cut into thin rows (gas-*.bmp). The script slides
-each of them a little faster than the one above it, so the gas drifts, and what is near drifts faster.
-Its light comes and goes with a shade: a dark picture with soft ends (shade.png) that passes over it.
+The gas is painted wider than the screen, and cut into thin rows (gas-*.bmp). The script slides each
+of them a little faster than the one above it, so the gas drifts, and what is near drifts faster. It is
+lit all the time: a light that passed over it, and left it dark behind, looked "really strange" (rock).
 
 Every random number comes from a fixed seed, so a build always paints the same.
 """
@@ -43,10 +43,6 @@ TOP, CLEAR, LEFT, ROW = 440, 600, 640, 4
 SPEED, REST, EVEN, SWAY = (9, 21), 25, 5, 5
 X0, X1 = -SPEED[1] * (REST - EVEN) - SWAY - 4, W + SPEED[1] * EVEN + SWAY + 4       # so this is how wide it has to be
 ENDS = LEFT + SPEED[0] * REST + 40                                    # and this is how far to the right those upper ones ever get
-
-# The shade: its colour, how much of the gas's light it takes, how long its soft ends are, how long it is between them, how
-# much further back it is at the bottom, and its first row.
-SHADE, DARK, SOFT, FLAT, LEAN, SHADE_TOP = "#01030a", .62, 950, 1365, 260, 500
 
 # Three banks of gas, the nearest first: a seed, how fine, how far down it begins (in the middle, far left, far right), how
 # ragged, how bright, how thick, how much of it gets to be pale, and how much haze is over it. Places in it are in screen
@@ -253,16 +249,6 @@ def dither(img):
     return np.clip(np.round(img * 255 + grain - .5), 0, 255).astype(np.uint8)
 
 
-def shade():
-    """How dark each place of the shade is, 0 to 1. Its ends are soft and a little uneven, and lean: the light gets to the top
-    of the gas first."""
-    y, x = np.mgrid[SHADE_TOP:H, 0:2 * SOFT + FLAT + LEAN].astype(np.float32)
-    x += LEAN * (y - SHADE_TOP) / (H - SHADE_TOP) - LEAN              # further back at the bottom
-    first, last = (90 * noise(x / 420 + s, y / 260, s, n=2) for s in (3, 9))
-    return step(0, SOFT, x + first * step(0, 200, x)) * step(2 * SOFT + FLAT, SOFT + FLAT, x + last * step(0, 200, 2 * SOFT + FLAT - x)) \
-        * step(SHADE_TOP, SHADE_TOP + 140, y)
-
-
 def word(text, font, size, track):
     """Letters set wide apart: how much of each pixel they cover."""
     font, at, x = ImageFont.truetype(font, size * K), [], K
@@ -300,9 +286,8 @@ def main(figure, name, font, out):
         y = i * ROW
         part = gas[max(0, y - 1):y + ROW + 1, :LEFT - X0 if TOP + y < CLEAR else None]
         Image.fromarray(np.pad(part, ((y == 0, y + ROW == H - TOP), (0, 0), (0, 0)), "edge")).save(out / f"gas-{i}.bmp")
-    picture("shade", rgb(SHADE), DARK * shade())
     value(picture_w=W, picture_h=H, gas_count=(H - TOP) // ROW, gas_row=ROW, gas_x=X0, gas_y=TOP, gas_slow=SPEED[0], gas_fast=SPEED[1],
-          gas_rest=REST, gas_even=EVEN, gas_sway=SWAY, shade_y=SHADE_TOP, shade_flat=SOFT + LEAN + 100)
+          gas_rest=REST, gas_even=EVEN, gas_sway=SWAY)
 
     # a few small stars in front of the gas, in six sizes, none of them near the name or the bar
     for i, (size, much) in enumerate(((.62, .30), (.66, .42), (.72, .55), (.80, .70), (.95, .85), (1.15, 1))):

@@ -234,9 +234,8 @@ Seven stars over a nebula, the host's name small underneath in Orbitron, and a l
 under that. The stars stay where they are. From one after the other a hairline slowly reaches
 out to the next, each setting off 0.35 s after the one before; the figure holds, the lines
 fade the same way, and are drawn again, 8 s a round. The gas along the bottom slowly drifts to
-the right, what is near faster than what is far, and billows a little. Its light comes in from
-the left as the first line sets off, and leaves from the left as the lines do. A soft light runs
-along the bar in 1.8 s.
+the right, what is near faster than what is far, and billows a little; it is always lit. A soft
+light runs along the bar in 1.8 s.
 
 The stars are the boot menu's (`Modules/Boot/_constellation.nix`), and the lines move as they
 did in the first splash, of 2026-12-15 (`0a5ab66`).
@@ -246,8 +245,10 @@ did in the first splash, of 2026-12-15 (`0a5ab66`).
 - *"really just want the lines of the constellations to literally travel along the path
   connecting the stars"*, *"keep the stars in place and let's have the lines as the thing that
   are going across"*. No band that sweeps across, and nothing else that competes with them.
-- **Everything that travels goes left to right**: the lines, their fading, the bar, and the
-  gas's light, which *"should disappear that way as well like the lines"*.
+- **Everything that travels goes left to right**: the lines, their fading, the bar, the gas.
+- **The nebula stays lit.** For a day its light came in with the lines and left with them, and
+  the gas lay dark in between: *"why is the nebula pulsing with light across like that going
+  dark? That seems really strange"*. (That one is in git at `870ae70`.)
 - **The gas has to look like gas, not like paint.** *"They look very painted lines like"*, of a
   version with a pale line along every edge and with fine shapes drawn out by the stirring. So
   nothing in it follows an edge, and only its large shapes are stirred. The colours are the ones
@@ -270,24 +271,21 @@ keep to the middle 1920.
 
 The nebula is three banks of gas, one behind the other, each of ten thin veils. The light on it
 comes from above, and the colour of a place is how much of that gets through to it. It's painted
-lit, wider than the screen, and cut into 160 rows of 4 pixels (`gas-*.bmp`): each slides a little
-faster than the one above it, and sways a little later than the one below it. The light comes and
-goes with **a shade** (`shade.png`), a dark picture with soft ends that passes over the gas once a
-round. The small stars in front of the gas, the name and the bar are pictures of their own above
-the shade, or they would go dim with the gas and drift along with it.
+wider than the screen, and cut into 160 rows of 4 pixels (`gas-*.bmp`): each slides a little
+faster than the one above it, and sways a little later than the one below it. The small stars in
+front of the gas, the name and the bar are pictures of their own, or they would drift with it.
 
 To change something: `SKY`, `HAZE`, `PALE`, `RED` and `PLUM` at the top of `constellation.py` are
-the colours, `BANKS` the gas's shape, `SPEED` and `SWAY` how it moves, `DARK` how dim it gets.
-When the light comes and goes, and how fast the lines are, is at the top of
-`constellation.script`. This paints it into the folder `OUT`; then look at it moving (*Seeing a
-theme without rebooting*, below):
+the colours, `BANKS` the gas's shape, `SPEED` and `SWAY` how it moves. How fast the lines are is at
+the top of `constellation.script`. This paints it into the folder `OUT`; then look at it moving
+(*Seeing a theme without rebooting*, below):
 
 ```bash
 nix eval --json --file Modules/Boot/_constellation.nix > figure.json
 python3 Resources/Plymouth/constellation.py figure.json SISYPHUS "…/Orbitron Light.otf" OUT
 ```
 
-What it costs: 3 MB in each version's initrd, and under a third of one core at 2.1 GHz while it's
+What it costs: 3 MB in each version's initrd, and about a fifth of one core at 2.1 GHz while it's
 up (2560x1080, no GPU).
 
 What Plymouth does with a script's pictures (26.134, from its source and a profiler):
@@ -298,11 +296,11 @@ What Plymouth does with a script's pictures (26.134, from its source and a profi
 - **What moves and is large has to be a BMP.** One loads as well as a PNG, counts as solid, and
   is copied; everything else is worked out pixel by pixel. For 2560x480 pixels, on that same
   core: a BMP takes 4 ms, a see-through PNG 18, and one shown at an opacity below 1 takes 27. A
-  frame has 20. That's why the gas is BMPs, however much of it moves, and the shade the only
-  large thing that is see-through. ⚠ A BMP that has been through `Crop`, `Scale` or `Tile` no
-  longer counts as solid. (Northern lights at full height, on a lake rock didn't pick, took 76%
-  of a core and left 12 frames a second.)
-- **PNGs with a palette load too**: the stars, the lines and the shade are, a quarter of the size.
+  frame has 20. That's why the gas is BMPs, however much of it moves, and nothing large is
+  see-through. ⚠ A BMP that has been through `Crop`, `Scale` or `Tile` no longer counts as solid.
+  (Northern lights at full height, on a lake rock didn't pick, took 76% of a core and left 12
+  frames a second.)
+- **PNGs with a palette load too**: the stars and the lines are, a quarter of the size.
 - **There is no clock**, but `Plymouth.SetBootProgressFunction` says how long Plymouth has
   been up, some 30 times a second. Counting frames instead, everything ran slow as soon as
   frames were dropped.
