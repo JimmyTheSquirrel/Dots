@@ -42,6 +42,7 @@ home folder through Home Manager. There is no list of things to clean, and no
 | `/boot` | the boot menu and its kernels |
 | `/nix/store`, `/nix/var` | the system and its last three versions. A rebuild made on the stick is kept |
 | `/nix/keys/age-keys.txt` | the age key that opens `Secrets/secrets.yaml` |
+| `/mnt/storage` | **Storage**: all of the stick past the first 33 GiB (1 for `/boot`, 32 for `/nix`), an ordinary exFAT USB drive that Windows and macOS open too. About 220 GB on a 256 GB stick |
 
 - ⚠️ **`~/Dots` goes too.** It is cloned fresh from GitHub at boot (`apollo-dots.service`),
   so a change made on the stick is lost unless it is pushed before the shutdown.
@@ -105,12 +106,16 @@ firmware for Intel, Realtek, MediaTek, Broadcom and Qualcomm cards is on the sti
 Finds the USB drive, and:
 
 - **Apollo is on it already** → updates it in place (`disko-install --mode mount`). Nothing is
-  wiped, and the version it had stays in its boot menu.
+  wiped, Storage included, and the version it had stays in its boot menu. (Tried 2026-12-28: a
+  file in Storage came through an update unchanged. A stick from before Storage updates as well,
+  and gets one only when it's wiped.)
 - **Anything else, or `--wipe`** → shows what's on it, copies its `keys/` folder to
   `~/.local/share/apollo/Apollo/keys`, checks that a key there really opens the secrets, and
-  only then asks you to type `apollo` before it erases the drive.
+  only then asks you to type `apollo` before it erases the drive. ⚠️ That erases Storage as well.
 
-It refuses anything that isn't a USB drive, the drive the machine is running from, and to run
+It refuses anything that isn't a USB drive, one too small for the layout (the sizes are read out
+of `_disko.nix`, here and in `stick.py`: keep them as `size = "32G";` on a line of their own),
+the drive the machine is running from, and to run
 with **two Apollo sticks plugged in**: disko finds partitions by name, theirs are the same, and
 it could write to the wrong one. On the stick itself, `system-rebuild rock Apollo` rebuilds it in place like any other machine.
 
@@ -950,7 +955,7 @@ about one machine on its own page, and **no sentences explaining the screen**.
 outside to do everytthing"*). Behind it is `stick.py`.
 
 - **USB stick**: a card for each USB drive plugged in, with what's on it, *Update Apollo* or *Put
-  Apollo on it*. One plugged in while the page is open shows up by itself. Writing is a job like a
+  Apollo on it*, and how much Storage it has or would have. One plugged in while the page is open shows up by itself. Writing is a job like a
   build (`stick update|wipe <drive id>`): build, check the drive, erase or open it, copy, boot menu,
   finish writing, with how much is copied, how fast and how long is left. The panel can be shut at
   any point: the job goes on, the bar says *Apollo 62%*, and the page picks it up where it is.

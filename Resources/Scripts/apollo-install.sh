@@ -70,7 +70,19 @@ if (( update && ! has )); then
 fi
 echo -e "\033[1;34m==> $dev  $(describe "$dev")\033[0m"
 
-install=(sudo "$(command -v disko-install)" --flake "$HOME/Dots#rock-Apollo" --disk apollo "$dev")
+# What Apollo takes of the stick; the rest is its Storage. Read from the layout
+# itself: disko only finds out that it doesn't fit once the stick is erased.
+takes=$(( $(sed -nE 's/^ *size = "([0-9]+)G";.*/\1/p' Hosts/Apollo/_disko.nix | paste -sd+) ))
+size=$(lsblk -dnbo SIZE "$dev")
+gb() { echo "$(( $1 / 1000000000 )) GB"; }
+rest=$(( size - takes * 1024 ** 3 ))
+if (( rest < 1024 ** 3 && (wipe || ! has) )); then
+  echo "❌ $dev is too small: Apollo needs $(gb $(( (takes + 1) * 1024 ** 3 + 999999999 ))). Nothing was changed."
+  exit 1
+fi
+
+# With this PATH, because disko brings no mkfs.exfat of its own for the Storage.
+install=(sudo env "PATH=$PATH" "$(command -v disko-install)" --flake "$HOME/Dots#rock-Apollo" --disk apollo "$dev")
 
 # Asked for here, once. Without it nothing below can look at the drive, and one
 # that is full of files would be shown as empty.
@@ -79,7 +91,7 @@ sudo -v || { echo "❌ no password. Nothing was looked at or changed."; exit 1; 
 
 # ── already Apollo: update ────────────────────────────────────────────────────
 if (( has && ! wipe )); then
-  echo ":: Apollo is on it already: updating it. Nothing is wiped."
+  echo ":: Apollo is on it already: updating it. Nothing is wiped, Storage included."
   step ready
   "${install[@]}" --mode mount
   sync
@@ -133,6 +145,7 @@ echo -e "\n:: secrets key: $key"
 
 # ── wipe and install ──────────────────────────────────────────────────────────
 echo -e "\033[1;31m==> This ERASES everything on $dev ($(describe "$dev")).\033[0m"
+echo "    $(gb "$rest") of it will be Storage, an ordinary USB drive."
 read -r -p "Type 'apollo' to go ahead: " ok
 [[ "$ok" == apollo ]] || { echo "aborted. Nothing was changed."; exit 1; }
 # It may have sat at that question for a while.
