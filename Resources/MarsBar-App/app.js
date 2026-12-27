@@ -38,7 +38,7 @@
 
   // ── her settings, per phone ────────────────────────────────────────────────
   var KEY = "marsbar-app";
-  var DEF = { theme: "lavender", font: "plain", text: "m", clock: "12", bfly: true, ff: true, sway: true, vine: true, glass: 0.55, home: null };
+  var DEF = { theme: "lavender", font: "plain", text: "m", clock: "12", bfly: true, ff: true, sway: true, vine: true, vineStyle: "classic", glass: 0.55, home: null, photo: false, tint: "lavender", photoPos: 50, photoDim: 0, col: "", own: null, look: null };
   var P = (function () {
     var s = {}, o = {};
     try { s = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { s = {}; }
@@ -75,7 +75,282 @@
   // everything on every tab grows with it, not the words alone.
   var SIZES = [["s", "Small"], ["m", "Normal"], ["l", "Large"], ["xl", "Largest"]];
   function textSize() { return SIZES.some(function (s) { return s[0] === P.text; }) ? P.text : "m"; }
-  function theme() { return THEMES.filter(function (t) { return t.k === P.theme; })[0] || THEMES[0]; }
+  // The vine: the first is each theme's garden/frame-<theme>.svg, the rest are
+  // drawn by vines.py (garden/vine-<style>-<theme>.svg). "None" is P.vine off.
+  var VINES = [["classic", "Classic"], ["wisteria", "Wisteria"], ["roses", "Roses"], ["moonflower", "Moonflower"], ["blossom", "Blossom"], ["bells", "Bells"]];
+  function vineStyle() { return VINES.some(function (v) { return v[0] === P.vineStyle; }) ? P.vineStyle : "classic"; }
+  function vineUrl(style) { return art(look(), style === "classic" ? "frame" : "vine-" + style); }
+  function named(k) { return THEMES.filter(function (t) { return t.k === k; })[0] || THEMES[0]; }
+  // The theme behind it all. Her photo borrows the nearest one's.
+  function theme() { return named(photoOn() ? P.tint : P.theme); }
+
+  // ── colours ───────────────────────────────────────────────────────────────
+  // P.col: "" follows the background, a theme's name wears that theme's, a name
+  // from COLOURS wears those, and "own" is P.own, three she took from a picture.
+  // Of the three, a is the main one (and the flowers), b the leaves, c the
+  // second. Themes have their pictures drawn; for the rest the Lavender ones are
+  // recoloured here (tinted()).
+  var COLOURS = [
+    { k: "redrose", name: "Red roses", a: "#e8485f", b: "#7cc48a", c: "#f7a3a0" },
+    { k: "coral", name: "Coral reef", a: "#ff8f7a", b: "#63d0d6", c: "#ffc7a0" },
+    { k: "autumn", name: "Autumn", a: "#ee9150", b: "#c9a94e", c: "#f2c04b" },
+    { k: "peach", name: "Peaches", a: "#ffb98f", b: "#a8d8a0", c: "#ffd9a0" },
+    { k: "buttercup", name: "Buttercup", a: "#f7cf5e", b: "#9ccf84", c: "#ffe9a8" },
+    { k: "sage", name: "Sage", a: "#b9d3a4", b: "#8fbf9a", c: "#ead9a8" },
+    { k: "mint", name: "Mint", a: "#8ce8c4", b: "#8fc7f0", c: "#c9f2a8" },
+    { k: "cornflower", name: "Cornflower", a: "#7fb2ff", b: "#8edbb0", c: "#b9b4ff" },
+    { k: "violet", name: "Violet", a: "#a47bff", b: "#5fd6d0", c: "#e08bff" },
+    { k: "berry", name: "Berries", a: "#d2609d", b: "#8fc77a", c: "#f09ab8" },
+    { k: "hotpink", name: "Hot pink", a: "#ff6fb5", b: "#6fd6c0", c: "#ffb0e0" },
+    { k: "pearl", name: "Pearl", a: "#eae5f0", b: "#a9c7b5", c: "#f5dfe6" }
+  ];
+  function pick(list, k) { return list.filter(function (t) { return t.k === k; })[0]; }
+  function look() {
+    if (P.col === "own" && P.own) return { k: "own", name: "From a picture", a: P.own.a, b: P.own.b, c: P.own.c, made: true };
+    var c = pick(COLOURS, P.col);
+    return c ? { k: c.k, name: c.name, a: c.a, b: c.b, c: c.c, made: true } : pick(THEMES, P.col) || theme();
+  }
+  function hsl(hex) {
+    var v = parseInt(hex.slice(1), 16), r = v >> 16, g = v >> 8 & 255, b = v & 255, x = Math.max(r, g, b) / 255, n = Math.min(r, g, b) / 255, l = (x + n) / 2;
+    return { h: hue(r, g, b), s: x === n ? 0 : (x - n) / (1 - Math.abs(2 * l - 1)), l: l };
+  }
+  function hex(h, s, l) {
+    var a = clamp(s, 0, 1) * Math.min(l, 1 - l);
+    return "#" + [0, 8, 4].map(function (n) {
+      var k = (n + ((h % 360) + 360) % 360 / 30) % 12;
+      return ("0" + Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16)).slice(-2);
+    }).join("");
+  }
+  // the short way round from one hue to another
+  function turn(from, to) { return ((to - from + 540) % 360) - 180; }
+  // Light enough to read as text, whatever she picked.
+  function bright(c) { var v = hsl(c); return hex(v.h, Math.min(v.s, 0.95), clamp(v.l, 0.74, 0.88)); }
+  // app.css's tokens for colours that aren't a theme's.
+  function tokens(c) {
+    var v = hsl(c.a);
+    return { "--h": String(Math.round(v.s < 0.08 ? hsl(theme().a).h : v.h)), "--pri": bright(c.a), "--ter": bright(c.b), "--sec": bright(c.c), "--ok": "hsl(140 48% 70%)" };
+  }
+  // Lavender's drawing in her colours: petals from the main one, leaves from the
+  // leaves', each keeping its own light and shade. Gold hearts, bark and the
+  // near-greys stay as drawn.
+  function recolour(svg, c) {
+    var a = hsl(c.a), b = hsl(c.b), lean = clamp(turn(a.h, hsl(c.c).h), -30, 30), done = {};
+    function of(x) {
+      var v = hsl(x), petal = v.h > 230 && v.h < 335, leaf = v.h > 100 && v.h < 190;
+      if (v.s < 0.25 || !petal && !leaf) return x;
+      var to = petal ? a : b, h = to.h, deep = 1 - v.l;
+      if (petal && v.h > 290) h += lean;                              // the light side leans to the second colour
+      if (h > 35 && h < 75) h -= deep * 26;                           // yellow in shadow goes amber, not olive
+      var l = v.l + (petal ? clamp(a.l - 0.8, -0.2, 0.08) * (v.l > 0.9 ? 0.5 : 1) : clamp(b.l - 0.7, -0.12, 0.08));
+      return hex(h, Math.min(v.s, 0.8) * clamp(to.s / (petal ? 0.8 : 0.46), 0.08, 1.35), clamp(l, 0.16, 0.97));
+    }
+    return svg.replace(/#[0-9a-f]{6}/g, function (x) { return done[x] || (done[x] = of(x)); });
+  }
+  var drawn = {}, made = {}, madeFor = "";
+  // A url() for one of garden/'s pictures in these colours: "" until it is ready,
+  // and then the page is painted again.
+  function art(c, name) {
+    if (!c.made) return "url(garden/" + name + "-" + c.k + ".svg)";
+    var key = c.a + c.b + c.c;
+    if (key !== madeFor) {
+      var old = made;
+      made = {}; madeFor = key;
+      setTimeout(function () { Object.keys(old).forEach(function (n) { URL.revokeObjectURL(old[n]); }); }, 3000);
+    }
+    if (made[name]) return "url(" + made[name] + ")";
+    if (typeof drawn[name] === "string") {
+      made[name] = URL.createObjectURL(new Blob([recolour(drawn[name], c)], { type: "image/svg+xml" }));
+      return "url(" + made[name] + ")";
+    }
+    if (!drawn[name]) {
+      drawn[name] = fetch("garden/" + name + "-lavender.svg").then(function (x) { if (!x.ok) throw 0; return x.text(); }).then(function (t) {
+        drawn[name] = t; applyLook(); soon("settings");
+      }).catch(function () { setTimeout(function () { drawn[name] = null; applyLook(); }, 5000); });
+    }
+    return "";
+  }
+
+  // ── colours from a picture ────────────────────────────────────────────────
+  // The background she has on, or any picture from her phone (kept only while
+  // the page is open; the three colours are what is saved).
+  var SLOTS = [["a", "Main"], ["c", "Second"], ["b", "Leaves"]];
+  var eye = { src: "", from: "", busy: false, note: "", slot: "a", at: {}, found: [], px: null };
+  function backdrop() { return photoOn() ? (photoCss(), photoSrc) : theme().wall ? "walls/" + theme().wall + ".jpg" : "garden/sky-" + theme().k + ".svg"; }
+  function pixels(img) {
+    var w = img.naturalWidth || 390, h = img.naturalHeight || 844, k = Math.min(1, 400 / Math.max(w, h)), c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+    var x = c.getContext("2d"); x.drawImage(img, 0, 0, c.width, c.height);
+    return { w: c.width, h: c.height, d: x.getImageData(0, 0, c.width, c.height).data };
+  }
+  function spot(px, x, y) {
+    var t = [0, 0, 0], n = 0, cx = Math.round(x * (px.w - 1)), cy = Math.round(y * (px.h - 1));
+    for (var j = Math.max(0, cy - 2); j <= Math.min(px.h - 1, cy + 2); j++) for (var i = Math.max(0, cx - 2); i <= Math.min(px.w - 1, cx + 2); i++) {
+      var o = (j * px.w + i) * 4; n++;
+      t[0] += px.d[o]; t[1] += px.d[o + 1]; t[2] += px.d[o + 2];
+    }
+    return "#" + t.map(function (v) { return ("0" + Math.round(v / n).toString(16)).slice(-2); }).join("");
+  }
+  // Up to six colours that stand out in it, strongest first. [] when it is grey.
+  function standOut(px) {
+    var bins = [], i, step = Math.max(1, Math.floor(px.w * px.h / 20000));
+    for (i = 0; i < 24; i++) bins.push([0, 0, 0, 0]);
+    for (i = 0; i < px.d.length; i += 4 * step) {
+      var r = px.d[i], g = px.d[i + 1], b = px.d[i + 2], x = Math.max(r, g, b), w = (x - Math.min(r, g, b)) / 255;
+      if (w < 0.12 || x < 60) continue;
+      w = w * w * w * (x / 255);
+      var n = bins[Math.floor(hue(r, g, b) / 15) % 24];
+      n[0] += r * w; n[1] += g * w; n[2] += b * w; n[3] += w;
+    }
+    var most = Math.max.apply(null, bins.map(function (n) { return n[3]; })), out = [];
+    if (most < px.w * px.h / step * 0.0002) return [];
+    bins.filter(function (n) { return n[3] > most * 0.0015; }).sort(function (a, b) { return b[3] - a[3]; }).forEach(function (n) {
+      var c = "#" + [0, 1, 2].map(function (k) { return ("0" + Math.round(n[k] / n[3]).toString(16)).slice(-2); }).join(""), v = hsl(c), h = v.h;
+      c = hex(h, clamp(v.s * 1.5, 0.3, 0.9), clamp(v.l * 1.12, 0.3, 0.85));   // an average is duller than the picture looks
+      if (out.length < 6 && out.every(function (o) { return Math.abs(turn(hsl(o).h, h)) > 18; })) out.push(c);
+    });
+    return out;
+  }
+  // Main is the strongest, the leaves the greenest of the rest (or a soft
+  // green), and the second the next one along.
+  function three(found) {
+    var a = found[0], rest = found.slice(1), v = hsl(a);
+    var green = rest.filter(function (c) { var h = hsl(c).h; return h > 70 && h < 190; })[0];
+    var b = green || (v.h > 70 && v.h < 190 ? rest[0] : "") || "#8fd6b0";
+    return { a: a, b: b, c: rest.filter(function (c) { return c !== b; })[0] || hex(v.h + 28, v.s, clamp(v.l + 0.08, 0, 0.9)) };
+  }
+  function read(src, from, then) {
+    var img = new Image();
+    eye.busy = true; eye.note = "";
+    function fail() { eye.busy = false; eye.note = "That picture couldn't be opened. Try another one."; soon("settings"); }
+    img.onerror = function () { if (from) URL.revokeObjectURL(src); fail(); };
+    img.onload = function () {
+      try { var px = pixels(img); } catch (e) { return fail(); }
+      if (eye.from) URL.revokeObjectURL(eye.from);
+      eye.busy = false; eye.px = px; eye.src = src; eye.from = from ? src : ""; eye.at = {}; eye.found = standOut(px);
+      if (then && eye.found.length) { P.own = three(eye.found); P.col = "own"; save(); applyLook(); }
+      else if (then) eye.note = "There's not much colour in that one. Tap a spot to use it anyway.";
+      soon("settings");
+    };
+    img.src = src;
+  }
+  function setOwn(c) {
+    var o = P.own || { a: look().a, b: look().b, c: look().c };
+    P.own = { a: o.a, b: o.b, c: o.c }; P.own[eye.slot] = c; P.col = "own";
+    save(); applyLook(); soon("settings");
+  }
+  function coloursPart() {
+    var now = look(), cur = P.col === "own" && P.own ? "own" : pick(COLOURS, P.col) || pick(THEMES, P.col) ? P.col : "";
+    var dot = function (k, name, c, inside) {
+      return '<button type="button" data-col="' + k + '" aria-label="' + name + '" aria-pressed="' + (k === cur) + '"><i' +
+        (c ? ' style="background:linear-gradient(135deg,' + c.a + " 50%," + c.b + ' 50%)"' : "") + ">" + (inside || "") + "</i></button>";
+    };
+    var out = '<span class="pics-h">Colours<b>' + (cur ? now.name : "Match the background") + '</b></span><div class="tints">' +
+      dot("", "Match the background", theme(), ic("check")) + dot("own", "From a picture", P.own, ic("drop")) +
+      COLOURS.concat(THEMES).map(function (t) { return dot(t.k, t.name, t); }).join("") + "</div>";
+    if (cur !== "own") return out;
+    // opened again after a reload, or on another background
+    if (!eye.busy && !eye.note && !eye.from && eye.src !== backdrop()) { read(backdrop(), "", false); }
+    out += '<div class="seg slots" style="margin-top:1.4rem">' + SLOTS.map(function (o) {
+      return '<button type="button" data-slot="' + o[0] + '" aria-pressed="' + (o[0] === eye.slot) + '"><i style="background:' + P.own[o[0]] + '"></i><span>' + o[1] + "</span></button>";
+    }).join("") + "</div>";
+    if (eye.src) out += '<span class="note" style="margin-top:1rem">Tap a colour in the picture.</span><div class="eye" data-eye><img src="' + eye.src + '" alt="The picture to take colours from" draggable="false">' +
+      SLOTS.map(function (o) {
+        var at = eye.at[o[0]];
+        return at ? '<i style="left:' + (at[0] * 100).toFixed(1) + "%;top:" + (at[1] * 100).toFixed(1) + "%;background:" + P.own[o[0]] + '"' + (o[0] === eye.slot ? ' class="on"' : "") + "></i>" : "";
+      }).join("") + "</div>";
+    if (eye.found.length) out += '<div class="tints found">' + eye.found.map(function (c) {
+      return '<button type="button" data-found="' + c + '" aria-label="A colour from the picture" aria-pressed="' + (P.own[eye.slot] === c) + '"><i style="background:' + c + '"></i></button>';
+    }).join("") + "</div>";
+    if (canPick()) out += '<div class="mine-btns"><label class="btn">' + (eye.busy ? "One moment" : "Use another picture") +
+      '<input type="file" accept="image/*" id="set-eye" aria-label="Use another picture"></label></div>';
+    return out + (eye.note ? '<span class="note" role="status" style="margin-top:.8rem">' + eye.note + "</span>" : "");
+  }
+
+  // ── her own photo ─────────────────────────────────────────────────────────
+  // Made small enough to keep on this phone (localStorage, as a JPEG data: URL);
+  // it never leaves it. index.html puts it up before the first paint.
+  var PHOTO = "marsbar-photo", photoNote = "", photoBusy = false;
+  var photo = "", photoSrc = window.photoNow || "";   // photoSrc: its blob: URL, made once per photo
+  try { photo = localStorage.getItem(PHOTO) || ""; if (photo) photoCss(); } catch (e) { photo = photoSrc = ""; }
+  function photoOn() { return !!(P.photo && photo); }
+  function photoCss() {
+    if (photo && !photoSrc) photoSrc = window.photoUrl(photo);
+    return "url(" + photoSrc + ")";
+  }
+  function hue(r, g, b) {
+    var x = Math.max(r, g, b), d = x - Math.min(r, g, b);
+    if (!d) return 0;
+    var h = x === r ? (g - b) / d : x === g ? 2 + (b - r) / d : 4 + (r - g) / d;
+    return (h * 60 + 360) % 360;
+  }
+  // How bright it is, and the theme nearest its main colour.
+  function readPhoto(img) {
+    var n = 40, c = document.createElement("canvas"); c.width = c.height = n;
+    var x = c.getContext("2d"); x.drawImage(img, 0, 0, n, n);
+    var d = x.getImageData(0, 0, n, n).data, light = 0, bins = [], i;
+    for (i = 0; i < 36; i++) bins.push(0);
+    for (i = 0; i < d.length; i += 4) {
+      light += (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255;
+      bins[Math.floor(hue(d[i], d[i + 1], d[i + 2]) / 10) % 36] += Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]);
+    }
+    light /= n * n;
+    var smooth = bins.map(function (v, k) { return v + (bins[(k + 1) % 36] + bins[(k + 35) % 36]) / 2; });
+    var top = smooth.indexOf(Math.max.apply(null, smooth)), grey = smooth[top] < n * n * 4, h = top * 10 + 5;
+    var near = THEMES.map(function (t) {
+      var v = parseInt(t.a.slice(1), 16), a = Math.abs(hue(v >> 16, v >> 8 & 255, v & 255) - h);
+      return { k: t.k, d: Math.min(a, 360 - a) };
+    }).sort(function (a, b) { return a.d - b.d; })[0].k;
+    return { tint: grey ? "moon" : near, dim: +clamp((light - 0.3) * 0.9, 0, 0.55).toFixed(2) };
+  }
+  function shrink(img, tall, wide, q) {
+    var k = Math.min(1, tall / img.naturalHeight, wide / img.naturalWidth), c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+    var x = c.getContext("2d");
+    x.fillStyle = "#000"; x.fillRect(0, 0, c.width, c.height);   // a see-through PNG
+    x.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", q);
+  }
+  function usePhoto(file) {
+    if (!file || photoBusy) return;
+    var url = URL.createObjectURL(file), img = new Image();
+    photoBusy = true; photoNote = ""; soon("settings");
+    function done(note) { URL.revokeObjectURL(url); photoBusy = false; photoNote = note || ""; applyLook(); soon("settings"); }
+    img.onerror = function () { done("That picture couldn't be opened. Try another one."); };
+    img.onload = function () {
+      try {
+        var seen = readPhoto(img), data = "";
+        // a smaller copy if the phone won't keep the first
+        var ok = [[2000, 2800, 0.82], [1500, 2000, 0.72], [1100, 1400, 0.6]].some(function (s) {
+          data = shrink(img, s[0], s[1], s[2]);
+          try { localStorage.setItem(PHOTO, data); return true; } catch (e) { return false; }
+        });
+        if (!ok) return done("This phone has no room to keep that picture.");
+        if (photoSrc) URL.revokeObjectURL(photoSrc);
+        photo = data; photoSrc = "";
+        P.photo = true; P.photoPos = 50; P.photoDim = seen.dim; P.tint = seen.tint; P.col = ""; save();
+        done();
+        read(backdrop(), "", true);   // and its colours
+      } catch (e) { done("That picture couldn't be opened. Try another one."); }
+    };
+    img.src = url;
+  }
+  function dropPhoto() {
+    try { localStorage.removeItem(PHOTO); } catch (e) { /* private window */ }
+    if (photoSrc) URL.revokeObjectURL(photoSrc);
+    photo = photoSrc = photoNote = ""; P.photo = false; if (P.col !== "own") P.col = ""; save(); applyLook(); soon("settings");
+  }
+  // The phone app opens the photo picker from build 7 on; before that a tap
+  // on it does nothing, so say what to do instead.
+  function canPick() { var m = /AsgardPhoneApp\/(\d+)/.exec(navigator.userAgent); return !m || +m[1] >= 7; }
+  function photoPart() {
+    var out = '<span class="pics-h">Your photo</span>';
+    if (photo) out += '<button type="button" class="pic mine" style="margin-top:.7rem;--pic:' + photoCss() + '" data-act="photo" aria-label="Your photo" aria-pressed="' + photoOn() + '"><span class="pic-on" style="background:var(--pri)">' + ic("check") + "</span></button>";
+    if (photoOn()) out += '<label class="set-glass"><span>Position</span><input type="range" min="0" max="100" step="1" value="' + P.photoPos + '" id="set-photo"></label>';
+    if (canPick()) out += '<div class="mine-btns"><label class="btn' + (photo ? "" : " filled") + '">' + (photoBusy ? "One moment" : photo ? "Change photo" : "Choose a photo") +
+      '<input type="file" accept="image/*" id="set-file" aria-label="Choose a photo"></label>' + (photo ? '<button type="button" class="btn" data-act="nophoto">Remove</button>' : "") + "</div>";
+    else out += '<span class="note" style="margin-top:.7rem">To use a photo, update the app first: the new version is near the bottom of this page.</span>';
+    return out + (photoNote ? '<span class="note" role="status" style="margin-top:.8rem">' + photoNote + "</span>" : "");
+  }
 
   // ── line icons (24 grid) ───────────────────────────────────────────────────
   var LI = {
@@ -93,6 +368,7 @@
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/>',
     chev: '<path d="M9 6l6 6-6 6"/>',
     back: '<path d="M15 6l-6 6 6 6"/>',
+    drop: '<path d="M4 20l1-4 8.5-8.5 3 3L8 19z"/><path d="M12 6l6 6M15 9l2.6-2.6a2.1 2.1 0 0 0-3-3L12 6"/>',
     check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
     type: '<path d="M5 7V5h14v2M12 5v14M9 19h6"/>',
     palette: '<path d="M12 3a9 9 0 0 0 0 18c1.2 0 1.8-.9 1.4-1.9-.5-1.2.3-2.4 1.6-2.4H17a4 4 0 0 0 4-4c0-5.2-4-9.7-9-9.7z"/><path d="M7.5 11.5h.01M10 7.5h.01M14.5 7.5h.01"/>',
@@ -492,8 +768,8 @@
   function renderSettings() {
     var top = '<div class="ptitle"><div class="ptitle-row"><h2>Settings</h2><button type="button" class="btn" data-act="done">' + ic("back") +
       "Done</button></div><p>For this phone</p></div>";
-    var sizes = card(head("type", "Text size") + '<div class="sizes">' + SIZES.map(function (s) {
-      return '<button type="button" data-text-size="' + s[0] + '" aria-pressed="' + (s[0] === textSize()) + '"><b aria-hidden="true">Aa</b><span>' + s[1] + "</span></button>";
+    var sizes = card(head("type", "Text size") + '<div class="seg sizes" style="margin-top:1.2rem">' + SIZES.map(function (o) {
+      return '<button type="button" data-text-size="' + o[0] + '" aria-pressed="' + (o[0] === textSize()) + '"><span>' + o[1] + "</span></button>";
     }).join("") + "</div>");
     var fonts = card(head("type", "Headings") + '<span class="note" style="margin-top:.6rem">How the page titles and card names look. Tap one to try it on every page.</span>' +
       FONTS.map(function (f) {
@@ -503,16 +779,16 @@
       }).join("") + '<span class="note" style="margin-top:1rem">The date on Home stays handwritten.</span>');
     var tiles = function (list) {
       return '<div class="pics">' + list.map(function (t) {
-        return '<button type="button" class="pic" data-theme="' + t.k + '" aria-pressed="' + (t.k === theme().k) + '" style="--pic:url(\'' + (t.wall ? "walls/" + t.wall + ".jpg" : "garden/sky-" + t.k + ".svg") +
+        return '<button type="button" class="pic" data-theme="' + t.k + '" aria-pressed="' + (!photoOn() && t.k === theme().k) + '" style="--pic:url(\'' + (t.wall ? "walls/" + t.wall + ".jpg" : "garden/sky-" + t.k + ".svg") +
           (t.wall ? "" : "');--vine:url('garden/frame-" + t.k + ".svg") + "');--pos:" + (t.pos || "50% 0") + '"><span class="pic-l"><b>' + t.name + "</b><span>" +
           [t.a, t.b, t.c].map(function (c) { return '<i style="background:' + c + '"></i>'; }).join("") +
           '</span></span><span class="pic-on" style="background:' + t.a + '">' + ic("check") + "</span></button>";
       }).join("") + "</div>";
     };
     var g = Math.round(P.glass * 100);
-    var colours = card(head("palette", "Your colours") + '<span class="note" style="margin-top:.6rem">Each brings its own colours, vine and blossom.</span>' +
-      '<span class="pics-h">Gardens</span>' + tiles(THEMES.filter(function (t) { return !t.wall; })) +
-      '<span class="pics-h">Pictures</span>' + tiles(THEMES.filter(function (t) { return t.wall; })) +
+    var colours = card(head("palette", "Your colours") + '<span class="note" style="margin-top:.6rem">Each background brings its own colours, or pick any below.</span>' +
+      photoPart() + '<span class="pics-h">Gardens</span>' + tiles(THEMES.filter(function (t) { return !t.wall; })) +
+      '<span class="pics-h">Pictures</span>' + tiles(THEMES.filter(function (t) { return t.wall; })) + coloursPart() +
       '<label class="set-glass"><span>Glass</span><input type="range" min="0" max="100" step="1" value="' + g + '" id="set-glass"><output id="set-glass-v">' + g + "%</output></label>" +
       '<span class="note">Lower shows more of the background through the cards.</span>');
     var home = card(head("home", "Home") + '<button type="button" class="linkrow" data-act="edit"><span class="ti">' + ic("bulb") +
@@ -522,8 +798,14 @@
       return '<div class="row"><span class="ti">' + ic(icon) + '</span><span class="row-b"><span class="row-t">' + name + '</span><span class="row-s">' + sub + "</span></span>" +
         sw(name, P[k], ' data-pref="' + k + '"') + "</div>";
     };
-    var garden = card(head("flower", "The garden") + '<div style="margin-top:.6rem">' + grow("fly", "Butterfly", "one visits now and then", "bfly") +
-      grow("glow", "Fireflies", "drifting about", "ff") + grow("flower", "Vine", "along the top", "vine") + grow("flower", "Breeze", "the vine sways a little", "sway") + "</div>", ' style="padding-bottom:.6rem"');
+    var sky = photoOn() ? photoCss() : "url(" + (theme().wall ? "walls/" + theme().wall + ".jpg" : "garden/sky-" + theme().k + ".svg") + ")";
+    var vines = '<span class="pics-h">Vine</span><div class="pics vines">' + VINES.concat([["none", "None"]]).map(function (v) {
+      var on = v[0] === (P.vine ? vineStyle() : "none");
+      return '<button type="button" class="pic" data-vine="' + v[0] + '" aria-pressed="' + on + '" style="--pos:50% 30%;--pic:' + sky + (v[0] === "none" ? "" : ";--vine:" + (vineUrl(v[0]) || "none")) +
+        '"><span class="pic-l"><b>' + v[1] + '</b></span><span class="pic-on" style="background:var(--pri)">' + ic("check") + "</span></button>";
+    }).join("") + "</div>";
+    var garden = card(head("flower", "The garden") + vines + '<div style="margin-top:1rem">' + grow("fly", "Butterfly", "one visits now and then", "bfly") +
+      grow("glow", "Fireflies", "drifting about", "ff") + grow("flower", "Breeze", "the vine sways a little", "sway") + "</div>", ' style="padding-bottom:.6rem"');
     var clock = card(head("clock", "Clock") + '<div class="seg" style="margin-top:1.2rem">' + [["12", "12 hour"], ["24", "24 hour"]].map(function (o) {
       return '<button type="button" data-clock="' + o[0] + '" aria-pressed="' + (P.clock === o[0]) + '"><span>' + o[1] + "</span></button>";
     }).join("") + "</div>");
@@ -550,10 +832,29 @@
       '<span class="note" style="margin-top:.6rem">Its own icon and its own window, with no address bar. Download it, open it, and let your browser install it when Android asks. The app keeps its own settings, so pick your colours again there.</span>' + get);
   }
 
+  var kept = JSON.stringify(P.look);
   function applyLook() {
-    THEMES.forEach(function (t) { root.classList.toggle("g-" + t.k, t.k === theme().k); });
+    // The class brings a theme's colours and pictures; what she changed goes on top.
+    // P.look keeps all that for index.html, to put up before the first paint.
+    var c = look(), wears = c.made ? theme() : c, set = c.made ? tokens(c) : {};
+    if (wears !== theme()) {
+      set["--sky"] = "url(" + (theme().wall ? "walls/" + theme().wall + ".jpg" : "garden/sky-" + theme().k + ".svg") + ")";
+      set["--solid"] = theme().wall ? "0.12" : "0";
+    }
+    if (photoOn()) delete set["--solid"];
+    P.look = { k: wears.k, set: set };
+    ["--h", "--pri", "--ter", "--sec", "--ok", "--sky", "--solid"].forEach(function (n) { if (set[n]) root.style.setProperty(n, set[n]); else root.style.removeProperty(n); });
+    root.style.setProperty("--frame", P.vine ? vineUrl(vineStyle()) || "none" : "none");
+    root.style.setProperty("--bloom", art(c, "bloom") || "none");
+    THEMES.forEach(function (t) { root.classList.toggle("g-" + t.k, t === wears); });
     FONTS.forEach(function (f) { root.classList.toggle("hf-" + f.k, f.k === P.font); });
     if (!FONTS.some(function (f) { return f.k === P.font; })) root.classList.add("hf-plain");
+    root.classList.toggle("own-photo", photoOn());
+    if (photoOn()) {
+      root.style.setProperty("--photo", photoCss());
+      root.style.setProperty("--photo-pos", P.photoPos + "%");
+      root.style.setProperty("--dim", P.photoDim);
+    }
     root.classList.toggle("no-bfly", !P.bfly);
     root.classList.toggle("no-ff", !P.ff);
     root.classList.toggle("no-sway", !P.sway);
@@ -562,6 +863,7 @@
     root.style.setProperty("--glass", P.glass);
     var m = q('meta[name="theme-color"]');
     if (m) m.setAttribute("content", theme().base);
+    if (JSON.stringify(P.look) !== kept) { kept = JSON.stringify(P.look); save(); }
   }
 
   // ── navigation ────────────────────────────────────────────────────────────
@@ -603,7 +905,7 @@
   document.addEventListener("click", function (e) {
     var d = e.target && e.target.closest ? e.target.closest("[data-drop]") : null;
     if (d) { toggleDrop(d); return; }
-    var t = e.target && e.target.closest ? e.target.closest("[data-tab],[data-go],#tb-cog,#scrim,[data-act],[data-pref],[data-theme],[data-font],[data-text-size],[data-clock],[data-bulb],[data-pick]") : null;
+    var t = e.target && e.target.closest ? e.target.closest("[data-tab],[data-go],#tb-cog,#scrim,[data-act],[data-pref],[data-col],[data-slot],[data-found],[data-eye],[data-vine],[data-theme],[data-font],[data-text-size],[data-clock],[data-bulb],[data-pick]") : null;
     if (!t) return;
     if (t.hasAttribute("data-tab")) {
       var tab = t.getAttribute("data-tab");
@@ -619,6 +921,8 @@
       else if (a === "alloff") allOff();
       else if (a === "tvpp") tvPlayPause();
       else if (a === "edit") openPick();
+      else if (a === "photo") { P.photo = true; save(); applyLook(); soon("settings"); }
+      else if (a === "nophoto") dropPhoto();
       else if (a === "pickdone") closePick();
       return;
     }
@@ -629,7 +933,30 @@
       t.setAttribute("aria-checked", String(P[k]));
       return;
     }
-    if (t.hasAttribute("data-theme")) { P.theme = t.getAttribute("data-theme"); save(); applyLook(); soon("settings"); return; }
+    if (t.hasAttribute("data-vine")) {
+      var vine = t.getAttribute("data-vine");
+      P.vine = vine !== "none";
+      if (P.vine) P.vineStyle = vine;
+      save(); applyLook(); soon("settings");
+      return;
+    }
+    if (t.hasAttribute("data-col")) {
+      P.col = t.getAttribute("data-col");
+      if (P.col === "own" && !P.own) read(eye.src || backdrop(), "", true);
+      if (P.col === "own" && !P.own) P.own = { a: theme().a, b: theme().b, c: theme().c };
+      applyLook(); save(); soon("settings");
+      return;
+    }
+    if (t.hasAttribute("data-slot")) { eye.slot = t.getAttribute("data-slot"); soon("settings"); return; }
+    if (t.hasAttribute("data-found")) { delete eye.at[eye.slot]; setOwn(t.getAttribute("data-found")); return; }
+    if (t.hasAttribute("data-eye")) {
+      var box = t.getBoundingClientRect(), x = clamp((e.clientX - box.left) / box.width, 0, 1), y = clamp((e.clientY - box.top) / box.height, 0, 1);
+      if (!eye.px) return;
+      eye.at[eye.slot] = [x, y];
+      setOwn(spot(eye.px, x, y));
+      return;
+    }
+    if (t.hasAttribute("data-theme")) { P.theme = t.getAttribute("data-theme"); P.photo = false; P.col = ""; applyLook(); save(); soon("settings"); return; }
     if (t.hasAttribute("data-font")) { P.font = t.getAttribute("data-font"); save(); applyLook(); soon("settings"); return; }
     if (t.hasAttribute("data-text-size")) {
       P.text = t.getAttribute("data-text-size"); save(); applyLook(); soon("settings");
@@ -644,6 +971,12 @@
   document.addEventListener("input", function (e) {
     var r = e.target;
     if (r && r.matches && r.matches(".slide input")) fillSlide(r);
+    if (r && r.id === "set-photo") {
+      P.photoPos = +r.value;
+      root.style.setProperty("--photo-pos", P.photoPos + "%");
+      clearTimeout(glassT);
+      glassT = setTimeout(save, 300);
+    }
     if (r && r.id === "set-glass") {
       P.glass = +r.value / 100;
       root.style.setProperty("--glass", P.glass);
@@ -651,6 +984,11 @@
       clearTimeout(glassT);
       glassT = setTimeout(save, 300);
     }
+  });
+  document.addEventListener("change", function (e) {
+    var f = e.target;
+    if (f && f.id === "set-file" && f.files && f.files[0]) { usePhoto(f.files[0]); f.value = ""; }
+    if (f && f.id === "set-eye" && f.files && f.files[0]) { read(URL.createObjectURL(f.files[0]), "phone", true); f.value = ""; }
   });
   document.addEventListener("ha:state", function (e) {
     var d = e.detail || {};

@@ -291,7 +291,7 @@ It has to be on Sisyphus itself: a session in the cloud can't reach your machine
     (`Resources/Eclipse-Control/eclipse-control.py`).
 
   Commit, then rock: `system-rebuild rock Asgard`. This also brings what has been waiting on `main`:
-  version 1.5 of the phone apps, *not started* on the Watching card, the weekly clean-up, and at most
+  version 1.6 of the phone apps, *not started* on the Watching card, the weekly clean-up, and at most
   ten lines in its boot menu. Afterwards `ssh asgard systemctl --failed` should list nothing.
 
 - [ ] **14. Clear out Asgard.** *(rock, in `ssh asgard`, in this order)*
@@ -348,12 +348,14 @@ It has to be on Sisyphus itself: a session in the cloud can't reach your machine
 
 ## Part 4 · The phones *(after step 13)*
 
-- [ ] **17. Version 1.5 of both apps.** *(rock and Kit-Kat, each on their own phone)*
+- [ ] **17. Version 1.6 of both apps.** *(rock and Kit-Kat, each on their own phone)*
 
   In the app: Settings → **A new version of the app** → download, tap the notification, **Update**.
-  Then two things to look for:
+  Then look for:
   - *Ready for messages* can go for good: tap it, and turn off the one switch that opens.
   - A message from the other phone arrives while the app is shut, and *Reply* on it works.
+  - **Kit-Kat's only:** Settings → *Your colours* → **Choose a photo** opens her photos, and the one
+    she picks becomes the background.
 
   Background: `Claude/phone-apps.md` → *On a real phone, check first*.
 
