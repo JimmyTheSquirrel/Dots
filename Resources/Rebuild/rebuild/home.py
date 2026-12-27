@@ -371,7 +371,8 @@ class HomeScreen(Screen):
         self.looked: dict[str, float] = {}
         self.waiting: dict[str, list | None] = {}         # the commits since it was last switched
         self.verdicts: dict[str, D.Verdict] = {}          # …and whether it needs anything
-        self.asking = ""                                  # the machine Nix is working out
+        self.asking = False                               # Nix is working some of them out
+        self.ref = ""                                     # the commit the checkout was on (watch_repo)
         self.kept: dict[str, D.Kept | None] = {}
         self.gens: dict[str, list[D.Generation]] = {}
         self.ctl: dict = {}
@@ -414,12 +415,21 @@ class HomeScreen(Screen):
         fade_in(self.query_one("#row"), 0.25)
         self.set_interval(1 / 8, self.tick)
         self.set_interval(30, self.refresh_data)
+        self.ref = D.repo_ref(self.app.repo)
+        self.set_interval(2, self.watch_repo)
         self.refresh_data(force=True)
 
     def on_screen_resume(self) -> None:
         self.app.set_title("system-rebuild")
         self.refresh_data()
         self.redraw()
+
+    def watch_repo(self) -> None:
+        """A pull or a commit is looked at as it happens, not at the next look."""
+        ref = D.repo_ref(self.app.repo)
+        if ref and ref != self.ref:
+            self.ref = ref
+            self.refresh_data()
 
     # data ─────────────────────────────────────────────────────────────────────
     @work(exclusive=True, group="home-data")
@@ -460,19 +470,25 @@ class HomeScreen(Screen):
 
     @work(group="home-needs")
     async def work_out(self) -> None:
-        """Whatever the look couldn't say needs a rebuild or not, one machine at
-        a time. The answer is kept until the repo changes (deploy.check)."""
-        for h in H.HOSTS:
-            if self.need(h.name) != "checking" or self.asking:
-                continue
-            self.asking = h.name
-            try:
-                await D.check(self.app.repo, h)
-            finally:
-                self.asking = ""
+        """Whatever the look couldn't say needs a rebuild or not, every machine at
+        once, each shown as its answer comes. The answer is kept until the repo
+        changes (deploy.check)."""
+        async def one(h: H.Host) -> None:
+            await D.check(self.app.repo, h)
             st = self.looks.get(h.name) or D.State()
             self.verdicts[h.name] = D.verdict(h, st, await D.tree_key(self.app.repo))
             self.redraw()
+
+        todo = [h for h in H.HOSTS if self.need(h.name) == "checking"]
+        if not todo or self.asking:
+            return
+        self.asking = True
+        try:
+            await asyncio.gather(*(one(h) for h in todo))
+        finally:
+            self.asking = False
+        if any(self.need(h.name) == "checking" for h in todo):
+            self.refresh_data()             # the repo moved meanwhile, so ask about it as it is now
 
     def need(self, name: str) -> str:
         """rebuild · reboot · fine · checking · unsure · "" (deploy.Verdict)."""
@@ -571,7 +587,7 @@ class HomeScreen(Screen):
                     Text("Its box says why.", DIM))
         if need["checking"]:
             return (Text.assemble(("◌ ", AQUA), ("Checking what needs a rebuild.", f"bold {FG}")),
-                    Text("Nix works each one out: ten seconds or so a machine.", DIM))
+                    Text("Nix works them all out at once: ten seconds or more.", DIM))
         if not any(self.need(h.name) for h in H.HOSTS):
             return (Text.assemble(("✔ ", GREEN), ("Nothing to do that I know of.", f"bold {FG}")),
                     Text("" if self.app.repo.path else "There's no checkout here to compare the machines with.", DIM))

@@ -289,13 +289,13 @@ class Sink(Protocol):
 # build would make. When that is the one it runs, there's nothing to do.
 #
 # It builds nothing and, with --read-only, writes nothing to the store. It does
-# take ten seconds or so a machine, so it runs behind the screen, one machine at
-# a time, and the answer is kept in target/<Host>.json until the checkout moves.
+# take ten seconds or so a machine, so it runs behind the screen, every machine at
+# once, and the answer is kept in target/<Host>.json until the checkout moves.
 # A build writes it too: it knows the system already.
 #
 # ⚠ nice 5, not 19: with a build on every core, 19 gets next to nothing and never
 # finishes inside the limit. 5 takes three times as long and gets there.
-EVAL_LIMIT = 55.0             # seconds; noctalia stops what it started after 60
+EVAL_LIMIT = 240.0            # seconds: after an input update Nix downloads the new ones first
 EVAL_RETRY = 1800.0           # …before a checkout that wouldn't evaluate is tried again
 EVAL_SOON = 300.0             # …and one that only ran out of time (a busy machine, a cold disk)
 
@@ -315,6 +315,21 @@ async def tree_key(repo: H.Repo) -> str:
     if rh != 0 or rd != 0:
         return ""
     return head.strip() + (f"+{hashlib.sha256(diff.encode()).hexdigest()[:16]}" if diff else "")
+
+
+def repo_ref(repo: H.Repo) -> str:
+    """The commit the checkout is on, read straight from .git: cheap enough to ask
+    every two seconds, so a pull or a commit is looked at as it happens. "" when
+    it can't be read, and then the regular look is what notices. The panel's
+    service.luau does the same (repoRef): keep them in step."""
+    if not repo.path:
+        return ""
+    git = repo.path / ".git"
+    try:
+        head = (git / "HEAD").read_text().strip()
+        return (git / head[5:]).read_text().strip() if head.startswith("ref: ") else head
+    except (OSError, ValueError):
+        return ""
 
 
 def save_target(host: str, key: str, path: str = "", why: str = "", again: float = 0.0) -> None:
@@ -369,7 +384,7 @@ async def check(repo: H.Repo, h: H.Host) -> None:
     if rc == 0 and path.startswith("/nix/store/"):
         save_target(h.name, key, path)
     elif rc == 124:
-        save_target(h.name, key, why="It took more than a minute, so it's tried again in a few.", again=EVAL_SOON)
+        save_target(h.name, key, why="It took too long, so it's tried again in a few minutes.", again=EVAL_SOON)
     else:
         save_target(h.name, key, why=_why(err, str(repo.path)), again=EVAL_RETRY)
 

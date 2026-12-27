@@ -4,8 +4,9 @@ whose "ev" says what it is, so the panel reads it a line at a time.
 
   status [--local]              everything the panel shows, in one go
                                 (--local: don't ssh to the other machines)
-  needs <Host>                  what that machine needs, worked out if `status`
-                                had to say "checking" (ten seconds or so)
+  needs <Host>…                 what those machines need, worked out if `status`
+                                had to say "checking" (ten seconds or so); all at
+                                once, one "needs" line each as its answer comes
   build <Host>                  build it here and keep it, then its review
   review <Host>                 the kept build's review, again
   activate <Host> switch|boot   the only step that asks for a password
@@ -270,6 +271,10 @@ async def needs(name: str) -> None:
         await D.check(REPO, h)
         v = D.verdict(h, st, await D.tree_key(REPO))
     emit("needs", host=h.name, **asdict(v))
+
+
+async def needs_all(names: list[str]) -> None:
+    await asyncio.gather(*(needs(n) for n in names))
 
 
 # ── the jobs ──────────────────────────────────────────────────────────────────
@@ -610,7 +615,7 @@ def main(argv: list[str]) -> int:
         if not rest:
             print("needs which machine?", file=sys.stderr)
             return 2
-        asyncio.run(needs(rest[0]))
+        asyncio.run(needs_all(rest))
         return 0
     if verb == "stop":
         return stop()
