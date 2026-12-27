@@ -56,7 +56,9 @@ function M.jobHost(job, status): string
     return (job.args and job.args[1]) or job.host or ""
   end
   local here = status and M.here(status)
-  if job.verb == "gc" then
+  if job.verb == "stick" then
+    return "Apollo"
+  elseif job.verb == "gc" then
     return (job.args and job.args[1]) or here and here.name or ""
   elseif job.verb == "books" then
     return "Asgard"
@@ -103,6 +105,19 @@ function M.phase(job): string?
     return fin.ok and "done" or "actfail"
   end
   return fin.ok and "finished" or "failed"
+end
+
+-- What putting Apollo on a drive is doing (stick.py's steps), as said on its card.
+function M.stickStep(name: string?): string
+  local words = { look = "Checking the drive", ready = "Getting ready to write", erase = "Erasing the drive", open = "Opening the drive", copy = "Copying",
+    start = "Setting up its boot menu", finish = "Finishing the writing" }
+  return words[name or ""] or "Starting"
+end
+
+-- Which part of a machine's page to open: for the stick, the PC booted from it if there is one.
+function M.firstTab(status, job, name: string): string
+  local h = M.host(status, name)
+  return h and h.mode == "stick" and h.online and M.jobHost(job, status) ~= name and "pc" or "job"
 end
 
 -- Stopped by hand, which is not the same as going wrong: no red, and nothing in the bar.
@@ -186,10 +201,11 @@ end
 -- Online or not: the word, and good · warn · bad · off for its dot.
 function M.net(h): (string, string)
   if h.mode == "stick" then
-    if h.stick and h.stick ~= "" then
-      return "Plugged in", "good"
+    if h.online then
+      return "Booted", "good"
     end
-    return h.online and "Booted" or "Not plugged in", h.online and "good" or "bad"
+    local here = h.stick and h.stick ~= ""
+    return here and "Plugged in" or "Not plugged in", here and "good" or "bad"
   end
   if h.state == "here" or h.state == "online" then
     return "Online", "good"
@@ -202,12 +218,22 @@ function M.net(h): (string, string)
 end
 
 -- What it's doing, or needs: the words, and live · warn · bad · good · plain · dim
--- for how they're set. "" when there's nothing to say (the stick).
+-- for how they're set. "" when there's nothing to say.
 function M.doing(status, job, h): (string, string)
   if job and M.jobHost(job, status) == h.name then
     local ph, boot = M.phase(job), M.action(job) == "boot"
     if ph == "ask" then
       return job.ask.kind == "password" and "Needs your password" or "Needs an answer", "warn"
+    elseif job.verb == "stick" then
+      local p = job.progress or {}
+      if ph == "running" and p.kind == "stick" then
+        return p.phase == "copy" and p.frac and `Copying {F.pct(p.frac)}` or M.stickStep(p.phase), "live"
+      elseif ph == "running" then
+        return `Building {F.pct(p.frac)}`, "live"
+      elseif ph == "finished" then
+        return "Ready to unplug", "good"
+      end
+      return M.stopped(job) and "Stopped" or "It wasn't written", M.stopped(job) and "plain" or "bad"
     elseif ph == "build" then
       return `Building {F.pct(M.progress(job))}`, "live"
     elseif ph == "activate" then
@@ -230,7 +256,7 @@ function M.doing(status, job, h): (string, string)
     end
   end
   if h.mode == "stick" then
-    return "", "dim"
+    return h.online and h.pc and `On the {h.pc.name}` or "", "dim"
   end
   if M.kept(h) then
     return "Built, not switched", "warn"

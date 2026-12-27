@@ -11,6 +11,8 @@
 --   jobs    `--json --detach VERB…` starts one in a session of its own; its
 --           events go to a log file, which this follows with `tail -F --pid`
 --           and folds into one table → state "job"
+--   link    `--json link FILE` while Apollo's page is open: the PC booted from the
+--           stick, once a second → states "link" and "pc"
 --
 -- The panel and the bar only read those two keys and write "cmd". A password
 -- never comes through here: the panel writes it into the job's answer file
@@ -95,6 +97,7 @@ local function onEvent(d)
     job.stages = d.stages
     job.here = d["local"]
     job.usual = d.usual
+    job.drive = d.drive
     job.kept = d.kept
   elseif ev == "step" then
     local s = F.find(job.steps, function(x)
@@ -136,7 +139,7 @@ local function onEvent(d)
       job.ask = nil
     end
     if d.timeout then
-      push(job.notes, { kind = "warn", text = "Nobody answered for 15 minutes, so it stopped asking." }, 60)
+      push(job.notes, { kind = "warn", text = `Nobody answered for {F.about((d.patience or 15) * 60)}, so it stopped asking.` }, 60)
     end
     urgent = true
   elseif ev == "review" then
@@ -262,6 +265,72 @@ local function refresh()
     noctalia.state.set("refreshing", false)
     noctalia.state.set("status_error", `couldn't run {CFG.tui}`)
   end
+end
+
+-- ── the PC booted from the stick ────────────────────────────────────────────
+-- Watched only while Apollo's page is up. A stream can't be stopped from here, so
+-- it goes on for as long as a file of ours is there, and says when it's over.
+local WATCH = RUN .. "/apollo-page"
+local wanted, linking = false, false
+
+local function watchLink()
+  local on = noctalia.state.get("apollo_page") == true
+  if on ~= wanted then
+    wanted = on
+    if on then
+      noctalia.mkdirAll(RUN)
+      noctalia.writeFile(WATCH, "")
+    else
+      noctalia.removeFile(WATCH)
+    end
+  end
+  if not on or linking then
+    return
+  end
+  noctalia.state.set("link", nil) -- what it was a while ago says nothing about now
+  noctalia.state.set("pc", nil)
+  linking = noctalia.runStream(`{F.sh(CFG.tui)} --json link {F.sh(WATCH)} 2>/dev/null; echo; echo '\{"ev":"over"}'`, function(line)
+    local d = noctalia.json.decode(line)
+    if type(d) ~= "table" then
+      return
+    elseif d.ev == "link" then
+      noctalia.state.set("link", d)
+      if not d.online then
+        noctalia.state.set("pc", nil)
+      end
+      local h = F.find(status and status.hosts, function(x)
+        return x.mode == "stick"
+      end)
+      if h and h.online ~= d.online and not refreshing then
+        h.online = d.online -- so this look is asked for once
+        refresh()
+      end
+    elseif d.ev == "pc" then
+      noctalia.state.set("pc", d.pc)
+    elseif d.ev == "over" then
+      linking = false -- update() starts it again if the page is still up
+    end
+  end) == true
+end
+
+-- True once a drive was plugged in or taken out, and has settled for a tick.
+local disks, changed = nil, nil
+local function disksMoved(): boolean
+  local list = noctalia.listDir("/sys/block")
+  if not list then
+    return false
+  end
+  table.sort(list)
+  local now = table.concat(list, " ") .. (noctalia.fileExists("/dev/disk/by-partlabel/disk-apollo-nix") and " apollo" or "")
+  if not disks or now == disks then
+    disks, changed = now, nil
+    return false
+  elseif now ~= changed then
+    changed = now
+    return false
+  end
+  disks, changed = now, nil
+  return true
 end
 
 -- ── following a job ─────────────────────────────────────────────────────────
@@ -439,6 +508,7 @@ function update()
       notified = key
       noctalia.notify(job.title ~= "" and F.title(job.title) or "system-rebuild",
         job.ask.kind == "password" and "Needs your password: open the panel to type it."
+          or job.ask.kind == "word" and "Needs your word before it erases the drive."
           or (job.ask.prompt or "Needs an answer"))
     end
   end
@@ -447,9 +517,10 @@ function update()
     finished()
   end
   wasRunning = running
+  watchLink()
   if not refreshing and not running then
     local age = now - lastRefresh
-    if repoMoved() or (panelOpen and age > 60) or age > 600 then
+    if repoMoved() or panelOpen and disksMoved() or (panelOpen and age > 60) or age > 600 then
       refresh()
     end
   end
@@ -474,6 +545,8 @@ noctalia.state.watch("cmd", function(c)
   end
 end)
 
+noctalia.state.watch("apollo_page", watchLink)
+
 noctalia.state.watch("panel_open", function(v)
   panelOpen = v == true
   if panelOpen and not refreshing and F.now() - lastRefresh > 15 then
@@ -487,6 +560,7 @@ end
 
 -- ── start-up: pick up a job that runs already (noctalia restarted mid-build) ──
 noctalia.setUpdateInterval(IDLE_MS)
+noctalia.removeFile(WATCH)
 do
   local raw = noctalia.readFile(RUN .. "/current.json")
   local meta = raw and noctalia.json.decode(raw)

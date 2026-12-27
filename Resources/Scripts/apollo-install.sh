@@ -1,25 +1,37 @@
-# apollo-install [--wipe] [/dev/sdX] — put Apollo on the USB stick, or update it.
+# apollo-install [--wipe | --update] [/dev/sdX] — put Apollo on the USB stick, or update it.
 # Packaged by Modules/Shell/deploy-tools.nix (see the Apollo overview there).
 #
 #   The stick already has Apollo   -> updated in place, nothing is wiped
 #   Anything else, or --wipe       -> THE WHOLE STICK IS WIPED, then installed
+#                                     (--update refuses instead)
 #
 # Only ever a USB drive, and never one this machine is running from. The layout
 # is Hosts/Apollo/_disko.nix; disko-install does the partitioning and the copy.
+#
+# The noctalia panel runs this too (Resources/Rebuild/rebuild/stick.py), so every
+# check on the drive is here and nowhere else. It adds two things:
+#   --is ID          the drive must still be that one (identity, below)
+#   APOLLO_STEPS=1   say where it is and what is on the drive, as ::step and ::found
 cd "$HOME/Dots" || { echo "❌ ~/Dots not found"; exit 1; }
 
-wipe=0 dev=""
-for a in "$@"; do
-  case "$a" in
+wipe=0 update=0 dev="" is=""
+while (( $# )); do
+  case "$1" in
     --wipe) wipe=1 ;;
-    /dev/*) dev=$a ;;
-    *) echo "Usage: apollo-install [--wipe] [/dev/sdX]"; exit 2 ;;
+    --update) update=1 ;;
+    --is) is=${2:-}; shift ;;
+    /dev/*) dev=$1 ;;
+    *) echo "Usage: apollo-install [--wipe | --update] [/dev/sdX]"; exit 2 ;;
   esac
+  shift
 done
+step() { [[ -z "${APOLLO_STEPS:-}" ]] || echo "::step $1"; }
 
 # ── which drive ───────────────────────────────────────────────────────────────
 list_usb() { lsblk -dnpbo NAME,TRAN,SIZE | awk '$2 == "usb" && $3 > 0 { print $1 }'; }
 describe() { lsblk -dno SIZE,VENDOR,MODEL "$1" | sed 's/^ *//; s/  */ /g'; }
+# The same words as usb_drives() in stick.py.
+identity() { lsblk -dnbo SERIAL,SIZE,VENDOR,MODEL "$1" | sed 's/^ *//; s/ *$//; s/  */ /g'; }
 
 if [[ -z "$dev" ]]; then
   mapfile -t usb < <(list_usb)
@@ -33,6 +45,10 @@ if [[ -z "$dev" ]]; then
 fi
 dev=$(readlink -f "$dev")
 list_usb | grep -qxF "$dev" || { echo "❌ $dev is not a USB drive."; exit 1; }
+if [[ -n "$is" && "$(identity "$dev")" != "$is" ]]; then
+  echo "❌ $dev isn't the drive you picked any more. Nothing was changed."
+  exit 1
+fi
 if lsblk -nro MOUNTPOINTS "$dev" | grep -qxE '/|/nix|/nix/store|/boot'; then
   echo "❌ this machine is running from $dev."
   echo "   On the stick itself, system-rebuild rock Apollo updates it."
@@ -46,13 +62,25 @@ if [[ -n "$other" ]]; then
   echo "   Unplug it, then run this again."
   exit 1
 fi
+has=0
+if lsblk -nro PARTLABEL "$dev" | grep -qx disk-apollo-nix; then has=1; fi
+if (( update && ! has )); then
+  echo "❌ Apollo isn't on $dev, so there is nothing to update. Nothing was changed."
+  exit 1
+fi
 echo -e "\033[1;34m==> $dev  $(describe "$dev")\033[0m"
 
 install=(sudo "$(command -v disko-install)" --flake "$HOME/Dots#rock-Apollo" --disk apollo "$dev")
 
+# Asked for here, once. Without it nothing below can look at the drive, and one
+# that is full of files would be shown as empty.
+step look
+sudo -v || { echo "❌ no password. Nothing was looked at or changed."; exit 1; }
+
 # ── already Apollo: update ────────────────────────────────────────────────────
-if (( ! wipe )) && lsblk -nro PARTLABEL "$dev" | grep -qx disk-apollo-nix; then
+if (( has && ! wipe )); then
   echo ":: Apollo is on it already: updating it. Nothing is wiped."
+  step ready
   "${install[@]}" --mode mount
   sync
   echo -e "\033[1;32m==> Updated. The version it had is still in its boot menu.\033[0m"
@@ -74,6 +102,7 @@ while read -r part; do
   while IFS=$'\t' read -r size path; do
     found=1
     printf '   %8s  %s\n' "$size" "${path#"$probe"/}"
+    [[ -z "${APOLLO_STEPS:-}" ]] || printf '::found %s|%s\n' "$size" "${path#"$probe"/}"
   done < <(sudo find "$probe" -mindepth 1 -maxdepth 1 -exec du -sh {} + 2>/dev/null | sort -h)
   if sudo test -d "$probe/keys"; then
     sudo cp -r --no-preserve=mode,ownership "$probe/keys" "$keep/"
@@ -106,6 +135,12 @@ echo -e "\n:: secrets key: $key"
 echo -e "\033[1;31m==> This ERASES everything on $dev ($(describe "$dev")).\033[0m"
 read -r -p "Type 'apollo' to go ahead: " ok
 [[ "$ok" == apollo ]] || { echo "aborted. Nothing was changed."; exit 1; }
+# It may have sat at that question for a while.
+if [[ -n "$is" && "$(identity "$dev")" != "$is" ]]; then
+  echo "❌ $dev isn't the drive you picked any more. Nothing was changed."
+  exit 1
+fi
+step ready
 
 while read -r part; do
   while findmnt -n "$part" >/dev/null; do sudo umount "$part"; done

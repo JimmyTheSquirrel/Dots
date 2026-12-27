@@ -114,7 +114,7 @@
 
     apollo = [ apollo-install apollo-connect apollo-deploy ];
 
-    # The full-screen app. Only dix, git, ssh, findmnt and notify-send (a job
+    # The full-screen app. Only dix, git, ssh, ping, findmnt and notify-send (a job
     # that ends while you're in another window) come from here, in
     # front of the inherited PATH like a writeShellApplication's inputs, so
     # sudo, nix, nixos-rebuild and tailscale still resolve to the system's own
@@ -140,7 +140,7 @@
         makeWrapper ${python}/bin/python $out/bin/system-rebuild-tui \
           --add-flags "-m rebuild" \
           --prefix PYTHONPATH : $out/share/system-rebuild \
-          --prefix PATH : ${lib.makeBinPath [ pkgs.dix pkgs.git pkgs.openssh pkgs.util-linux pkgs.libnotify git-sync nix-gc ]} \
+          --prefix PATH : ${lib.makeBinPath [ pkgs.dix pkgs.git pkgs.openssh pkgs.iputils pkgs.util-linux pkgs.libnotify git-sync nix-gc ]} \
           --suffix PATH : /run/wrappers/bin:/run/current-system/sw/bin
       '';
     };

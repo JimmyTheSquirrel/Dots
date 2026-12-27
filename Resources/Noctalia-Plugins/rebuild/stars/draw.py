@@ -169,7 +169,7 @@ def skies(cuts):
            "waiting": sky([(8, 8, W - 8, H - 8)], [CORNER, (260, 524, 980, H)],                    # before the first look
                           [outline(cuts["Sisyphus"], 360, 259.5, 520, 260, 40, 34)])}
     for name, c in cuts.items():                                      # its name on the left, its figure on the right
-        high, low = (260, (SIDE + 8, 556, W - 8, H - 8)) if name == "Apollo" else (194, (SIDE + 8, 676, 552, H - 8))
+        high, low = 194, (SIDE + 8, 676, 552, H - 8)
         out[f"machine-{name}"] = sky([(SIDE + 8, 6, W - 8, high + 20), low], [CORNER, (x - 8, high / 2 - 49, x + 324, high / 2 + 91)],
                                      [outline(c, x + 308, 16, 560, high, 40, 22, 0.62)])
         out[f"home-{name}"] = sky([top], [CORNER, (x + 502, 34, 1214, 292)], [outline(c, x, 16, 512, 262, 40, 34)])
