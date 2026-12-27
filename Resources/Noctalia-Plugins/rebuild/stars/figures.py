@@ -1,100 +1,147 @@
-"""The machines' constellations, and how the line travels through them.
+"""The machines' constellations, and the way a line travels through each of them.
 
-For the rebuild panel. ⚠ draw.py doesn't use them yet, it still has its own.
+draw.py makes the rebuild panel's pictures out of these.
 
-A figure is its stars, name: (x, y, size), from 1, small, to 4, the brightest, and 5, the
-four-pointed one; and its paths, the stars a line goes through in the order it gets to them.
-The first path starts on the left, and the others leave from a star that a line has reached
-by then: so it all sets off from one star, and is done on the right. A star that is on no
-path is lit last, when the figure is whole.
+A figure is its stars, name: (x, y, size): from 1, small, to 4, the brightest, and 5, the
+four-pointed one. Size 0 is a bend in a line with no star on it. And its paths: the stars a
+line goes through, one after another, and always from left to right. "~" is a gap: nothing
+is drawn from the star before to this one.
+
+It all sets off from the first star of the first path. A path that starts on a star the line
+gets to goes on from there. One that only ends on such a star runs in from the side, just in
+time for both to get there together. A star that's on no path is one the lines go round.
 """
-from math import cos, dist, radians, sin
+from math import cos, dist, inf, radians, sin
 
-# A stag, with a star between its antlers. In from the tip of an antler, and out at the tail.
+# A stag, with a star between its antlers: from the tip of an antler to the hoof farthest back.
 SISYPHUS = {
     "stars": {
-        # the antler on the left, from its tip
-        "a": (-140, -110, 2), "b": (-108, -102, 2), "c": (-114, -138, 3), "d": (-72, -80, 1), "e": (-80, -114, 2),
-        # its head: brow, ear, nose, jaw
-        "brow": (-48, -58, 2), "ear": (-27, -60, 1), "nose": (-76, -34, 2), "jaw": (-50, -26, 1),
+        # the antler on the left, and its tines
+        "a1": (-140, -118, 2), "a2": (-114, -108, 1), "a3": (-96, -88, 1), "a4": (-70, -76, 1), "a5": (-54, -56, 0),
+        "tip": (-116, -136, 3), "tine1": (-128, -86, 1), "tine2": (-76, -108, 2),
+        # its head
+        "brow": (-50, -58, 1), "face": (-67, -46, 1), "nose": (-72, -36, 1), "throat": (-50, -27, 1), "ear": (-26, -65, 1),
+        "nape": (-38, -48, 1), "eye": (-54, -45, 1),
         # the other antler
-        "f": (-26, -84, 1), "g": (-16, -116, 2), "h": (12, -104, 2), "i": (22, -140, 3), "j": (48, -116, 2),
+        "b1": (-44, -60, 0), "b2": (-28, -80, 1), "b3": (0, -92, 1), "b4": (20, -110, 1), "tip2": (24, -138, 3),
+        "tine3": (-18, -110, 2), "tine4": (36, -92, 1), "tine5": (48, -122, 2),
         # along its back, and its hind leg
-        "nape": (-28, -32, 1), "withers": (-10, -16, 3), "back": (18, -14, 1), "rump": (48, -20, 2), "tail": (65, -8, 1),
-        "thigh": (54, 16, 1), "hock": (62, 40, 1), "hoof": (55, 72, 2),
-        # its chest, the leg it has lifted, the one it stands on, its belly
-        "chest": (-30, 16, 2), "knee": (-54, 24, 1), "toe": (-46, 46, 1),
-        "elbow": (-6, 24, 1), "shin": (-13, 46, 1), "foot": (-10, 72, 2), "belly": (32, 20, 1),
-        "star": (-47, -134, 5),
+        "neck": (-30, -30, 1), "withers": (-14, -18, 2), "back": (16, -14, 1), "rump": (46, -18, 2), "tail": (62, -12, 1),
+        "seat": (57, -2, 1), "thigh": (54, 14, 1), "hock": (65, 34, 1), "hoof": (58, 70, 1), "hoof2": (50, 70, 0),
+        "shin": (52, 38, 1), "flank": (36, 19, 1),
+        # its chest, the leg it stands on, and the one it has lifted
+        "breast": (-42, -6, 1), "chest": (-28, 16, 1), "knee": (-20, 40, 1), "toe": (-16, 70, 0), "toe2": (-8, 70, 1),
+        "calf": (-8, 40, 1), "elbow": (4, 23, 1), "lifted": (-50, 24, 1), "lifted2": (-44, 44, 1),
+        "star": (-47, -132, 5),
     },
-    "paths": ["a b d brow ear nape withers back rump tail", "b c", "d e", "brow f h j", "f g", "h i",
-              "brow nose jaw chest elbow belly thigh", "chest knee toe", "elbow shin foot", "rump thigh hock hoof"],
+    "paths": ["a1 a2 a3 a4 a5 ~brow ear nape neck withers back rump tail seat thigh hock hoof", "tip a2", "tine1 a3", "tine2 a4",
+              "brow face nose throat breast chest knee toe toe2 calf elbow flank shin hoof2 hoof", "lifted2 lifted chest",
+              "brow ~b1 b2 b3 b4 tip2", "b2 tine3", "b3 tine4", "b4 tine5"],
 }
 
-# A cat that has nearly caught a star: from the star, across the gap to its paw, and out at the tip of its tail.
+# A cat that has nearly caught a star: from the star to the tip of its tail.
 ELEKTRA = {
     "stars": {
-        "star": (-78, -120, 5), "paw": (-57, -98, 3), "wrist": (-61, -84, 1), "elbow": (-44, -60, 2), "chest": (-28, -44, 1),
-        "leg": (-25, -18, 1), "foot": (-34, 2, 2), "toes": (-6, 3, 2),
-        "inside": (-36, -72, 1), "throat": (-18, -62, 1), "chin": (-29, -80, 1), "cheek": (-31, -94, 1),
-        "ear": (-19, -117, 3), "crown": (-6, -102, 1), "ear2": (10, -111, 3), "eye": (-15, -90, 1),
-        "nape": (9, -78, 1), "back": (20, -50, 2), "hip": (32, -22, 1), "rump": (28, 0, 3),
-        "haunch": (6, -32, 2), "shin": (2, -10, 1),
-        "t1": (50, 6, 1), "t2": (72, -6, 2), "t3": (76, -26, 1), "t4": (64, -38, 3),
+        "star": (-76, -119, 5), "paw": (-56, -98, 2), "eye": (-17, -91, 2),
+        # its arm, and down to its front feet
+        "wrist": (-61, -87, 1), "elbow": (-46, -62, 2), "chest": (-29, -47, 1), "leg": (-24, -28, 2), "shin": (-25, -8, 1),
+        "foot": (-34, 0, 2), "toes": (-14, 1, 1), "calf": (-11, -20, 1), "shoulder": (-1, -39, 1),
+        # the inside of its arm, its face, its ears
+        "palm": (-48, -90, 1), "inside": (-37, -72, 1), "throat": (-19, -61, 1), "chin": (-17, -72, 1), "mouth": (-28, -77, 1),
+        "cheek": (-32, -88, 1), "temple": (-26, -100, 1), "ear": (-19, -117, 3), "crown": (-7, -102.5, 1), "ear2": (9, -110, 3),
+        # its back, its haunch, its tail
+        "nape": (9, -89, 1), "neck": (8, -69, 1), "back": (18, -53, 2), "hip": (28, -34, 1), "rump": (32, -15, 1), "seat": (28, -1, 2),
+        "hind": (-3, 2, 2), "hind2": (4, -10, 1), "haunch": (3, -24, 1), "haunch2": (12, -36, 2),
+        "tail1": (46, 3, 1), "tail2": (63, -2, 1), "tail3": (74, -15, 2), "tail4": (74, -28, 1), "tail5": (64, -35, 3),
     },
-    "paths": ["star paw wrist elbow chest leg foot toes rump t1 t2 t3 t4",
-              "paw inside throat chin cheek ear crown ear2 nape back hip rump", "back haunch shin toes"],
-    "gaps": ["star paw"],                                         # no line there: it hasn't got it yet
+    "paths": ["star ~paw wrist elbow chest leg shin foot toes calf shoulder",
+              "paw palm inside throat chin mouth cheek temple ear crown ear2 nape neck back hip rump seat tail1 tail2 tail3 tail4 tail5",
+              "toes ~hind seat", "hind hind2 haunch haunch2 hip"],
 }
 
-# The world tree, an ash: up out of a root, and into its branches.
+# The world tree, holding a star: in from its boughs and its root on the left, through the trunk, and out on the right.
 ASGARD = {
     "stars": {
-        "r1": (-86, 44, 2), "r2": (-40, 40, 1), "r3": (-26, 66, 1), "r4": (24, 68, 2), "r5": (40, 38, 1), "r6": (84, 46, 1),
-        "foot": (0, 20, 2), "fork": (-4, -26, 3),
-        "a": (-50, -50, 1), "b": (-106, -40, 3), "c": (-88, -88, 2),
-        "d": (-20, -84, 1), "e": (-48, -128, 2), "f": (6, -142, 4),
-        "g": (44, -58, 2), "h": (58, -112, 2), "i": (104, -78, 3), "j": (96, -32, 1),
+        "root": (-94, 66, 2), "root2": (-48, 52, 1), "foot": (-17, 28, 1), "trunk": (-9, -10, 2),
+        "a1": (-34, -42, 1), "a2": (-80, -50, 2), "a3": (-118, -74, 3), "a4": (-112, -28, 1), "a5": (-52, -90, 1), "a6": (-82, -126, 2),
+        "a7": (-28, -142, 3),
+        "root3": (92, 68, 2), "root4": (50, 50, 1), "foot2": (18, 30, 1), "trunk2": (11, -12, 2),
+        "b1": (38, -46, 1), "b2": (84, -46, 2), "b3": (120, -64, 3), "b4": (106, -18, 1), "b5": (58, -90, 1), "b6": (88, -120, 2),
+        "b7": (34, -146, 3),
+        "star": (3, -90, 5),
     },
-    "paths": ["r1 r2 foot fork d f", "foot r3", "foot r4", "foot r5 r6", "fork a b", "a c", "d e", "fork g i", "g h", "g j"],
+    "paths": ["a3 a2 a1 trunk", "a4 a2", "a6 a5 a1", "a5 a7", "root root2 foot trunk",
+              "trunk ~trunk2 b1 b2 b3", "b2 b4", "b1 b5 b6", "b5 b7", "trunk2 foot2 root4 root3"],
 }
 
 
-def apollo():
+def apollo(tilt=-30):
     """A key with the sun for its bow: round the sun both ways at once, and out along the key."""
     at = lambda r, a: (r * cos(radians(a)), r * sin(radians(a)))
     stars = {"sun": (0, 0, 5)}
-    for i in range(8):                                                # its rays, long and short by turns, and the dips between them
-        stars[f"ray{i}"] = (*at(38 if i % 2 else 48, 180 + 45 * i), 1 if i % 2 else 2)
-        stars[f"dip{i}"] = (*at(25, 202.5 + 45 * i), 1)
-    stars |= {"a": (82, 0, 1), "b": (128, 0, 2), "c": (152, 0, 1), "tip": (178, 0, 3), "bit": (128, 34, 2), "bit2": (152, 24, 2)}
-    t = radians(-30)
+    for i in range(12):                                               # its rays, long and short by turns, and the dips between them
+        stars[f"ray{i}"] = (*at(38 if i % 2 else 47, 30 * i), 3 if i == 6 else 1 if i % 2 else 2)
+        stars[f"dip{i}"] = (*at(27, 30 * i + 15), 0)
+    stars |= {
+        "collar": (49.5, 0, 0), "collar1": (55, -9, 1), "collar2": (55, 9, 1), "neck": (60.5, 0, 0),
+        "a0": (67.5, -4.2, 0), "a1": (98, -4.2, 1), "a2": (134, -4.2, 1), "a3": (172, -4.2, 1), "a4": (196, -4.2, 0), "tip": (201, 0, 3),
+        "b0": (67.5, 4.2, 0), "b1": (116, 4.2, 1), "b2": (152, 4.2, 1), "bit1": (152, 40.2, 2), "bit2": (165, 40.2, 1), "b3": (165, 4.2, 1),
+        "b4": (176, 4.2, 1), "bit3": (176, 29.2, 1), "bit4": (189, 29.2, 2), "b5": (189, 4.2, 1), "b6": (196, 4.2, 0),
+    }
+    turn = lambda x, y: (x * cos(radians(tilt)) - y * sin(radians(tilt)), x * sin(radians(tilt)) + y * cos(radians(tilt)))
+    over = " ".join(f"ray{i} dip{i}" for i in range(6, 12))
+    under = " ".join(f"dip{i} ray{i}" for i in range(5, -1, -1))
     return {
-        "stars": {n: (x * cos(t) - y * sin(t), x * sin(t) + y * cos(t), z) for n, (x, y, z) in stars.items()},
-        "paths": ["ray0 dip0 ray1 dip1 ray2 dip2 ray3 dip3 ray4 a b c tip", "ray0 dip7 ray7 dip6 ray6 dip5 ray5 dip4 ray4",
-                  "b bit", "c bit2"],
+        "stars": {name: (*turn(x, y), size) for name, (x, y, size) in stars.items()},
+        "paths": [f"{over} ray0 collar collar1 neck a0 a1 a2 a3 a4 tip", f"ray6 {under}",
+                  "collar collar2 neck b0 b1 b2 bit1 bit2 b3 b4 bit3 bit4 b5 b6 tip"],
+        "ring": ("sun", 18.5),                                        # round the sun, and as much a part of it as its points
     }
 
 
 FIGURES = {"Sisyphus": SISYPHUS, "Elektra": ELEKTRA, "Asgard": ASGARD, "Apollo": apollo()}
 
+# The stag again for the bar and the panel's logo, where the real one would be a smudge: far
+# fewer lines, in a square of 24, the long ones on whole pixels so they stay sharp. Here a
+# star's size is its radius.
+ICON = {
+    "stars": {
+        "a1": (0.8, 5, 0), "a2": (4.4, 5.8, 0), "a3": (8, 7.2, 0), "a4": (10, 9.8, 0), "tip": (3, 1.2, 0), "tip-star": (3, 1.4, 1.1),
+        "tine": (7.6, 3.4, 0),
+        "nose": (7.6, 12, 0), "face": (10.4, 9.5, 0), "ear": (13.8, 8.4, 0), "nape": (12.4, 11, 0), "withers": (14.6, 13.5, 0),
+        "rump": (20.4, 13.5, 0), "tail": (22.4, 15, 0), "thigh": (21.4, 17.6, 0), "hock": (22.5, 20, 0), "hoof": (21.9, 23.5, 0),
+        "hoof-star": (21.9, 23.3, 0.8),
+        "b1": (11.4, 9.2, 0), "b2": (13.2, 6.8, 0), "b3": (17, 5.4, 0), "tip2": (18.5, 1.2, 0), "tip2-star": (18.5, 1.4, 1.1),
+        "tine2": (13.8, 3.4, 0), "tine3": (20.8, 4.6, 0),
+        "jaw": (10.4, 12.9, 0), "breast": (12.4, 16.8, 0), "chest": (13.2, 18, 0), "toe": (14.5, 23.5, 0), "toe-star": (14.5, 23.3, 0.8),
+        "belly": (16.4, 17.5, 0), "knee": (9.8, 18.2, 0), "lifted": (10.6, 21, 0),
+        "star": (10.7, 2.2, 1.6),
+    },
+    "paths": ["a1 a2 a3 a4 ~face ear nape withers rump tail thigh hock hoof", "tip a2", "tine a3", "nose face", "nose jaw breast chest toe",
+              "chest belly thigh", "lifted knee breast", "face ~b1 b2 b3 tip2", "b2 tine2", "b3 tine3"],
+}
+
 
 def travel(figure):
-    """The way through a figure, at one steady speed: when each star is lit, and the lines, (star, star, from when, to when),
-    all from 0, when it sets off, to 1, when it's whole."""
-    stars, pairs = figure["stars"], []
+    """The lines, (star, star, from when, to when): at one steady speed, from 0, when it sets off, to 1, when the last one is there."""
+    stars, steps = figure["stars"], []
     for path in figure["paths"]:
         path = path.split()
-        pairs += zip(path, path[1:])
-    gaps = [tuple(gap.split()) for gap in figure.get("gaps", ())]
-    lit, todo, lines = {pairs[0][0]: 0.0}, pairs, []
-    while todo:                                                       # the one that sets off first, again and again
-        a, b = min((pair for pair in todo if pair[0] in lit), key=lambda pair: lit[pair[0]])
-        todo.remove((a, b))
-        there = lit[a] + dist(stars[a][:2], stars[b][:2])
-        if (a, b) not in gaps:
-            lines.append((a, b, lit[a], there))
-        lit[b] = min(there, lit.get(b, there))
-    whole = max(max(lit.values()), max(line[3] for line in lines))
-    return ({name: lit.get(name, whole) / whole for name in stars},
-            [(a, b, t0 / whole, t1 / whole) for a, b, t0, t1 in lines])
+        steps += [(a.strip("~"), b.strip("~"), b[0] != "~") for a, b in zip(path, path[1:])]
+    long = lambda step: dist(stars[step[0]][:2], stars[step[1]][:2])
+    at, before = {steps[0][0]: 0.0}, None
+    while at != before:
+        before = dict(at)
+        for step in steps:                                            # on from every star it has got to
+            a, b, _ = step
+            if a in at and at[a] + long(step) < at.get(b, inf) - 1e-9:
+                at[b] = at[a] + long(step)
+        if at == before:                                              # and back along the ones that only join it
+            for step in steps:
+                a, b, _ = step
+                if b in at and a not in at:
+                    at[a] = at[b] - long(step)
+                    break
+    first, last = min(at.values()), max(at[s[0]] + long(s) for s in steps)
+    when = lambda t: (t - first) / (last - first)
+    return [(a, b, when(at[a]), when(at[a] + long((a, b)))) for a, b, line in steps if line]

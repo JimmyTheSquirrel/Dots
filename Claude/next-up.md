@@ -145,8 +145,9 @@ It has to be on Sisyphus itself: a session in the cloud can't reach your machine
   1. **Boot menu:** the stars aren't squashed or stretched. If they are, take a photo.
   2. **Boot screen:** seven stars over a nebula. The stars stay put. The lines between them go across
      left to right, the light in the nebula comes and goes the same way, and the nebula slowly drifts.
-  3. **The rebuild panel (Mod+R):** Sisyphus is the stag, there and in the bar, and it all moves
-     smoothly. Open Apollo's page once too.
+  3. **The rebuild panel (Mod+R):** every machine's stars stay put and the lines travel through them,
+     left to right, smoothly: slowly on its own page, fast while it builds, and in the bar too.
+     Asgard is a new tree, holding a star. Open Apollo's page once as well.
   4. **Steam:** quit it completely and open it again, then plug in a controller, or wait for a friend
      to come online. One notification with the Steam logo, and nothing from Steam itself. If Steam's
      own still shows: `Claude/steam.md` → *Notifications*.

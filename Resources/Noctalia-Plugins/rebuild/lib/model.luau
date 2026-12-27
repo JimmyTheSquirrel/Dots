@@ -255,8 +255,8 @@ function M.doing(status, job, h): (string, string)
   return "", "dim"
 end
 
--- How its constellation is drawn: the look, and the light while something is being
--- done to it (nil: none). Amber words, amber stars.
+-- How its constellation is drawn: the look, and how fast its lines travel while something
+-- is being done to it (nil: they don't). Amber words, amber stars.
 function M.figure(status, job, h): (string, string?)
   local ph = job and M.jobHost(job, status) == h.name and M.phase(job) or nil
   if ph == "build" or ph == "activate" or ph == "running" then

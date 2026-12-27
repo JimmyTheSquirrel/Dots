@@ -899,7 +899,7 @@ own default for it). 1240×820, floating, mid-screen, with the keyboard (exclusi
 focus), so a password can be typed the moment it's asked for. Esc, ✕ or a click
 outside shuts it, and nothing that runs stops with it.
 
-**Every machine is a constellation**, and light goes through it from star to star.
+**Every machine is a constellation**, and its lines travel from star to star.
 rock picked this one ("The machines are the menu") from three layouts, 2026-12-26,
 after asking for the look of one and the information of the panel before it. What
 he asked for, to keep to: no information lost against the old panel, a side panel
@@ -912,7 +912,7 @@ about one machine on its own page, and **no sentences explaining the screen**.
   While a job runs that isn't any machine's (new inputs, a sync), the foot says so
   instead.
 - **Home**: whatever wants doing, drawn large. A build that runs: its figure with the
-  light going through it, the percent, the time, what it's building, *Stop* and
+  lines travelling through it, the percent, the time, what it's building, *Stop* and
   *Open*. Else the machines that need something, each with its button. Else all
   three. Under it a table of every machine (version, switched, kernel, up, services,
   disk), the last things done, and the repo with *Git sync* and *Update inputs*.
@@ -927,13 +927,12 @@ about one machine on its own page, and **no sentences explaining the screen**.
 - **Repo**: the branch, the inputs one by one with their dates, and *Git sync*, *Update
   inputs*, *Check every machine*, *Reset to GitHub*.
 
-**The figures** are pictures, all drawn by `stars/draw.py` while the panel is built
-(`rebuild-panel.nix` runs it; none is in the repo), along with `lib/figures.luau`, which
-tells `lib/stars.luau` how they fit together. White: nothing to do. Amber: it needs
-something. Hollow: it's off. From numbered drawings on 2026-12-26 rock picked **Elektra**
-as a cat that has nearly caught a star (Kit-Kat wanted a more detailed cat) and **Apollo**
-as a key with a sun for its bow. **Asgard** is a tree, as asked, with stars for leaves: one
-of four that were drawn, and rock hasn't said yet whether it's the one.
+**The figures** are points and paths in `stars/figures.py`. `stars/draw.py` makes pictures of
+them while the panel is built (`rebuild-panel.nix` runs it; none is in the repo), along with
+`lib/figures.luau`, which tells `lib/stars.luau` where the lines go. White: nothing to do.
+Amber: it needs something. Hollow: it's off. From numbered drawings on 2026-12-26 rock picked
+**Elektra** as a cat that has nearly caught a star (Kit-Kat wanted a more detailed cat) and
+**Apollo** as a key with a sun for its bow.
 
 **Sisyphus** is a stag with a star between its antlers (*"Ok love the dear lock it in"*).
 It was the boot splash's seven stars until rock wanted something cooler, and not the man
@@ -944,43 +943,54 @@ anglerfish, a d20, and five of the Egyptian ones) are in git at `59c85f9`,
 `stars/sisyphus.py`. The boot menu and the boot splash have the seven stars; the splash
 was a stag too, for a day (`Claude/architecture.md` → Plymouth boot splash).
 
+**Asgard** is a tree that holds a star in its crown, 23 stars and 20 lines (2026-12-27). The one
+before it was a picture of a tree, a trunk of six lines side by side and 51 loose stars for
+leaves, and rock: *"need it to be more costalation like … not multiple connections … its missing
+the charm of the original Plymouth"*. Of about twenty drawn after that, this was the one that is
+a tree at any size and still only stars and the lines between them.
+
 **In the bar and beside the panel's name** it's the same stag drawn again with fewer lines,
-24 × 24 (`ICON` in `draw.py`): the real one would be a smudge there. It's lines and dots in
-boxes (`S.icon`), because noctalia can't tint a picture, and it has to turn amber. Each box
+24 × 24 (`ICON` in `figures.py`): the real one would be a smudge there. It's all in boxes
+(`S.icon`), its dots too, because noctalia can't tint a picture, and it has to turn amber. Each
 runs a little over its ends, or the lines come apart at the bends. ⛔ The antlers alone,
 34 × 16, read as a squiggle.
 
 - **Bold, simple, and the same drawing at every size.** The first detailed ones had thin
   lines and many faint dots once they were large, and rock liked the small ones in the
   menu better. So each is one drawing made to work 76 px high, scaled up as it is: a star
-  on every corner, and no dot that isn't one of its stars.
-- **The light sets off star after star, from left to right, on a loop**, at a steady pace
-  for as long as something is being done to a machine, and only the percent counts up. It
-  took three goes. A band that swept across "looked wrong". Then a figure joined up piece
-  by piece as far as its build was, and rock: *"i dont think it should like load in
-  segments just a steady left to right trigger on a loop"*. So the figure is **always
-  whole**, a little dimmer under a quick light so that the light is what shows, and each
-  star flares as its turn comes and lets go, about a quarter of a second. Slow, on a
-  figure at full strength, on a machine's own page. The bar's icon does the same, in boxes.
-- **When a star has its turn** is worked out from where it is (`Cut.when` in `draw.py`):
-  half by how far across it is, half by how many stars come before it, so the beat stays
-  even where they're crowded. Nothing is set by hand.
-- There is a picture for every star, or few, that go off together, and one for every
-  24th of the way for the lines. The page is built once, when something changes; between
-  those, `S.frame()` only writes how bright each picture is, and where the dots are, into
-  the tree that's already there. `S.every()` says how often: 13 ms for a quick light, 20
-  for a slow one. How long a crossing takes is `PACE` in `stars.luau`: 2 s, or 5.2.
-- **To change one**, edit its points in `draw.py`: a star is `(x, y, size)`. To look
+  on every corner, and no dot that isn't one of its stars. Only the lines get relatively
+  thinner as a figure grows, to about what they are on the boot splash.
+- **The stars stay put and the lines travel**, out of one star and on to the next, from left to
+  right, on a loop (2026-12-27: *"really just want the lines of the constellations to literally
+  travel along the path connecting the stars like the original Plymouth img. And same thing for
+  the imgs in the rebuild menu"*). A line that has got where it's going stays, and later they fade
+  the way they came. While something is being done to a machine it's quick and never rests, 3.6 s
+  a round, and only the percent counts up; on a machine's own page it's slow, 10 s, with a rest
+  while the figure is whole (`PACE` in `stars.luau`). In the bar they run over faint lines, or at
+  that size there would be too little left to know it by.
+- What rock turned down on the way there, so don't go back to it: a band that sweeps across
+  ("looked wrong"); a figure joined up piece by piece as far as its build was (*"i dont think it
+  should like load in segments just a steady left to right trigger on a loop"*); and stars that
+  flare one after another as a light gets to them.
+- **When a line sets off** follows from the paths (`travel()` in `figures.py`): one steady speed,
+  out from the first star. A branch that only joins the way starts so that both get to the joint
+  together. So a path is written from left to right, and nothing is timed by hand.
+- A figure that keeps still is one picture. One that moves is a picture of its stars over a box for
+  every line, turned the line's way and stretched with `scaleX` to as much of it as is there. The
+  page is built once, when something changes; between those, `S.frame()` only writes how long and
+  how bright each box is into the tree that's already there. `S.every()` says how often: 13 ms for
+  quick ones, 20 for slow.
+- **To change one**, move its points in `figures.py`: a star is `name: (x, y, size)`. To look
   at it without building: `mkdir -p /tmp/p/stars /tmp/p/lib`, `python3 -B draw.py /tmp/p`,
   and open `/tmp/p/stars/Elektra-fine.svg`.
 - The stars behind a page are drawn there too, a sky for each page, and keep clear of the
   figure and the words on it. They know where those are: move a figure in `panel.luau` and
   move its room in `skies()`.
-- ⚠ **Every step of the light lays the whole panel out again** (`panel.render` takes the
+- ⚠ **Every step of the lines lays the whole panel out again** (`panel.render` takes the
   tree entire, and noctalia remembers nothing between two layouts). Measured on
-  2026-12-26: about 1.5 ms a step for an ordinary page, 6.7 with a hundred rows in the
-  list. So the changes go **50 to a page** (*Back* / *More*), and nothing moves on a
-  page without a light. Don't put a long list on a page with a figure.
+  2026-12-27: 1.0 to 1.4 ms a step for an ordinary page, and 0.5 to 0.8 for the script; 6.7 with
+  a hundred rows in the list (2026-12-26). So the changes go **50 to a page** (*Back* / *More*),
+  and nothing moves on a page without a figure. Don't put a long list on a page with one.
 - A script gets 25 ms a callback before noctalia stops it (100 while it loads).
 
 The three parts:
@@ -988,7 +998,7 @@ The three parts:
 - **bar** (`bar.luau`) — first in the bar's end section, ahead of volume: Sisyphus's
   constellation. Plain when all is quiet; amber with words when something wants doing
   (*Rebuild Asgard*, *2 to rebuild*, *Reboot Sisyphus*, *Sisyphus built*, *Password*);
-  the light going through it while a machine builds (*Sisyphus 44%*); red for
+  its lines travelling while a machine builds (*Sisyphus 44%*); red for
   *Sisyphus failed*; green for five minutes after a job went well. A build you stop
   yourself hasn't failed (`M.stopped`): no red, and the bar goes back to what else is
   waiting. A click opens the window, a right click looks at everything again.
@@ -1065,10 +1075,13 @@ again in 5.8.0, and nothing had moved):
   is a picture.
 - An image in a row is squeezed to the row's height. To lay one over a page, give it a
   row of its own with its real size, and move that (`under()` in `panel.luau`).
-- An image at opacity 0 is still drawn. One that's dark most of the time is moved outside
-  the window as well (`show()` in `lib/stars.luau`).
+- An image at opacity 0 is still drawn. Move one that's dark most of the time outside the
+  window as well.
 - An image is kept on whole pixels, which shows when a small one moves slowly. A turned one
-  isn't, so the light's round dots are turned by 45°.
+  isn't, and nor is a box.
+- `scaleX` stretches a piece along its own length first, then `rotation` turns it, both round its
+  middle. So a line that grows from one end also has to move by half of what is missing (`run()`
+  in `lib/stars.luau`).
 - Pictures are kept by path and size. A file that changes under the same path isn't read
   again (in the store the path changes with it).
 - `ui.scroll` keeps 4 px at the sides and 8 above and below; `pane()` makes up for it.
@@ -1076,7 +1089,7 @@ again in 5.8.0, and nothing had moved):
   second. `noctalia.setUpdateInterval` is for the bar and the service: in a panel it
   does nothing, which is why the old panel's clocks only moved when the job spoke.
 - `panel.setNeedsFrameTick(true)` calls the global `onFrameTick(ms)`, with ms as text. A
-  bar widget has no such thing: `bar.luau` moves its light every 50 ms.
+  bar widget has no such thing: `bar.luau` draws its icon again every 50 ms.
 - A panel can't choose its own glass: noctalia's `shell.panel.transparency_mode` sets it
   for all of them (`soft` here, 0.80 solid, with niri blurring the wallpaper behind).
 

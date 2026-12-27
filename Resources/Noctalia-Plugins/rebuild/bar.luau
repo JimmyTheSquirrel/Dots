@@ -1,8 +1,8 @@
 --!nonstrict
 -- The bar button: Sisyphus's own constellation. Plain while everything is quiet,
 -- amber with a word or two when something wants doing (a machine to rebuild, a
--- build to read, a password). While something is being done a light goes through it,
--- left to right, again and again, and beside it is which machine and how far.
+-- build to read, a password). While something is being done its lines travel from star
+-- to star, left to right, again and again, and beside it is which machine and how far.
 -- Never a bare number: the count of commits it used to show said nothing about
 -- what it counted. Click opens the panel, right-click looks at every machine again.
 
@@ -13,7 +13,7 @@ local S = require("./lib/stars.luau")
 
 local PANEL = "rock/rebuild:panel"
 local DONE_FOR = 300 -- seconds a finished job's green stays in the bar
-local STEP = 50 -- ms between two frames of the light; the bar has no frame tick of its own
+local STEP = 50 -- ms between two frames while they do; the bar has no frame tick of its own
 
 local status = noctalia.state.get("status")
 local job = noctalia.state.get("job")
@@ -23,8 +23,8 @@ local clock, pace = 0, 0
 local DOING = { activate = "switching", gc = "cleaning up", reboot = "rebooting", bootgen = "setting next boot" }
 local ALONE = { update = "Updating inputs", sync = "Git sync", check = "Checking", books = "Syncing books", reset = "Resetting" }
 
--- What it says and how it looks: words, colour, tooltip. `moving` runs the light
--- through it.
+-- What it says and how it looks: words, colour, tooltip, and whether its lines are
+-- `moving`.
 local function now()
   local kind, host, text = M.headline(status, job)
   if kind == "done" and F.now() - (job.finT or 0) > DONE_FOR then
