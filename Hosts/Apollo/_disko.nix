@@ -1,4 +1,4 @@
-# Apollo's stick: a boot partition, the Nix store, and nothing else.
+# Apollo's stick: a boot partition, the Nix store, a storage area, and nothing else.
 # (A plain NixOS module: import-tree skips paths containing "/_".)
 #
 # `/` is a tmpfs, so it is empty at every boot and gone at every shutdown. That
@@ -10,6 +10,7 @@
 #   /boot                    the boot menu and its kernels
 #   /nix/store, /nix/var     the system and its versions (rebuilds are kept)
 #   /nix/keys/age-keys.txt   the age key that opens Secrets/secrets.yaml
+#   /mnt/storage             plain USB space, nothing to do with the system
 { inputs, ... }: {
   imports = [ inputs.disko.nixosModules.disko ];
 
@@ -36,14 +37,42 @@
               mountOptions = [ "fmask=0077" "dmask=0077" ];
             };
           };
+          # Sized, not "100%", so that the rest of the stick is ordinary USB
+          # space. The system itself is about 11G; the headroom is for the
+          # versions a rebuild on the stick keeps.
           nix = {
             priority = 2;
-            size = "100%";
+            size = "32G";
             content = {
               type = "filesystem";
               format = "ext4";
               mountpoint = "/nix";
               mountOptions = [ "noatime" ];
+            };
+          };
+          # Just a USB drive. Nothing on here belongs to Apollo — it is for
+          # carrying files about, and every other machine sees it as a normal
+          # removable volume named Storage.
+          #
+          # exFAT because Windows and macOS both read it and it has no 4G file
+          # size limit (FAT32 would refuse an 8G Windows ISO). ⚠️ disko has no
+          # exfat case of its own, so it pulls in no mkfs: `apollo-install`
+          # carries exfatprogs, and disko's script does PATH=<pkgs>:$PATH, which
+          # keeps it. Type 0700 is "Microsoft basic data", what Windows expects.
+          #
+          # ⚠️ nofail: a rescue stick has to boot even when this is unreadable.
+          storage = {
+            priority = 3;
+            size = "100%";
+            type = "0700";
+            content = {
+              type = "filesystem";
+              format = "exfat";
+              mountpoint = "/mnt/storage";
+              extraArgs = [ "-L" "Storage" ];
+              # exFAT carries no ownership, so it is handed to the user (uid is
+              # pinned to 1000 in Hosts/Apollo/system.nix) at mount time.
+              mountOptions = [ "uid=1000" "gid=100" "umask=0022" "nofail" ];
             };
           };
         };
