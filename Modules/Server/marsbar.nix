@@ -132,8 +132,8 @@
     # A linkFarm in the store; asgard-app.py serves it with an ETag and
     # `no-cache`, so a deploy is never hidden behind a cached copy.
     own = [ "index.html" "app.js" "app.css" "manifest.webmanifest" "icon.svg" ]
-      ++ lib.concatMap (k: [ "garden/sky-${k}.svg" "garden/frame-${k}.svg" "garden/bloom-${k}.svg" ])
-        [ "lavender" "cherry" "cotton" "lagoon" "moon" ];
+      # the drawn skies, and every theme's vine and blossom, the folder whole
+      ++ [ "garden" ];
     fromShared = [ "dash.js" "lights.js" "eclipse.js" "net.js" "shopping.js" "requests.js" "messages.js" "cards.css" ];
 
     # The heading fonts she can pick (Settings → Headings), and the handwriting
@@ -158,6 +158,8 @@
       // lib.genAttrs fromShared (n: shared + "/${n}")
       // {
         "mux.js" = ../../Resources/Asgard-App/mux.js;
+        # Her picture themes are the same files as rock's.
+        "walls" = ../../Resources/Asgard-App/walls;
         "config.json" = appConfig;
         "icon-192.png" = "${icons}/icon-192.png";
         "icon-512.png" = "${icons}/icon-512.png";

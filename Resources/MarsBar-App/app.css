@@ -3,11 +3,12 @@
    garden" design (Round 4 on the design canvas): glass cards over a night sky,
    a vine along the top behind them, fireflies and a butterfly over it all.
 
-   Every colour comes from her pick (.g-lavender / .g-cherry / .g-cotton /
-   .g-lagoon / .g-moon on <html>): --pri primary, --onpri text on it, --pc/--onpc its
+   Every colour comes from her pick (.g-lavender, .g-aurora and so on,
+   on <html>; the same list as THEMES in app.js): --pri primary, --onpri text on it, --pc/--onpc its
    container, --sec/--ter the other two, --fg/--mut text, --ok/--warn/--bad
-   status, --h the hue the glass is tinted with. Each brings its own sky, vine
-   and blossom (garden/).
+   status, --h the hue the glass is tinted with. Each brings its own sky (drawn,
+   or one of rock's pictures), vine and blossom. --glass (Settings → Glass) is
+   how solid the cards are.
 
    The heading font is her pick too (.hf-plain / -round / -serif / -script):
    page titles and card names only. The date on Home is always handwritten.
@@ -23,7 +24,7 @@
 @font-face { font-family: "Quicksand"; src: url("fonts/quicksand-bold.ttf") format("truetype"); font-weight: 700; font-display: swap; }
 @font-face { font-family: "Fraunces"; src: url("fonts/fraunces-semibold.ttf") format("truetype"); font-weight: 600; font-display: swap; }
 
-/* ── her five colours, each with its own garden ───────────────────────────── */
+/* ── her five gardens, each with its own sky ───────────────────────────────── */
 .g-lavender {
   --h: 272; --pri: #ca99f5; --ter: #8fd6b0; --sec: hsl(302 75% 84%); --ok: hsl(150 50% 68%);
   --sky: url("garden/sky-lavender.svg"); --frame: url("garden/frame-lavender.svg"); --bloom: url("garden/bloom-lavender.svg");
@@ -47,6 +48,37 @@
   --h: 217; --pri: #b9d4ff; --ter: #d8b8ff; --sec: hsl(247 75% 84%); --ok: hsl(267 50% 68%);
   --sky: url("garden/sky-moon.svg"); --frame: url("garden/frame-moon.svg"); --bloom: url("garden/bloom-moon.svg");
 }
+/* The pictures (2026-12-27, rock: "a bit closer" to his app): the same files as
+   his, Resources/Asgard-App/walls, each with a vine and blossom of its own.
+   --solid: a picture is brighter than a garden, so its cards are a bit more solid */
+.g-aurora {
+  --h: 158; --pri: #8fe6c0; --ter: #c3dc8c; --sec: #f5c6a0; --ok: hsl(140 48% 70%); --solid: 0.12;
+  --sky: url("walls/aurora.jpg"); --frame: url("garden/frame-aurora.svg"); --bloom: url("garden/bloom-aurora.svg");
+}
+.g-meadow {
+  --h: 256; --pri: #cdb8f5; --ter: #a9d6c0; --sec: #f5c7a0; --ok: hsl(140 48% 70%); --solid: 0.12;
+  --sky: url("walls/lavender.jpg"); --frame: url("garden/frame-meadow.svg"); --bloom: url("garden/bloom-meadow.svg");
+}
+.g-sunset {
+  --h: 8; --pri: #ffab99; --ter: #8fd6cf; --sec: #f7c98f; --ok: hsl(140 48% 70%); --solid: 0.12;
+  --sky: url("walls/sunset.jpg"); --frame: url("garden/frame-sunset.svg"); --bloom: url("garden/bloom-sunset.svg");
+}
+.g-starry {
+  --h: 220; --pri: #a9cdf2; --ter: #c6bdf2; --sec: #f3cdb5; --ok: hsl(140 48% 70%); --solid: 0.12;
+  --sky: url("walls/starry.jpg"); --frame: url("garden/frame-starry.svg"); --bloom: url("garden/bloom-starry.svg");
+}
+.g-jellyfish {
+  --h: 330; --pri: #ffb3cb; --ter: #b5bdf7; --sec: #f5d094; --ok: hsl(140 48% 70%); --solid: 0.12;
+  --sky: url("walls/jellyfish.jpg"); --frame: url("garden/frame-jellyfish.svg"); --bloom: url("garden/bloom-jellyfish.svg");
+}
+.g-snow {
+  --h: 12; --pri: #f6c0b0; --ter: #b4c6ee; --sec: #dcb9e0; --ok: hsl(140 48% 70%); --solid: 0.12;
+  --sky: url("walls/snow.jpg"); --frame: url("garden/frame-snow.svg"); --bloom: url("garden/bloom-snow.svg");
+}
+.g-clouds {
+  --h: 207; --pri: #a3d3f7; --ter: #a9d69c; --sec: #f7bfa6; --ok: hsl(140 48% 70%); --solid: 0.12;
+  --sky: url("walls/clouds.jpg"); --frame: url("garden/frame-clouds.svg"); --bloom: url("garden/bloom-clouds.svg");
+}
 
 /* the heading fonts; --hk and --ck even out how big each one looks */
 .hf-plain { --hf: system-ui, "Roboto", "Segoe UI", sans-serif; --hw: 700; --cw: 600; --hk: 1; --ck: 1; --hls: -0.02em; }
@@ -61,8 +93,9 @@
   --fg: hsl(calc(var(--h) - 2) 30% 96%);
   --mut: hsl(calc(var(--h) - 2) 18% 79%);
   --base: hsl(calc(var(--h) - 4) 10% 7%);
-  --surf: hsl(calc(var(--h) - 2) 12% 11% / 0.66);
-  --cardbg: hsl(calc(var(--h) - 2) 12% 10% / 0.55);
+  --glass: 0.55;
+  --surf: hsl(calc(var(--h) - 2) 12% 11% / calc(0.33 + var(--solid, 0) + 0.6 * var(--glass)));
+  --cardbg: hsl(calc(var(--h) - 2) 12% 10% / calc(0.22 + var(--solid, 0) + 0.6 * var(--glass)));
   --hi: hsl(var(--h) 22% 85% / 0.07);
   --track: hsl(var(--h) 40% 88% / 0.16);
   --line: hsl(var(--h) 20% 75% / 0.17);
@@ -148,6 +181,7 @@ svg.i { width: 2rem; height: 2rem; flex: none; display: block; fill: none; strok
 }
 @keyframes sway { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(0.6deg); } }
 .no-sway .frame { animation: none; }
+.no-vine .frame { display: none; }
 
 .air { position: fixed; inset: 0; z-index: 15; pointer-events: none; overflow: hidden; }
 .ff {
@@ -250,6 +284,8 @@ html { scroll-padding: calc(var(--top) + 6.4rem) 0 calc(var(--bot) + 9.6rem); }
 .ptitle-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .ptitle h2 { margin: 0; font-family: var(--hf); font-weight: var(--hw); font-size: calc(var(--hk) * 3rem); line-height: 1.12; letter-spacing: var(--hls); color: var(--fg); }
 .ptitle p { margin: 0.4rem 0 0; font-size: 1.2rem; color: var(--mut); }
+/* these sit right on the background, which can be a bright picture */
+.ptitle, .subhead { text-shadow: 0 1px 10px rgb(0 0 0 / 0.6); }
 .subhead { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.4rem 0.4rem 0 2.4rem; font-size: 1.15rem; color: var(--mut); }
 
 /* ── cards ────────────────────────────────────────────────────────────────── */
@@ -476,7 +512,31 @@ details.drop[open] > summary .chev { transform: rotate(90deg); }
 .pickrow b { display: block; font-size: 1.4rem; font-weight: 600; }
 .pickrow small { display: block; font-size: 1.15rem; color: var(--mut); margin-top: 0.2rem; }
 .pickrow .sample { display: block; line-height: 1.1; color: var(--fg); }
-.duo { flex: none; width: 4rem; height: 4rem; border-radius: 50%; }
+/* the backgrounds to pick from, as tiles like rock's */
+.pics-h { display: block; margin-top: 1.4rem; font-size: 1.2rem; font-weight: 600; color: var(--mut); }
+.pics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.7rem; margin-top: 0.7rem; }
+.pic {
+  appearance: none; border: 0; padding: 0; cursor: pointer; position: relative;
+  height: 9.6rem; border-radius: 1.6rem; overflow: hidden; text-align: left;
+  box-shadow: inset 0 0 0 1px var(--line);
+  background: var(--vine, none) 100% 0 / 230% auto no-repeat, var(--pic) var(--pos) / cover no-repeat;
+}
+.pic[aria-pressed="true"] { outline: 2px solid var(--pri); outline-offset: 1px; }
+.pic-l {
+  position: absolute; left: 0.5rem; right: 0.5rem; bottom: 0.5rem; padding: 0.6rem 0.7rem; border-radius: 1rem;
+  background: rgb(18 16 22 / 0.62); color: #f4f1f6;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  display: flex; flex-direction: column; gap: 0.4rem;
+}
+.pic-l b { font-size: 1.15rem; font-weight: 600; line-height: 1.2; }
+.pic-l span { display: flex; gap: 0.3rem; }
+.pic-l i { width: 1rem; height: 1rem; border-radius: 50%; }
+.pic-on { position: absolute; right: 0.6rem; top: 0.6rem; width: 2rem; height: 2rem; border-radius: 50%; color: #1d1826; display: flex; align-items: center; justify-content: center; }
+.pic-on .i { width: 1.3rem; height: 1.3rem; stroke-width: 2.6; }
+.pic[aria-pressed="false"] .pic-on { display: none; }
+.set-glass { display: flex; align-items: center; gap: 1.2rem; margin-top: 1.6rem; padding: 0.4rem 0; font-size: 1.3rem; font-weight: 600; }
+.set-glass input { flex: 1; min-width: 0; accent-color: var(--pri); }
+.set-glass output { width: 3.8rem; text-align: right; font-size: 1.2rem; font-weight: 400; color: var(--mut); }
 .tick { flex: none; width: 2.2rem; height: 2.2rem; border-radius: 50%; background: var(--pri); color: var(--onpri); display: flex; align-items: center; justify-content: center; }
 .tick .i { width: 1.4rem; height: 1.4rem; stroke-width: 2.6; }
 .pickrow[aria-pressed="false"] .tick { visibility: hidden; }

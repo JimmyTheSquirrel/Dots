@@ -38,7 +38,7 @@
 
   // ── her settings, per phone ────────────────────────────────────────────────
   var KEY = "marsbar-app";
-  var DEF = { theme: "lavender", font: "plain", clock: "12", bfly: true, ff: true, sway: true, home: null };
+  var DEF = { theme: "lavender", font: "plain", clock: "12", bfly: true, ff: true, sway: true, vine: true, glass: 0.55, home: null };
   var P = (function () {
     var s = {}, o = {};
     try { s = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { s = {}; }
@@ -47,12 +47,23 @@
   })();
   function save() { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch (e) { /* private window */ } }
 
+  // Her gardens (a drawn sky, garden/sky-<k>.svg), then the pictures (`wall`: a
+  // file of rock's walls/; `pos` is where the Settings tile crops it). Each is
+  // also a .g-<k> block in app.css, and a frame- and bloom-<k>.svg in garden/.
+  // a, b, c are the three dots on its tile.
   var THEMES = [
-    { k: "lavender", name: "Lavender", sub: "your own, with the vine's green", a: "#ca99f5", b: "#8fd6b0", base: "#121014" },
-    { k: "cherry", name: "Cherry blossom", sub: "pink and new leaves", a: "#ffa6c9", b: "#b5e6a0", base: "#141012" },
-    { k: "cotton", name: "Cotton candy", sub: "pink and sky blue", a: "#ffadd2", b: "#9fd0ff", base: "#131014" },
-    { k: "lagoon", name: "Lagoon", sub: "aqua and lilac", a: "#7ee0e6", b: "#c8a8ff", base: "#101414" },
-    { k: "moon", name: "Moonlight", sub: "silver blue and lilac", a: "#b9d4ff", b: "#d8b8ff", base: "#101214" }
+    { k: "lavender", name: "Lavender", a: "#ca99f5", b: "#8fd6b0", c: "#f4b8f2", base: "#121014" },
+    { k: "cherry", name: "Cherry blossom", a: "#ffa6c9", b: "#b5e6a0", c: "#f5bfb8", base: "#141012" },
+    { k: "cotton", name: "Cotton candy", a: "#ffadd2", b: "#9fd0ff", c: "#f5bbb8", base: "#131014" },
+    { k: "lagoon", name: "Lagoon", a: "#7ee0e6", b: "#c8a8ff", c: "#b8d3f5", base: "#101414" },
+    { k: "moon", name: "Moonlight", a: "#b9d4ff", b: "#d8b8ff", c: "#bfb8f5", base: "#101214" },
+    { k: "aurora", name: "Aurora", wall: "aurora", pos: "50% 45%", a: "#8fe6c0", b: "#c3dc8c", c: "#f5c6a0", base: "#101412" },
+    { k: "meadow", name: "Meadow", wall: "lavender", pos: "50% 62%", a: "#cdb8f5", b: "#a9d6c0", c: "#f5c7a0", base: "#111014" },
+    { k: "sunset", name: "Sunset", wall: "sunset", pos: "50% 55%", a: "#ffab99", b: "#8fd6cf", c: "#f7c98f", base: "#141010" },
+    { k: "starry", name: "Starry", wall: "starry", pos: "50% 45%", a: "#a9cdf2", b: "#c6bdf2", c: "#f3cdb5", base: "#101114" },
+    { k: "jellyfish", name: "Jellyfish", wall: "jellyfish", pos: "50% 18%", a: "#ffb3cb", b: "#b5bdf7", c: "#f5d094", base: "#141012" },
+    { k: "snow", name: "Snow", wall: "snow", pos: "50% 45%", a: "#f6c0b0", b: "#b4c6ee", c: "#dcb9e0", base: "#141110" },
+    { k: "clouds", name: "Clouds", wall: "clouds", pos: "50% 62%", a: "#a3d3f7", b: "#a9d69c", c: "#f7bfa6", base: "#101214" }
   ];
   var FONTS = [
     { k: "plain", name: "Plain", sub: "the same font as the rest, in bold" },
@@ -466,10 +477,20 @@
           '<span class="sample" style="font-family:var(--hf);font-weight:var(--hw);font-size:calc(var(--hk) * 2.2rem);letter-spacing:var(--hls)">Shopping</span>' +
           "<small>" + f.name + " · " + f.sub + '</small></span><span class="tick">' + ic("check") + "</span></button>";
       }).join("") + '<span class="note" style="margin-top:1rem">The date on Home stays handwritten.</span>');
-    var colours = card(head("palette", "Your colours") + THEMES.map(function (t) {
-      return '<button type="button" class="pickrow" data-theme="' + t.k + '" aria-pressed="' + (t.k === P.theme) + '"><span class="duo" style="background:linear-gradient(135deg,' +
-        t.a + " 0 50%," + t.b + ' 50% 100%)"></span><span class="pick-b"><b>' + t.name + "</b><small>" + t.sub + '</small></span><span class="tick">' + ic("check") + "</span></button>";
-    }).join(""));
+    var tiles = function (list) {
+      return '<div class="pics">' + list.map(function (t) {
+        return '<button type="button" class="pic" data-theme="' + t.k + '" aria-pressed="' + (t.k === theme().k) + '" style="--pic:url(\'' + (t.wall ? "walls/" + t.wall + ".jpg" : "garden/sky-" + t.k + ".svg") +
+          (t.wall ? "" : "');--vine:url('garden/frame-" + t.k + ".svg") + "');--pos:" + (t.pos || "50% 0") + '"><span class="pic-l"><b>' + t.name + "</b><span>" +
+          [t.a, t.b, t.c].map(function (c) { return '<i style="background:' + c + '"></i>'; }).join("") +
+          '</span></span><span class="pic-on" style="background:' + t.a + '">' + ic("check") + "</span></button>";
+      }).join("") + "</div>";
+    };
+    var g = Math.round(P.glass * 100);
+    var colours = card(head("palette", "Your colours") + '<span class="note" style="margin-top:.6rem">Each brings its own colours, vine and blossom.</span>' +
+      '<span class="pics-h">Gardens</span>' + tiles(THEMES.filter(function (t) { return !t.wall; })) +
+      '<span class="pics-h">Pictures</span>' + tiles(THEMES.filter(function (t) { return t.wall; })) +
+      '<label class="set-glass"><span>Glass</span><input type="range" min="0" max="100" step="1" value="' + g + '" id="set-glass"><output id="set-glass-v">' + g + "%</output></label>" +
+      '<span class="note">Lower shows more of the background through the cards.</span>');
     var home = card(head("home", "Home") + '<button type="button" class="linkrow" data-act="edit"><span class="ti">' + ic("bulb") +
       '</span><span class="row-b"><span class="row-t">Lights on Home</span><span class="row-s">' + esc(homeLine()) + '</span></span><span class="chev">' + ic("chev") + "</span></button>",
       ' style="padding-bottom:1.2rem"');
@@ -478,7 +499,7 @@
         sw(name, P[k], ' data-pref="' + k + '"') + "</div>";
     };
     var garden = card(head("flower", "The garden") + '<div style="margin-top:.6rem">' + grow("fly", "Butterfly", "one visits now and then", "bfly") +
-      grow("glow", "Fireflies", "drifting about", "ff") + grow("flower", "Vines", "sway a little in the breeze", "sway") + "</div>", ' style="padding-bottom:.6rem"');
+      grow("glow", "Fireflies", "drifting about", "ff") + grow("flower", "Vine", "along the top", "vine") + grow("flower", "Breeze", "the vine sways a little", "sway") + "</div>", ' style="padding-bottom:.6rem"');
     var clock = card(head("clock", "Clock") + '<div class="seg" style="margin-top:1.2rem">' + [["12", "12 hour"], ["24", "24 hour"]].map(function (o) {
       return '<button type="button" data-clock="' + o[0] + '" aria-pressed="' + (P.clock === o[0]) + '"><span>' + o[1] + "</span></button>";
     }).join("") + "</div>");
@@ -512,6 +533,8 @@
     root.classList.toggle("no-bfly", !P.bfly);
     root.classList.toggle("no-ff", !P.ff);
     root.classList.toggle("no-sway", !P.sway);
+    root.classList.toggle("no-vine", !P.vine);
+    root.style.setProperty("--glass", P.glass);
     var m = q('meta[name="theme-color"]');
     if (m) m.setAttribute("content", theme().base);
   }
@@ -586,9 +609,17 @@
     if (t.hasAttribute("data-bulb")) { st.bulb = +t.getAttribute("data-bulb"); updateLights(); }
   });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closePick(); });
+  var glassT = 0;
   document.addEventListener("input", function (e) {
     var r = e.target;
     if (r && r.matches && r.matches(".slide input")) fillSlide(r);
+    if (r && r.id === "set-glass") {
+      P.glass = +r.value / 100;
+      root.style.setProperty("--glass", P.glass);
+      $("set-glass-v").textContent = r.value + "%";
+      clearTimeout(glassT);
+      glassT = setTimeout(save, 300);
+    }
   });
   document.addEventListener("ha:state", function (e) {
     var d = e.detail || {};

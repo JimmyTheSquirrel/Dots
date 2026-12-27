@@ -101,15 +101,22 @@ Each takes its API from `data-api` on its script tag (`ha`, `eclipse-api`, `net-
 
 ### The look — *Night garden*
 
-- **Five colours, each a garden of its own** (Settings → Your colours): **Lavender** (hers,
+- **Seven pictures beside the gardens** (2026-12-27, rock: get hers "a bit closer" to his app):
+  Aurora, Meadow, Sunset, Starry, Jellyfish, Snow and Clouds, the same files as rock's
+  (`Resources/Asgard-App/walls`, linked whole; *Meadow* is his *Lavender*, a name her garden
+  already had). ⚠ **Changing or removing a picture there changes hers.** Each still has her vine
+  and blossom in its colours. Settings shows them all as tiles like his, *Gardens* then
+  *Pictures*, with his **Glass** slider under them (`--glass`; 55% is the look from before it) and
+  a switch for the vine. Her default is still the Lavender garden. No rain on the glass: that is his.
+- **Five gardens** (Settings → Your colours): **Lavender** (hers,
   `#ca99f5` with the vine's green — the default), **Cherry blossom**, **Cotton candy**,
   **Lagoon**, **Moonlight**. *Cotton candy* (`#ffadd2` + `#9fd0ff`, pink and sky blue) came
   back from her old colour picker on 2026-12-16 (her request: *"bring back the pink and blue
   colour scheme from the previous MarsBar"*). Its pictures are Cherry blossom's with the
   leaves and vines turned sky blue and the stars blue-white: every garden is the same drawing
   recoloured, leaves in the `--ter` hue and blossoms in the `--pri` hue, so a new one is a
-  colour swap of an existing set (don't hand-draw one) plus a `.g-<name>` block, a `THEMES`
-  entry in `app.js` and its name in `marsbar.nix`'s garden list. A pick is one class on `<html>` (`g-lavender` …) setting `--h` (the hue
+  colour swap of an existing set (don't hand-draw one) plus a `.g-<name>` block and a `THEMES`
+  entry in `app.js`. A pick is one class on `<html>` (`g-lavender` …) setting `--h` (the hue
   everything else is derived from), `--pri`, `--sec`, `--ter`, `--ok`, and its three pictures
   in `garden/`. ⚠ **A new colour in `app.css` is written against those**, never a literal —
   except a lamp swatch, which shows what the lamp will look like.
@@ -117,7 +124,7 @@ Each takes its API from `data-api` on its script tag (`ha`, `eclipse-api`, `net-
   every card), Rounded (Quicksand), Serif (Fraunces), Handwritten (Dancing Script). Home's date
   stays handwritten whichever she picks.
 - **The garden:** the sky (fixed, behind everything), the frame (the vine along the top; it
-  sways), fireflies and a butterfly — each its own switch in Settings → The garden. Reduced
+  sways; two switches, *Vine* and *Breeze*), fireflies and a butterfly — each its own switch in Settings → The garden. Reduced
   motion stills them all. They sit in `.air`, `pointer-events: none`.
 - Her settings live in `localStorage["marsbar-app"]`, **per phone**; a small script in
   `index.html` sets the classes before the first paint, and the address bar's colour follows.

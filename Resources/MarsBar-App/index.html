@@ -28,7 +28,8 @@
     try {
       var s = JSON.parse(localStorage.getItem("marsbar-app") || "{}");
       r.className = "g-" + (s.theme || "lavender") + " hf-" + (s.font || "plain") +
-        (s.bfly === false ? " no-bfly" : "") + (s.ff === false ? " no-ff" : "") + (s.sway === false ? " no-sway" : "");
+        (s.bfly === false ? " no-bfly" : "") + (s.ff === false ? " no-ff" : "") + (s.sway === false ? " no-sway" : "") + (s.vine === false ? " no-vine" : "");
+      if (s.glass != null) r.style.setProperty("--glass", s.glass);
     } catch (e) { /* private window */ }
   })();
 </script>
