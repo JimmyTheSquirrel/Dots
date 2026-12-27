@@ -321,6 +321,12 @@ button.card:active, a.card:active { transform: scale(0.99); }
 .row-t { display: block; font-size: 1.3rem; font-weight: 500; color: var(--fg); overflow-wrap: anywhere; }
 .row-s { display: block; font-size: 1.15rem; color: var(--mut); margin-top: 0.1rem; overflow-wrap: anywhere; }
 .row-v { flex: none; font-size: 1.2rem; font-weight: 600; white-space: nowrap; }
+.row-s.key.warn { color: var(--warn); } .row-s.key.bad { color: var(--bad); }
+.empty.late { color: var(--warn); }
+button.att { appearance: none; border: 0; border-bottom: 1px solid var(--line); width: 100%; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.att .chev { flex: none; display: flex; color: var(--mut); }
+.att .chev .i { width: 1.4rem; height: 1.4rem; }
+.att.warn .ti { color: var(--warn); } .att.bad .ti { color: var(--bad); }
 .row-v.bad { color: var(--bad); } .row-v.ok { color: var(--ok); } .row-v.mut { color: var(--mut); font-weight: 500; }
 
 .btn {

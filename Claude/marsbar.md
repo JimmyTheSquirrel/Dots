@@ -137,6 +137,10 @@ Each takes its API from `data-api` on its script tag (`ha`, `eclipse-api`, `net-
 - **All off** (Home and Lights) switches off everything on her Lights tab that is on, bulbs
   included. The group switch turns the three lounge lights on or off together; the bedroom
   bulbs are **not** in that group, deliberately — that tap must not light the bedroom at 11pm.
+- **On the TV** has **Pause/Play** (2026-12-27): `tv-pause` and `tv-play` in eclipse-control, two
+  verbs rather than a toggle, so a tap on a page that is behind can't do the opposite. The server
+  looks at Jellyfin first, sends Kodi its toggle, then waits for Jellyfin to see the change; if it
+  doesn't within a few seconds the card says *The TV didn't answer*.
 - **On the TV** reads eclipse-control's `tv` event; the poster comes from Jellyfin
   (`links.jellyfin`, in her grant).
 
@@ -156,7 +160,6 @@ asked for the config — a blank app (fixed 2026-12-10, found testing the phone 
 
 ## Left out, on purpose (for now)
 
-- **Play/pause on the TV card.** eclipse-control has no verb for it; it needs one first.
 - **Her old colour picker and the fun themes** — eighteen two-tones and *Your own*, **Cats**,
   Snow, Sakura, Starry night, Spooky, Ocean, and the living crowns (`theme.js`, `cats.*`,
   `fx.*`, `garden.js`, all deleted). The gardens are the colour choice now (Cotton candy came

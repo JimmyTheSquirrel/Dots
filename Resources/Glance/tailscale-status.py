@@ -24,6 +24,8 @@ and "when did I last see the one that isn't":
     the zero time while a node is online) — the page turns it into "seen 9 h ago".
   * `link` says how an online peer is reached right now: "direct", "relay syd"
     (via a DERP server), or "idle" (no traffic with it recently).
+  * `expires` is when the machine's sign-in (its node key) runs out, RFC 3339,
+    or "" when it never does; `expired` once it has.
 
 Replaces an inline `python3 -c` that shelled out to curl for every request and
 returned peers in tailscaled's hash order.
@@ -98,6 +100,8 @@ def node(n, is_self=False):
         "self": is_self,
         "link": link,
         "seen": seen,
+        "expires": n.get("KeyExpiry") or "",
+        "expired": bool(n.get("Expired")),
     }
 
 
