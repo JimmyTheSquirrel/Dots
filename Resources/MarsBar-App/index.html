@@ -20,7 +20,7 @@
 <script src="mux.js" data-mounts="/ha /eclipse-api /net-api /shop-api /req-api /msg-api"></script>
 <script>
   // Her picks before the first paint, so the page never flashes the wrong
-  // colours, font or garden. In the phone app, also how far down to keep
+  // colours, font, text size or garden. In the phone app, also how far down to keep
   // clear of the camera (the status bar is hidden there; app.css → --top).
   (function () {
     var r = document.documentElement;
@@ -29,6 +29,7 @@
       var s = JSON.parse(localStorage.getItem("marsbar-app") || "{}");
       r.className = "g-" + (s.theme || "lavender") + " hf-" + (s.font || "plain") +
         (s.bfly === false ? " no-bfly" : "") + (s.ff === false ? " no-ff" : "") + (s.sway === false ? " no-sway" : "") + (s.vine === false ? " no-vine" : "");
+      if (s.text) r.setAttribute("data-text", s.text);
       if (s.glass != null) r.style.setProperty("--glass", s.glass);
     } catch (e) { /* private window */ }
   })();

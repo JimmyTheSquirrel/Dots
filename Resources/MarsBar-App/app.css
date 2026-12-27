@@ -17,7 +17,8 @@
    cards; it is written only against its --ag-* tokens, mapped below, so those
    cards take her colours too.
 
-   Sizes are rem on a 10px root, as cards.css assumes.
+   Sizes are rem on a 10px root, as cards.css assumes, so her Text size
+   (Settings) scales everything: html[data-text="s"|"l"|"xl"].
    ════════════════════════════════════════════════════════════════════════════ */
 
 @font-face { font-family: "Dancing Script"; src: url("fonts/dancing-script-bold.ttf") format("truetype"); font-weight: 700; font-display: swap; }
@@ -143,6 +144,10 @@
   font-size: 10px;
   color-scheme: dark;
 }
+
+html[data-text="s"] { font-size: 9px; }
+html[data-text="l"] { font-size: 11.5px; }
+html[data-text="xl"] { font-size: 13px; }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
@@ -502,6 +507,19 @@ details.drop[open] > summary .chev { transform: rotate(90deg); }
 .ags-live:not(.off) { display: none; }
 
 /* ── Settings ─────────────────────────────────────────────────────────────── */
+/* Text size: each choice wears its own size */
+.sizes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.6rem; margin-top: 1.2rem; }
+.sizes button {
+  appearance: none; border: 0; background: var(--hi); cursor: pointer; min-width: 0; padding: 1rem 0.2rem 0.9rem; border-radius: 1.6rem;
+  display: flex; flex-direction: column; align-items: center; gap: 0.4rem; transition: background 0.2s, box-shadow 0.2s;
+}
+.sizes button[aria-pressed="true"] { background: color-mix(in srgb, var(--pri) 14%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--pri) 55%, transparent); }
+.sizes b { height: 3rem; display: flex; align-items: center; line-height: 1; font-weight: 600; font-size: 1.8rem; }
+.sizes button:nth-child(1) b { font-size: 1.4rem; }
+.sizes button:nth-child(3) b { font-size: 2.3rem; }
+.sizes button:nth-child(4) b { font-size: 2.9rem; }
+.sizes span { font-size: 1.15rem; color: var(--mut); white-space: nowrap; }
+.sizes button[aria-pressed="true"] span { color: var(--fg); }
 .pickrow {
   appearance: none; border: 0; background: none; cursor: pointer; text-align: left;
   display: flex; align-items: center; gap: 1.2rem; width: 100%;
@@ -543,6 +561,27 @@ details.drop[open] > summary .chev { transform: rotate(90deg); }
 .pickrow[aria-pressed="false"] .tick { visibility: hidden; }
 .linkrow { appearance: none; border: 0; background: none; cursor: pointer; text-align: left; display: flex; width: 100%; align-items: center; gap: 1.1rem; padding: 1rem 0 0.2rem; }
 .linkrow .chev { color: var(--mut); }
+
+/* ── Text size: Large and Largest on a phone ──────────────────────────────── */
+/* Largest leaves a 360 px phone (hers) about as much room as a 277 px one has
+   at Normal, so what sits side by side, or is cut to one line, gives way here.
+   Hers alone: the shared cards stay as they are for rock's app. */
+[data-text="xl"] .hero { padding-left: 1.6rem; padding-right: 0; }
+[data-text="xl"] .hero-d { font-size: 4.8rem; }
+[data-text="xl"] .hero-t { font-size: 2.1rem; }
+[data-text="xl"] .hero-t i { margin: 0 0.6rem; }
+[data-text="xl"] .app small { white-space: normal; text-align: center; margin-top: -0.4rem; }
+[data-text="xl"] .navbar { padding: 0 0.9rem; }
+[data-text="xl"] .nb-pill { width: 4.6rem; }
+[data-text="xl"] .nb-l { font-size: 1rem; }
+[data-text="xl"] .pics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+[data-text="xl"] .sh-tab-i { display: none; }
+[data-text="xl"] .bt-name, [data-text="xl"] .ags-play-title { white-space: normal; }
+[data-text="xl"] .ags-play-top { flex-wrap: wrap; }
+[data-text="l"] .ec-stat .ags-sub, [data-text="xl"] .ec-stat .ags-sub { white-space: normal; }
+[data-text="l"] .nw-test .nw-k, [data-text="xl"] .nw-test .nw-k { letter-spacing: 0; font-size: 0.95rem; }
+[data-text="l"] .nw-test .nw-num u, [data-text="xl"] .nw-test .nw-num u { display: block; margin: 0; }
+[data-text="l"] .swatches, [data-text="xl"] .swatches { display: grid; grid-template-columns: repeat(5, 1fr); justify-items: center; row-gap: 1.2rem; }
 
 /* ── the Edit sheet (Lights on Home) ──────────────────────────────────────── */
 .scrim { position: fixed; inset: 0; z-index: 30; background: rgb(0 0 0 / 0.45); }
