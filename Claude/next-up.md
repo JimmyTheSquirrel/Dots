@@ -310,7 +310,7 @@ It has to be on Sisyphus itself: a session in the cloud can't reach your machine
      one (the media files stay). rock, in `ssh asgard`:
 
      ```bash
-     nix shell nixpkgs#jq
+     jq() { nix run nixpkgs#jq -- "$@"; }
      key() { sudo cat /run/secrets/$1-api-key; }
      curl -s -H "Authorization: MediaBrowser Token=$(key jellyfin)" localhost:8096/Library/VirtualFolders | jq -c '[.[].Name]'
      for a in sonarr:8989 radarr:7878; do for w in notification importlist releaseprofile rootfolder downloadclient; do
