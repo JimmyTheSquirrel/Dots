@@ -112,7 +112,7 @@ option for either. So `Modules/Boot/_name-menu.nix` runs right after its install
 
 - **The first line is whatever was last built**, by Switch or by Next boot: the installer
   is handed that exact system, so nothing has to be picked after a Next boot.
-- ⭐ **The name is read off the system each entry boots** (`init=/nix/store/…-nixos-system-<name>-26.05…`),
+- ⭐ **The name is read off the system each entry boots** (`init=/nix/store/…-nixos-system-<name>-26.11…`),
   never from the profile or the machine, so it is right for any system in any profile.
 - *Older versions* is every profile in **one list**, newest first, ten at most. ⛔ Keep it:
   it is how a build that won't start is undone without the USB stick.

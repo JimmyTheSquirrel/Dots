@@ -3,7 +3,7 @@
 
   inputs = {
     # --- Nixpkgs ---
-    nixpkgs.url = "github:nixos/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:nixos/nixpkgs/nixos-26.11";
     nixpkgs-unstable.url = "github:nixos/nixpkgs/nixos-unstable";
 
     # --- Flake Parts ---
@@ -12,7 +12,7 @@
 
     # --- Home Manager ---
     home-manager = {
-      url = "github:nix-community/home-manager/release-26.05";
+      url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -32,7 +32,7 @@
     # the pinned collection provides its 2.1 API", and then rebuilds librsvg on
     # top of that pixbuf. That override is only correct against the glycin in
     # the nixpkgs upstream pins — point it at ours and the image loaders become
-    # a coin toss. Same reasoning as skwd-wall-v2 below and millennium further down.
+    # a coin toss. Same reasoning as skwd-wall-v2 below.
     luciole.url = "github:noctalia-dev/luciole";
 
     # --- SKWD Wallpaper Selector (v2 — Rust; Sisyphus, Elektra) ---
@@ -63,13 +63,6 @@
     # --- Helium Browser ---
     helium.url = "github:amaanq/helium-flake";
 
-    # --- Millennium (Steam client CSS/JS injector — Steam theming) ---
-    # Deliberately no `inputs.nixpkgs.follows`: upstream pins an exact nixpkgs
-    # commit because the Bun dependency FOD hash is sensitive to version drift.
-    # Overriding it changes the bun version and breaks the fixed-output hash.
-    millennium.url = "github:SteamClientHomebrew/Millennium?dir=packages/nix";
-
-
     # --- Secrets Management ---
     sops-nix = {
       url = "github:Mic92/sops-nix";
@@ -84,7 +77,7 @@
 
     # --- Nixflix (declarative media server — arr stack + Jellyfin auto-wiring) ---
     nixflix = {
-      url = "github:kiriwalawren/nixflix/v3.2.0";
+      url = "github:kiriwalawren/nixflix/v7.2.0";
       inputs.nixpkgs.follows = "nixpkgs-unstable";
     };
 

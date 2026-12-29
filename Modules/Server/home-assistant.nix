@@ -211,7 +211,9 @@
   in {
     services.home-assistant = {
       enable = true;
-      openFirewall = false; # tailscale0 is already trusted; no LAN exposure
+      # Its port, 8123, is Home Assistant's own default. Since 2026.8 that is set in
+      # Home Assistant itself (Settings -> System -> Network), not here. The
+      # firewall keeps it off the LAN: tailscale0 is trusted, nothing is opened.
 
       # NixOS builds Home Assistant with ONLY the Python dependencies of the
       # components listed here. An integration missing from this list will not
@@ -253,12 +255,6 @@
         };
 
         default_config = {};
-
-        http = {
-          server_port = 8123;
-          # Reachable over the tailnet; the firewall is what restricts access.
-          server_host = ["0.0.0.0"];
-        };
 
         # ── Living Room Lights ────────────────────────────────────────────
         # A `group` platform switch rather than the legacy `group:` integration,

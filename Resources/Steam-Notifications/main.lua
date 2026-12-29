@@ -45,7 +45,7 @@ return {
     end,
     patches = {
         {
-            file = [[chunk~[0-9a-f]+\.js]],
+            file = [[(chunk~[0-9a-f]+|library)\.js]],
             find = LOOP,
             transforms = {
                 {

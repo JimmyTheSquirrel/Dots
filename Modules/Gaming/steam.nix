@@ -336,7 +336,9 @@ in {
     # home-manager config, which has no `my`.
     millenniumEnabled = config.my.steam.millennium;
 
-    millennium = inputs.millennium.packages.${pkgs.stdenv.hostPlatform.system}.millennium;
+    # From nixpkgs since 2026-12-29. It was a flake input until Millennium
+    # stopped shipping one and pointed at nixpkgs instead (2026-12-07).
+    millennium = pkgs.millennium;
 
     # The Steam EVERY host gets, Millennium or not. These used to exist only
     # inside the Millennium build, so a host with my.steam.millennium = false
@@ -364,31 +366,33 @@ in {
     # the `opacity 0.85` window rule on app-id "steam" in Modules/Desktop/niri.nix.
     # The theme's job is only to make Steam look right at 85%.
     #
-    # Upstream ships a `millennium-steam` package, but it
-    # is built against upstream's own pinned nixpkgs, which would pull a second
-    # Steam into the closure and drop the audio-library override above. So the
-    # injection is reproduced here against our nixpkgs instead; it is only three
-    # knobs, all documented in upstream's packages/nix/steam.nix.
+    # nixpkgs packages Millennium itself but not a Steam with it in, so the
+    # injection is done here. It works by making Steam load Millennium in place
+    # of libXtst: the bootstrap .so re-exports the real libXtst symbols and
+    # starts Millennium alongside.
     #
-    # It works by making Steam load Millennium in place of libXtst: the bootstrap
-    # .so re-exports the real libXtst symbols and spawns Millennium alongside.
+    # WHERE that libXtst has to sit depends on Steam. Since November 2026 the
+    # Linux client is 64-bit and lives in steamrt64/. The old spot,
+    # ubuntu12_32/, is never read any more, so Millennium simply did not start:
+    # no theme, no plugins, Steam's own pop-ups, and no error anywhere
+    # (rock, 2026-12-29). If all of that disappears at once again, look at where
+    # Steam's own `steam` binary is before anything else.
     #
     # Layered on baseSteam with the function form of override, so `prev` holds
     # baseSteam's arguments and these EXTEND them rather than replace them.
     millenniumSteam = baseSteam.override (prev: {
       extraLibraries = p: prev.extraLibraries p ++ [
-        # Millennium's own runtime deps — it links against both ABIs of openssl.
         millennium
         p.openssl
-        pkgs.pkgsi686Linux.openssl
       ];
 
       extraEnv = prev.extraEnv // {
-        MILLENNIUM_RUNTIME_PATH = "${millennium}/lib/libmillennium_x86.so";
+        # The 64-bit bootstrap reads this first.
+        MILLENNIUM_RUNTIME_PATH_X64 = "${millennium}/lib/libmillennium_x64.so";
       };
 
       # Re-linked on every launch rather than by an activation script, because
-      # Steam's own self-updater rewrites ubuntu12_{32,64} and would clobber a
+      # Steam's own self-updater rewrites these folders and would clobber a
       # one-shot symlink. Steam is the only writer of those directories, so this
       # is the "unavoidable imperative state" case from CLAUDE.md — it just
       # happens to self-heal.
@@ -399,9 +403,14 @@ in {
         # launch — Steam simply never starts, with no window and no obvious error.
         # Hit on Elektra's fresh install; invisible on a machine where Steam has
         # run before, which is why it survived this long.
-        mkdir -p "$HOME/.local/share/Steam/ubuntu12_32" "$HOME/.local/share/Steam/ubuntu12_64"
-        ln -sf ${millennium}/lib/libmillennium_bootstrap_x86.so "$HOME/.local/share/Steam/ubuntu12_32/libXtst.so.6"
+        mkdir -p "$HOME/.local/share/Steam/steamrt64" "$HOME/.local/share/Steam/ubuntu12_64"
+        ln -sf ${millennium}/lib/libmillennium_bootstrap_x64.so "$HOME/.local/share/Steam/steamrt64/libXtst.so.6"
         ln -sf ${millennium}/lib/libmillennium_bootstrap_hhx64.so "$HOME/.local/share/Steam/ubuntu12_64/libXtst.so.6"
+        # Our own link from the 32-bit days: it points at a Millennium that is no
+        # longer installed, so anything still looking there would find nothing.
+        if [ -L "$HOME/.local/share/Steam/ubuntu12_32/libXtst.so.6" ]; then
+          rm -f "$HOME/.local/share/Steam/ubuntu12_32/libXtst.so.6"
+        fi
       '';
     });
   in {
@@ -427,8 +436,7 @@ in {
       ];
 
       # baseSteam (audio fix only) when Millennium is off — millenniumSteam adds
-      # the extra openssl ABIs, MILLENNIUM_RUNTIME_PATH and the libXtst relink
-      # on every launch.
+      # Millennium's libraries and the libXtst relink on every launch.
       package = if millenniumEnabled then millenniumSteam else baseSteam;
 
       # Inbound ports, for the two Steam features that listen for anything:

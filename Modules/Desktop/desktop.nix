@@ -51,7 +51,7 @@
       nixos-anywhere
       mpv
       imv
-      libreoffice-fresh
+      libreoffice
 
       # ── Moved out of Modules/Desktop/thunar.nix, 2026-11-20 ────────────────
       # Sisyphus swapped Thunar for Luciole (Modules/Desktop/luciole.nix) and

@@ -661,7 +661,7 @@ def _subs_state():
     except (OSError, TypeError):
         return None
     req = urllib.request.Request(JELLYFIN_URL + "/Users/" + JELLYFIN_TV_USER,
-                                 headers={"X-Emby-Token": key})
+                                 headers={"Authorization": "MediaBrowser Token=" + key})
     try:
         with urllib.request.urlopen(req, timeout=3) as r:
             cfg = json.load(r).get("Configuration", {})
@@ -685,7 +685,7 @@ def _set_subs(mode=None, lang=None):
             key = fh.read().strip()
     except (OSError, TypeError):
         return False, "no Jellyfin API key"
-    hdr = {"X-Emby-Token": key, "Content-Type": "application/json"}
+    hdr = {"Authorization": "MediaBrowser Token=" + key, "Content-Type": "application/json"}
     try:
         req = urllib.request.Request(JELLYFIN_URL + "/Users/" + JELLYFIN_TV_USER, headers=hdr)
         with urllib.request.urlopen(req, timeout=5) as r:
@@ -1835,7 +1835,7 @@ def tv_playing():
     except (OSError, TypeError):
         return None
     req = urllib.request.Request(JELLYFIN_URL + "/Sessions?activeWithinSeconds=90",
-                                 headers={"X-Emby-Token": key})
+                                 headers={"Authorization": "MediaBrowser Token=" + key})
     try:
         with urllib.request.urlopen(req, timeout=3) as r:
             sessions = json.load(r)

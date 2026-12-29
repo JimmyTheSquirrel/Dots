@@ -36,7 +36,7 @@ def main():
     base, tok, uid = srv["address"].rstrip("/"), srv["AccessToken"], srv["UserId"]
 
     def get(path):
-        req = urllib.request.Request(base + path, headers={"X-Emby-Token": tok})
+        req = urllib.request.Request(base + path, headers={"Authorization": "MediaBrowser Token=" + tok})
         with urllib.request.urlopen(req, timeout=60) as r:
             return json.load(r)
 

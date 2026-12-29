@@ -1,5 +1,5 @@
 { ... }: {
-  # Asgard — the arr stack: Sonarr, Radarr, Lidarr and Prowlarr (configured
+  # Asgard — the arr stack: Sonarr, Radarr and Prowlarr (configured
   # through nixflix), the daily missing-content searches, and arr-policy, which
   # applies the per-series / per-user state recyclarr cannot express.
   #
@@ -28,6 +28,48 @@
           apiKey._secret = config.sops.secrets."sonarr-api-key".path;
           hostConfig.password._secret = config.sops.secrets."admin-password".path;
           mediaManagement.deleteEmptyFolders = false;
+
+          # Terms that throw a release out. ⚠ nixflix deletes any profile that is
+          # not in this list, so one made in Sonarr itself is gone at its next
+          # start. A term is a plain substring match, with no word boundaries.
+          # A release profile rather than a custom format, because recyclarr's
+          # reset_unmatched_scores zeroes a CF scored here on its next sync.
+          releaseProfiles = [
+            {
+              # "Anime Dual Audio" matches the literal token DUAL, so sh4down's
+              # Portuguese+Japanese releases score as English dubs, and TRaSH's
+              # "Bad Dual Groups" does not list them (checked 2026-08-23).
+              # AV1 is here as well as in the AV1 custom format because TRaSH's
+              # \bAV1\b misses "[Breeze]…1080p.AV1Dual.Audio.weekly", which was
+              # grabbed on 2026-08-23 with the CF at -10000.
+              name = "Asgard - fake dual audio";
+              ignored = [ "sh4down" "AV1" ];
+            }
+            {
+              # The 2024 live-action "Avatar: The Last Airbender" is titled just
+              # like the 2005 cartoon's releases, so Sonarr put 14 of its
+              # episodes into the cartoon (2026-08-28). Atmos is what tells them
+              # apart: every live-action file has it and the cartoon never will.
+              # Not DDP5.1, which the cartoon does have in places.
+              # SKST is another problem: that set folds the two-parters into one
+              # file and renumbers everything after, so episodes land in the wrong
+              # slots. The AMZN set (CtrlHD, SiGMA) numbers them right.
+              name = "Asgard - ATLA live-action block";
+              ignored = [ "Atmos" "SKST" ];
+              tags = [ "atla-animated" ];
+            }
+            {
+              # Bleach is an anime series, so Sonarr goes by absolute episode
+              # number, and "Thousand-Year Blood War" is released as its own
+              # season 1: S01E02 of it landed on classic episode 2 and was grabbed
+              # again every day (30 grabs, no import, 2026-11-12). It isn't wanted:
+              # seasons 3-17 are unmonitored. To want it one day, take this out and
+              # add it as its own series. Both separators occur in the wild.
+              name = "Asgard - Bleach TYBW block";
+              ignored = [ "Thousand-Year.Blood.War" "Thousand-Year Blood War" ];
+              tags = [ "bleach-classic" ];
+            }
+          ];
         };
       };
 
@@ -40,16 +82,15 @@
         };
       };
 
-      lidarr = {
-        enable = true;
-        config = {
-          apiKey._secret = config.sops.secrets."lidarr-api-key".path;
-          hostConfig.password._secret = config.sops.secrets."admin-password".path;
-        };
-      };
-
       prowlarr = {
         enable = true;
+        # Its global.json asks for .NET 10.0.405 exactly and NixOS 26.11 has
+        # 10.0.404, so it doesn't build as it is (2026-12-29). Without the file it
+        # builds with the one that's there, tests and all. Try without this after
+        # an update: `nix build .#nixosConfigurations.rock-Asgard.pkgs.prowlarr`.
+        package = pkgs.prowlarr.overrideAttrs (old: {
+          postPatch = (old.postPatch or "") + "rm -f global.json src/global.json\n";
+        });
         config = {
           apiKey._secret = config.sops.secrets."prowlarr-api-key".path;
           hostConfig.password._secret = config.sops.secrets."admin-password".path;
@@ -70,6 +111,13 @@
           ];
         };
       };
+
+      # Sonarr and Radarr tell Jellyfin the moment a file lands, is renamed or is
+      # deleted, or it would only find out at its own 12-hourly scan (which is how
+      # Dark Matter S02E08 sat on disk unseen on 2026-10-17). The connection and
+      # its events are nixflix's; this is the part that makes it rescan. ⚠ Like the
+      # release profiles, a notification added in the apps themselves is deleted.
+      notif.jellyfin.updateLibrary = true;
     };
 
     # ── Missing content search ─────────────────────────────────────────────────
@@ -242,196 +290,28 @@
           fi
         done
 
-        # --- Sonarr: block the fake-dual-audio group -------------------------
-        # "Anime Dual Audio" matches on the literal token DUAL, so a
-        # Portuguese+Japanese release like
-        #   SAKAMOTO.DAYS.S01E03.1080p.NF.WEB-DL.DDP5.1.H.264.DUAL-sh4down
-        # scores as if it were an English dub. TRaSH's own "Bad Dual Groups"
-        # list does NOT include sh4down (checked 2026-08-23, all 34 entries),
-        # so it is blocked here. A release profile is used rather than a
-        # custom format because recyclarr's reset_unmatched_scores would zero
-        # a locally-scored CF on its next sync; it does not touch these.
-        # "AV1" is also blocked here, NOT only via the AV1 custom format.
-        # TRaSH's AV1 CF regex is \bAV1\b, which does not match a title like
-        #   [Breeze].Sakamoto.Days-S01E13.1080p.AV1Dual.Audio.weekly
-        # because there is no word boundary between AV1 and Dual. That
-        # release scored +2000 on Anime Dual Audio alone and was grabbed on
-        # 2026-08-23 despite the CF being at -10000. A release-profile
-        # ignored term is a plain substring match, so it has no such gap.
-        DESIRED='["sh4down","AV1"]'
-        RP=$(curl -sf -m 15 -H "X-Api-Key: $SK" $SONARR/api/v3/releaseprofile) || RP="[]"
-        EXISTING=$(echo "$RP" | jq -c '.[]|select(.name=="Asgard - fake dual audio")')
-        if [ -z "$EXISTING" ]; then
-          curl -sf -m 15 -X POST -H "X-Api-Key: $SK" -H 'Content-Type: application/json' \
-            -d "{\"name\":\"Asgard - fake dual audio\",\"enabled\":true,\"required\":[],\"ignored\":$DESIRED,\"indexerId\":0,\"tags\":[]}" \
-            $SONARR/api/v3/releaseprofile >/dev/null \
-            && echo "arr-policy: created release profile (sh4down, AV1)" \
-            || echo "arr-policy: FAILED to create release profile"
-        elif [ "$(echo "$EXISTING" | jq -c '.ignored|sort')" != "$(echo "$DESIRED" | jq -c 'sort')" ]; then
-          RPID=$(echo "$EXISTING" | jq -r .id)
-          echo "$EXISTING" | jq --argjson ig "$DESIRED" '.ignored=$ig' \
-            | curl -sf -m 15 -X PUT -H "X-Api-Key: $SK" \
+        # --- Sonarr: tag the two shows whose release profiles are tagged ------
+        # The profiles themselves are declared above (releaseProfiles); a tagged
+        # one only applies to a series that carries the tag, and that is put on
+        # here. Matched by tvdbId.
+        ALL_TAGS=$(curl -sf -m 15 -H "X-Api-Key: $SK" $SONARR/api/v3/tag) || ALL_TAGS="[]"
+        for PAIR in 74852:atla-animated 74796:bleach-classic; do
+          LABEL=''${PAIR#*:}
+          S=$(echo "$SERIES" | jq -c --argjson t "''${PAIR%%:*}" 'first(.[]|select(.tvdbId==$t))|.id // empty')
+          TAGID=$(echo "$ALL_TAGS" | jq -r --arg l "$LABEL" 'first(.[]|select(.label==$l))|.id // empty')
+          [ -n "$S" ] || continue
+          [ -n "$TAGID" ] || { echo "arr-policy: no tag $LABEL yet (sonarr-releaseprofiles makes it)"; continue; }
+          # Fetched again, not taken from $SERIES: the loop above may have just
+          # changed its profile.
+          CUR=$(curl -sf -m 15 -H "X-Api-Key: $SK" "$SONARR/api/v3/series/$S") || continue
+          [ "$(echo "$CUR" | jq --argjson t "$TAGID" '.tags|index($t)')" = "null" ] || continue
+          echo "$CUR" | jq --argjson t "$TAGID" '.tags += [$t]' \
+            | curl -sf -m 30 -X PUT -H "X-Api-Key: $SK" \
                    -H 'Content-Type: application/json' --data-binary @- \
-                   "$SONARR/api/v3/releaseprofile/$RPID" >/dev/null \
-            && echo "arr-policy: updated release profile ignored terms" \
-            || echo "arr-policy: FAILED to update release profile"
-        fi
-
-        # --- Sonarr: keep the live-action remake out of the 2005 cartoon -----
-        # Netflix's 2024 live-action "Avatar: The Last Airbender" has its own
-        # TVDB entry, but its releases are titled identically to the cartoon's
-        #   Avatar.The.Last.Airbender.S01E02.2024.2160p.NF.WEB-DL...
-        # so Sonarr matched them straight onto tvdb 74852 (the 2005 series).
-        # Found 2026-08-28: 14 live-action episodes had been imported into the
-        # cartoon — S01E02-E08 and S02E01-E07 — and because they filled those
-        # slots Sonarr reported both seasons as complete. Runtime is the
-        # giveaway: 47-69 min against 23-25 min for real episodes.
-        #
-        # A TAGGED release profile, not a global one: HHWEB/XEBEC/BYNDR are
-        # ordinary groups that do other shows legitimately, so these terms
-        # must only ever apply to this one series.
-        #
-        # The term targets audio, which is the most durable discriminator
-        # available: all 14 live-action files carry DDP5.1 Atmos, and a 2005
-        # Nickelodeon cartoon will never gain a genuine Atmos mix. Group names
-        # and the "2024" token would both drift as new releases appear.
-        #
-        # Deliberately ONLY "Atmos", not "DDP5.1" — Netflix does carry 5.1
-        # audio for parts of the animated series, so blocking DDP5.1 outright
-        # risks rejecting a legitimate release. Atmos alone already matches
-        # every live-action file observed.
-        #
-        # "SKST" is a SECOND, unrelated problem that the 2026-08-28 redo
-        # exposed. That release set collapses the show's two-parters into one
-        # file and then renumbers everything after it, so its episode numbers
-        # drift out of step with TVDB:
-        #   SKST S03E12 = "The Firebending Masters"  (TVDB E13)
-        #   SKST S03E14 = "The Southern Raiders"     (TVDB E16)
-        # Sonarr matches on the S/E in the release title and never checks the
-        # episode name, so these import into the wrong slots and every episode
-        # from the first two-parter onward plays the NEXT one. That is exactly
-        # how S02E13-E18 and S03E11-E16 ended up wrong the first time round,
-        # and re-searching reproduced it within minutes.
-        #
-        # The AMZN set (CtrlHD / SiGMA) numbers correctly because it ships
-        # two-parters as real multi-episode releases that Sonarr parses into
-        # both slots — S02E12E13, S03E10E11, S03E14E15, S03E18E19E20E21 — so
-        # blocking SKST leaves a complete, correctly-numbered alternative at
-        # the same WEBDL-1080p tier. Verified across all 61 episodes.
-        ATLA_ID=$(curl -sf -m 15 -H "X-Api-Key: $SK" $SONARR/api/v3/series \
-                  | jq -r '.[]|select(.tvdbId==74852)|.id')
-        if [ -n "$ATLA_ID" ] && [ "$ATLA_ID" != "null" ]; then
-          TAGID=$(curl -sf -m 15 -H "X-Api-Key: $SK" $SONARR/api/v3/tag \
-                  | jq -r '.[]|select(.label=="atla-animated")|.id')
-          if [ -z "$TAGID" ] || [ "$TAGID" = "null" ]; then
-            TAGID=$(curl -sf -m 15 -X POST -H "X-Api-Key: $SK" \
-                      -H 'Content-Type: application/json' \
-                      -d '{"label":"atla-animated"}' $SONARR/api/v3/tag | jq -r .id)
-          fi
-          if [ -n "$TAGID" ] && [ "$TAGID" != "null" ]; then
-            # Tag the series (idempotent — only PUTs when the tag is absent).
-            ASER=$(curl -sf -m 15 -H "X-Api-Key: $SK" "$SONARR/api/v3/series/$ATLA_ID")
-            if [ "$(echo "$ASER" | jq --argjson t "$TAGID" '.tags|index($t)')" = "null" ]; then
-              echo "$ASER" | jq --argjson t "$TAGID" '.tags += [$t]' \
-                | curl -sf -m 30 -X PUT -H "X-Api-Key: $SK" \
-                       -H 'Content-Type: application/json' --data-binary @- \
-                       "$SONARR/api/v3/series/$ATLA_ID" >/dev/null \
-                && echo "arr-policy: tagged Avatar with atla-animated"
-            fi
-            ATLA_IGN='["Atmos","SKST"]'
-            ARP=$(curl -sf -m 15 -H "X-Api-Key: $SK" $SONARR/api/v3/releaseprofile) || ARP="[]"
-            AEX=$(echo "$ARP" | jq -c '.[]|select(.name=="Asgard - ATLA live-action block")')
-            if [ -z "$AEX" ]; then
-              curl -sf -m 15 -X POST -H "X-Api-Key: $SK" -H 'Content-Type: application/json' \
-                -d "{\"name\":\"Asgard - ATLA live-action block\",\"enabled\":true,\"required\":[],\"ignored\":$ATLA_IGN,\"indexerId\":0,\"tags\":[$TAGID]}" \
-                $SONARR/api/v3/releaseprofile >/dev/null \
-                && echo "arr-policy: created ATLA live-action release profile" \
-                || echo "arr-policy: FAILED to create ATLA release profile"
-            elif [ "$(echo "$AEX" | jq -c '.ignored|sort')" != "$(echo "$ATLA_IGN" | jq -c 'sort')" ] \
-              || [ "$(echo "$AEX" | jq -c '.tags')" != "[$TAGID]" ]; then
-              ARPID=$(echo "$AEX" | jq -r .id)
-              echo "$AEX" | jq --argjson ig "$ATLA_IGN" --argjson t "$TAGID" \
-                    '.ignored=$ig | .tags=[$t]' \
-                | curl -sf -m 15 -X PUT -H "X-Api-Key: $SK" \
-                       -H 'Content-Type: application/json' --data-binary @- \
-                       "$SONARR/api/v3/releaseprofile/$ARPID" >/dev/null \
-                && echo "arr-policy: updated ATLA live-action release profile" \
-                || echo "arr-policy: FAILED to update ATLA release profile"
-            fi
-          fi
-        fi
-
-        # --- Sonarr: keep Thousand-Year Blood War out of classic Bleach ------
-        # Bleach (tvdb 74796) is an ANIME series, so Sonarr resolves releases
-        # by ABSOLUTE episode number. "Thousand-Year Blood War" is season 17
-        # on TVDB but every scene release numbers it as its own season 1:
-        #   BLEACH.Thousand-Year.Blood.War.S01E02...  -> absolute 2  -> S01E02
-        #   BLEACH.Thousand-Year.Blood.War.S01E41...  -> absolute 41 -> S02E21
-        # so TYBW episodes land on classic episodes that already have files,
-        # and because those slots are only cutoff-unmet (not missing) Sonarr
-        # treats each one as an UPGRADE and grabs it again on the next RSS
-        # pass. Found 2026-11-12: 30 grabs, 16 failures, ZERO successful
-        # imports, re-downloading S01E02 + S01E03 every single day since
-        # Nov 3 — about 2 GB/day of bandwidth and 14 GB sat in
-        # /downloads/usenet/complete doing nothing.
-        #
-        # Blocking is the correct fix here, not a scene mapping: seasons 3-17
-        # of Bleach are UNMONITORED, so TYBW is not wanted. It also closes a
-        # real corruption risk — nothing has imported yet, but an absolute
-        # numbered TYBW file dropping into a classic slot is exactly the
-        # "wrong file in a right-looking slot" failure that hit Avatar.
-        #
-        # ⚠ To actually WANT TYBW later: delete this profile (or untag the
-        # series) and add it as its own entry, because monitoring Bleach
-        # season 17 alone will not renumber S01Exx releases onto it.
-        #
-        # Two plain substrings, not one regex: release-profile terms are
-        # substring matches (see the sh4down note above) and both separators
-        # occur in the wild —
-        #   BLEACH.Thousand-Year.Blood.War.S01E28.KILL.THE.KING...
-        #   [ToonsHub] BLEACH Thousand-Year Blood War S01E31 1080p HULU...
-        # TAGGED, so it can only ever affect Bleach.
-        BLEACH_ID=$(curl -sf -m 15 -H "X-Api-Key: $SK" $SONARR/api/v3/series \
-                    | jq -r '.[]|select(.tvdbId==74796)|.id')
-        if [ -n "$BLEACH_ID" ] && [ "$BLEACH_ID" != "null" ]; then
-          BTAG=$(curl -sf -m 15 -H "X-Api-Key: $SK" $SONARR/api/v3/tag \
-                 | jq -r '.[]|select(.label=="bleach-classic")|.id')
-          if [ -z "$BTAG" ] || [ "$BTAG" = "null" ]; then
-            BTAG=$(curl -sf -m 15 -X POST -H "X-Api-Key: $SK" \
-                     -H 'Content-Type: application/json' \
-                     -d '{"label":"bleach-classic"}' $SONARR/api/v3/tag | jq -r .id)
-          fi
-          if [ -n "$BTAG" ] && [ "$BTAG" != "null" ]; then
-            BSER=$(curl -sf -m 15 -H "X-Api-Key: $SK" "$SONARR/api/v3/series/$BLEACH_ID")
-            if [ "$(echo "$BSER" | jq --argjson t "$BTAG" '.tags|index($t)')" = "null" ]; then
-              echo "$BSER" | jq --argjson t "$BTAG" '.tags += [$t]' \
-                | curl -sf -m 30 -X PUT -H "X-Api-Key: $SK" \
-                       -H 'Content-Type: application/json' --data-binary @- \
-                       "$SONARR/api/v3/series/$BLEACH_ID" >/dev/null \
-                && echo "arr-policy: tagged Bleach with bleach-classic"
-            fi
-            BLEACH_IGN='["Thousand-Year.Blood.War","Thousand-Year Blood War"]'
-            BRP=$(curl -sf -m 15 -H "X-Api-Key: $SK" $SONARR/api/v3/releaseprofile) || BRP="[]"
-            BEX=$(echo "$BRP" | jq -c '.[]|select(.name=="Asgard - Bleach TYBW block")')
-            if [ -z "$BEX" ]; then
-              curl -sf -m 15 -X POST -H "X-Api-Key: $SK" -H 'Content-Type: application/json' \
-                -d "{\"name\":\"Asgard - Bleach TYBW block\",\"enabled\":true,\"required\":[],\"ignored\":$BLEACH_IGN,\"indexerId\":0,\"tags\":[$BTAG]}" \
-                $SONARR/api/v3/releaseprofile >/dev/null \
-                && echo "arr-policy: created Bleach TYBW release profile" \
-                || echo "arr-policy: FAILED to create Bleach TYBW release profile"
-            elif [ "$(echo "$BEX" | jq -c '.ignored|sort')" != "$(echo "$BLEACH_IGN" | jq -c 'sort')" ] \
-              || [ "$(echo "$BEX" | jq -c '.tags')" != "[$BTAG]" ]; then
-              BRPID=$(echo "$BEX" | jq -r .id)
-              echo "$BEX" | jq --argjson ig "$BLEACH_IGN" --argjson t "$BTAG" \
-                    '.ignored=$ig | .tags=[$t]' \
-                | curl -sf -m 15 -X PUT -H "X-Api-Key: $SK" \
-                       -H 'Content-Type: application/json' --data-binary @- \
-                       "$SONARR/api/v3/releaseprofile/$BRPID" >/dev/null \
-                && echo "arr-policy: updated Bleach TYBW release profile" \
-                || echo "arr-policy: FAILED to update Bleach TYBW release profile"
-            fi
-          fi
-        fi
+                   "$SONARR/api/v3/series/$S" >/dev/null \
+            && echo "arr-policy: tagged $LABEL" \
+            || echo "arr-policy: FAILED to tag $LABEL"
+        done
 
         # --- Delete the profiles Jellyseerr should not offer -----------------
         # Deliberately an explicit NAME list, not "everything unused": a
@@ -482,64 +362,13 @@
           fi
         done
 
-        # --- Sonarr/Radarr -> Jellyfin: rescan the moment a file lands -------
-        # The "Emby / Jellyfin" connection existed in both apps with
-        # updateLibrary=true but EVERY event toggle off (found 2026-10-17), so
-        # it had never fired once. Jellyfin therefore only ever learned about
-        # new files from its own "Scan Media Library" task, whose trigger here
-        # is a 12-HOUR interval. Dark Matter S02E08 imported at 22:44Z and the
-        # previous scan had run at 15:36Z, so the file sat on disk, imported
-        # and renamed by Sonarr, yet invisible in Jellyfin - and so in Kodi,
-        # which only ever sees what Jellyfin exposes. Nothing was wrong with
-        # the download; the library just never got told.
-        #
-        # The connection was also hand-made in the UI and in no .nix file, so
-        # a fresh install had NO Jellyfin notifier at all. It is created here
-        # when missing, which is the part that makes a wipe converge.
-        #
-        # apiKey is written explicitly instead of round-tripped: both apps
-        # return it masked as "********", and PUTting that mask back is how a
-        # connection silently loses its key. forceSave skips the reachability
-        # test so one app being mid-restart cannot fail the whole run.
-        JF_FLAGS='["onDownload","onUpgrade","onRename","onSeriesDelete","onEpisodeFileDelete","onMovieDelete","onMovieFileDelete"]'
-        for APP in sonarr radarr; do
-          if [ "$APP" = sonarr ]; then BASE=$SONARR; AK=$SK; else BASE=$RADARR; AK=$RK; fi
-          NOTIF=$(curl -sf -m 15 -H "X-Api-Key: $AK" "$BASE/api/v3/notification") || NOTIF="[]"
-          CUR=$(echo "$NOTIF" | jq -c '.[]|select(.implementation=="MediaBrowser")' | head -1)
-          if [ -z "$CUR" ]; then
-            curl -sf -m 15 -X POST -H "X-Api-Key: $AK" -H 'Content-Type: application/json' \
-              -d "{\"name\":\"Emby / Jellyfin\",\"implementation\":\"MediaBrowser\",\"configContract\":\"MediaBrowserSettings\",\"onDownload\":true,\"onUpgrade\":true,\"onRename\":true,\"tags\":[],\"fields\":[{\"name\":\"host\",\"value\":\"127.0.0.1\"},{\"name\":\"port\",\"value\":8096},{\"name\":\"useSsl\",\"value\":false},{\"name\":\"apiKey\",\"value\":\"$JK\"},{\"name\":\"notify\",\"value\":false},{\"name\":\"updateLibrary\",\"value\":true}]}" \
-              "$BASE/api/v3/notification?forceSave=true" >/dev/null \
-              && echo "arr-policy: created $APP -> Jellyfin connection" \
-              || echo "arr-policy: FAILED to create $APP -> Jellyfin connection"
-            continue
-          fi
-          # Only flags the implementation actually advertises, so this stays
-          # correct across Sonarr/Radarr (different delete events) and upgrades.
-          WANT=$(echo "$CUR" | jq -c --argjson f "$JF_FLAGS" '
-            reduce $f[] as $k (.;
-              if has($k) and (.["supports" + ($k|sub("^on";"On"))] == true)
-              then .[$k] = true else . end)
-            | .fields = [.fields[] | if .name=="updateLibrary" then .value=true else . end]')
-          # Compared with the mask still in place on both sides, so an
-          # already-correct connection is a true no-op.
-          [ "$(echo "$WANT" | jq -cS .)" = "$(echo "$CUR" | jq -cS .)" ] && continue
-          NID=$(echo "$CUR" | jq -r .id)
-          echo "$WANT" | jq -c --arg jk "$JK" '.fields=[.fields[]|if .name=="apiKey" then .value=$jk else . end]' \
-            | curl -sf -m 15 -X PUT -H "X-Api-Key: $AK" \
-                   -H 'Content-Type: application/json' --data-binary @- \
-                   "$BASE/api/v3/notification/$NID?forceSave=true" >/dev/null \
-            && echo "arr-policy: $APP -> Jellyfin rescan on import/upgrade/rename/delete" \
-            || echo "arr-policy: FAILED to update $APP -> Jellyfin connection"
-        done
-
         # --- Jellyfin: make English actually play ----------------------------
         # PlayDefaultAudioTrack=true makes Jellyfin honour the file's default
         # track and IGNORE AudioLanguagePreference entirely. Most anime here
         # ships with Japanese (JUJUTSU KAISEN: French) flagged default, so
         # accounts with a preference set were still getting subs. Rhys is
         # skipped - already configured correctly and left as the control.
-        USERS=$(curl -sf -m 15 -H "X-Emby-Token: $JK" $JELLYFIN/Users) || USERS="[]"
+        USERS=$(curl -sf -m 15 -H "Authorization: MediaBrowser Token=$JK" $JELLYFIN/Users) || USERS="[]"
         echo "$USERS" | jq -c '.[]' | while read -r U; do
           UNAME=$(echo "$U" | jq -r .Name)
           [ "$UNAME" = "Rhys" ] && continue
@@ -548,7 +377,7 @@
           CUR_D=$(echo "$U" | jq -r '.Configuration.PlayDefaultAudioTrack')
           if [ "$CUR_A" != "eng" ] || [ "$CUR_D" != "false" ]; then
             echo "$U" | jq '.Configuration | .AudioLanguagePreference="eng" | .PlayDefaultAudioTrack=false' \
-              | curl -sf -m 15 -X POST -H "X-Emby-Token: $JK" \
+              | curl -sf -m 15 -X POST -H "Authorization: MediaBrowser Token=$JK" \
                      -H 'Content-Type: application/json' --data-binary @- \
                      "$JELLYFIN/Users/$UID_J/Configuration" >/dev/null \
               && echo "arr-policy: Jellyfin user $UNAME -> eng / no default-track override" \
@@ -562,7 +391,6 @@
 
     sops.secrets."sonarr-api-key"           = {};
     sops.secrets."radarr-api-key"           = {};
-    sops.secrets."lidarr-api-key"           = {};
     sops.secrets."prowlarr-api-key"         = {};
     sops.secrets."indexer-api-keys/Miatrix"        = {};
     sops.secrets."indexer-api-keys/NZBGeek"        = {};

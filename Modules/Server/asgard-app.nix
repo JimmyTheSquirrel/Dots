@@ -64,12 +64,15 @@
       { title = "Immich";         port = 2283;  icon = "immich.svg";         tab = "Media"; }
       { title = "Audiobookshelf"; port = 13378; icon = "audiobookshelf.svg"; tab = "Media"; }
       { title = "Suwayomi";       port = 4567;  icon = "suwayomi.svg";       tab = "Media"; }
+      { title = "Aurral";         port = config.services.aurral.port; icon = "aurral.svg"; tab = "Media"; }
+      { title = "RomM";           port = 8085;  icon = "romm.svg";           tab = "Media"; }
       { title = "SABnzbd";        port = sabPort; icon = "sabnzbd.svg";      tab = "Downloads"; }
       { title = "Prowlarr";       port = 9696;  icon = "prowlarr.svg";       tab = "Downloads"; }
       { title = "Sonarr";         port = 8989;  icon = "sonarr.svg";         tab = "Arr"; }
       { title = "Radarr";         port = 7878;  icon = "radarr.svg";         tab = "Arr"; }
-      { title = "Lidarr";         port = 8686;  icon = "lidarr.svg";         tab = "Arr"; }
+      { title = "Bazarr";         port = 6767;  icon = "bazarr.svg";         tab = "Arr"; }
       { title = "Shelfarr";       port = 5056;  icon = "shelfarr.png";       tab = "Arr"; }
+      { title = "Free games";     port = 7080;  icon = "free-games.svg";     tab = "Management"; }
       { title = "FileBrowser";    port = 8081;  icon = "filebrowser.svg";    tab = "Management"; }
       # Answers 302 on / until HA's onboarding is finished, which counts as up.
       { title = "Home Assistant"; port = haPort; icon = "home-assistant.svg"; tab = "Management"; }

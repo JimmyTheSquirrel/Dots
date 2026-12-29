@@ -254,8 +254,10 @@
         # --- TheTVDB plugin ------------------------------------------------
         # Installing it needs a restart before the fetcher becomes selectable,
         # so do that first and re-wait. Guarded so this is a no-op after the
-        # first successful run.
-        if ! curl -sf -m 15 -H "$AUTH" $JF/Plugins | jq -e '.[]|select(.Name=="TheTVDB")' >/dev/null; then
+        # first successful run. One built for an older Jellyfin is still listed,
+        # as NotSupported, and does nothing (10.11 -> 12): that one is replaced.
+        if ! curl -sf -m 15 -H "$AUTH" $JF/Plugins \
+             | jq -e '.[]|select(.Name=="TheTVDB" and .Status!="NotSupported")' >/dev/null; then
           # Pick the newest catalogue version whose targetAbi the running
           # server satisfies, rather than pinning a version that will rot.
           SRV=$(curl -sf -m 15 -H "$AUTH" $JF/System/Info | jq -r .Version)

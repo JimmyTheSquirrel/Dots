@@ -1077,7 +1077,7 @@ user and 20224 becomes 32k+.
 
 ## Opened 2026-11-14 — Asgard audit: version lag, image pinning, one non-declarative login
 
-> **Now (2026-12-26):** Jellyfin is step 39, Home Assistant 40, the images 41, what needs root 14,
+> **Now (2026-12-29):** Jellyfin and Home Assistant come with NixOS 26.11, step 13; the images are step 41, what needs root 14,
 > the books 16, the two decisions 12.
 
 Full sweep on 2026-11-13/14. **The box is healthy** — no crash loops (`NRestarts` 0 everywhere),

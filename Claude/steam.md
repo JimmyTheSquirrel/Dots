@@ -2,7 +2,7 @@
 
 **Module:** `Modules/Gaming/steam.nix`
 **Theme source:** `Resources/Steam-Glass-Theme/`
-**Flake input:** `github:SteamClientHomebrew/Millennium?dir=packages/nix`
+**Millennium:** `pkgs.millennium`, from nixpkgs since 2026-12-29 (a flake input before)
 **Used on:** Sisyphus (with Millennium) and Elektra (plain Steam, `my.steam.millennium = false`); the glass effect itself is Niri-only
 
 ## The one thing to understand first
@@ -33,6 +33,14 @@ The regex `^steam$` matches the client window only — in-game windows get
 
 ## Millennium
 
+### ⚠️ Where it hooks in moves with Steam (2026-12-29)
+
+**Since November 2026 the Linux Steam client is 64-bit and lives in `steamrt64/`.** The hook used to sit in
+`ubuntu12_32/`, which Steam no longer reads, so Millennium simply never started: no theme, no plugins,
+Steam's own pop-ups back on the screen, and **no error anywhere**. rock saw it as *"steam notifications
+are still on my screen"*. If all of that goes at once again, look at where Steam's own `steam` binary is
+before anything else.
+
 Millennium is a CSS/JS injector for the Steam client. It hooks Steam by
 **replacing `libXtst.so.6`**: the bootstrap `.so` re-exports the real libXtst
 symbols and spawns Millennium alongside Steam.
@@ -45,9 +53,9 @@ symbols and spawns Millennium alongside Steam.
   `Modules/Gaming/wolf.nix`'s `SDL_GAMECONTROLLER_IGNORE_DEVICES`).
 - **`millenniumSteam`** is `baseSteam.override (prev: …)`, used where
   `my.steam.millennium` is on. It *extends* `prev` through three knobs:
-  - `extraLibraries`: Millennium + both openssl ABIs, appended to the audio libs
-  - `extraEnv`: `MILLENNIUM_RUNTIME_PATH`
-  - `extraProfile`: the two `libXtst.so.6` symlinks
+  - `extraLibraries`: Millennium + openssl, appended to the audio libs
+  - `extraEnv`: `MILLENNIUM_RUNTIME_PATH_X64`
+  - `extraProfile`: the two `libXtst.so.6` symlinks, in `steamrt64/` and `ubuntu12_64/`
 
 The audio fix used to exist only inside the Millennium build. Elektra, which
 turns Millennium off, therefore got plain `pkgs.steam` and none of the audio fix.
@@ -55,25 +63,17 @@ Keep it in the base layer.
 
 The symlinks live in `extraProfile` (re-run on *every* Steam launch) rather than
 a home-manager activation script, because Steam's self-updater rewrites
-`ubuntu12_{32,64}` and would clobber a one-shot symlink. This is the
+those folders and would clobber a one-shot symlink. This is the
 "unavoidable imperative state" case from `CLAUDE.md` — it just self-heals.
 
-**Upstream ships a `millennium-steam` package — we deliberately don't use it.**
-It is built against upstream's own pinned nixpkgs, which would pull a second
-Steam into the closure and silently drop the audio-library override. The
-injection is reproduced against our nixpkgs instead.
-
-**Never add `inputs.nixpkgs.follows` to the millennium input.** Upstream pins an
-exact nixpkgs commit because the Bun dependency is a fixed-output derivation
-whose hash is sensitive to version drift. Overriding it changes the bun version
-and breaks the FOD hash.
-
-Millennium is currently **3.6.3** (3.5.0 on 2026-09-27). It
-patches the live Steam client, so if it breaks Steam, roll back the generation.
+**It comes from nixpkgs now.** Millennium stopped shipping a flake of its own on 2026-12-07 and points at
+nixpkgs, which packages it (**3.8.0**) but not a Steam with it in, so the injection stays ours. It is in the
+binary cache, so nothing is compiled. It patches the live Steam client, so if it breaks Steam, go back to the
+version before.
 
 ### ⚠️ Millennium goes stale silently — and Steam updates break it
 
-**Keep this input current.** Steam self-updates on its own schedule and its
+**Keep it current.** Steam self-updates on its own schedule and its
 internal JS API is not stable. When Millennium falls behind, it does not fail
 loudly — it wedges in a retry loop and everything *looks* fine.
 
@@ -106,7 +106,8 @@ curl -s "https://api.github.com/repos/SteamClientHomebrew/Millennium/releases?pe
   | grep -oE '"tag_name": *"[^"]*"|"published_at": *"[^"]*"'
 ```
 
-Fix is `nix flake update millennium`. **Check `cef_log.txt`'s size occasionally**
+The fix is a newer one: `nix flake update nixpkgs`, or `pkgs-unstable.millennium` in `steam.nix` when the
+release is behind. **Check `cef_log.txt`'s size occasionally**
 — a multi-GB file is the cheapest possible signal that the injector is wedged,
 and nothing else surfaces it.
 
@@ -575,7 +576,7 @@ that runs. Verify what actually launches, not what evaluates:
 
 ```bash
 cat "$(readlink -f /run/current-system/sw/bin/steam)"   # which package does it exec?
-ls -l ~/.local/share/Steam/ubuntu12_32/libXtst.so.6     # must be a store symlink
+ls -l ~/.local/share/Steam/steamrt64/libXtst.so.6       # must be a store symlink
 ```
 
 A missing `libXtst.so.6` means Millennium's `extraProfile` never ran, which means
@@ -594,6 +595,8 @@ this and a niri rule can't match those windows, so it is a second small Millenni
 - `main.lua` patches the one line of Steam's UI that shows each pop-up, so ours is asked
   first; `index.js` reads the text out of the hidden window; `main.lua` runs
   `notify-send` by store path (Steam's container has none, but it does see `/nix`).
+- ⚠️ The line it patches moved from a `chunk~….js` into `library.js` with the 64-bit client; the plugin takes
+  either (2026-12-29). Not yet seen in a real Steam.
 - **Steam's own pop-up still appears** when the plugin isn't loaded, `notify-send` fails, or
   there is nothing to read. Pop-ups inside a game's overlay are left alone.
 - Clicking the notification does not open the chat or game. Steam's sound isn't played.
@@ -649,7 +652,7 @@ account login is probably fine. Confirm in `logs/connection_log.txt`.
 
 **Millennium not loading:** first check the hiPrio wrapper trap above. Then check
 the symlink actually points into the store —
-`ls -l ~/.local/share/Steam/ubuntu12_32/libXtst.so.6`. If it points at a real
+`ls -l ~/.local/share/Steam/steamrt64/libXtst.so.6`. If it points at a real
 libXtst, Steam updated and the profile hasn't re-run; relaunch Steam.
 
 **Logs:** `~/.local/state/millennium/logs`

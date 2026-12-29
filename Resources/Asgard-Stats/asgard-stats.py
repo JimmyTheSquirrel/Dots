@@ -225,7 +225,7 @@ def jellyfin_sample():
     if not key:
         return None
     req = urllib.request.Request(JF_URL + "/Sessions?activeWithinSeconds=90",
-                                 headers={"X-Emby-Token": key})
+                                 headers={"Authorization": "MediaBrowser Token=" + key})
     try:
         with urllib.request.urlopen(req, timeout=3) as r:
             sessions = json.load(r)

@@ -6,27 +6,23 @@
   flake.nixosModules.helium = {
     pkgs,
     activeUser,
-    pkgs-unstable,
     ...
   }: let
-    # Widevine CDM comes from unstable, NOT from stable nixpkgs. Stable pins
-    # 4.10.2934.0, which Crunchyroll's licence server rejects outright: the whole
-    # playback chain succeeds (auth/play/manifest all 200) and only
-    # POST /license/v1/license/widevine returns 403, surfacing as "Not Available
-    # KAT-6005". Verified 2026-09-16 — swapping to 4.10.3050.0 fixes playback.
-    # Deprecated CDM versions get cut off by licence servers, so this will need
-    # bumping again; when stable catches up to >= 4.10.3050.0, drop this override.
-    widevine-cdm = pkgs-unstable.widevine-cdm;
+    # Widevine, for DRM video. Licence servers cut old versions off: 4.10.2934.0
+    # was refused by Crunchyroll with a 403 on /license/widevine, shown as "Not
+    # Available KAT-6005" (2026-09-16), and 4.10.3050.0 fixed it. NixOS 26.11 has a
+    # newer one; if that error comes back, take `pkgs-unstable.widevine-cdm`.
+    widevine-cdm = pkgs.widevine-cdm;
   in {
     home-manager.users.${activeUser} = {
       config,
       lib,
       ...
     }: {
-      # Widevine CDM for DRM video (Crunchyroll etc). The Helium package bundles a
-      # CDM (see the widevine-cdm override below), but that copy is registered by the
-      # component updater ~400ms AFTER startup, while Chromium decides which CDM to
-      # register once, at process start, from this hint file. Miss the hint and the
+      # Widevine CDM for DRM video (Crunchyroll etc). Helium can fetch a CDM by
+      # itself, but that copy is registered by the component updater ~400ms AFTER
+      # startup, while Chromium decides which CDM to register once, at process
+      # start, from this hint file. Miss the hint and the
       # renderer logs "Widevine enabled but no library found" and com.widevine.alpha
       # stays unavailable for the life of the process. The hint file is load-bearing.
       #
@@ -71,9 +67,7 @@
       home.packages = [
         (
           let
-            helium-pkg = (inputs.helium.packages.${pkgs.stdenv.hostPlatform.system}.default).override {
-              inherit widevine-cdm;
-            };
+            helium-pkg = inputs.helium.packages.${pkgs.stdenv.hostPlatform.system}.default;
             helium-dark-theme = pkgs.runCommand "helium-dark-theme" {} ''
               mkdir -p $out
               cat > $out/manifest.json <<'EOF'

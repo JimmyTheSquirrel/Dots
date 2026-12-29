@@ -56,7 +56,7 @@
     };
 
     # The journal otherwise grows to 10% of the filesystem (capped at 4 GiB).
-    services.journald.extraConfig = "SystemMaxUse=2G";
+    services.journald.settings.Journal.SystemMaxUse = "2G";
 
     nixpkgs.config.allowUnfree = true;
 

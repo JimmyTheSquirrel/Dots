@@ -10,13 +10,13 @@ It has to be on Sisyphus itself: a session in the cloud can't reach your machine
 |---|---|---|
 | 1 | Three quick ones, **the first two before 1 January** | 1 to 3 |
 | 2 | Sisyphus | 4 to 11 |
-| 3 | Asgard | 12 to 16 |
+| 3 | Asgard, and the move to **NixOS 26.11** | 12, 44, 13, 45, 46, 14 to 16 |
 | 4 | The phones | 17, 18 |
 | 5 | The TV | 19 to 28 |
 | 6 | Elektra, with Kit-Kat there | 29 to 31 |
 | 7 | The Apollo stick | 32 to 35 |
 | 8 | When you feel like deciding | 36 to 38 |
-| 9 | Bigger jobs, one sitting each | 39 to 43 |
+| 9 | Bigger jobs, one sitting each | 41 to 43 |
 
 ## For Claude: how to go through it
 
@@ -135,8 +135,10 @@ It has to be on Sisyphus itself: a session in the cloud can't reach your machine
   system-rebuild rock Sisyphus --boot
   ```
 
-  It takes longer than usual, because noctalia gets compiled here. Then let Claude push the ticks,
-  and restart. The restart closes this chat; `claude --continue` opens it again. Skwd looks empty
+  This is the move to **NixOS 26.11** (2026-12-29), so nearly everything is downloaded again, and
+  noctalia gets compiled here: give it time, and check there's room first (`df -h /nix /boot`). ⚠️ Keep
+  the `--boot`: too much changes at once to swap it under a running desktop. Then let Claude push the
+  ticks, and restart. The restart closes this chat; `claude --continue` opens it again. Skwd looks empty
   after it, until step 6.
 
 - [ ] **5. Look at what's new.** *(rock looks, Claude asks about them one at a time)*
@@ -149,9 +151,10 @@ It has to be on Sisyphus itself: a session in the cloud can't reach your machine
   3. **The rebuild panel (Mod+R):** every machine's stars stay put and the lines travel through them,
      left to right, smoothly: slowly on its own page, fast while it builds, and in the bar too.
      Asgard is a new tree, holding a star. Open Apollo's page once as well.
-  4. **Steam:** quit it completely and open it again, then plug in a controller, or wait for a friend
-     to come online. One notification with the Steam logo, and nothing from Steam itself. If Steam's
-     own still shows: `Claude/steam.md` → *Notifications*.
+  4. **Steam:** its dark look is back, and its pop-ups come as notifications. Neither was loading:
+     Steam moved to 64-bit in November and what adds them sat in the old place (fixed 2026-12-29).
+     Plug in a controller, or wait for a friend to come online: one notification with the Steam logo,
+     and nothing from Steam itself. If Steam's own still shows: `Claude/steam.md` → *Notifications*.
   5. **Mod+H:** the clipboard, as a small popup. `1` to `9` paste.
   6. **Mod+Shift+S:** drag a region, and a notification with a preview shows up.
   7. *(Claude)* With a window open on one screen, `rainglass status` names that screen under
@@ -273,26 +276,92 @@ It has to be on Sisyphus itself: a session in the cloud can't reach your machine
      can do the same.
   3. **Immich**, for photos, has been empty since it was set up and takes about 730 MB of memory. Use
      it, or turn it off? (`Modules/Server/photos.nix`.)
-  4. **Music:** Jellyfin complains about an empty Music library at every scan. It's there because
-     Lidarr is on. Keep it for later, or turn Lidarr off? (`Modules/Server/arr.nix`.)
+  4. ~~Music~~: answered. rock wants music, so the library fills up, and Lidarr made way for Aurral
+     (step 46).
   5. ***Anchorman 2*:** 5 GB in the downloads folder, and not in the library. Add it, or delete it?
   6. **The books' setup script:** a stray quote mark in it broke a rebuild on 23 November. Add a check
      that catches that while building? (`next-up-notes.md` →
      *Books: fixed and live*, 2.)
 
-- [ ] **13. Make those changes and rebuild.** *(Claude, then rock)*
+- [ ] **44. The new logins, before that rebuild.** *(rock types them, on Sisyphus)*
 
-  Two more go in with them:
-  - The folders for books and audiobooks can be written to by anything on the machine. rock, on
-    Asgard: `sudo chgrp -R media /data/media/books /data/media/audiobooks`. Then `0775` for both in
-    `Modules/Server/storage.nix`, in place of `0777`.
-  - *Test link* on the Eclipse page can run in the middle of a game stream, and then measures only
-    what's left over. Make it say no while Moonlight runs on the TV box
-    (`Resources/Eclipse-Control/eclipse-control.py`).
+  ```bash
+  cd ~/Dots && sops Secrets/logins.yaml
+  ```
 
-  Commit, then rock: `system-rebuild rock Asgard`. This also brings what has been waiting on `main`:
-  version 1.6 of the phone apps, *not started* on the Watching card, the weekly clean-up, and at most
-  ten lines in its boot menu. Afterwards `ssh asgard systemctl --failed` should list nothing.
+  It opens in VSCodium with empty quotes to fill in. Save and close the file, and it's locked again.
+  Whatever stays empty is skipped, and all of it can be done later (then rebuild Asgard).
+  - **free-games:** the shops' own email and password (Steam's is the account name). `otp-key` only if
+    the shop asks for a six-digit code from an app: it's the long *secret key* the shop shows when you
+    set that app up, not the six digits.
+  - **opensubtitles:** a free account at opensubtitles.com. Subtitles work without it, just fewer.
+  - **romm:** optional, for nicer covers. `Claude/roms.md` says where the keys come from.
+
+  Claude never opens this file. `git-sync "logins"` afterwards.
+
+- [ ] **13. Make those changes and rebuild. ⚠️ This is the big one.** *(Claude, then rock)*
+
+  It moves Asgard to **NixOS 26.11** (2026-12-29): Jellyfin 12, Sonarr 5, Radarr 7, Home Assistant
+  2026.11, and Bazarr, RomM, Aurral and the free games claimer are new. Tested on a copy, fresh and as an
+  upgrade. Pick an evening nobody is watching.
+
+  1. **Was anything added by hand?** Whatever Nix doesn't know in Jellyfin's *libraries*, or in Sonarr's
+     and Radarr's *notifications, import lists, release profiles and folders*, gets **removed** by this
+     one (the media files stay). rock, in `ssh asgard`:
+
+     ```bash
+     nix shell nixpkgs#jq
+     key() { sudo cat /run/secrets/$1-api-key; }
+     curl -s -H "Authorization: MediaBrowser Token=$(key jellyfin)" localhost:8096/Library/VirtualFolders | jq -c '[.[].Name]'
+     for a in sonarr:8989 radarr:7878; do for w in notification importlist releaseprofile rootfolder downloadclient; do
+       echo "${a%:*} $w $(curl -s -H "X-Api-Key: $(key ${a%:*})" localhost:${a#*:}/api/v3/$w | jq -c '[.[] | .name // .path]')"
+     done; done
+     ```
+
+     Expected: *Movies, Shows, Music* · *Emby / Jellyfin* for both · Sonarr's three *Asgard - …* release
+     profiles · `/data/media/tv`, `/data/media/movies` · *SABnzbd*. **Anything else goes into the repo
+     first**, or it's gone.
+  2. Two small things go in with it:
+     - The folders for books and audiobooks can be written to by anything on the machine. rock, on
+       Asgard: `sudo chgrp -R media /data/media/books /data/media/audiobooks`. Then `0775` for both in
+       `Modules/Server/storage.nix`, in place of `0777`.
+     - *Test link* on the Eclipse page can run in the middle of a game stream, and then measures only
+       what's left over. Make it say no while Moonlight runs on the TV box
+       (`Resources/Eclipse-Control/eclipse-control.py`).
+  3. Commit, then rock: `system-rebuild rock Asgard --boot`, and then `ssh -t asgard sudo reboot`. ⚠️ Not
+     *Switch now*: podman and the network parts want the restart.
+  4. **Leave it alone for a while.** Each app first makes a copy of its data, then rewrites it for the new
+     version. ⚠️ Never switch it off or restart Jellyfin meanwhile. Claude follows along:
+     `ssh asgard journalctl -fu jellyfin`.
+  5. `ssh asgard systemctl --failed` should list nothing.
+  6. rock: Jellyfin → Dashboard → **Scan All Libraries**, once. Jellyfin 12 needs it, and the first one is
+     long.
+  7. Look: a film on the TV, and that it still knows what you had watched. The lights from the app. A new
+     episode in Sonarr.
+
+  Something broken? The old version is still in its boot menu, and how to put the apps' data back with it
+  is in `Claude/server-info.md` → *Going back after an upgrade*. The rebuild also brings what has been
+  waiting on `main`: version 1.6 of the phone apps, *not started* on the Watching card, the weekly
+  clean-up, and at most ten lines in its boot menu.
+
+- [ ] **45. The free games claimer's first sign-in.** *(rock, on Sisyphus)*
+
+  `http://asgard:7080`, or *Free games* in your app; the password is the usual one. Sign in to each shop
+  once there: it shows the browser it uses, so a captcha or a mailed code goes in by hand. After that it
+  goes by itself, every evening around 18:30. Never run with the real shops yet, so look at it again the
+  next day: `ssh asgard systemctl status podman-free-games`, and the page shows what it claimed.
+
+- [ ] **46. Music, subtitles and the old games.** *(rock)*
+  1. **Ask for a song:** `http://asgard:3001` on Sisyphus, the usual login. Search, add, and see it land
+     in Jellyfin's Music. A real download has never been tried yet.
+  2. **On the phones:** **Finamp** from the Play Store, server `https://jellyfin.bifrost-vault.com`, and
+     your own Jellyfin login. Kit-Kat's the same with hers.
+  3. **On Sisyphus:** Feishin, server `http://asgard:8096`.
+  4. **On the TV:** the Jellyfin addon in Kodi → add the *Music* library.
+  5. **Subtitles:** `http://asgard:6767`. The list of missing ones should be getting shorter.
+  6. **Old games:** put one in `/data/media/roms/<console>/`, wait five minutes, `http://asgard:8085`.
+
+  `Claude/music.md`, `Claude/roms.md`, and `Claude/server-info.md` → *Subtitles*, *Free games*.
 
 - [ ] **14. Clear out Asgard.** *(rock, in `ssh asgard`, in this order)*
 
@@ -326,9 +395,9 @@ It has to be on Sisyphus itself: a session in the cloud can't reach your machine
 
   ```bash
   K=$(sudo cat /run/secrets/jellyfin-api-key)
-  ID=$(curl -s -H "X-Emby-Token: $K" 'http://localhost:8096/Items?recursive=true&includeItemTypes=Episode&limit=1' \
+  ID=$(curl -s -H "Authorization: MediaBrowser Token=$K" 'http://localhost:8096/Items?recursive=true&includeItemTypes=Episode&limit=1' \
     | grep -oP '"Id":"\K[0-9a-f]{32}' | head -1)
-  curl -s -o /dev/null --max-filesize 1000 -w '%{http_code}\n' -r 0-99 -H "X-Emby-Token: $K" \
+  curl -s -o /dev/null --max-filesize 1000 -w '%{http_code}\n' -r 0-99 -H "Authorization: MediaBrowser Token=$K" \
     "https://jellyfin.bifrost-vault.com/Videos/$ID/stream.mkv?static=true&mediaSourceId=$ID&t=$RANDOM$RANDOM"
   ```
 
@@ -490,7 +559,8 @@ It has to be on Sisyphus itself: a session in the cloud can't reach your machine
   1. Elektra was signed in to Tailscale by hand, so after a fresh install nothing signs it in. The key
      from step 2 is in `Secrets/kit-kat.yaml`: declare it there as a secret and point
      `services.tailscale.authKeyFile` at it, in `Hosts/Elektra/system.nix` only.
-  2. rock: `system-rebuild kitkat Elektra`. That also brings the boot menu with version names and at
+  2. rock: `system-rebuild kitkat Elektra --boot`, then a restart. This is the move to **NixOS 26.11**
+     with a new NVIDIA driver, so not live. That also brings the boot menu with version names and at
      most ten lines, and the weekly clean-up.
   3. Mod+R → Elektra → **Clean up Elektra**, then `ssh kitkat@elektra df -h /boot`.
 
@@ -580,14 +650,8 @@ once. 32 and 33 can be left out: it works without them.
 
 ## Part 9 · Bigger jobs, one sitting each
 
-- [ ] **39. Jellyfin 12.** The one worth doing first: Jellyfin can be reached from the internet, and
-  the version running (10.11.11) is behind on security fixes. ⚠️ There's no way back without a backup,
-  so copy `/data/.state/services/jellyfin` first. It also turns off the old way of signing in that
-  Asgard's own scripts use (`X-Emby-Token` in `arr.nix`, `asgard-stats.py`, `eclipse-control.py`,
-  `dv-sweep.py`): change those before it, `jellyfin.nix` has the new way. Check that Kodi's add-on,
-  the TV apps and nixflix's plugins work with 12. Background: `Claude/server-info.md` → *Versions*.
-- [ ] **40. Home Assistant**, from 2026.5.4 to 2026.11. ⚠️ HACS becomes part of it in 2026.11. Run
-  `check_config` first. Background: `next-up-notes.md` → *Asgard audit*.
+- [x] **39. Jellyfin 12** and **40. Home Assistant 2026.11:** both come with NixOS 26.11 now, step 13
+  (2026-12-29).
 - [ ] **41. Four images that never update by themselves:** Audiobookshelf, FileBrowser, Decluttarr and
   Wolf. The first three are fixed at builds from May and June: one at a time, with a backup (Decluttarr
   needs none). Wolf's isn't fixed at all, it's whatever was fetched first. On Sisyphus:

@@ -11,10 +11,12 @@ by area, every file defining that same module and flake-parts merging them. Host
 |------|------|
 | `default.nix` | the **only** nixflix import, `options.asgard` (tailnet IP/FQDN, LAN NIC, veth IPs — the shared facts), podman, firewall, media group, shared admin secrets, sysctls, system packages |
 | `storage.nix` | mergerfs pool, bind mounts, `RequiresMountsFor` guards, every tmpfiles rule |
-| `arr.nix` | Sonarr/Radarr/Lidarr/Prowlarr (nixflix), missing-search timers, `arr-policy` |
+| `arr.nix` | Sonarr/Radarr/Prowlarr (nixflix) and Sonarr's release profiles, missing-search timers, `arr-policy` |
 | `recyclarr.nix` | Recyclarr config + sync, and the Seerr-after-sync ordering |
 | `jellyfin.nix` | Jellyfin + Jellyseerr (nixflix), `seerr-library-setup`, `jellyfin-providers`, QSV graphics |
 | `downloads.nix` | SABnzbd (nixflix) + the Mullvad namespace, Decluttarr |
+| `subtitles.nix` / `music.nix` / `roms.nix` / `free-games.nix` | Bazarr (*Subtitles* below) / Aurral (`Claude/music.md`) / RomM (`Claude/roms.md`) / the free games claimer (*Free games* below) |
+| `before-upgrade.nix` | a copy of an app's data before its first start on a new version (*Going back after an upgrade*) |
 | `books.nix` / `manga.nix` / `photos.nix` / `files.nix` | ABS + Shelfarr + `books-setup` / Suwayomi + FlareSolverr (native) / Immich / FileBrowser |
 | `network.nix` | Tailscale, status proxy, speed test, network panel, Cloudflare tunnel, WAN shaping |
 | `eclipse.nix` / `asgard-app.nix` / `ttyd.nix` | Eclipse control endpoint / rock's dashboard, the Asgard app (was `glance.nix` until 2026-12-10) / web terminal |
@@ -102,7 +104,7 @@ temperatures could not be read at all.
 ## Current Status (as of 2026-06-25)
 
 ### Deployed on dedicated Asgard hardware
-- Nixflix arr stack (Sonarr/Radarr/Lidarr/Prowlarr) — Forms auth via `hostConfig.password._secret` → `admin-password`
+- Nixflix arr stack (Sonarr/Radarr/Prowlarr; Lidarr went 2026-12-29, `Claude/music.md`) — Forms auth via `hostConfig.password._secret` → `admin-password`
 - Jellyfin, Jellyseerr, SABnzbd — all healthy
 - Prowlarr — 3 indexers pre-configured (Miatrix, NZBgeek, NzbPlanet) via sops secrets, app sync configured to push to all arrs
 - SABnzbd — FrugalUsenet (primary) + Newshosting (backup), dual Usenet backbone, running inside Mullvad VPN namespace with kill switch
@@ -110,7 +112,7 @@ temperatures could not be read at all.
 - FileBrowser, Immich, Audiobookshelf, Shelfarr — running
 - Decluttarr — running, config auto-generated from individual arr/sabnzbd API key secrets
 - Recyclarr — runs on boot + daily. **Only four quality profiles exist** (2026-08-23): "Asgard - Movies" (Radarr), "Asgard - TV" / "Asgard TV - 1080p" / "Asgard - Anime" (Sonarr). All TRaSH stock profiles were deleted so Jellyseerr shows a short list
-- `arr-policy.service` — applies what recyclarr cannot: series→profile mapping, `seriesType`, release profiles, Radarr collection repointing, profile deletion, Jellyfin per-user audio settings
+- `arr-policy.service` — applies what recyclarr cannot: series→profile mapping, `seriesType`, the two series tags, Radarr collection repointing, profile deletion, Jellyfin per-user audio settings
 - **Tailscale** — stock Tailscale (free plan), tailnet `tailb54b82.ts.net`. Asgard (100.126.205.100), Sisyphus (100.70.29.3), rhys-s25 (100.68.29.23)
 - **Networking** — stock Tailscale, `tailscale0` trusted in firewall, all services reachable via `asgard:port` from tailnet devices
 - **Mullvad VPN** — SABnzbd confined to WireGuard network namespace (`/var/run/netns/vpn`), Mullvad Sydney exit, socat proxy host:8080 → namespace
@@ -129,7 +131,10 @@ temperatures could not be read at all.
 | Immich             | 2283 | Tailscale + CF tunnel | photos.bifrost-vault.com |
 | Sonarr             | 8989 | Tailscale only | |
 | Radarr             | 7878 | Tailscale only | |
-| Lidarr             | 8686 | Tailscale only | |
+| **Bazarr**         | 6767 | Tailscale only | Subtitles for Sonarr's and Radarr's files. See *Subtitles* |
+| **Aurral**         | 3001 | Tailscale only | Music requests and library. See `Claude/music.md` |
+| **RomM**           | 8085 | Tailscale only | The retro games library (nginx; RomM itself is on 8086, loopback). See `Claude/roms.md` |
+| **Free games**     | 7080 | Tailscale only | The claimer, a podman container published on loopback and the tailnet address only. See *Free games* |
 | Prowlarr           | 9696 | Tailscale only | |
 | SABnzbd            | 8080 | Tailscale only | Inside Mullvad VPN namespace. socat proxy from host. Dark theme: `web_color = "Night"` |
 | Audiobookshelf     | 13378 | Tailscale only | Podman container |
@@ -152,7 +157,7 @@ temperatures could not be read at all.
 | requests-list      | 9561 | Tailscale only | `GET /events` (SSE: the whole list), `GET /state`, `POST /items/add\|edit\|remove\|restore` (need `X-Dash: 1`, all idempotent). Kit-Kat's requests list behind the Requests page and her MarsBar card; CORS only for `_origins.nix`. User data, backed up to `/data/.state/backups/requests-list/` — see `Claude/requests.md` |
 | **Minecraft `dragons`** | 25565 | **Internet** (router port forward) + LAN + Tailscale | itzg/minecraft-server container, NeoForge 1.21.1. Other servers get their own ports — `Modules/Server/minecraft-servers.nix`, see `Claude/minecraft.md` |
 
-Nothing listens on 3001 / 3100 / 9090 / 9100 / 9101 / 9387 / 9708–9711 (the removed metrics
+Nothing listens on 3100 / 9090 / 9100 / 9101 / 9387 / 9708–9711 (the removed metrics
 stack), 5000 (Kavita), 25600 (Komga) or 2049/111 (NFS) any more.
 
 ---
@@ -253,26 +258,16 @@ live node is a deliberate act and belongs there, not in a rebuild.
 
 ## Stack Architecture
 
-### Native NixOS services (via nixflix v3.2.0)
-- Sonarr, Radarr, Lidarr, Prowlarr, Jellyfin, Jellyseerr (seerr), SABnzbd
+### Native NixOS services (via nixflix v7.2.0)
+- Sonarr, Radarr, Prowlarr, Jellyfin, Jellyseerr (seerr), SABnzbd
 - Nixflix auto-wires: Prowlarr ↔ arr services, Jellyseerr ↔ Jellyfin/Sonarr/Radarr
 - All API keys pre-seeded from sops — no manual UI wiring needed
 
 ### Native NixOS services (not nixflix)
 - Immich — `services.immich`, manages its own PostgreSQL + Redis. `host = "0.0.0.0"` required — default `localhost` binds to `[::1]` (IPv6 only) making it unreachable. `ExecStartPre` script creates `.immich` marker files in all subdirs of `/data/photos/` (encoded-video, thumbs, upload, backups, library, profile) — Immich refuses to start without these.
-  - **Immich 3, from nixos-unstable (2026-10-09).** 26.05 ships Immich 2.7.5, which nixpkgs
-    marked insecure in October 2026 (CVE-2026-59258, CVE-2026-82272; 2.x gets no more fixes)
-    and then refuses to evaluate — and this one is open to the internet. `photos.nix` swaps
-    in the unstable **module and package together** (`disabledModules` +
-    `imports = [ "${inputs.nixpkgs-unstable}/nixos/modules/services/web-apps/immich.nix" ]`,
-    `package = pkgs-unstable.immich`) — the pair nixpkgs tests; the unstable module also
-    passes the DB port and sets `database.package` (the `pg_dumpall` its backup job uses)
-    from `services.postgresql.package`. Postgres stays 26.05's (16, with VectorChord 1.1.1 —
-    the same version unstable has, so no reindex). **On NixOS 26.11, delete those three lines.**
-    v3's breaking changes that could have mattered here don't: pgvecto.rs support is gone
-    (we're on VectorChord), ML needs an x86-64-v2 CPU (Asgard is Intel), a few env vars and
-    API endpoints went (we set none and call only `/api/server/ping` and
-    `/api/auth/admin-signup`). ⚠ **The first start on a new version migrates the database
+  - **Immich comes from NixOS again (2026-12-29).** On 26.05 it was borrowed from
+    nixos-unstable, because 2.7.5 there was marked insecure; 26.11 has 3.4.3 itself.
+    Postgres stayed on 16 with VectorChord 1.1.1, so nothing is reindexed. ⚠ **The first start on a new version migrates the database
     one way** — rolling the NixOS generation back does not roll the database back. So
     `immich-server` has a second `ExecStartPre`, **`immich-dump-before-upgrade`**: before
     the first start on each Immich version it `pg_dump`s the database (as `immich`, peer
@@ -585,14 +580,17 @@ newer version is not a reason: `package = pkgs-unstable.X;` buys that for one li
 ## `arr-policy.service` — per-item state recyclarr can't express
 
 Recyclarr owns quality profiles and custom-format *scores*. It has no concept of which series uses
-which profile, series type, release profiles, Radarr collections, or Jellyfin user settings. Those
+which profile, series type, Radarr collections, or Jellyfin user settings. Those
 are per-record database state, so `arr-policy.service` applies them over the APIs — idempotently, on
 every rebuild, so a fresh install converges. Config lives in Nix; nothing is clicked in a UI.
 
-What it does: series→profile mapping · `seriesType=anime` on the 5 anime · the
-`Asgard - fake dual audio` release profile · repoints Radarr collections · deletes stock quality
-profiles · sets Jellyfin `AudioLanguagePreference=eng` + `PlayDefaultAudioTrack=false` for every
-user except Rhys · creates and arms the Sonarr/Radarr → Jellyfin connection so the library updates on import.
+What it does: series→profile mapping · `seriesType=anime` on the 5 anime · tags Avatar and Bleach, so
+their release profiles apply · repoints Radarr collections · deletes stock quality profiles · sets
+Jellyfin `AudioLanguagePreference=eng` + `PlayDefaultAudioTrack=false` for every user except Rhys.
+
+**The release profiles and the Jellyfin connection are nixflix's since 2026-12-29**
+(`nixflix.sonarr.config.releaseProfiles` and `nixflix.notif.jellyfin`, both in `arr.nix`). ⚠️ They had
+to move: nixflix 7 deletes everything of theirs that isn't declared, at every start of the app.
 
 Ordered **after** nixflix's `seerr-sonarr` / `seerr-radarr` on purpose — Jellyseerr pointed at the
 stock "Any" profile, which this service deletes. Repoint first, then delete. (It used to be ordered
@@ -614,8 +612,8 @@ Two things that block a profile delete and cost time if you don't know them:
 
 ### Telling Jellyfin a file landed (added 2026-10-17)
 
-`arr-policy` also owns the **"Emby / Jellyfin" connection** in Sonarr and Radarr — the thing that
-makes Jellyfin rescan the moment a file is imported.
+nixflix makes the **"Emby / Jellyfin" connection** in Sonarr and Radarr (until 2026-12-29 it was
+`arr-policy`) — the thing that makes Jellyfin rescan the moment a file is imported.
 
 **It had never fired once.** Both apps had the connection, pointed at `127.0.0.1:8096` with
 `updateLibrary: true` — the correct setting — but **every event toggle was `false`**
@@ -638,20 +636,8 @@ download — **the library was simply never told.**
 - **Immediate unblock** is a *targeted* refresh, not a full scan:
   `POST /Items/<seriesId>/Refresh?Recursive=true` → 204, visible in under 10 s.
 
-The connection was also **hand-made in a UI and in no `.nix` file**, so a fresh install had no
-Jellyfin notifier at all — `arr-policy` now creates it when missing, which is the part that makes
-a wipe converge.
-
-⚠️ **Two traps when writing this over the API:**
-
-- **`apiKey` reads back masked as `********`.** PUTting a fetched record straight back is how a
-  connection silently loses its key — the real key must be written in explicitly. For the
-  idempotency comparison, diff with the mask still in place on *both* sides, or the service
-  rewrites the connection on every single run.
-- Only force flags the implementation **advertises** (`supportsOnX`). Sonarr and Radarr have
-  different delete events (`onEpisodeFileDelete` vs `onMovieFileDelete`), so a hardcoded list
-  breaks on one of them. `?forceSave=true` skips the reachability test, so one app being
-  mid-restart can't fail the run.
+⚠️ Writing such a connection over the API: **`apiKey` reads back masked as `********`**, and PUTting a
+fetched record straight back is how one silently loses its key.
 
 ---
 
@@ -1210,6 +1196,38 @@ configured but untested.
 
 ---
 
+## Subtitles — Bazarr (port 6767, 2026-12-29)
+
+`Modules/Server/subtitles.nix`. It watches what Sonarr and Radarr have and fetches **English** subtitles
+beside each file that has none, inside it or next to it. `bazarr-setup` fills in every setting that
+matters on each boot, so nothing is clicked: both apps, the language (also for what was there before
+it), the places it searches, and the login (the usual one).
+
+- opensubtitles.com is the best source and wants an account of its own (free). Put it in
+  `Secrets/logins.yaml`; until then the ones without a login are used.
+- It pays off on the TV: a subtitle in a file of its own is plain text, which every player shows, while
+  the pictures-as-subtitles inside many Blu-ray files often have to be burned in by Asgard.
+- A language set by hand on one title in Bazarr stays as you set it.
+
+## Free games (port 7080, 2026-12-29)
+
+`Modules/Server/free-games.nix`: [feldorn/free-games-claimer](https://github.com/feldorn/free-games-claimer)
+in a container, signing in to **Epic, Amazon (Prime), GOG and Steam** each evening around 18:30 and
+claiming what's free. Its two Microsoft points modes are off.
+
+- **Logins** are in `Secrets/logins.yaml` (`sops Secrets/logins.yaml`, then a rebuild). A shop left empty
+  isn't signed in to by itself. `otp-key` is the *secret key* of the shop's two-factor app (the long code
+  under the QR), not a six-digit one; without two-factor leave it empty.
+- **The first sign-ins usually want a hand:** open `http://asgard:7080` (password: the usual one). It shows
+  the browser it uses, so a captcha or a mailed code is typed there once. The sign-ins are kept in
+  `/data/.state/services/free-games`, on the 8TB, so a reinstall doesn't start over.
+- ⚠️ The shops' rules don't like bots, and it's your account it signs in with. That is the reason only
+  free games are on.
+- ⚠️ **Pinned by digest**, because it holds passwords. Read what changed before moving it on; how is in the
+  file. ⚠️ Never `7080:7080`: podman's ports go round the firewall, straight to the house network.
+- ⚠️ Not run here yet with the real container (2026-12-29): the settings, logins, ports and folders were
+  tried with a stand-in, because the session that built it couldn't fetch the image.
+
 ## Manga — Suwayomi (port 4567)
 
 Headless Tachiyomi/Mihon server. Tracks ongoing series from web sources and
@@ -1539,57 +1557,76 @@ Use `hostConfig.password._secret` only.
 
 ## Nixflix Notes
 
-**Flake input:** `github:kiriwalawren/nixflix/v3.2.0`, with `inputs.nixpkgs.follows = "nixpkgs-unstable"`.
+**Flake input:** `github:kiriwalawren/nixflix/v7.2.0`, with `inputs.nixpkgs.follows = "nixpkgs-unstable"`.
 
 ⚠️ **That `follows` does NOT put the services on unstable.** It only applies to nixflix’s own
 flake outputs (its packages, devShells, checks). When its `nixosModules` are imported into our
-config they are handed **our** `pkgs` — i.e. stable `nixos-26.05`. This is why Jellyfin runs
-10.11.11 (stable’s version) and not unstable’s 12.4. Reading the `follows` line and concluding
-"nixflix tracks unstable, so our services are current" is the trap; see *Versions* below.
+config they are handed **our** `pkgs` — i.e. stable `nixos-26.11`.
 
-### Versions — nixflix does not force a stale one (audited 2026-11-13)
+### v3.2 → v7.2 (2026-12-29): why, and what it changed here
 
-**The common worry is "the Nix packages are behind the Docker images". Mostly they are not.**
-Measured against each project's own latest GitHub release on 2026-11-13:
+NixOS 26.11 has Sonarr 5 and Radarr 7, and v3.2's setup step gets a 500 from both (it leaves out
+settings they now insist on), so nixflix had to come along.
 
-| Service | Asgard | stable 26.05 | unstable | upstream latest |
-|---|---|---|---|---|
-| Sonarr | 4.0.20.3014 | same | same | 4.0.20.3014 — **identical** |
-| Radarr | 6.4.4.10685 | same | same | 6.4.4.10685 — **identical** |
-| Prowlarr | 2.6.5.5623 | same | same | 2.7.0.5723 |
-| SABnzbd | 5.1.2 | 5.1.2 | 5.1.3 | 5.1.3 |
-| Glance | 0.8.7 | 0.8.7 | 0.8.7 | 0.8.8 |
-| Immich | 3.3.5 | 2.7.5 | 3.3.5 | 3.4.1 |
-| Suwayomi | 2.3.2243 | 2.1.1867 | 2.1.1867 | 2.4.2366 |
-| **Jellyfin** | **10.11.11** | 10.11.11 | **12.4** | **12.4** |
-| **Home Assistant** | **2026.5.4** | 2026.5.4 | 2026.10.4 | **2026.11.0** |
+- ⚠️ **Anything not declared is deleted**, at every start of the app: Jellyfin libraries, root folders,
+  download clients, notifications, release profiles, import lists, SABnzbd categories. Never users,
+  plugins or media files. So something added in the app's own pages has to go into Nix to stay.
+  Jellyfin's libraries here are **Movies, Shows and Music**.
+- It listens on loopback only unless told otherwise; `default.nix` sets `0.0.0.0` for all six (the
+  firewall is what keeps the LAN out).
+- Services were renamed: `sonarr-config` is `sonarr-setup`, `jellyfin-users-config` is
+  `jellyfin-users`, and so on. The old names still work with `systemctl`.
 
-Sonarr and Radarr are byte-identical to upstream's newest build — a `:latest` container would
-give the same thing. Most of the rest are inside one point release. **The two real gaps are
-Jellyfin (two majors) and Home Assistant (six releases)**, and the cause is not Nix packaging
-but the **stable channel**: a NixOS release freezes major versions for its life. The channel
-itself is fresh (`26.05.20261102`).
+### Versions (NixOS 26.11, 2026-12-29)
 
-**The escape hatch, which nixflix leaves open:** every nixflix service exposes a `package`
-option, so a single line moves one service to unstable without touching anything else —
+A NixOS release freezes big versions for its life, so the way to newer apps is the next release.
+Asgard's jump from 26.05:
 
+| | was | is |
+|---|---|---|
+| Jellyfin | 10.11.11 | **12.4** |
+| Sonarr / Radarr / Prowlarr | 4.0.20 / 6.4.4 / 2.7 | **5.0.0 / 7.0.3 / 3.2.1** |
+| Home Assistant | 2026.5.4 | **2026.11.3** |
+| Seerr / SABnzbd / Immich | – / 5.1.2 / 3.4.2 | 3.5.2 / 5.1.3 / 3.4.3 |
+| podman / kernel | 5.8.11 / 6.18.66 | **6.2.1** / 6.18.71 |
+
+- **Jellyfin 12** wants one full library scan after it, and the first one is long. Plugins built for
+  10.11 don't load, which is why `jellyfin-providers` installs TheTVDB again when it finds it *Not
+  supported*. Its old way of signing in (`X-Emby-Token`) is off by default; nixflix leaves it on for
+  old apps, and our own scripts use `Authorization: MediaBrowser Token=…`.
+- **Prowlarr doesn't build as NixOS 26.11 ships it** (it asks for a .NET one patch newer than the one
+  there). `arr.nix` drops the file that asks. Take that out once it builds without.
+- **Home Assistant** has its port and address in its own settings now, not in `configuration.yaml`.
+- To move one service past the release: `package = pkgs-unstable.X`, or an `overrideAttrs` as in
+  `manga.nix`.
+
+Tested on a copy of this setup before it was pushed (2026-12-29): a fresh install, and 26.05 with
+shows, a film, two users and a watched episode upgraded in place, and then taken back.
+
+### Going back after an upgrade
+
+A new version rewrites its database the first time it runs, one way: picking the old version of Asgard
+in the boot menu brings the old programs back, but not what they can read. So `before-upgrade.nix`
+packs each one up first, for Sonarr, Radarr, Prowlarr, Jellyfin, Seerr and Home Assistant, in
+`/data/.state/backups/before-upgrade/<app>/` (the last two are kept, and the app doesn't start if the
+copy failed). Immich has its own, above.
+
+To go back: pick the old version in the boot menu, then as root on Asgard, with the apps that need it:
+
+```bash
+cd /data/.state/backups/before-upgrade
+for app in sonarr radarr prowlarr seerr jellyfin; do
+  systemctl stop $app
+  d=/data/.state/services/$app
+  mv $d $d.new && mkdir $d && chown --reference=$d.new $d && chmod --reference=$d.new $d
+  tar -C $d --zstd -xpf "$(ls $app/*.tar.zst | tail -1)" && rm $app/version
+  systemctl start $app
+done
 ```
-modules/arr-common/mkArrServiceModule.nix:59   package = mkPackageOption pkgs serviceBase { };
-modules/jellyfin/options.nix:32                default = pkgs.jellyfin;
-modules/seerr/options.nix:15                   package = mkPackageOption pkgs "seerr" { };
-modules/usenetClients/sabnzbd/default.nix:33   package = mkPackageOption pkgs "sabnzbd" { };
-```
 
-Two places in this repo already do exactly that, and are the pattern to copy:
-- `photos.nix` — imports the **unstable module** *and* sets `package = pkgs-unstable.immich`
-  (that is why Immich is 3.3.5 while stable sits at 2.7.5)
-- `manga.nix:80` — `pkgs.suwayomi-server.overrideAttrs` with its own `fetchurl`, pushing it
-  past *both* channels
-
-⚠️ Jellyfin 10.11 → 12.x is **two majors**: DB migration, breaking changes, and nixflix's own
-`lib/jellyfin-plugins.nix` set needs checking against 12.x. Back up
-`/data/.state/services/jellyfin` first. It is also internet-exposed through cloudflared, which
-is why this gap matters more than the others.
+Home Assistant is the same with `d=/var/lib/hass`. Removing `version` is what makes the next upgrade
+take a copy again. The pictures aren't in the copy (they're big): they stay in `<app>.new`, and
+Jellyfin fetches what it misses. Delete the `.new` folders once all is well.
 
 **nixflix has no container support at all** — grepping its tree for `oci-containers`/`dockerTools`
 hits only `tests/vm-tests/`, and those are `virtualisation.cores`/`memorySize` VM-test knobs. So it
@@ -1655,7 +1692,7 @@ nixflix.seerr.sonarr = lib.mkOptionDefault { Sonarr = {
 >
 > Consequence while broken: Jellyseerr sat on the stock **"Any"** profile for everything.
 
-**Known nixflix bug (v1.2.0):** `seerr-setup.service` fails on library fetch step (`curl -sf` exits 22).
+**Old nixflix bug (v1.2.0, fixed since):** `seerr-setup.service` fails on library fetch step (`curl -sf` exits 22).
 The Jellyfin connection IS established on first run — only the library activation fails.
 Our `seerr-library-setup.service` handles this (see below). Once Jellyseerr is initialised — i.e. on
 the live box, every boot — that unit exits at its first check; it is kept only as the fresh-install
@@ -1726,7 +1763,6 @@ All in `Secrets/secrets.yaml`. Generate API keys with: `od -An -tx1 -N16 /dev/ur
 ```
 sonarr-api-key
 radarr-api-key
-lidarr-api-key
 prowlarr-api-key
 jellyseerr-api-key
 sabnzbd-api-key
@@ -1755,7 +1791,11 @@ zlibrary-email                     # Z-Library account for Shelfarr — books.ni
 
 **Still in `secrets.yaml` but no longer declared** (safe to delete from the file):
 `sabnzbd-username` / `sabnzbd-password` (never read — SAB's UI auth is off, tailnet-only),
-`grafana-admin-password` (Grafana removed), `kavita-token-key` (Kavita removed).
+`grafana-admin-password` (Grafana removed), `kavita-token-key` (Kavita removed),
+`lidarr-api-key` (Lidarr removed).
+
+The shop logins, opensubtitles.com and RomM's optional keys are in a file of their own,
+`Secrets/logins.yaml` (`Claude/secrets.md`).
 
 **Cloudflare tunnel UUID:** `804d54a8-e7ad-4f34-812d-3052cf862c47` (in `network.nix`)
 
@@ -1948,7 +1988,7 @@ failed, and it dropped to **emergency mode, which runs before networking**. No S
   running against an empty library.
 
 Guarded units (`Modules/Server/storage.nix`, plus the missing-search units and `books-setup` in
-their own files): `sonarr`, `radarr`, `lidarr`, `jellyfin`, the three
+their own files): `sonarr`, `radarr`, `bazarr`, `aurral`, the `romm` units, `jellyfin`, the two
 `*-rootfolders`, `jellyfin-libraries`, `podman-{audiobookshelf,shelfarr,filebrowser}`,
 `immich-server`, and critically **`sonarr-missing-search` / `radarr-missing-search`** — those two
 would otherwise see an empty `/data/media`, conclude the whole library was missing, and trigger a
@@ -1970,14 +2010,14 @@ the letters shuffle between boots.
 ```
 /data/                       # plain dir on the NVMe root, NOT a mountpoint
   media/                     # ← mergerfs pool of /mnt/disk{1,2}/media (~19 TB)
-    tv/        movies/        music/        books/        audiobooks/
+    tv/        movies/        music/        books/        audiobooks/        roms/
   photos/                    # ← bind mount of /mnt/disk1/photos (Immich)
   .state/services/           # ← bind mount of /mnt/disk1/.state (nixflix state, arr SQLite)
 
 /downloads/                  # On NVMe for fast SABnzbd unpacking
   usenet/
     complete/
-      sonarr/  radarr/  lidarr/
+      sonarr/  radarr/  aurral/
 
 /var/lib/
   filebrowser/               # File Browser state

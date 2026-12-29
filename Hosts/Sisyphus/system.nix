@@ -41,6 +41,7 @@
       # noctalia above). Modules/Desktop/rebuild-panel.nix.
       self.nixosModules.rebuild-panel
       self.nixosModules.spicetify
+      self.nixosModules.feishin
       self.nixosModules.discord
       self.nixosModules.tailscale
       self.nixosModules.sunshine

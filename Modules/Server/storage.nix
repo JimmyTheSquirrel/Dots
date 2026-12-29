@@ -79,11 +79,9 @@
     # each line can carry its own why.
     systemd.services.sonarr.unitConfig.RequiresMountsFor              = [ "/data/media" "/data/.state" ];
     systemd.services.radarr.unitConfig.RequiresMountsFor              = [ "/data/media" "/data/.state" ];
-    systemd.services.lidarr.unitConfig.RequiresMountsFor              = [ "/data/media" "/data/.state" ];
     systemd.services.jellyfin.unitConfig.RequiresMountsFor            = [ "/data/media" "/data/.state" ];
     systemd.services.sonarr-rootfolders.unitConfig.RequiresMountsFor  = [ "/data/media" ];
     systemd.services.radarr-rootfolders.unitConfig.RequiresMountsFor  = [ "/data/media" ];
-    systemd.services.lidarr-rootfolders.unitConfig.RequiresMountsFor  = [ "/data/media" ];
     systemd.services.jellyfin-libraries.unitConfig.RequiresMountsFor  = [ "/data/media" ];
     systemd.services.podman-audiobookshelf.unitConfig.RequiresMountsFor = [ "/data/media" ];
     systemd.services.podman-shelfarr.unitConfig.RequiresMountsFor     = [ "/data/media" ];

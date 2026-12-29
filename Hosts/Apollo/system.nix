@@ -355,7 +355,7 @@ in {
             nix-store --gc
           '';
         };
-        services.journald.storage = "volatile";
+        services.journald.settings.Journal.Storage = "volatile";
 
         # ── The usual desktop, without the rest of Modules/Desktop/desktop.nix ─
         # (LibreOffice, Prism, four JDKs, printing, and the X server above.)

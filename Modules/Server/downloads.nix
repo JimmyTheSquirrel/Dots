@@ -295,7 +295,6 @@
         mkdir -p /var/lib/decluttarr/config
         SONARR_KEY=$(cat ${config.sops.secrets."sonarr-api-key".path})
         RADARR_KEY=$(cat ${config.sops.secrets."radarr-api-key".path})
-        LIDARR_KEY=$(cat ${config.sops.secrets."lidarr-api-key".path})
         SABNZBD_KEY=$(cat ${config.sops.secrets."sabnzbd-api-key".path})
         cat > /var/lib/decluttarr/config/config.yaml << EOF
 instances:
@@ -305,9 +304,6 @@ instances:
   radarr:
     - base_url: http://host.containers.internal:7878
       api_key: $RADARR_KEY
-  lidarr:
-    - base_url: http://host.containers.internal:8686
-      api_key: $LIDARR_KEY
 download_clients:
   sabnzbd:
     - name: SABnzbd

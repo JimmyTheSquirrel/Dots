@@ -6,10 +6,16 @@
   #   default.nix    nixflix import, options.asgard (shared facts), podman,
   #                  firewall, media group, shared secrets, sysctls
   #   storage.nix    mergerfs pool, bind mounts, RequiresMountsFor, tmpfiles
-  #   arr.nix        Sonarr/Radarr/Lidarr/Prowlarr, missing-search, arr-policy
+  #   arr.nix        Sonarr/Radarr/Prowlarr, missing-search, arr-policy
   #   recyclarr.nix  quality profiles (TRaSH) + the Seerr-after-sync ordering
   #   jellyfin.nix   Jellyfin + Jellyseerr, provider order, QSV graphics
   #   downloads.nix  SABnzbd in the Mullvad namespace, Decluttarr
+  #   music.nix      Aurral: ask for music, played from Jellyfin
+  #   subtitles.nix  Bazarr
+  #   roms.nix       RomM, the old-console library
+  #   free-games.nix claims the free games on Epic, Amazon, GOG and Steam
+  #   before-upgrade.nix  copies an app's data before its first start on a new
+  #                  version
   #   books.nix      Audiobookshelf + Shelfarr + books-setup
   #   manga.nix      Suwayomi + FlareSolverr
   #   photos.nix     Immich
@@ -86,12 +92,13 @@
 
 # ══════════════════════════════════════════════════════════════════════════════
 # NIXFLIX — Arr Stack + Jellyfin + SABnzbd
-# Auto-wires: Prowlarr ↔ Sonarr/Radarr/Lidarr, Seerr ↔ Jellyfin/Sonarr/Radarr
+# Auto-wires: Prowlarr ↔ Sonarr/Radarr, Seerr ↔ Jellyfin/Sonarr/Radarr
 # All API keys pre-generated and stored in sops — fully reproducible on deploy.
 #
 # Port reference (Tailscale-only unless noted):
-#   Sonarr     8989  |  Radarr    7878  |  Lidarr   8686
+#   Sonarr     8989  |  Radarr    7878
 #   Prowlarr   9696  |  SABnzbd  8080
+#   Bazarr     6767  |  Aurral   3001
 #   Jellyfin   8096  (+ Cloudflare tunnel at jellyfin.bifrost-vault.com)
 #   Jellyseerr 5055  (+ Cloudflare tunnel at requests.bifrost-vault.com)
 # ══════════════════════════════════════════════════════════════════════════════
@@ -101,6 +108,16 @@
       mediaDir    = "/data/media";
       downloadsDir = "/downloads";
       stateDir    = "/data/.state/services";
+
+      # nixflix only listens on loopback unless told otherwise (its 4.0). These
+      # are opened from the tailnet and by containers, and the firewall keeps the
+      # LAN out.
+      sonarr.config.hostConfig.bindAddress   = "0.0.0.0";
+      radarr.config.hostConfig.bindAddress   = "0.0.0.0";
+      prowlarr.config.hostConfig.bindAddress = "0.0.0.0";
+      seerr.bindAddress                      = "0.0.0.0";
+      jellyfin.network.localNetworkAddresses = [ "0.0.0.0" ];
+      usenetClients.sabnzbd.settings.misc.host = "0.0.0.0";
     };
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -178,7 +195,6 @@
     # Add each key as a plain string (generate with: od -An -tx1 -N16 /dev/urandom | tr -d ' \n'):
     #   sonarr-api-key: "<32 hex chars>"
     #   radarr-api-key: "<32 hex chars>"
-    #   lidarr-api-key: "<32 hex chars>"
     #   prowlarr-api-key: "<32 hex chars>"
     #   jellyseerr-api-key: "<32 hex chars>"
     #   sabnzbd-api-key: "<32 hex chars>"

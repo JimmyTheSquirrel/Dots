@@ -44,7 +44,7 @@
     # so a second host turning up there could make it open this desktop instead
     # of Wolf. The phone is added by address, which is needed over Tailscale
     # anyway. Wolf announces itself without avahi, so it isn't affected.
-    services.avahi.publish.userServices = false;
+    services.avahi.settings.publish.disable-user-service-publishing = true;
 
     # Hide Sunshine's ABSOLUTE mouse from niri. It exists for as long as Sunshine
     # runs, and an event on it jumps the cursor straight to a spot on the captured

@@ -49,8 +49,9 @@ networking.firewall.interfaces."enp3s0".allowedUDPPorts = [5353 1900];
 ```
 
 Without this, auto-discovery finds nothing and every device must be added by IP by hand.
-`openFirewall = false` is deliberate — `tailscale0` is already trusted, so the UI is reachable
-over the tailnet without exposing 8123 to the LAN.
+The firewall keeps 8123 off the LAN; `tailscale0` is trusted, so the tailnet reaches it. ⚠️ **Since
+2026.8 the port and address are Home Assistant's own setting** (Settings → System → Network, 8123 by
+default), so there is no `http:` block in the config any more (2026-12-29).
 
 ## Cloud vs local plugs
 
