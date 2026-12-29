@@ -131,9 +131,7 @@
     # ── What the server hands out ───────────────────────────────────────────
     # A linkFarm in the store; asgard-app.py serves it with an ETag and
     # `no-cache`, so a deploy is never hidden behind a cached copy.
-    own = [ "index.html" "app.js" "app.css" "manifest.webmanifest" "icon.svg" ]
-      ++ lib.concatMap (k: [ "garden/sky-${k}.svg" "garden/frame-${k}.svg" "garden/bloom-${k}.svg" ])
-        [ "lavender" "cherry" "cotton" "lagoon" "moon" ];
+    own = [ "index.html" "app.js" "app.css" "manifest.webmanifest" "icon.svg" ];
     fromShared = [ "dash.js" "lights.js" "eclipse.js" "net.js" "shopping.js" "requests.js" "messages.js" "cards.css" ];
 
     # The heading fonts she can pick (Settings → Headings), and the handwriting
@@ -153,11 +151,21 @@
       take ${pkgs.quicksand}/share/fonts Quicksand-Bold.ttf quicksand-bold.ttf
       take ${pkgs.fraunces}/share/fonts Fraunces72pt-SemiBold.ttf fraunces-semibold.ttf
     '';
+    # The drawn skies and every theme's vine and blossom, plus the fancier vines
+    # (Settings → The garden), which vines.py draws in each theme's colours.
+    garden = pkgs.runCommand "marsbar-app-garden" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+      mkdir -p $out
+      cp ${page + "/garden"}/*.svg $out/
+      python3 ${page + "/vines.py"} ${page + "/garden"} $out
+    '';
     www = pkgs.linkFarm "marsbar-app" (
       lib.genAttrs own (n: page + "/${n}")
       // lib.genAttrs fromShared (n: shared + "/${n}")
       // {
         "mux.js" = ../../Resources/Asgard-App/mux.js;
+        # Her picture themes are the same files as rock's.
+        "walls" = ../../Resources/Asgard-App/walls;
+        "garden" = garden;
         "config.json" = appConfig;
         "icon-192.png" = "${icons}/icon-192.png";
         "icon-512.png" = "${icons}/icon-512.png";
@@ -185,6 +193,9 @@
       id = "home.asgard.marsbar";
       label = "MarsBar";
       url = "http://marsbar:${toString servePort}/";
+      # Her full name too, for a phone whose lookups miss the short one; no
+      # `address`, which serve would not answer to.
+      tailnetName = "marsbar.${lib.concatStringsSep "." (lib.tail (lib.splitString "." config.asgard.tailnetFqdn))}";
       place = "MarsBar";
       hint = "MarsBar lives on Asgard at home, and your phone reaches it through Tailscale. Check it's on, then try again.";
       bg = "#121014";      # Lavender, her own (app.js THEMES)

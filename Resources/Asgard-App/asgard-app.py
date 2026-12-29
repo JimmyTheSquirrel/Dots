@@ -138,13 +138,27 @@ def containers():
     return sorted(rows, key=lambda r: r["name"])
 
 
+def failed_units():
+    """Units systemd gave up on, for Home's Needs attention. None = couldn't ask."""
+    try:
+        p = subprocess.run(
+            ["systemctl", "list-units", "--state=failed", "--plain", "--no-legend", "--no-pager"],
+            capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if p.returncode != 0:
+        return None
+    return sorted(line.split(None, 1)[0] for line in p.stdout.splitlines() if line.strip())
+
+
 def services_body():
     with _svc_lock:
         if _svc["body"] is not None and time.monotonic() - _svc["at"] < SERVICES_TTL:
             return _svc["body"]
         with ThreadPoolExecutor(max_workers=max(1, len(SERVICES))) as ex:
             rows = list(ex.map(probe, SERVICES))
-        body = json.dumps({"at": int(time.time()), "services": rows, "containers": containers()},
+        body = json.dumps({"at": int(time.time()), "services": rows, "containers": containers(),
+                           "failed": failed_units()},
                           separators=(",", ":")).encode()
         _svc.update(at=time.monotonic(), body=body)
         return body

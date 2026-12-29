@@ -44,10 +44,11 @@ import java.util.concurrent.Executors;
  * Message notifications (2026-12-11, rock: "do the push notifications").
  *
  * A foreground service that keeps the messages stream open on the app's own
- * address (<url>msg-api/events, the same backend the page's messages use) and
- * puts a message from the other person in the notifications while the app
- * isn't on screen, with a heart, I love you and Reply right there. No Google, no
- * Firebase: the phone talks to Asgard over Tailscale and nothing else.
+ * address (msg-api/events, the same backend the page's messages use; by
+ * whichever way Main last got in, Reach.java) and puts a message from the
+ * other person in the notifications while the app isn't on screen, with a
+ * heart, I love you and Reply right there. No Google, no Firebase: the phone
+ * talks to Asgard over Tailscale and nothing else.
  *
  * What it costs, and why it is still the way (Claude/messages.md):
  *  - Android shows a "Ready for messages" notification while it runs, and no
@@ -97,7 +98,7 @@ public final class Notify extends Service {
     private final Object wake = new Object();
     private final SecureRandom random = new SecureRandom();
     private Properties cfg;
-    private String base, who, them, call;
+    private String who, them, call;
     private int accent;
     private SharedPreferences prefs;
     private NotificationManager nm;
@@ -201,8 +202,6 @@ public final class Notify extends Service {
     @Override public void onCreate() {
         super.onCreate();
         cfg = config(this);
-        String url = cfg.getProperty("url", "");
-        base = url.endsWith("/") ? url : url + "/";
         who = cfg.getProperty("who", "");
         them = cfg.getProperty("them", "");
         call = cfg.getProperty("call", "");
@@ -311,7 +310,7 @@ public final class Notify extends Service {
 
     /** One connection, read until it ends. True if it carried the conversation. */
     private boolean stream() throws IOException {
-        HttpURLConnection c = (HttpURLConnection) new URL(base + "msg-api/events?ping=" + PING_S).openConnection();
+        HttpURLConnection c = (HttpURLConnection) new URL(Reach.base(this, cfg) + "msg-api/events?ping=" + PING_S).openConnection();
         c.setConnectTimeout(15000);
         c.setReadTimeout(READ_TIMEOUT_MS);
         c.setUseCaches(false);
@@ -508,7 +507,7 @@ public final class Notify extends Service {
     private boolean post(String op, JSONObject body) {
         HttpURLConnection c = null;
         try {
-            c = (HttpURLConnection) new URL(base + "msg-api/" + op).openConnection();
+            c = (HttpURLConnection) new URL(Reach.base(this, cfg) + "msg-api/" + op).openConnection();
             c.setConnectTimeout(15000);
             c.setReadTimeout(15000);
             c.setRequestMethod("POST");

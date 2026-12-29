@@ -44,7 +44,7 @@ making Linux read drive temps does nothing if there is no channel to act on them
 
 ✅ **Solved in hardware 2026-11-23 — this paragraph is now history.** rock fitted **new
 fans and plugged them into a different header**, so the Molex dead-end above no longer
-applies and the Y-splitter job (`Claude/next-up.md` → *Opened 2026-10-31*, point 4) is
+applies and the Y-splitter job (`Claude/next-up-notes.md` → *Opened 2026-10-31*, point 4) is
 **closed**. The tell is `fan3`: it reads **~1100 RPM where the 2026-09-19 baseline recorded
 0**, i.e. the previously free header is in use, and the new fans have tach wires where the
 old cage fans had none. Keep the paragraph above: it explains why the old fans could never
@@ -78,7 +78,7 @@ the module.
 
 **Monitoring only.** BIOS Smart Fan 6 drives the curves (`pwm*_enable=2`). Do **not** also enable
 `fancontrol` — two controllers on the same PWM registers makes fans oscillate. The curves
-themselves are BIOS state this repo cannot reproduce; see `Claude/next-up.md` item 6.
+themselves are BIOS state this repo cannot reproduce; see `Claude/next-up-notes.md`, item 6.
 
 ⭐ **Measured 2026-11-23 — the three headers do NOT share a curve.** Across a 12-minute
 all-core soak (package 35 → 73 °C) `fan1` went **1250 → 2743 RPM (+120%)** while `fan2`
@@ -89,8 +89,8 @@ drive temperature** — the available sources are CPU and board thermistors, and
 are not among them. That matters because Asgard's realistic heavy workload is the
 *opposite* of that soak: a SAB download or a library scan hammers the disks and leaves the
 CPU near idle, so the case fans stay at 32% exactly when the drives work hardest. **Not
-currently a problem** — see the cupboard measurements in `Claude/next-up.md` → *Opened
-2026-10-31*, where the drives peaked at **37 / 39 °C** against 70/65 limits with the fans
+currently a problem** — see the cupboard measurements in `Claude/next-up-notes.md` →
+*Opened 2026-10-31*, where the drives peaked at **37 / 39 °C** against 70/65 limits with the fans
 flat. The board thermistor (`temp5`) tracked 32 → 46 °C in the same soak, so it is the one
 source that would at least respond to case heat if a curve ever needs pointing somewhere.
 
@@ -167,7 +167,7 @@ handed out.
 
 Why it changed: both Android phones lost all app traffic on every network handover
 because the client kept forwarding to the previous network's resolver. Full diagnosis and
-the remaining phone-side steps in `Claude/next-up.md` → *Opened 2026-11-11*.
+the remaining phone-side steps in `Claude/next-up-notes.md` → *Opened 2026-11-11*.
 
 What it means here:
 
@@ -412,10 +412,9 @@ live node is a deliberate act and belongs there, not in a rebuild.
   Chrome, the LG TV, the Android TV and the phones all can, and Jellyfin tone-maps for those that
   cannot. Fixing one weak client by degrading acquisition for everyone is the wrong layer.
 
-  ⚠️ **This is Radarr only — `sonarr-main` has no equivalent, and TV is still grabbing P5.**
-  The library held 38 P5 items in 2026-09 and **42** by 2026-11-01; the growth is all TV.
-  Mirroring the `-10000` line into the Sonarr block is tracked in `Claude/next-up.md`
-  (2026-11-01 section). Nothing about acquisition helps the files already on disk — the Kodi
+  ✅ **`sonarr-main` has the same `-10000` line since 2026-11-30.** Until then only Radarr did, and TV
+  kept grabbing P5: the library held 38 P5 items in 2026-09 and **42** by 2026-11-01, the growth all
+  TV. Nothing about acquisition helps the files already on disk — the Kodi
   addon patch is what covers those, and it had been silently clobbered for six weeks.
 
 ### Episode renaming — ON since 2026-11-01, and why it matters
@@ -452,8 +451,8 @@ differently. Set in Dashboard → Libraries → Shows → episode metadata downl
 `POST /Library/VirtualFolders/LibraryOptions` is the API route, but it is a dangerous-call prompt;
 doing it in the UI is easier). Even with it right, Doctor Who's last five specials stay wrong —
 that is a genuine TVDB/skyhook off-by-one plus a series split, written up in
-`Claude/next-up.md`. Metadata only changes on refresh, and a plain `FullRefresh` is not enough:
-`replaceAllMetadata=true` is required or titles stay as raw filenames.
+`Claude/next-up-notes.md` → *Media stack*, 4. Metadata only changes on refresh, and a plain
+`FullRefresh` is not enough: `replaceAllMetadata=true` is required or titles stay as raw filenames.
 
 ### Mullvad VPN Namespace (SABnzbd)
 - `netns-vpn.service` — creates `/var/run/netns/vpn`
@@ -525,6 +524,11 @@ finds it and pulls nothing.
 four containers came back `active` with `NRestarts=0`, and no unit failed — so an amd64 manifest
 digest from `podman images` does match the locally stored image and pins it without a re-fetch.
 That was the open question about the pin *form*, and it is now answered.
+
+⚠️ **A bump leaves the old image behind.** `podman system prune -f`, which *Clean up* runs, never
+removes an image that was pulled by digest (tried on 5.8.11, 2026-12-25), and all of these are. After
+one: `sudo podman images`, then `sudo podman rmi <image id>` for the old one. Not `prune -a`: that
+also takes the image of any Minecraft server that is stopped.
 
 ### ✅ FlareSolverr is native since 2026-11-24 (5 containers → 4) — LIVE
 
@@ -1406,12 +1410,14 @@ One process, three jobs:
 - **Speed-test history** — `/var/lib/speedtest/history.jsonl`, one JSON line per run:
   - t, down, up, ping, plus jitter, loss, server, isp, bg (background Mb/s at test start)
     and manual — older lines have only the first four;
+  - since 2026-12-27 also `ping_low`/`ping_high`, `down_ping`/`up_ping` (ping while the line is
+    busy), `down_mb`/`up_mb` and `url` (Ookla's result page). Earlier runs can't be filled in;
   - it is the unit's **StateDirectory, so it survives reboots and rebuilds**;
-  - capped at 5000 runs (~3½ years at four a day, under 1 MB).
+  - capped at 5000 runs (~3½ years at four a day, about 2 MB).
 
   Endpoints:
   - `GET /history` — every day's count + avg/min/max of down, up and ping (local days);
-  - `GET /history?day=YYYY-MM-DD` — that day's runs in full;
+  - `GET /history?day=YYYY-MM-DD` — that day's runs in full, as `{day, tests: [...]}`;
   - `GET /history.csv` — all of it, as a download;
   - `POST /history/clear` (needs `X-Dash: 1`) — empties the file; `latest.json` stays, so
     the tiles keep the last result.
@@ -2015,6 +2021,42 @@ every sibling is `0775`. **Follow-up:** `chgrp -R media` those two trees (files 
    - rock's password comes from the sops `user-password-hash` (Core/sops.nix) — there is no
      `initialPassword` fallback on Asgard any more
 5. Everything else (arr wiring, Jellyseerr setup, both dashboards) is automatic
+
+---
+
+## Jellyfin on a 2025 Samsung TV — nothing plays until the TV is updated (2026-12-26)
+
+**Symptom:** a Samsung The Frame (LS03F, 2025) at another house, *Jellyfin for Tizen* 1.1.0 over
+the public address. Browsing worked, but every title ended in "can't play this media". Phones on
+the same Wi-Fi were fine.
+
+**Cause:** the TV's own firmware, **`0090-1301.0`**. **Fix:** on the TV, Settings → All Settings →
+Support → **Software Update**. It then played first try, direct, with nothing changed on Asgard.
+Someone else on `1301` has the same fault:
+[jellyfin-tizen#436](https://github.com/jellyfin/jellyfin-tizen/issues/436), where a factory reset,
+a reinstall and forced transcoding all failed to help.
+
+**Fingerprint, in Jellyfin's log** (`User policy for "<name>"` is written at every attempt):
+- attempts **31 s apart**, two or three in a row, then *Playback stopped … at "0" ms*
+- **no ffmpeg start at all**. The app does retry as a transcode by itself, but ffmpeg only starts
+  when the player asks for the first segment, and this one never asked for anything.
+
+So the app reached the server and the TV's built-in player did not. It was intermittent: one
+episode played in full the day before.
+
+⚠️ **"direct" did not mean direct play.** A client that reports *Transcode* while the server has no
+transcode running for it is recorded as `DirectPlay` (`ValidatePlayMethod` in Jellyfin's
+`PlaystateController.cs`). That read as "it refuses to transcode", and it wasn't refusing. The
+Asgard app now says **not started** while a stream is still at 0.
+
+**To force a transcode as a test:** Dashboard → Users → the account → *Internet streaming bitrate
+limit*, set below the file's bitrate, then clear it again (it applies to that account on every
+remote device). *Force transcoding of remote media sources* is not it: that is for sources like
+Live TV, not files on the pool.
+
+Ruled out on the way: ping (324 ms), account permissions, Cloudflare blocking the player, and
+transcoding itself. Found on the way, and still to do: Cloudflare's cache, step 15 in
+`Claude/next-up.md`.
 
 ---
 

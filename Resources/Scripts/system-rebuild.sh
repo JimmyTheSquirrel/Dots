@@ -59,19 +59,22 @@ HOSTS=(Sisyphus Elektra Asgard Apollo)
 # host_info NAME — sets, for that machine:
 #   H_USER     flake user (the attr is H_USER-NAME) and its ssh login
 #   H_SSH      tailnet name, or "-" for none
-#   H_PROFILE  "system", or a named profile (-p). Sisyphus keeps its own, one
-#              entry among GRUB's System Select (Claude/architecture.md)
+#   H_PROFILE  "system", or a named profile (-p). Sisyphus keeps its own
 #   H_MODE     push     deployed from whichever machine runs this
-#              stick    a USB stick: built, never activated from here
+#              stick    a USB stick: written by apollo-install, not pushed to.
+#                       Booted from it, Apollo is the machine this runs on, and
+#                       rebuilds in place like any other
 #   H_ROLE, H_ICON — how the menus show it
 host_info() {
   case "$1" in
     Sisyphus) H_USER=rock   H_SSH=sisyphus H_PROFILE=sisyphus H_MODE=push    H_ROLE="rock's desktop" H_ICON=$'' ;;
     Elektra)  H_USER=kitkat H_SSH=elektra  H_PROFILE=system   H_MODE=push    H_ROLE="her machine"    H_ICON=$'' ;;
     Asgard)   H_USER=rock   H_SSH=asgard   H_PROFILE=system   H_MODE=push    H_ROLE="media server"   H_ICON=$'' ;;
-    Apollo)   H_USER=rock   H_SSH=-        H_PROFILE=-        H_MODE=stick   H_ROLE="rescue stick"   H_ICON=$'' ;;
+    Apollo)   H_USER=rock   H_SSH=-        H_PROFILE=system   H_MODE=stick   H_ROLE="rescue USB"     H_ICON=$'' ;;
     *) return 1 ;;
   esac
+  if [[ "$H_MODE" == stick && "$1" == "$THIS_HOST" ]]; then H_MODE=push; fi
+  return 0
 }
 
 # The machine this is running on, if it is one of ours.
@@ -141,7 +144,7 @@ I_REBUILD=$'' I_REMOTE=$'' I_UTILS=$'' I_APOLLO=$''
 I_SWITCH=$'' I_BOOT=$'' I_BUILD=$'' I_OTHER=$''
 I_SSH=$''
 I_GIT=$'' I_UPDATE=$'' I_GC=$'' I_CHECK=$'' I_CLONE=$'' I_RESET=$''
-I_DEPLOY=$'' I_ISO=$'' I_KEY=$'' I_DRY=$'' I_VM=$'' I_WARN=$''
+I_DEPLOY=$'' I_ISO=$'' I_DRY=$'' I_VM=$'' I_WARN=$''
 I_HELP=$'' I_KEYS=$'' I_HOSTS=$'' I_TERM=$'' I_BOOK=$''
 
 # ── Tailnet ───────────────────────────────────────────────────────────────────
@@ -310,7 +313,7 @@ rebuild() {
   local user=$H_USER profile=$H_PROFILE kind=remote host=${target:-$H_SSH}
   if [[ -z "$target" && "$system" == "$THIS_HOST" ]]; then kind=local; host=$(uname -n); fi
   if [[ "$kind" == remote && "$host" == "-" && "$action" != build ]]; then
-    ui_err "$system is a USB stick — it can only be built (--build)"; return 2
+    ui_err "$system is a USB stick: plug it in here and run apollo-install"; return 2
   fi
   local key="${user}-${system}" ssh_target="${user}@${host}"
   local -a pflag=()
@@ -475,9 +478,7 @@ rebuild() {
       fi
     fi
     if [[ "$action" == "switch" ]]; then verb="switched"; else verb="ready for next boot"; fi
-    if [[ "$action" == "boot" && "$kind" == "local" && ${#pflag[@]} -gt 0 ]]; then
-      next="reboot and pick $(ui_bold "$system") under GRUB's System Select"
-    elif [[ "$action" == "boot" && "$kind" == "local" ]]; then
+    if [[ "$action" == "boot" && "$kind" == "local" ]]; then
       next="active after the next reboot"
     elif [[ "$action" == "boot" ]]; then
       next="active after $system's next reboot"
@@ -661,7 +662,7 @@ clone_repo() {
 
 collect_garbage() {
   ui_banner "$UI_YELLOW" GC "garbage collect" "old generations · store · docker" "$(uname -n)"
-  ui_warn "deletes every old generation — you can't roll back past the current one"
+  ui_warn "deletes every generation but the newest, and the one this machine was started from"
   ui_confirm "Collect garbage now?" default-no || { ui_info "nothing done"; return 1; }
   local before after
   before=$(df -B1 --output=avail /nix/store | tail -1)
@@ -865,7 +866,12 @@ books_plan_list() {
 
 # ── Apollo ────────────────────────────────────────────────────────────────────
 has_apollo() { command -v apollo-deploy >/dev/null 2>&1; }
-apollo_mount() { findmnt -rn -o TARGET -S LABEL=Apollo 2>/dev/null || true; }
+# apollo_disk — the stick, when one with Apollo on it is plugged in here.
+apollo_disk() {
+  local part=/dev/disk/by-partlabel/disk-apollo-nix
+  [[ -e "$part" ]] && lsblk -ndpo PKNAME "$part" 2>/dev/null
+  return 0
+}
 
 # apollo_run TAG TITLE CMD… — one of the apollo-* commands, under a banner.
 apollo_run() {
@@ -984,7 +990,7 @@ help_rebuild() {
   hp_text "Rebuild works on the machine you're sitting at. Every rebuild is the same three steps: Build (nom draws the build as it happens), Changes (dix lists every package added, removed or updated against what's running now), then Activate. If the build fails, nothing is activated — the running system is untouched."
   hp_head "This machine"
   hp_item "Switch" "Build, show the changes, and switch to the new system now. Services restart as needed; no reboot."
-  hp_item "Boot" "Build and show the changes, but only make it the system the NEXT boot starts. For kernel, driver or boot changes, or when you don't want things restarting under you. Sisyphus has its own boot entry: reboot and pick Sisyphus under GRUB's System Select."
+  hp_item "Boot" "Build and show the changes, but only make it the system the NEXT boot starts. For kernel, driver or boot changes, or when you don't want things restarting under you."
   hp_item "Build" "Build and show the changes, activate nothing. ./result points at the new system. The safe way to see what an edit does."
   hp_item "Other host" "Build another machine's config here and diff it against what that machine runs. Deploys nothing — a quick check that a change to Elektra or Asgard builds."
   hp_head "Going back"
@@ -1010,7 +1016,7 @@ help_utils() {
   hp_item "Git sync" "Keep your changes and bring GitHub's in: commit every change (it asks for a message), pull --rebase (GitHub's new commits go underneath yours), push. Anything it can't commit is stashed and put back. The same as running git-sync."
   hp_item "Reset to GitHub" "The \"just overwrite it\" pull: fetch, then make ~/Dots exactly GitHub's main, throwing away whatever is different here. It lists what would go (changed files, files git doesn't track, commits that aren't on GitHub) and asks — twice if anything would be lost — and keeps a copy first: the files in a stash (git stash list), the commits on a backup/reset-<when> branch. Then it offers to rebuild."
   hp_item "Update inputs" "nix flake update: fetch the newest nixpkgs, home-manager and every other input, then list what moved (old → new, and how old each was). flake.lock changes but isn't committed. Then it offers to Switch, Build only (to see the diff), or leave it for later."
-  hp_item "Garbage collect" "Delete every old generation, then everything in the Nix store only they used; hard-link duplicate files; on Sisyphus also prune stopped Docker containers. Frees disk space, but you can't roll back past the current generation afterwards — it asks first."
+  hp_item "Garbage collect" "Delete every old generation, take them off the boot menu and /boot, then everything in the Nix store only they used; hard-link duplicate files; on Sisyphus also prune stopped Docker containers. It keeps the newest generation, and the one the machine was started from if that's another, and ends by listing whatever still holds on to the store. It asks first."
   hp_item "Check hosts" "Evaluate all four machines' configs without building anything. A fast \"did my edit break something\" check; a failure shows its error."
   hp_item "Get the repo" "Only on a machine without ~/Dots (Elektra, usually): clone it, so Git sync and Update inputs work there. Until then, rebuilds use GitHub's main."
   hp_note "A weekly automatic garbage collect runs anyway; this one is \"do it now, and delete every old generation\"."
@@ -1019,15 +1025,15 @@ help_utils() {
 
 help_apollo() {
   hp_new "$UI_PURPLE"
-  hp_text "Apollo is the rescue + deploy stick: NixOS installed on a USB drive, wiped at every boot, that joins the tailnet by itself when a computer boots from it — so a machine can be installed from here, and a broken one fixed on the spot (rescue, on the stick). On the Apollo menu, stick says whether a computer booted from it is on the tailnet, and usb whether the stick is plugged into THIS machine."
+  hp_text "Apollo is the rescue USB stick: a full NixOS that boots on any computer, signed in and on the tailnet, and forgets everything at shutdown. Boot it to fix a machine (apollo-rescue, on the stick) or to install one from here. On the Apollo menu, stick says whether a computer booted from it is on the tailnet, and usb whether the stick is plugged into THIS machine."
   has_apollo || hp_note "Only on Sisyphus — this machine doesn't have the apollo tools, so there's no Apollo menu here."
   hp_item "Deploy" "Install one of the machines onto the computer booted from the stick. Pick the machine, then:"
   hp_item "  Dry run" "print the script that will partition the disks. Read the disk name in it. Changes nothing."
   hp_item "  VM test" "try that disk layout in a throwaway VM. Changes nothing."
   hp_item "  INSTALL" "ERASES that computer's disks and installs the machine. You type its name to confirm."
   hp_item "SSH" "connect to the booted stick (waits for it to appear first)"
-  hp_item "Write stick" "write the stick (a new drive is erased first), or refresh it: the system is rewritten and its drive part kept"
-  hp_item "Tailnet key" "write the Tailscale auth key onto the stick so it can join the tailnet by itself. Keys expire after 90 days: run this again then."
+  hp_item "Put it on the stick" "update the Apollo stick that's plugged in here, keeping what it had in its boot menu. A USB drive without Apollo is WIPED first: it shows what's on it and you type apollo to go ahead."
+  hp_note "The tailnet key comes from the secrets and lasts 90 days at most: put a new one there, then do this again."
   hp_show "Apollo"
 }
 
@@ -1038,9 +1044,9 @@ help_machines() {
     host_info "$h"
     case "$H_MODE" in
       push)    mode="Pushed: rebuilt from whichever machine runs this (in place when it's this one)." ;;
-      stick)   mode="A USB stick: written from here (Apollo › Write stick), never switched to." ;;
+      stick)   mode="A USB stick: plug it in and update it (Apollo › Put it on the stick)." ;;
     esac
-    hp_item "$H_ICON  $h" "$H_ROLE$([[ "$h" == "$THIS_HOST" ]] && echo " — this machine"). $mode$([[ "$H_PROFILE" != system && "$H_PROFILE" != - ]] && echo " Keeps its own boot entry ($H_PROFILE) under GRUB's System Select.")"
+    hp_item "$H_ICON  $h" "$H_ROLE$([[ "$h" == "$THIS_HOST" ]] && echo " — this machine"). $mode$([[ "$H_PROFILE" != system && "$H_PROFILE" != - ]] && echo " Its versions are kept in a profile of their own ($H_PROFILE).")"
   done
   hp_note "\"This machine\" is whichever one system-rebuild runs on: the same menu on Elektra rebuilds Elektra in place."
   hp_show "The machines"
@@ -1059,7 +1065,8 @@ help_cli() {
   hp_cmd "git-sync [\"message\"]" "commit, pull --rebase, push"
   hp_cmd "nix-gc" "garbage collect now"
   if has_apollo; then
-    hp_cmd "apollo-stick · apollo-key · apollo-connect" "write the stick · its tailnet key · SSH to it"
+    hp_cmd "apollo-install" "put Apollo on the USB stick plugged in here, or update it"
+    hp_cmd "apollo-connect" "SSH to the booted stick"
     hp_cmd "apollo-deploy [--dry-run|--vm-test] kitkat-Elektra" "install a machine onto the computer booted from the stick"
   fi
   hp_show "Command line"
@@ -1067,8 +1074,8 @@ help_cli() {
 
 help_words() {
   hp_new "$UI_FG"
-  hp_item "generation" "One numbered version of a machine's system. Every Switch or Boot makes a new one, and the boot menu lists them, so an older one can always be booted."
-  hp_item "profile" "A machine's list of generations. Sisyphus keeps its own (sisyphus), which is its own entry under GRUB's System Select."
+  hp_item "generation" "One numbered version of a machine's system. Every Switch or Boot makes a new one, and the boot menu lists them by number and machine, so an older one can always be booted."
+  hp_item "profile" "A machine's list of generations. Sisyphus's is called sisyphus; the others use the default one, system."
   hp_item "switch · boot" "Make the new system live now · from the next reboot."
   hp_item "closure" "A system plus everything it needs: what gets built, and what's copied to another machine. The summary shows its size, and how much it grew or shrank."
   hp_item "flake inputs" "The outside sources this repo builds from — nixpkgs, home-manager, noctalia and the rest — pinned to exact versions in flake.lock. Update inputs moves the pins forward."
@@ -1109,7 +1116,7 @@ menu_help() {
     ui_item rebuild "$I_REBUILD" Rebuild "switch · boot · build · other host" "" "$UI_AQUA"
     ui_item remote "$I_REMOTE" Remote "deploying to the other machines" "" "$UI_BLUE"
     ui_item utils "$I_UTILS" Utilities "sync · update · garbage collect · check" "" "$UI_YELLOW"
-    ui_item apollo "$I_APOLLO" Apollo "the rescue + deploy stick" "$(has_apollo || echo "not on this machine")" "$UI_PURPLE"
+    ui_item apollo "$I_APOLLO" Apollo "the rescue USB" "$(has_apollo || echo "not on this machine")" "$UI_PURPLE"
     ui_item machines "$I_HOSTS" "The machines" "who's who, and how each is deployed"
     ui_item cli "$I_TERM" "Command line" "the same jobs without the menus"
     ui_item words "$I_BOOK" Words "generation, profile, closure, inputs…"
@@ -1171,8 +1178,8 @@ menu_main() {
     ui_item utils "$I_UTILS" Utilities "keep the repo and the store tidy" "sync · update · gc" "$UI_YELLOW"
     if has_apollo; then
       peer Apollo
-      if [[ -n "$(apollo_mount)" ]]; then usb=$(ui_c "$UI_GREEN" ✔); else usb=$(ui_dim –); fi
-      ui_item apollo "$I_APOLLO" Apollo "the rescue + deploy stick" "$(ui_dim stick) $(dot "$P_STATE")  $(ui_dim usb) $usb" "$UI_PURPLE"
+      if [[ -n "$(apollo_disk)" ]]; then usb=$(ui_c "$UI_GREEN" ✔); else usb=$(ui_dim –); fi
+      ui_item apollo "$I_APOLLO" Apollo "the rescue USB" "$(ui_dim stick) $(dot "$P_STATE")  $(ui_dim usb) $usb" "$UI_PURPLE"
     fi
     ui_item help "$I_HELP" Help "what everything here does" "?" "$UI_GREEN"
     ui_item_quit
@@ -1191,19 +1198,18 @@ menu_main() {
 }
 
 menu_rebuild() {
-  local last="" bmeta
+  local last=""
   while :; do
     ui_menu_new
     if [[ -n "$THIS_HOST" ]]; then
       host_info "$THIS_HOST"
       gen_info "$H_PROFILE"
       ui_note "$(ui_c "$UI_AQUA" "◆") $(ui_bold "$THIS_HOST")  $(ui_dim "$H_USER-$THIS_HOST · generation ${G_NUM:-?}${G_WHEN:+, built $(ui_ago "$G_WHEN")}")"
-      [[ "$H_PROFILE" != system ]] && ui_note "$(ui_dim "profile") $H_PROFILE $(ui_dim "· its own entry under GRUB's System Select")"
+      [[ "$H_PROFILE" != system ]] && ui_note "$(ui_dim "profile") $H_PROFILE"
       [[ "$FLAKE" == "." ]] || ui_note "$(ui_c "$UI_YELLOW" "!") $(ui_dim "no ~/Dots here — builds") $DOTS_FLAKE $(ui_dim "(main)")"
       ui_gap
       ui_item switch "$I_SWITCH" Switch "build · diff · activate now"
-      bmeta="next reboot"; [[ "$H_PROFILE" != system ]] && bmeta="GRUB › $THIS_HOST"
-      ui_item boot "$I_BOOT" Boot "build · diff · on next boot" "$bmeta"
+      ui_item boot "$I_BOOT" Boot "build · diff · on next boot" "next reboot"
       ui_item build "$I_BUILD" Build "build · diff · activate nothing" "$([[ -n "$DOTS" ]] && echo ./result)"
       ui_gap
     else
@@ -1348,24 +1354,22 @@ menu_utilities() {
 }
 
 menu_apollo() {
-  local last="" mnt
+  local last="" disk
   while :; do
     peer Apollo
-    mnt=$(apollo_mount)
+    disk=$(apollo_disk)
     ui_menu_new
     case "$P_STATE" in
       online)  ui_note "$(ui_dim "stick") $(ui_c "$UI_GREEN" "● booted") $(ui_dim "· $P_PATH · $P_IP")" ;;
       offline) ui_note "$(ui_dim "stick") $(ui_c "$UI_RED" "○ not booted") $(ui_dim "· $(seen_ago "$P_SEEN")")" ;;
       *)       ui_note "$(ui_dim "stick") $(ui_dim "◌ never seen on the tailnet")" ;;
     esac
-    if [[ -n "$mnt" ]]; then ui_note "$(ui_dim "usb  ") $(ui_c "$UI_GREEN" "✔ mounted") $(ui_dim "· $mnt")"
-    elif [[ -e /dev/disk/by-label/Apollo ]]; then ui_note "$(ui_dim "usb  ") $(ui_c "$UI_YELLOW" "! plugged in, not mounted") $(ui_dim "· udisksctl mount -b /dev/disk/by-label/Apollo")"
+    if [[ -n "$disk" ]]; then ui_note "$(ui_dim "usb  ") $(ui_c "$UI_GREEN" "✔ plugged in") $(ui_dim "· $disk")"
     else ui_note "$(ui_dim "usb  ") $(ui_dim "– not plugged in")"; fi
     ui_gap
     ui_item deploy "$I_DEPLOY" Deploy "install onto the booted machine" "$(ui_c "$UI_RED" "wipes its disks")"
     ui_item ssh "$I_SSH" SSH "connect to the booted stick" "apollo-connect"
-    ui_item stick "$I_ISO" "Write stick" "write it, or refresh it (keeps its drive part)" "apollo-stick"
-    ui_item key "$I_KEY" "Tailnet key" "write the auth key onto the stick" "apollo-key"
+    ui_item stick "$I_ISO" "Put it on the stick" "update the one plugged in, or make one" "apollo-install"
     help_and_back
     UI_MENU_SEL=$last UI_MENU_HELP=1
     ui_menu "$UI_PURPLE" DOTS Apollo
@@ -1374,8 +1378,7 @@ menu_apollo() {
       help) help_show apollo ;;
       deploy) menu_apollo_deploy ;;
       ssh)    job apollo_run SSH "the booted stick" apollo-connect ;;
-      stick)  job apollo_run STICK "write the stick" apollo-stick ;;
-      key)    job apollo_run KEY "tailnet key → the stick" apollo-key ;;
+      stick)  job apollo_run STICK "Apollo → the USB stick" apollo-install ;;
       quit)   bye ;;
       *)      return 0 ;;
     esac

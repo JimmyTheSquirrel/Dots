@@ -32,6 +32,7 @@ PROMPTS = [
     ("password", re.compile(r"(?i)(password|passphrase)[^\n:]*:\s*$")),
     ("yesno", re.compile(r"\(yes/no[^)]*\)\?\s*$")),
     ("yesno", re.compile(r"\[[yY]/[nN]\]\s*[:?]?\s*$")),
+    ("word", re.compile(r"^Type '\w+' to go ahead:\s*$")),      # apollo-install, before it erases a drive
 ]
 
 Ask = Callable[[str, str], Awaitable["str | None"]]

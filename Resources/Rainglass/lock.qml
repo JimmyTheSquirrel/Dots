@@ -929,7 +929,9 @@ ShellRoot {
         running: true
         onTriggered: {
             const now = Date.now();
-            const dt = Math.min(0.1, (now - last) / 1000);
+            // Never a negative frame, as shell.qml: a wall clock stepped
+            // backwards would otherwise arrive as one huge negative dt.
+            const dt = Math.max(0, Math.min(0.1, (now - last) / 1000));
             last = now;
             root.sim += dt * (root.desktop ? root.desktop.speed : Defaults.speed);
             // The wall clock, as shell.qml does it, so the two agree.

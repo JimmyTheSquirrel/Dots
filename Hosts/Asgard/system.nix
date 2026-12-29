@@ -57,6 +57,10 @@
 
         # Boot — systemd-boot (no GRUB on server, single system)
         boot.loader.systemd-boot.enable = true;
+        # As on the desktops. Without it every version still in the store is kept
+        # on the 512 MB ESP, at about 57 MB for each new kernel + initrd: nine or
+        # so different ones fill it, and then a rebuild fails.
+        boot.loader.systemd-boot.configurationLimit = 10;
         boot.loader.efi.canTouchEfiVariables = true;
 
         # Allow remote deploys from Sisyphus (nix-copy-closure needs trusted-users)

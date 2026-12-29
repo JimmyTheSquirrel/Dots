@@ -1,10 +1,10 @@
 /* ════════════════════════════════════════════════════════════════════════════
    app.css — the Asgard phone app (Resources/Asgard-App/), the Round 7 design
-   "Asgard in the rain": glass cards over one of three pictures, with Rainglass's
+   "Asgard in the rain": glass cards over the picked picture, with Rainglass's
    rain running on the glass behind them.
 
-   Every colour comes from the picked picture's roles (.th-cove / .th-autumn /
-   .th-jungle on <html>): --pri primary, --onpri text on it, --pc/--onpc its
+   Every colour comes from the picked picture's roles (.th-cove, .th-autumn
+   and so on, on <html>; the same list as THEMES in app.js): --pri primary, --onpri text on it, --pc/--onpc its
    container, --sec/--ter the other two, --fg/--mut text, --ok/--warn/--bad
    status, --surf-rgb the glass. --glass (Settings → Glass) is how much of the
    glass you see.
@@ -25,7 +25,7 @@
   font-display: swap;
 }
 
-/* ── the three pictures, each with its own colours ─────────────────────────── */
+/* ── the pictures, each with its own colours ───────────────────────────────── */
 .th-cove {
   --pri: #a9c7c1; --onpri: #14302c; --pc: #2f4542; --onpc: #d6e7e3;
   --sec: #bfcac6; --ter: #b6c6d4; --fg: #e8eceb; --mut: #bac5c3;
@@ -46,6 +46,69 @@
   --base: #071a1e; --surf-rgb: 6 22 26;
   --ok: #a7d9a0; --warn: #ecd08c; --bad: #f5a898;
   --wall: url("walls/jungle.jpg");
+}
+.th-aurora {
+  --pri: #7fdcb5; --onpri: #00382a; --pc: #17493a; --onpc: #c2f3df;
+  --sec: #c9d08c; --ter: #f0b27c; --fg: #e6f0ea; --mut: #b3c6bc;
+  --base: #07140f; --surf-rgb: 7 19 16;
+  --ok: #a6d98a; --warn: #f0cf7e; --bad: #f8a594;
+  --wall: url("walls/aurora.jpg");
+}
+.th-lavender {
+  --pri: #c9b8ec; --onpri: #2f2350; --pc: #443766; --onpc: #e9ddff;
+  --sec: #f0c39a; --ter: #96c6cf; --fg: #eeeaf3; --mut: #c4bdce;
+  --base: #12131f; --surf-rgb: 19 19 32;
+  --ok: #a9d5a5; --warn: #f0d08c; --bad: #f7a6a4;
+  --wall: url("walls/lavender.jpg");
+}
+.th-sunset {
+  --pri: #ffa694; --onpri: #551a10; --pc: #6b2c25; --onpc: #ffdad2;
+  --sec: #f3c288; --ter: #8fd0cb; --fg: #f8e9e6; --mut: #dcc1bd;
+  --base: #210d12; --surf-rgb: 36 14 20;
+  --ok: #b4d793; --warn: #f7d47e; --bad: #ff8f8f;
+  --wall: url("walls/sunset.jpg");
+}
+.th-starry {
+  --pri: #a5c9ea; --onpri: #12324b; --pc: #2f4560; --onpc: #d5e8fb;
+  --sec: #f2cdb8; --ter: #c3bfe8; --fg: #e9eaf2; --mut: #bcbfd0;
+  --base: #12121c; --surf-rgb: 20 20 31;
+  --ok: #a8d6a9; --warn: #efd193; --bad: #f3a6b0;
+  --wall: url("walls/starry.jpg");
+}
+.th-neon {
+  --pri: #86b8ff; --onpri: #04285a; --pc: #1a3b6e; --onpc: #d6e5ff;
+  --sec: #a9bad0; --ter: #f3a0d0; --fg: #e6ecf6; --mut: #b0bccd;
+  --base: #080c14; --surf-rgb: 10 15 25;
+  --ok: #8fd8b0; --warn: #f2cf80; --bad: #ff8d8d;
+  --wall: url("walls/neon.jpg");
+}
+.th-jellyfish {
+  --pri: #f5b1b8; --onpri: #4f1c28; --pc: #5c3345; --onpc: #ffdadf;
+  --sec: #b3b9ec; --ter: #f0cc8f; --fg: #f3e9ef; --mut: #cbbdcb;
+  --base: #141022; --surf-rgb: 23 18 38;
+  --ok: #a8d6ae; --warn: #f4d284; --bad: #ff9c8c;
+  --wall: url("walls/jellyfish.jpg");
+}
+.th-snow {
+  --pri: #f2bda6; --onpri: #4a2415; --pc: #573a34; --onpc: #ffdccf;
+  --sec: #b9c3e2; --ter: #d3b5d2; --fg: #f2ebec; --mut: #cdc1c6;
+  --base: #1a151c; --surf-rgb: 30 24 32;
+  --ok: #b2d5a8; --warn: #f1d08b; --bad: #ff9e98;
+  --wall: url("walls/snow.jpg");
+}
+.th-pines {
+  --pri: #dcc275; --onpri: #3a2d00; --pc: #4d4320; --onpc: #f8e6b0;
+  --sec: #a9c4bb; --ter: #e0a987; --fg: #eeece2; --mut: #c5c4b5;
+  --base: #11150f; --surf-rgb: 19 24 19;
+  --ok: #a5d29a; --warn: #f5cf74; --bad: #f6a48f;
+  --wall: url("walls/pines.jpg");
+}
+.th-clouds {
+  --pri: #9ccbf0; --onpri: #07334f; --pc: #24465f; --onpc: #d2eaff;
+  --sec: #f1c5a3; --ter: #f0a095; --fg: #eaeff3; --mut: #b9c6d0;
+  --base: #0d1720; --surf-rgb: 14 25 35;
+  --ok: #a9d79c; --warn: #f1d089; --bad: #ff9b93;
+  --wall: url("walls/clouds.jpg");
 }
 
 :root {
@@ -258,6 +321,12 @@ button.card:active, a.card:active { transform: scale(0.99); }
 .row-t { display: block; font-size: 1.3rem; font-weight: 500; color: var(--fg); overflow-wrap: anywhere; }
 .row-s { display: block; font-size: 1.15rem; color: var(--mut); margin-top: 0.1rem; overflow-wrap: anywhere; }
 .row-v { flex: none; font-size: 1.2rem; font-weight: 600; white-space: nowrap; }
+.row-s.key.warn { color: var(--warn); } .row-s.key.bad { color: var(--bad); }
+.empty.late { color: var(--warn); }
+button.att { appearance: none; border: 0; border-bottom: 1px solid var(--line); width: 100%; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.att .chev { flex: none; display: flex; color: var(--mut); }
+.att .chev .i { width: 1.4rem; height: 1.4rem; }
+.att.warn .ti { color: var(--warn); } .att.bad .ti { color: var(--bad); }
 .row-v.bad { color: var(--bad); } .row-v.ok { color: var(--ok); } .row-v.mut { color: var(--mut); font-weight: 500; }
 
 .btn {
@@ -498,11 +567,18 @@ details.drop[open] > summary .chev { transform: rotate(90deg); }
 .day-v { display: flex; align-items: baseline; gap: 0.9rem; flex: none; font-size: 1.25rem; font-weight: 600; }
 .runs { margin: 0 0 1rem; padding: 0; list-style: none; }
 .runs li { padding: 0.7rem 0 0.7rem 1rem; border-left: 2px solid color-mix(in srgb, var(--pri) 35%, transparent); margin-left: 0.2rem; }
-.run { display: flex; align-items: baseline; gap: 0.8rem; font-size: 1.2rem; font-weight: 600; }
-.run > span:first-child { width: 6.4rem; font-weight: 500; white-space: nowrap; }
-.run > span.n { width: 5.4rem; text-align: right; }
+.runs li + li { margin-top: 1.4rem; }
+.run { display: flex; align-items: center; gap: 0.4rem; font-size: 1.4rem; }
+.run b { font-weight: 600; }
 .tag { margin-left: 0.6rem; padding: 0.1rem 0.6rem; border-radius: 0.6rem; font-size: 0.95rem; font-weight: 600; background: color-mix(in srgb, var(--pri) 18%, transparent); color: var(--pri); }
-.run-s { display: block; font-size: 1.05rem; color: var(--mut); margin-top: 0.2rem; }
+.tag.auto { background: var(--track); color: var(--mut); }
+.runs .speed3 { margin: 0.6rem 0 0.8rem; }
+.runs .speed3 b { font-size: 1.8rem; }
+.run-more { margin: 0; }
+.run-more > div { display: flex; justify-content: space-between; gap: 1.2rem; padding: 0.3rem 0; font-size: 1.15rem; line-height: 1.35; }
+.run-more dt { color: var(--mut); }
+.run-more dd { margin: 0; text-align: right; }
+.run-link { display: inline-block; margin-top: 0.4rem; padding: 0.4rem 0; font-size: 1.15rem; font-weight: 600; color: var(--pri); }
 .btn-row { display: flex; justify-content: space-between; gap: 0.6rem; margin-top: 1rem; flex-wrap: wrap; }
 .btn-row > span { display: flex; gap: 0.6rem; }
 .ygg {

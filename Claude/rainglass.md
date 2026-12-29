@@ -412,6 +412,38 @@ the drift at all, turn it up to something unmissable (`rainglass set
 driftTravel 0.04`, `rainglass set driftPeriod 6`); at the default it is
 deliberately subtle.
 
+### Running, raining, and invisible (2026-12-21)
+
+Every signal a sane triage reads can be green while the screen shows nothing:
+the unit **active**, `rainglass status` **`raining: true`** with a real picture
+per monitor and both outputs in `covered`, both surfaces on Bottom in `niri msg
+layers`, and not one error in `log.qslog`. What you are looking at is skwd's
+plain wallpaper underneath.
+
+⭐ The two tells are both in `rainglass status`: **`waveOn: 0`** while `drift`
+and `raining` are true — it is gated on `shown >= 1`, so a 0 there says the
+surface opacity is under 1 — and **a negative `sim`**, since the rain's clock
+starts at 37 and only ever climbs.
+
+The cause is the wall clock stepping **backwards**. `Date.now()` falls back a
+whole timezone offset when timesyncd corrects an RTC that Windows left holding
+local time (the kernel's own `rtc_cmos … setting system clock to <t> UTC` line,
+then `journald: Time jumped backwards`). The 60 fps timer's dt was clamped at
+the top only, so the entire 11h arrived as ONE frame:
+
+- `shown` — literally `opacity: root.shown` — went to about **-66,000**, and it
+  climbs back at 1/0.6 per second, so the glass stays invisibly dry for
+  **exactly as long as the jump was**;
+- `chase()` took `1 - exp(39600/2)` = -Infinity, so `rain`, `fog`, `outside`
+  and `gloom` settle on **NaN, which never recovers** — it would not have healed
+  itself at the 11h mark either.
+
+`systemctl --user restart rainglass.service` clears it at once (`sim` back to
+~37, `waveOn` back to 1). Fixed for good by clamping dt at the bottom as well,
+`Math.max(0, Math.min(0.1, …))`, in **all three** copies of that timer —
+`shell.qml`, `lock.qml` and `greeter/Main.qml`. The dashboards' WebGL port is
+immune twice over: `performance.now()` is monotonic, and it skips `dt < 0.03`.
+
 ## Rainlock: the lock screen
 
 The lock screen is the rain too: the wallpaper with the glass over it, the day
@@ -774,7 +806,8 @@ appear, because there is no SDDM to ask.
 
 > **Not what Sisyphus boots since 2026-12-15.** rock picked the black
 > *contents page* (`my.grub.theme = "contents"`) to follow the new
-> constellation splash; both are in `Claude/architecture.md` → GRUB themes /
+> constellation splash, and since 2026-12-25 it is the *constellation* menu
+> (`"constellation"`); all of them are in `Claude/architecture.md` → GRUB themes /
 > Plymouth. This theme stays one word away, and everything below still holds
 > for it.
 
@@ -792,9 +825,9 @@ three highlight slices (`select_*.png`) and the key-hint footer (`info.png`).
 Not its flake (it imports its own nixpkgs master), not its `install.sh` (it
 edits `/etc/default/grub`), and **not its `.pf2` fonts** — install-grub loads
 every `.pf2` in the theme folder at boot. The 1080p assets are the ones its own
-ultrawide variant uses. The profile entries `grub.nix` writes carry
-`--class nixos` / `--class submenu` so *System Select* gets icons too; an entry
-with no class gets none.
+ultrawide variant uses. The entries carry `--class nixos` /
+`--class submenu`, so *Older versions* gets an icon too; an entry with no class
+gets none.
 
 `gfxmodeEfi` is `"2560x1080,auto"` while this theme is on: `auto` lets the
 firmware pick a mode, possibly a smaller one, which crops the picture and

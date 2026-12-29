@@ -64,7 +64,7 @@ keybind file the compositor ever reads), and that one package is shared by
 **Sisyphus and Apollo**.
 
 A `lib.getExe pkgs.luciole` in that bind would put Luciole in the **rescue
-ISO's** closure and make `apollo-iso` compile a C++ file manager plus a Rust
+stick's** closure and make Apollo compile a C++ file manager plus a Rust
 librsvg rebuild it has no use for. Verified: Apollo's closure has **0** luciole
 derivations, Sisyphus's has 3.
 
@@ -107,7 +107,7 @@ miller_column_width = 212
 That is the seam working as designed, not drift — **don't "fix" it by editing
 Nix.** But note the consequence: those are the values that make the window look
 the way it does, and **a wipe loses all of them** (see the fresh-wipe note in
-`Claude/next-up.md`). Promoting them into `programs.luciole.settings` is the
+`Claude/next-up-notes.md`). Promoting them into `programs.luciole.settings` is the
 only way a fresh install comes up looking like this.
 
 ## Colours — it is a first-class member of the existing pipeline
@@ -215,7 +215,7 @@ after changing this.
 `Modules/Desktop/noctalia.nix` is imported by Elektra and Apollo, and neither
 has Luciole. This mattered *more* when `input_path` pointed into the Luciole
 package — that would have dragged the whole from-source build into her closure
-and the rescue ISO's, exactly the Mod+E trap. It now points at our own small
+and the rescue stick's, exactly the Mod+E trap. It now points at our own small
 TOML so the closure risk is gone, but the rule stands: **a per-host template
 belongs in `lockedSettingsExtra`.** Verified: Elektra, Apollo and Asgard each
 hold **0** luciole derivations.

@@ -4,7 +4,7 @@
   # ════════════════════════════════════════════════════════════════════════════
   # Replaced the admin Glance on 2026-12-09: the same port, the same jobs, built
   # as one page with five tabs (Home, Server, House, Eclipse, Lists) and
-  # Settings, glass cards over one of three pictures with Rainglass's rain
+  # Settings, glass cards over one of its pictures with Rainglass's rain
   # running behind them. Full write-up: Claude/asgard-app.md.
   #
   #   server    Resources/Asgard-App/asgard-app.py   (stdlib Python)
@@ -141,7 +141,6 @@
     own = [
       "index.html" "app.js" "app.css" "mux.js" "rain.js" "rain.fs"
       "manifest.webmanifest" "icon.svg" "yggdrasil.png"
-      "walls/cove.jpg" "walls/autumn.jpg" "walls/jungle.jpg"
       "minecraft.css"
     ] ++ lib.optionals minecraft [ "minecraft.js" ];
     fromShared = [ "dash.js" "lights.js" "eclipse.js" "shopping.js" "requests.js" "messages.js" "cards.css" ];
@@ -152,6 +151,8 @@
         "config.json" = appConfig;
         # The Services card's logos (services/README.md), the folder whole.
         "services" = app + "/services";
+        # The pictures to pick from (app.js THEMES), the folder whole.
+        "walls" = app + "/walls";
         "icon-192.png" = "${icons}/icon-192.png";
         "icon-512.png" = "${icons}/icon-512.png";
         # The Android app, signed on this machine by phone-apps.nix (a 404
@@ -169,6 +170,10 @@
       id = "home.asgard.app";
       label = "Asgard";
       url = "http://${host}:${toString port}/";
+      # For a phone whose lookups miss the short name (rock's, 2026-12-24).
+      # A re-key changes the address: bump _phone-app.nix's `code` with it.
+      tailnetName = config.asgard.tailnetFqdn;
+      address = config.asgard.tailnetIp;
       place = "Asgard";
       hint = "Your phone reaches Asgard through Tailscale. Check it's on, then try again.";
       bg = "#0e1719";      # Cove, the first picture (app.js THEMES)

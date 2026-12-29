@@ -82,6 +82,11 @@
           (_: lib.mkOption { type = lib.types.str; })
           // {
             icon = lib.mkOption { type = lib.types.path; };
+            # Other ways to it for a phone that can't look up the name in
+            # `url` (Resources/Phone-App/Reach.java). `address` only where the
+            # server doesn't mind being asked by number.
+            tailnetName = lib.mkOption { type = lib.types.str; default = ""; };
+            address = lib.mkOption { type = lib.types.str; default = ""; };
             # Message notifications (Resources/Phone-App/Notify.java): who this
             # phone is and whose messages it shows, spelt as the page's
             # messages.js has them. Empty: no notifications in this app.

@@ -327,7 +327,7 @@ EOF
     virtualisation.oci-containers.containers.decluttarr = {
       # ⭐ Pinned by digest 2026-11-24 — the digest it was already running, so the
       # pin itself is a no-op. amd64 manifest digest. Closes the last `:latest`
-      # in the repo; see `Claude/next-up.md` → image pinning for why a resolved
+      # in the repo; see `Claude/next-up-notes.md` → image pinning for why a resolved
       # tag is worse than a digest for rollback.
       #
       # ⚠️ ~6 months old at pin time — the oldest of the three, and the easiest to

@@ -20,7 +20,7 @@
 # Everything Cookbook installs. Models land in data/huggingface and the
 # pip-installed serve engines in data/local — volume state Nix knows nothing
 # about, the same category as the noctalia layout and the wallpapers in
-# Claude/next-up.md's wipe gaps. The app's own settings (endpoints, accounts,
+# Claude/next-up-notes.md's wipe gaps. The app's own settings (endpoints, accounts,
 # chats, notes) live in its SQLite DB under data/ as well. Nix owns the
 # deployment — images, ports, devices, paths, the SearXNG config — and the app
 # owns its contents. A fresh install comes up empty and ready, not populated.

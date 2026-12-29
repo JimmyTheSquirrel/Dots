@@ -4,6 +4,9 @@ whose "ev" says what it is, so the panel reads it a line at a time.
 
   status [--local]              everything the panel shows, in one go
                                 (--local: don't ssh to the other machines)
+  needs <Host>…                 what those machines need, worked out if `status`
+                                had to say "checking" (ten seconds or so); all at
+                                once, one "needs" line each as its answer comes
   build <Host>                  build it here and keep it, then its review
   review <Host>                 the kept build's review, again
   activate <Host> switch|boot   the only step that asks for a password
@@ -11,7 +14,12 @@ whose "ev" says what it is, so the panel reads it a line at a time.
   generations <Host>            its generations, newest first
   bootgen <Host> <N>            boot generation N next time
   reboot <Host>
-  stream wolf|sunshine          which game-streaming server runs (Sisyphus)
+  stream wolf|sunshine on|off   start or stop a streaming server (Sisyphus)
+  stick update|wipe <id>        put Apollo on the USB drive with that id (`status`
+                                lists them): built first, then the password, and
+                                before anything is erased the word `apollo`
+  link <file>                   the PC booted from the stick, a "link" line a second
+                                for as long as <file> exists. Not a job
   gc [Host] · sync · update · check · books · reset    the maintenance jobs
   stop                          stop the running job (refused mid-activation)
 
@@ -47,6 +55,7 @@ from . import deploy as D
 from . import history as HIST
 from . import hosts as H
 from . import probe as P
+from . import stick as S
 from .runner import PtyRun, plain
 
 REPO: H.Repo = H.Repo(None, H.DOTS_FLAKE, "github main")   # set in main()
@@ -88,11 +97,11 @@ class Asker:
     def __init__(self, jid: str):
         self.jid, self.n = jid, 0
 
-    async def __call__(self, kind: str, prompt: str, **extra) -> str | None:
+    async def __call__(self, kind: str, prompt: str, *, patience: int = 15, **extra) -> str | None:
         self.n += 1
         path = rundir() / f"answer-{self.jid}-{self.n}"
         emit("ask", kind=kind, prompt=prompt, answer=str(path), n=self.n, **extra)
-        deadline = time.monotonic() + 15 * 60
+        deadline = time.monotonic() + patience * 60
         try:
             while time.monotonic() < deadline:
                 try:
@@ -110,7 +119,7 @@ class Asker:
         finally:
             path.unlink(missing_ok=True)
             path.with_name(path.name + ".tmp").unlink(missing_ok=True)
-        emit("asked", n=self.n, timeout=True)
+        emit("asked", n=self.n, timeout=True, patience=patience)
         return None
 
 
@@ -121,6 +130,8 @@ class JsonSink:
         self.nixlog = None
         self.cancellable = True
         self.asker = asker
+        self.patience = 15                  # minutes it waits for an answer
+        self.write = None                   # a stick.Write, while a stick is written
         self.last = ""
         self.last_t = 0.0                   # when it last printed a line (monotonic)
         self.who: dict = {}
@@ -142,14 +153,18 @@ class JsonSink:
 
     async def ask(self, kind: str, prompt: str) -> str | None:
         retry = kind == "password" and "try again" in self.last.lower()
-        return await self.asker(kind, prompt, retry=retry, **self.who)
+        return await self.asker(kind, prompt, retry=retry, patience=self.patience, **self.who)
 
 
 def progress(log) -> dict:
     """The build, right now — what the panel's build view draws."""
     now = log.clock()
     run = sorted(log.running_builds, key=lambda b: b.started)
-    tail = [b.last_line for b in run if b.last_line][-3:] or [l for l in list(log.plain)[-3:] if l.strip()]
+    # The last few lines of each package that's being built, ten in all, with its name when there's more than one.
+    each = 10 // max(1, len(run[:4]))
+    tail = [f"{b.name}> {t}" if len(run) > 1 else t
+            for b in run[:4] for t in [x for x in list(b.lines or ()) if x.strip()][-each:]]
+    tail = tail or [t for t in list(log.plain)[-10:] if t.strip()]
     return dict(phase=log.phase, frac=round(log.fraction(), 4),
                 builds=[log.builds_done, log.builds_expected], fetch=[log.transfers_done, log.transfers_expected],
                 bytes=[log.bytes_done, log.bytes_expected], failed=log.builds_failed,
@@ -160,7 +175,9 @@ def progress(log) -> dict:
 
 async def _poll_progress(sink: JsonSink) -> None:
     while True:
-        if sink.nixlog is not None:
+        if sink.write is not None:
+            emit("progress", **sink.write.as_dict())
+        elif sink.nixlog is not None:
             emit("progress", **progress(sink.nixlog))
         await asyncio.sleep(0.5)
 
@@ -193,14 +210,18 @@ async def _poll_maint(sink: JsonSink, job: "JsonJob") -> None:
 
 
 # ── status ────────────────────────────────────────────────────────────────────
-async def host_status(h: H.Host, net: P.Tailnet, local_only: bool) -> dict:
+async def host_status(h: H.Host, net: P.Tailnet, local_only: bool, key: str) -> dict:
     d = {"name": h.name, "user": h.user, "role": h.role, "mode": h.mode, "here": D.is_here(h),
          "target": h.target if h.ssh else ""}
     if h.mode == "stick":
         d["state"] = "stick"
-        d["mount"] = await P.apollo_mount()
         # booted somewhere and on the tailnet, where apollo-connect can reach it
-        d["online"] = net.peer(h.name).state == "online"
+        peer = net.peer(h.name)
+        d["online"], d["ip"] = peer.state == "online", peer.ip
+        d["drives"], d["written"], d["pc"] = await asyncio.gather(
+            S.drives(REPO.path), S.written(REPO), S.ask_pc(peer.ip) if d["online"] and not local_only else asyncio.sleep(0))
+        d["stick"] = next((x["dev"] for x in d["drives"] if x["apollo"]), "")
+        d["usual"] = HIST.typical(h.name, ("stick",))
         return d
     if D.is_here(h):
         state = "here"
@@ -216,8 +237,10 @@ async def host_status(h: H.Host, net: P.Tailnet, local_only: bool) -> dict:
     k = D.load_kept(h.name)
     d.update(state=state, looked=st.ok, generation=st.generation, gen_time=st.gen_time, current=st.current,
              uptime=st.uptime, kernel=st.kernel, kernel_stale=st.kernel_stale, failed=st.failed, os=st.os,
+             next_boot=st.next_boot, gens=st.gens, disk=st.disk, mem=st.mem, mem_all=st.mem_all,
+             **asdict(D.verdict(h, st, key)),
              kept=(asdict(k) | {"same": bool(st.current) and k.path == st.current}) if k else None,
-             waiting=await D.waiting(REPO, h, st.current) if st.current else None,
+             waiting=await D.waiting(REPO, h, st),
              deployed=D.load_deployed(h.name) or None)
     last = HIST.last(h.name, ("switch", "boot", "build"))
     d["last"] = asdict(last) if last else None
@@ -226,18 +249,46 @@ async def host_status(h: H.Host, net: P.Tailnet, local_only: bool) -> dict:
     return d
 
 
+async def _commit_time(*path: str) -> int:
+    """When the repo's last commit (that touched PATH) was made, or 0."""
+    if not REPO.path:
+        return 0
+    rc, out, _ = await P.run(["git", "log", "-1", "--format=%ct", "--", *path], cwd=REPO.path)
+    return int(out) if rc == 0 and out.strip().isdigit() else 0
+
+
 async def status(local_only: bool) -> None:
-    net = await P.tailnet()
+    net, key = await asyncio.gather(P.tailnet(), D.tree_key(REPO))
     hosts, rs, free, head, ctl = await asyncio.gather(
-        asyncio.gather(*(host_status(h, net, local_only) for h in H.HOSTS)),
+        asyncio.gather(*(host_status(h, net, local_only, key) for h in H.HOSTS)),
         P.repo_status(REPO), P.store_free(), D.repo_head(REPO), C.status())
-    repo = {"label": REPO.label, "path": str(REPO.path or ""), "head": head[0], "subject": head[1]}
+    made, locked = await asyncio.gather(_commit_time(), _commit_time("flake.lock"))
+    repo = {"label": REPO.label, "path": str(REPO.path or ""), "head": head[0], "subject": head[1],
+            "t": made, "locked": locked}         # when the last commit was made, and the last one that moved the inputs
     if rs:
         repo.update(branch=rs.branch, dirty=rs.dirty, ahead=rs.ahead, behind=rs.behind)
     emit("status", t=time.time(), here=H.THIS.name if H.THIS else "", user=os.environ.get("USER", ""),
          os=H.os_version(), repo=repo, store={"free": free, "human": P.human_bytes(free) if free else ""},
-         inputs=H.lock_age(REPO), hosts=list(hosts), control=ctl, job=current_job(),
-         history=[asdict(r) for r in HIST.recent(14)][::-1], tailnet=net.ok)
+         inputs=H.lock_age(REPO),
+         locks=[{"name": k, "rev": rev, "t": t} for k, (rev, t) in P.lock_table(REPO.path / "flake.lock").items()]
+         if REPO.path else [],
+         hosts=list(hosts), control=ctl, job=current_job(),
+         history=[asdict(r) for r in HIST.recent(60)], tailnet=net.ok)
+
+
+async def needs(name: str) -> None:
+    """One machine's answer, worked out first when nobody has yet."""
+    h = _host(name)
+    st = await D.look(h)
+    v = D.verdict(h, st, await D.tree_key(REPO))
+    if v.needs == "checking":
+        await D.check(REPO, h)
+        v = D.verdict(h, st, await D.tree_key(REPO))
+    emit("needs", host=h.name, **asdict(v))
+
+
+async def needs_all(names: list[str]) -> None:
+    await asyncio.gather(*(needs(n) for n in names))
 
 
 # ── the jobs ──────────────────────────────────────────────────────────────────
@@ -255,7 +306,7 @@ async def v_build(sink: JsonSink, name: str) -> bool:
             emit("progress", **progress(sink.nixlog))
     if not res.ok:
         D.record("build", h, False, t0, time.monotonic() - m0, "build failed")
-        emit("end", ok=False, title=f"{h.name} didn't build", errors=res.errors, tail=res.log_tail,
+        emit("end", ok=False, title=f"{h.name} didn't build", errors=res.errors, broke=res.broke, tail=res.log_tail,
              next="nothing changed on any machine")
         return False
     sink.step("review", "running")
@@ -335,15 +386,63 @@ async def v_reboot(sink: JsonSink, name: str) -> bool:
     return ok
 
 
-async def v_stream(sink: JsonSink, to: str) -> bool:
-    if to not in ("wolf", "sunshine"):
-        raise SystemExit("stream takes wolf or sunshine")
+async def v_stream(sink: JsonSink, which: str = "", to: str = "") -> bool:
+    if which not in ("wolf", "sunshine") or to not in ("on", "off"):
+        raise SystemExit("stream takes wolf or sunshine, then on or off")
+    on, name = to == "on", which.title()
     sink.who = {"user": os.environ.get("USER", ""), "host": H.THIS.name if H.THIS else ""}
-    emit("start", job="stream", host=sink.who["host"], title=f"Switching to {to.title()}")
-    ok = await C.switch_stream(sink, to)
-    emit("end", ok=ok, title=f"{to.title()} is streaming" if ok else "The switch didn't finish",
+    emit("start", job="stream", host=sink.who["host"], title=f"{'Starting' if on else 'Stopping'} {name}")
+    ok = await C.set_stream(sink, which, on)
+    emit("end", ok=ok, title=f"{name} is {to}" if ok else f"{name} didn't {'start' if on else 'stop'}",
          stream=await C.stream())
     return ok
+
+
+async def v_stick(sink: JsonSink, how: str = "", drive_id: str = "") -> bool:
+    """Apollo onto a USB drive: built, then written (stick.py)."""
+    if how not in ("update", "wipe"):
+        raise SystemExit("stick takes update or wipe, then the drive's id")
+    h, drive = H.BY_NAME["Apollo"], next((d for d in await S.drives(REPO.path) if d["id"] == drive_id), None)
+    if drive is None:
+        emit("end", ok=False, title="That drive isn't plugged in any more", next="nothing was changed")
+        return False
+    if how == "update" and not drive["apollo"]:
+        emit("end", ok=False, title="Apollo isn't on that drive, so there's nothing to update", next="nothing was changed")
+        return False
+    wipe = how == "wipe"
+    sink.who, sink.patience = {"user": os.environ.get("USER", ""), "host": H.THIS.name if H.THIS else ""}, 12 * 60
+    t0, m0 = time.time(), time.monotonic()
+    emit("start", job="stick", host=h.name, title="Updating Apollo" if not wipe else "Putting Apollo on a drive", wipe=wipe,
+         drive=drive, usual=HIST.typical(h.name, ("stick",)))
+
+    def over(ok: bool, title: str, nxt: str, **more) -> bool:
+        if more.pop("keep", True):
+            HIST.record(HIST.Run(kind="stick", host=h.name, ok=ok, t=t0, took=round(time.monotonic() - m0, 1), result=title))
+        emit("end", ok=ok, title=title, next=nxt, **more)
+        return ok
+
+    poll = asyncio.ensure_future(_poll_progress(sink))
+    try:
+        res = await D.build(sink, REPO, h)
+        emit("progress", **progress(sink.nixlog))
+        if not res.ok:
+            return over(False, "Apollo didn't build", "nothing on the drive was changed", errors=res.errors, broke=res.broke, tail=res.log_tail)
+        sink.nixlog = None
+        ok, w, why = await S.put(sink, drive, wipe, res.kept, lambda kind, prompt, **kw: sink.asker(
+            kind, prompt, patience=sink.patience, **kw))
+    finally:
+        poll.cancel()
+    if ok:
+        S.remember(res.kept, drive, w.used)
+        return over(True, "Apollo is on it", "", bytes=w.done, took=round(time.monotonic() - m0, 1), rev=res.kept.rev)
+    if w.untouched or w.step in ("", "look"):
+        if why == "cancelled" or why.startswith("aborted"):
+            return over(False, "Not written", "nothing on the drive was changed", stopped=True, keep=False)
+        return over(False, why or "It couldn't look at the drive", "nothing on the drive was changed")
+    if wipe:
+        S.forget(drive)
+    return over(False, why or "The drive was only partly written",
+                "it won't start like this: run it again" if wipe else "the version it had should still start: run it again")
 
 
 # ── the maintenance jobs (jobs.py), as events ─────────────────────────────────
@@ -391,7 +490,7 @@ class JsonJob:
 
     def __init__(self, sink: JsonSink):
         self.sink, self.app, self.stats = sink, _App(), {}
-        self.title, self.good, self.next = "", None, ""
+        self.title, self.good, self.next, self.host = "", None, "", ""
         self.t0 = time.monotonic()
 
     @property
@@ -403,6 +502,7 @@ class JsonJob:
         self.sink.cancellable = v
 
     def begin(self, stages, accent, tag, title, sub, right, kind="", host="") -> None:
+        self.host = host
         emit("start", job=kind, host=host, stages=list(stages), title=title, sub=sub, right=right)
 
     def stage(self, name: str, state: str) -> None:
@@ -452,7 +552,7 @@ class JsonJob:
 
 async def v_maint(sink: JsonSink, verb: str, *args: str) -> bool:
     from . import jobs as J                 # Textual comes with it: only these need it
-    job = JsonJob(sink)
+    job, ok, t0 = JsonJob(sink), False, time.time()
     poll = asyncio.ensure_future(_poll_maint(sink, job))
     try:
         if verb == "gc":
@@ -463,12 +563,16 @@ async def v_maint(sink: JsonSink, verb: str, *args: str) -> bool:
     finally:
         poll.cancel()
         emit("progress", **maint_progress(sink, job))
+        if job.title != "Nothing done":      # said no to: nothing to remember
+            HIST.record(HIST.Run(kind=verb, host=job.host, ok=bool(ok), t=t0, took=round(time.monotonic() - job.t0, 1),
+                                 result=job.title or "stopped", changed=job.stats.get("changed", 0)))
     emit("end", ok=bool(ok), title=job.title, next=job.next)
     return bool(ok)
 
 
 VERBS = {"build": v_build, "review": v_review, "activate": v_activate, "discard": v_discard,
-         "generations": v_generations, "bootgen": v_bootgen, "reboot": v_reboot, "stream": v_stream}
+         "generations": v_generations, "bootgen": v_bootgen, "reboot": v_reboot, "stream": v_stream,
+         "stick": v_stick}
 MAINT = {"gc", "sync", "update", "check", "books", "reset"}
 
 
@@ -481,7 +585,8 @@ async def run_job(verb: str, args: list[str], jid: str) -> int:
         if sink.cancellable:
             task.cancel()
         else:
-            emit("note", kind="warn", text="An activation can't be stopped halfway — it's nearly done.")
+            emit("note", kind="warn", text="It's writing to the drive, and half a system on it wouldn't start."
+                 if sink.write else "An activation can't be stopped halfway — it's nearly done.")
 
     for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
         loop.add_signal_handler(sig, on_term)
@@ -558,7 +663,7 @@ def main(argv: list[str]) -> int:
         print(__doc__, file=sys.stderr)
         return 2
     verb, rest = args[0], args[1:]
-    if verb not in VERBS and verb not in MAINT and verb not in ("status", "stop"):
+    if verb not in VERBS and verb not in MAINT and verb not in ("status", "needs", "link", "stop"):
         print(f"unknown: {verb}", file=sys.stderr)
         return 2
     if detached:
@@ -568,6 +673,21 @@ def main(argv: list[str]) -> int:
         os.chdir(REPO.path)                 # nix build "." and git run from the checkout
     if verb == "status":
         asyncio.run(status(local_only))
+        return 0
+    if verb == "needs":
+        if not rest:
+            print("needs which machine?", file=sys.stderr)
+            return 2
+        asyncio.run(needs_all(rest))
+        return 0
+    if verb == "link":
+        if not rest:
+            print("link while which file is there?", file=sys.stderr)
+            return 2
+        try:
+            asyncio.run(S.link(emit, Path(rest[0]).exists))
+        except BrokenPipeError:             # the shell that was reading has gone
+            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
         return 0
     if verb == "stop":
         return stop()

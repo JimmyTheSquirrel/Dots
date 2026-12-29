@@ -197,15 +197,39 @@ in {
       #      by `useQuickCss`. Listing it as a theme could never have done
       #      anything.
       # Theme enablement now happens in the activation script below.
-      xdg.configFile."vesktop/settings.json".text = builtins.toJSON {
-        transparent = true;
-        enableReactDevtools = false;
-        frameless = false;
-        arRPC = true;
-        disableMinSize = false;
-        staticTitle = false;
-        checkUpdates = false;
-      };
+      #
+      # ⚠️ NOT an xdg.configFile either, for the same reason as the Vencord block
+      # below — and this one bites harder. Vesktop expands this file with its own
+      # defaults on first run and writes the whole thing back on any change made
+      # in its settings UI, which replaces HM's symlink with a regular file. HM
+      # then wants to back that file up on every activation, and once a
+      # `settings.json.backup` is already sitting there it refuses and FAILS THE
+      # WHOLE ACTIVATION at checkLinkTargets — before anything is linked, so
+      # every other HM-managed file silently stops updating too.
+      # ⭐ Observed 2026-12-15 → 2026-12-21: six days of rebuilds where the system
+      # half switched and the home half never ran at all. The only sign was a
+      # failed `home-manager-rock.service`; the rebuild itself reported success.
+      # So Nix upserts just the keys it owns and Vesktop keeps the rest.
+      home.activation.vesktopSettings = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+        VS="$HOME/.config/vesktop/settings.json"
+        run mkdir -p "$(dirname "$VS")"
+
+        if [[ -v DRY_RUN ]]; then
+          echo "would patch $VS: transparent, arRPC, frameless, checkUpdates, …"
+        else
+          [ -f "$VS" ] || echo '{}' > "$VS"
+
+          ${pkgs.jq}/bin/jq \
+            '.transparent = true
+             | .enableReactDevtools = false
+             | .frameless = false
+             | .arRPC = true
+             | .disableMinSize = false
+             | .staticTitle = false
+             | .checkUpdates = false' \
+            "$VS" > "$VS.tmp" && mv "$VS.tmp" "$VS"
+        fi
+      '';
 
       # ── Vencord settings: enable the matugen theme + Quick CSS ──────────────
       # Cannot be an xdg.configFile: Vencord rewrites this file at runtime for

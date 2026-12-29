@@ -18,15 +18,16 @@ BASICS = [
     ("head", "What this is"),
     ("text", "The control panel for this repo: deploy any machine — this one in place, the others over the "
              "tailnet — keep the repo and the Nix store tidy, and drive the Apollo USB. Every job is also a "
-             "plain command (see Command line), and on Sisyphus the bar's hammer opens the same thing as a "
-             "panel (see The panel)."),
+             "plain command (see Command line), and on Sisyphus the constellation in the bar opens the same "
+             "thing as a panel (see The panel)."),
     ("head", "The home screen"),
     ("item", "the top", "DOTS, this machine and you, where the repo is (branch, ✔ clean or ● uncommitted, ↓ "
-             "commits to pull), the time, and one sentence about what matters most right now: a machine with "
-             "commits waiting, a build kept for review, a kernel waiting for a reboot."),
+             "commits to pull), the time, and one sentence about what matters most right now: a machine that "
+             "needs a rebuild, a build kept for review, a reboot still to do."),
     ("item", "the list", "The machines — Sisyphus, Elektra, Asgard, Apollo — then the tools: Control, Maintain, "
-             "History, Help. A machine's row says how it is: ▲ N waiting (commits it doesn't run yet), ◉ built "
-             "(a build kept for review), up to date, asleep, reboot pending."),
+             "History, Help. A machine's row says how it is: ▲ rebuild (building it now would change it), "
+             "▲ reboot (it's built and set, and a reboot is all that's left), ◉ built (a build kept for review), "
+             "up to date, checking, asleep."),
     ("item", "the box", "Whatever the list has selected. The keys it takes are drawn along its bottom as "
              "buttons: press the key or click the button. Deploying a machine happens inside it (see Deploying)."),
     ("text", "This machine is looked at every 30 seconds, the others every 3 minutes (over ssh, while they're "
@@ -52,8 +53,8 @@ BASICS = [
     ("item", "aqua", "this machine, and the step a deploy is on"),
     ("item", "green", "it worked; a machine that's online; in the changes, a newer version (↑) or a new "
              "package (+)"),
-    ("item", "yellow · orange", "something for you to look at: a build kept for review, commits waiting, a "
-             "reboot pending"),
+    ("item", "yellow · orange", "something for you to look at: a build kept for review, a machine that "
+             "needs a rebuild or a reboot"),
     ("item", "red", "it didn't work — or a choice that erases something you can't easily undo, which always "
              "asks first; a machine that isn't online; in the changes, an older version (↓) or a package taken "
              "out (−)"),
@@ -83,15 +84,19 @@ DEPLOY = [
              "the generation it runs and when it was made"),
     ("item", "the second", "NixOS and kernel versions, failed units, and whether a newer kernel waits for a "
              "reboot"),
-    ("item", "waiting", "the commits on top of what that machine runs — known once it has been deployed from "
-             "here (each deploy writes down the commit it was built from)"),
+    ("item", "needs", "a rebuild, a reboot or nothing. It's worked out, not guessed: Nix says which system the "
+             "repo makes for that machine, uncommitted changes included, and that's compared with the one it "
+             "runs. It takes ten seconds or so a machine, and is only done again when the repo changes. Under "
+             "it, the commits since it was last switched; the ones that are only notes, or for another machine, "
+             "don't make it need anything."),
     ("item", "usually", "how long its builds take, and the last few as a sparkline"),
     ("head", "Its buttons"),
     ("item", "⏎  Build & review", "the three steps above (Review the changes, when a build is kept)"),
     ("item", "g  Generations", "every generation it has, newest first; ⏎ on an older one makes it the one the "
              "next boot starts — the way back from a bad deploy. It asks for the password."),
-    ("item", "x  Clean up", "garbage-collect that machine: delete its old generations, collect the store, "
-             "hard-link duplicates, prune Docker if it has any. It asks first."),
+    ("item", "x  Clean up", "garbage-collect that machine: delete its old generations and their boot menu "
+             "lines, collect the store, hard-link duplicates, prune Docker if it has any. It ends with "
+             "whatever still holds on to the store, and how to let go of it. It asks first."),
     ("item", "s  SSH", "a shell on it (the app steps aside until you log out)"),
     ("head", "When it doesn't work"),
     ("item", "the build fails", "the failing derivation's last lines. Nothing was activated anywhere; b builds "
@@ -114,9 +119,8 @@ CONTROL = [
              "l lightning, d the drift (the view through the glass wandering slowly), f one flash. Lightning "
              "and drift last until the rain next stops; my.rainglass is the lasting setting."),
     ("item", "Wallpaper", "w opens skwd's picker."),
-    ("item", "Streaming", "t switches the Moonlight server between Wolf (true 4K, the usual one) and Sunshine. "
-             "They use the same ports, so one stops as the other starts. It asks for your password, and lasts "
-             "until the next boot, when Wolf is back."),
+    ("item", "Streaming", "Two servers, each its own switch: T for Wolf (games on the TV, asks your password) and "
+             "t for Sunshine (this desktop on your phone). Off lasts until the next boot."),
 ]
 
 MAINTAIN = [
@@ -127,9 +131,11 @@ MAINTAIN = [
              "input, drawn live — which input it's asking GitHub about, which new commit it's downloading and "
              "how much has come, which ones moved — then list what moved (old → new, and how old each was). "
              "flake.lock changes but isn't committed."),
-    ("item", "x  Clean up", "Garbage-collect this machine: delete every old generation, then everything in the "
-             "Nix store only they used; hard-link duplicate files; on Sisyphus also prune stopped Docker "
-             "containers. You can't roll back past the current generation afterwards — it asks first."),
+    ("item", "x  Clean up", "Garbage-collect this machine: delete every old generation, take them off the boot "
+             "menu and /boot, then everything in the Nix store only they used; hard-link duplicate files; on "
+             "Sisyphus also prune stopped Docker containers. It keeps the newest generation, and the one the "
+             "machine was started from if that's another (after a Next boot, until you restart), and ends by "
+             "listing whatever still holds on to the store. It asks first."),
     ("item", "c  Check hosts", "Evaluate all four machines' configs at once, building nothing. A fast \"did my "
              "edit break something\" check; a failure shows its error."),
     ("item", "k  Sync books", "Sisyphus only. Keeps ~/Server/Books as a FLAT copy of Asgard's ebook library — "
@@ -153,11 +159,10 @@ MAINTAIN = [
 ]
 
 APOLLO = [
-    ("text", "Apollo is the rescue + deploy stick: NixOS installed on a USB drive, wiped at every boot, that "
-             "joins the tailnet by itself when a computer boots from it — so a machine can be installed from "
-             "here, and a broken one fixed on the spot (Claude Code, on the stick). It boots into a desktop with "
-             "the tailnet in the bar and Moonlight into Sisyphus. Its box says whether a computer "
-             "booted from it is on the tailnet, and whether the stick is plugged into THIS machine."),
+    ("text", "Apollo is the rescue USB stick: a full NixOS that boots on any computer, signed in and on the "
+             "tailnet, and forgets everything at shutdown. Boot it to fix a machine (apollo-rescue, on the "
+             "stick) or to install one from here. Its box says whether a computer booted from it is on the "
+             "tailnet, and whether the stick is plugged into THIS machine."),
     ("item", "d  Deploy", "Install one of the machines onto the computer booted from the stick. Pick the "
              "machine, then:"),
     ("item", "  Dry run", "print the script that will partition the disks. Read the disk name in it. Changes "
@@ -166,24 +171,27 @@ APOLLO = [
     ("item", "  INSTALL", "ERASES that computer's disks and installs the machine. You type its name to "
              "confirm."),
     ("item", "s  SSH", "connect to the booted stick (waits for it to appear first)"),
-    ("item", "w  Write", "write the stick (a new drive is erased first), or refresh it: the system is "
-             "rewritten and its drive part kept"),
-    ("item", "k  Tailnet key", "write the Tailscale auth key onto the stick so it can join the tailnet by "
-             "itself. Keys expire after 90 days: run this again then."),
+    ("item", "i  Put it on the stick", "update the Apollo stick that's plugged in here, keeping what it had in "
+             "its boot menu. A USB drive without Apollo is WIPED first: it shows what's on it and you type "
+             "apollo to go ahead."),
+    ("note", "The tailnet key comes from the secrets and lasts 90 days at most: put a new one there, then do i "
+             "again."),
     ("note", "These run as their own commands: the app steps aside while they do, and comes back after. They "
              "live on Sisyphus."),
 ]
 
 PANEL = [
-    ("text", "On Sisyphus, the hammer at the right of the bar is this app as a noctalia panel. Click it, or "
-             "press Mod+R, and a window opens in the middle of the screen; right-click it to look at every "
+    ("text", "On Sisyphus, the constellation at the right of the bar is this app as a noctalia panel. Click it, "
+             "or press Mod+R, and a window opens in the middle of the screen; right-click it to look at every "
              "machine again."),
-    ("item", "the button", "a hammer while all is quiet; while a job runs it shows the machine and how far "
-             "along it is, a lock when it wants a password, an eye when a build waits for review, a warning "
-             "when something failed, a tick for a few minutes after it worked."),
-    ("item", "the window", "the same machines and tools down the side, the same three steps, the same review — "
-             "with Switch now, At next boot and Not now under the changes (At next boot is the filled one when "
-             "it's the safer choice). The password goes in a field there, straight to sudo."),
+    ("item", "the button", "plain while all is quiet. Amber, with words, when something wants doing: Rebuild "
+             "Asgard, 2 to rebuild, Sisyphus built, Password. While a machine builds it joins up as far as the "
+             "build is and says how far; red when something failed; green for a few minutes after it worked."),
+    ("item", "the window", "every machine is a constellation: white is fine, amber needs something, hollow is "
+             "off, and light runs through it while it builds. Home shows what they're all doing. A machine's own "
+             "page has the same three steps and the same review — Switch now, Switch at next boot or Forget it "
+             "(at next boot is the filled one when it's the safer choice) — and everything else that can be done "
+             "to it. The password goes in a field there, straight to sudo."),
     ("note", "Both drive the same pipeline: a build kept in one is reviewed in the other, and the history is "
              "shared. Closing the window doesn't stop anything — the job runs on, the button follows it, and "
              "a notification says when it's done or when it wants you."),
@@ -195,8 +203,8 @@ def _machines():
     for h in HOSTS:
         mode = ("Deployed from whichever machine runs this (in place when it's this one)."
                 if h.mode == "push" else
-                "A USB stick: written from here (Apollo, w), never switched to.")
-        extra = "" if h.profile in ("system", "") else f" Its own profile ({h.profile}): its own entry under GRUB's System Select."
+                "A USB stick: plug it in and update it (Apollo, i).")
+        extra = "" if h.profile in ("system", "") else f" Its versions are kept in a profile of their own ({h.profile})."
         out.append(("item", f"{h.icon}  {h.name}", f"{h.role} · {h.key}. {mode}{extra}"))
     out.append(("note", "\"This machine\" is whichever one system-rebuild runs on: on Elektra, Elektra's ⏎ "
                         "rebuilds Elektra in place."))
@@ -213,8 +221,9 @@ CLI = [
     ("cmd", "system-rebuild kitkat Elektra", "push to Elektra (on Elektra: rebuild in place)"),
     ("cmd", "system-rebuild rock Asgard", "push to Asgard"),
     ("cmd", 'git-sync ["message"]', "commit, pull --rebase, push"),
-    ("cmd", "nix-gc", "garbage collect now"),
-    ("cmd", "apollo-stick · apollo-key · apollo-connect", "write the stick · its tailnet key · SSH to it"),
+    ("cmd", "nix-gc", "clean up now: what Clean up runs"),
+    ("cmd", "apollo-install", "put Apollo on the USB stick plugged in here, or update it"),
+    ("cmd", "apollo-connect", "SSH to the booted stick"),
     ("cmd", "apollo-deploy [--dry-run|--vm-test] kitkat-Elektra", "install a machine onto the computer booted "
             "from the stick"),
     ("note", "The command line deploys straight through — build, changes, switch — with no review stop. The "
@@ -223,9 +232,9 @@ CLI = [
 
 WORDS = [
     ("item", "generation", "One numbered version of a machine's system. Every Switch or Next boot makes a new "
-             "one, and the boot menu lists them, so an older one can always be booted."),
-    ("item", "profile", "A machine's list of generations. Sisyphus keeps its own (sisyphus), which is its own "
-             "entry under GRUB's System Select."),
+             "one, and the boot menu lists them by number and machine, so an older one can always be booted."),
+    ("item", "profile", "A machine's list of generations. Sisyphus's is called sisyphus; the others use "
+             "the default one, system."),
     ("item", "switch · next boot", "Make the new system live now · from the next reboot."),
     ("item", "kept build", "A finished build waiting at its review. It's a GC root, so it survives garbage "
              "collection until it's switched to, set for boot, or replaced by a new build."),
@@ -259,10 +268,10 @@ PAGES = {
 BLURB = {
     "basics": "the home screen, the keys, the colours",
     "deploy": "build · review · switch, and the way back",
-    "control": "rain · wallpaper · Wolf ⇄ Sunshine",
+    "control": "rain · wallpaper · Wolf · Sunshine",
     "maintain": "sync · update · clean up · check · history",
-    "apollo": "the rescue + deploy stick",
-    "panel": "the bar's hammer, on Sisyphus",
+    "apollo": "the rescue USB",
+    "panel": "the constellation in the bar, on Sisyphus",
     "machines": "who's who, and how each is deployed",
     "cli": "the same jobs without the app",
     "words": "generation · kept build · closure · inputs",

@@ -2,7 +2,7 @@
 
 > ⚠️ **Superseded in part, 2026-11-20.** Sisyphus's file manager is now
 > **Luciole** (`Claude/luciole.md`), so the "Thunar is the file manager" line
-> below is only true of Elektra and the Apollo ISO. The verdict on *Dolphin* is
+> below is only true of Elektra and Apollo. The verdict on *Dolphin* is
 > unchanged and still stands — **do not re-propose it**. Luciole was not chosen
 > over Dolphin on any of the grounds measured here; rock asked for it by name.
 

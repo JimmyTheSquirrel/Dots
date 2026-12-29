@@ -1,124 +1,60 @@
 { ... }: {
-  flake.nixosModules.sunshine = { activeUser, lib, pkgs, ... }:
-  let
-    # Sunshine's port BASE. Every other port is an offset from it: 48989 gives
-    # TCP 48984 (HTTPS), 48989 (HTTP), 48990 (web UI), 49010 (RTSP) and UDP
-    # 48998/48999/49000/49002 — none of Wolf's (TCP 47984/47989/48010, UDP
-    # 47999…), so the two run side by side. Moonlight reaches it as a second
-    # PC, <ip>:48989.
-    port = 48989;
-    # How long Sunshine stays up with nobody streaming before it stops itself.
-    idleMinutes = 10;
-
-    systemctl = "${pkgs.systemd}/bin/systemctl";
-
-    # What the wake socket runs. systemd hands its listening sockets to this
-    # service (fds 3 on, LISTEN_FDS of them); close them first, or the wait
-    # below holds them open while Sunshine is trying to bind the same ports.
-    wake = pkgs.writeShellScript "sunshine-wake" ''
-      for ((fd = 3; fd < 3 + ''${LISTEN_FDS:-0}; fd++)); do eval "exec $fd>&-"; done
-      exec ${systemctl} --user start sunshine.service
-    '';
-
-    # Put the wake socket back once Sunshine has stopped — only while the
-    # desktop is up: at logout the socket goes down with the session.
-    rearm = pkgs.writeShellScript "sunshine-rearm" ''
-      if ${systemctl} --user is-active --quiet graphical-session.target; then
-        ${systemctl} --user start --no-block sunshine-wake.socket
-      fi
-    '';
-
-    # Stop Sunshine once no stream has run for idleMinutes. Sunshine logs
-    # "CLIENT CONNECTED" when a stream starts and "CLIENT DISCONNECTED" when it
-    # ends (src/stream.cpp); the last of them since it started says which.
-    idleStop = pkgs.writeShellScript "sunshine-idle-stop" ''
-      set -u
-      PATH=${lib.makeBinPath [ pkgs.systemd pkgs.coreutils pkgs.gnugrep ]}
-      systemctl --user is-active --quiet sunshine.service || exit 0
-      started=$(systemctl --user show -P ActiveEnterTimestamp --timestamp=unix sunshine.service)
-      started=''${started#@}
-      [ -n "$started" ] || exit 0
-      last=$(journalctl --user -u sunshine.service --since "@$started" -o short-unix -q --no-pager \
-               -g 'CLIENT (CONNECTED|DISCONNECTED)' | tail -n 1)
-      case "$last" in *"CLIENT CONNECTED"*) exit 0 ;; esac
-      since=''${last%%.*}
-      [ -n "$since" ] || since=$started
-      if [ $(( $(date +%s) - since )) -ge ${toString (idleMinutes * 60)} ]; then
-        echo "no stream for ${toString idleMinutes} minutes: stopping Sunshine (Moonlight wakes it again)"
-        systemctl --user stop sunshine.service
-      fi
-    '';
-  in {
-    # Sunshine — Sisyphus's REAL desktop over Moonlight (Wolf, Modules/Gaming/
-    # wolf.nix, streams its own sessions instead: Steam, the TV). Since
-    # 2026-12-27 it is how the Apollo stick reaches Sisyphus from anywhere on
-    # the tailnet, and it runs only while it is wanted:
+  flake.nixosModules.sunshine = { activeUser, pkgs, ... }: {
+    # Sunshine — Sisyphus's REAL desktop, streamed to rock's phone.
     #
-    #   - its own port base (48989, above), so it runs beside Wolf; until then
-    #     the two shared Moonlight's ports and only one could run;
-    #   - asleep, a user SOCKET (sunshine-wake) holds its HTTPS, HTTP and web
-    #     UI ports, and the first Moonlight poll starts it. That connection is
-    #     dropped; Moonlight polls every few seconds, so the PC shows up as
-    #     online a moment later. Sunshine conflicts with the socket, so starting
-    #     it closes the socket first, and stopping it puts the socket back;
-    #   - it stops itself idleMinutes after the last stream ends (a minutely
-    #     timer reading its own log).
+    # Runs next to Wolf (Modules/Gaming/wolf.nix) since 2026-12-25: Wolf is games
+    # on the TV, each on a screen of its own; this is what is actually on
+    # HDMI-A-1. Both implement Moonlight, so on stock settings they collide on
+    # four ports (TCP 47984/47989/48010 + UDP 47999, measured 2026-10-05).
+    # Sunshine's `port` is a BASE every other port is an offset from, so moving
+    # it to 48989 clears them all. Wolf keeps the defaults: every paired client
+    # already points at those. In Moonlight, add this one as <ip>:48989.
     #
-    # Why never running idle: Sunshine creates a virtual "Mouse passthrough
-    # (absolute)" uinput device for its entire lifetime, not just while
-    # streaming, and it pins the DESKTOP cursor to the captured output's
-    # coordinate space ("my mouse is stuck on the top monitor"). Restarting it
-    # doesn't clear that — only stopping it does. So: up only around a stream.
+    # ⚠️ THE PORT IS SET IN sunshine.conf BELOW, NEVER AS
+    # services.sunshine.settings.port. The nixpkgs module appends a /nix/store
+    # configFile to ExecStart when `settings.port != defaultPort` (also when apps
+    # are set, or >1 setting is). Sunshine then reads THAT file and ignores
+    # ~/.config/sunshine/sunshine.conf entirely — which orphans the whole
+    # enforce() machinery, so output_name / capture / hevc_mode silently stop
+    # being applied.
     #
-    # ⚠️ DO NOT SET services.sunshine.settings.port. The nixpkgs module appends a
-    # /nix/store configFile to ExecStart when `settings.port != defaultPort`
-    # (also when apps are set, or >1 setting is). Sunshine then reads THAT file
-    # and ignores ~/.config/sunshine/sunshine.conf entirely — which orphans the
-    # enforce() machinery below, so output_name / capture / hevc_mode silently
-    # stop being applied. The port is an `enforce` line instead. openFirewall
-    # still opens the 47989-based set (Wolf's, open anyway); the shifted one is
-    # reached over the tailnet, whose interface is trusted (Modules/Core/
-    # tailscale.nix), so the LAN can't reach it.
-    #
+    # THE MOUSE "STUCK ON THE TOP MONITOR" (September): two things could do it,
+    # and both are closed off. Claude/streaming.md has the working-out.
+    #   - A game holding the mouse. Every Steam game went fullscreen to HDMI-A-1
+    #     until 2026-11-07, and niri lets a game keep the cursor. They open on
+    #     DP-2 now (Modules/Desktop/niri.nix).
+    #   - Sunshine's virtual absolute mouse, which was blamed at the time. niri
+    #     no longer sees it: the udev rule below.
+    # Should it ever happen again: Mod+A (the overview) makes a game let go.
     # NOTE it is a USER unit — never `sudo systemctl stop sunshine`.
     services.sunshine = {
       enable = true;
-      autoStart = false;
-      openFirewall = true;
+      autoStart = true;
+      # Would open the 47989-based set, not ours. See below.
+      openFirewall = false;
     };
 
-    systemd.user.sockets.sunshine-wake = {
-      description = "Wake Sunshine when Moonlight looks for it";
-      wantedBy = [ "graphical-session.target" ];
-      partOf = [ "graphical-session.target" ];
-      socketConfig.ListenStream = map toString [ (port - 5) port (port + 1) ];
-    };
-    systemd.user.services.sunshine-wake = {
-      description = "Start Sunshine for the Moonlight client knocking";
-      # Waits for the start: the socket stays readable until Sunshine's start
-      # has closed it, and a quick exit would only be triggered again.
-      serviceConfig = {
-        Type = "oneshot";
-        ExecStart = "${wake}";
-      };
-    };
-    systemd.user.services.sunshine = {
-      conflicts = [ "sunshine-wake.socket" ];
-      after = [ "sunshine-wake.socket" ];
-      serviceConfig.ExecStopPost = [ "-${rearm}" ];
-    };
+    # The same ports counted from 48989. The web UI (48990) is left out: pairing
+    # is done from Sisyphus itself, or over the tailnet, which is trusted.
+    networking.firewall.allowedTCPPorts = [ 48984 48989 49010 ];
+    networking.firewall.allowedUDPPorts = [ 48998 48999 49000 ];
 
-    systemd.user.services.sunshine-idle = {
-      description = "Stop Sunshine when nothing has streamed for ${toString idleMinutes} minutes";
-      serviceConfig = {
-        Type = "oneshot";
-        ExecStart = "${idleStop}";
-      };
-    };
-    systemd.user.timers.sunshine-idle = {
-      wantedBy = [ "timers.target" ];
-      timerConfig.OnCalendar = "minutely";
-    };
+    # Don't announce Sunshine on the house network. The TV's one-tap Gaming tile
+    # picks its host by POSITION in Moonlight's list (host_id=1, Claude/wolf.md),
+    # so a second host turning up there could make it open this desktop instead
+    # of Wolf. The phone is added by address, which is needed over Tailscale
+    # anyway. Wolf announces itself without avahi, so it isn't affected.
+    services.avahi.publish.userServices = false;
+
+    # Hide Sunshine's ABSOLUTE mouse from niri. It exists for as long as Sunshine
+    # runs, and an event on it jumps the cursor straight to a spot on the captured
+    # screen. The phone doesn't need it: Moonlight's trackpad mode (its default)
+    # moves the separate relative mouse, which is left alone. What this gives up is
+    # Moonlight's "remote desktop" mouse mode from another PC.
+    # Two names: 2026.914's, and the one builds before it used.
+    services.udev.extraRules = ''
+      SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="libvirtualhid Mouse (Absolute)|Mouse passthrough (absolute)", ENV{LIBINPUT_IGNORE_DEVICE}="1"
+    '';
 
     # Larger UDP buffers for Moonlight streaming — 5G is bursty and the default
     # kernel buffers (212KB) are too small, causing drops under load.
@@ -141,14 +77,17 @@
     # Uses HEVC (hevc_mode=2) since 2026-09-27 — see the long note below. The old
     # green-bar artifact that forced H.264 did NOT reproduce on the RX 9060 XT.
     # Web UI changes to sunshine.conf survive rebuilds (file only written when empty/missing),
-    # EXCEPT hevc_mode, port, output_name and capture, which are always patched back to
-    # prevent known regressions (Wolf's ports, wrong monitor, boot-time portal dialog).
+    # EXCEPT port, hevc_mode, output_name and capture, which are always patched back to
+    # prevent known regressions (a clash with Wolf, wrong monitor, boot-time portal dialog).
     home-manager.users.${activeUser} = { lib, ... }:
     let
       # The first-run seed. A store file rather than a heredoc in the
       # activation script so it can be installed with `run` (Home Manager's
       # dry-run-aware wrapper), which cannot wrap a redirect.
       seed = pkgs.writeText "sunshine.conf" ''
+# Clear of Wolf, which has the default 47989. Every other port is an offset from this.
+port = 48989
+
 # HEVC — the RIGHT codec for the Eclipse Pi 5 client. Changed 1 -> 2 on 2026-09-27.
 # 0=auto (advertise whatever the encoder supports), 1=do NOT advertise HEVC,
 # 2=advertise HEVC Main, 3=advertise HEVC Main+Main10.
@@ -184,19 +123,15 @@ encoder = vaapi
 # Forward Error Correction — 20% overhead to recover from 5G packet loss
 fec_percentage = 20
 
-# Port BASE 48989, beside Wolf (Modules/Gaming/sunshine.nix — never via
-# services.sunshine.settings.port).
-port = ${toString port}
-
-# Stream DP-2, the 2560x1080 main screen: Sunshine is Sisyphus's own desktop
-# from afar now; the TV streams from Wolf. (It was HDMI-A-1 for the TV.)
+# Stream HDMI-A-1 (1920x1080), not DP-2 (2560x1080 ultrawide): rock found the
+# ultrawide's shape made the stream choppy (reconfirmed 2026-12-25). Keep it.
 # Use the CONNECTOR NAME, not the numeric index. With `output_name = 1` the
 # startup/encoder-probe paths do honour the index and log HDMI-A-1, but the actual
 # capture initialiser (the selection made right after CLIENT CONNECTED) ignores it
 # and falls back to monitor 0 — so the stream silently showed the ultrawide desktop
 # while the logs looked correct. The connector name is honoured by both paths.
 # Verify after any change: the "Selected monitor" line AFTER "CLIENT CONNECTED".
-output_name = DP-2
+output_name = HDMI-A-1
 
 # Force the wlroots (zwlr_screencopy) capture backend. Left on auto, Sunshine also
 # probes the XDG Portal backend at every startup, which pops a "Share Screen" dialog
@@ -215,15 +150,15 @@ capture = wlr
           # Both branches edit in place with sed so they can go through `run`
           # (`$a` appends a line after the last one).
           enforce() {
-            if grep -q "^$1" "$CONF"; then
+            if grep -q "^$1\s*=" "$CONF"; then
               run sed -i "s/^$1\s*=.*/$1 = $2/" "$CONF"
             else
               run sed -i "\$a $1 = $2" "$CONF"
             fi
           }
+          enforce port 48989            # clear of Wolf's 47989 — see the top of this file
           enforce hevc_mode 2           # 2 = advertise HEVC Main — Pi 5 hw-decodes it; H.264 would be SOFTWARE
-          enforce port ${toString port}  # beside Wolf — never services.sunshine.settings.port
-          enforce output_name DP-2      # the main screen; connector name — the numeric index is ignored by the capture path
+          enforce output_name HDMI-A-1  # connector name — numeric index is ignored by the capture path
           enforce capture wlr           # skip the XDG Portal probe (share-screen dialog on boot)
         fi
       '';

@@ -16,9 +16,59 @@ Uses **sops-nix** with age keys. Secrets decrypted at system activation, availab
 ## Key Locations
 
 - PC key: `~/.config/sops/age/keys.txt`
-- Apollo USB backup: `/run/media/rock/Apollo/keys/age-keys.txt` (the stick's drive
-  part; `apollo-stick` copies `keys/` off before it erases a drive, and never touches
-  that partition on a refresh)
+- Apollo's own (`&apollo`): `/nix/keys/age-keys.txt` on the stick, and the copy `apollo-install`
+  keeps on Sisyphus, `~/.local/share/apollo/Apollo/keys/age-keys.txt`
+
+## ⭐ The off-machine backup — `Apollo Data/keys/age-keys.txt.age`
+
+The three copies of a key that opens `secrets.yaml` are not three places: two of
+them (`~/.config/sops/age/keys.txt` and `~/.local/share/apollo/Apollo/keys/`) are
+on **the same disk**, so a Sisyphus wipe leaves exactly one — `/nix/keys/age-keys.txt`
+on the stick, which is on **ext4**, root-owned and mode 0600, so Windows and macOS
+cannot read it at all and Linux needs root. Recoverable, but not from a borrowed
+laptop.
+
+So the stick's **Storage** partition (`Apollo Data`, exFAT, mounts on anything)
+carries a fourth copy, made 2026-12-28:
+
+```
+Apollo Data/
+  README-recovery.txt        the whole recovery procedure, written for someone with nothing
+  keys/
+    age-keys.txt.age         BOTH private keys, passphrase-encrypted with `age -p`
+    PUBLIC-KEYS.txt          the two public halves, so you can tell which is which
+```
+
+- **Both** keys are in the one file, not just Apollo's, so that dropping one from
+  `.sops.yaml` and running `sops updatekeys` later cannot strand the backup.
+- ⚠️ **Passphrase-encrypted on purpose.** Storage has no permissions and automounts
+  on any machine — a plain key there would hand `tailscale-api-key` (admin),
+  `mullvad-wg-private-key`, `cloudflare-tunnel`, `eclipse-ssh-key` and the Android
+  `signing-key` to anyone who picks the stick up. The passphrase is **written down
+  nowhere**; forget it and this copy is scrap.
+- ⚠️ **Nothing writes it automatically** — rock's call, 2026-12-28. `age -p` needs a
+  terminal for the passphrase, which `apollo-install` doesn't have when the noctalia
+  panel drives it. To refresh it, from `~/Dots`:
+  ```bash
+  cat ~/.config/sops/age/keys.txt ~/.local/share/apollo/Apollo/keys/age-keys.txt \
+    | age -p -o "/run/media/rock/Apollo Data/keys/age-keys.txt.age"
+  ```
+  No temp file: `age` reads the passphrase from `/dev/tty`, so piping the keys in
+  on stdin is safe and nothing plaintext ever touches a disk.
+- ⚠️ **`apollo-install --wipe` erases Storage too**, so the copy must be remade after
+  any wipe. `--update` (the default when Apollo is already on the stick) leaves it
+  alone. The `keys/` folder on `/nix` is separately preserved across a wipe by
+  `apollo-install` itself.
+- The encrypted *files* were never the risk — `Secrets/*.yaml` are committed and
+  pushed to `origin` (GitHub) and `asgard`. Only the key was a single point of
+  failure.
+
+**Elektra's `&kitkat` identity is deliberately not in the backup.** It is derived
+from her machine's ssh host key, it only opens `kit-kat.yaml`, and either key above
+opens that file anyway. The host key itself lives outside the repo at
+`~/.local/share/apollo/Elektra/etc/ssh/ssh_host_ed25519_key` and is **not backed up**
+— losing it means adding a new recipient and `sops updatekeys`, a nuisance rather
+than a disaster.
 
 ## Adding a Secret
 
@@ -67,8 +117,9 @@ Also: never `git diff` a sops file — the output is noise.
 ## ⚠ Two secrets that are deliberately NOT system secrets — `wifi-ssid` / `wifi-password`
 
 The house Wi-Fi credentials live in `Secrets/secrets.yaml` but are **not** declared in
-`Modules/Core/sops.nix`, so they never appear under `/run/secrets` on any machine. The only
-consumer is `Resources/ESPHome/flash.sh`, which reads them on the *workstation* when
+`Modules/Core/sops.nix`, so they never appear under `/run/secrets` on an installed machine.
+Apollo declares them for itself (`Hosts/Apollo/system.nix`): the rescue stick has to get online
+in the house, and it already carries a key that opens this file. The only other consumer is `Resources/ESPHome/flash.sh`, which reads them on the *workstation* when
 building bulb firmware:
 
 ```bash
@@ -144,7 +195,6 @@ hand, no install-then-reinstall. See `Claude/elektra.md`.
 machine by hand). The ssh-host-key approach above is the better one; rock's hosts have
 not been migrated to it.
 
-⚠️ Never put the age **private** key in a store path — the Apollo stick's `/nix`
-partition, an ISO, anything world-readable. It decrypts everything in `secrets.yaml`.
-The Apollo stick's system deliberately carries no age key at all — its tailnet auth
-key is a plain file on the stick's exFAT drive part instead (`Claude/deploy.md`).
+⚠️ Never put the age **private** key in an ISO or any other world-readable store path.
+It decrypts everything in `secrets.yaml`. Apollo's is a file on the stick, outside the store and
+mode 0600, put there by `apollo-install` (`Claude/deploy.md`).

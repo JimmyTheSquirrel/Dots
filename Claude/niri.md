@@ -19,7 +19,7 @@
 - ⚠️ **The thunar rule is dead config on Sisyphus as of 2026-11-20** — the file
   manager here is **Luciole** (`Claude/luciole.md`), which has a real
   *client-side* `background_opacity` (0.9) and so gets **no niri rule at all**.
-  The rule stays for the Apollo ISO, which still resolves `file-manager` to
+  The rule stays for Apollo, which still resolves `file-manager` to
   Thunar. Don't add `^dev\.noctalia\.luciole$` — niri's opacity is uniform and
   would fade the text on top of a client alpha that already does it properly.
 - ⚠️ The thunar rule matches **`^[Tt]hunar$`**, both spellings — GTK takes the
@@ -29,8 +29,8 @@
   a dark one the composite is indistinguishable from opaque. See `Claude/misc.md`.
 - ⚠️ **Mod+E spawns a bare `file-manager`, not a store path.** The binds are
   baked into one wrapped niri package at `perSystem`, shared by Sisyphus and
-  Apollo, so a `lib.getExe` there lands in the **rescue ISO's** closure too —
-  which would make `apollo-iso` compile Luciole's C++ and a librsvg rebuild for
+  Apollo, so a `lib.getExe` there lands in the **rescue stick's** closure too —
+  which would make Apollo compile Luciole's C++ and a librsvg rebuild for
   nothing. Each niri host defines `file-manager`: Sisyphus → Luciole
   (`Modules/Desktop/luciole.nix`), Apollo → Thunar (its own host file). **A new
   niri host without one has a dead Mod+E.**
@@ -129,7 +129,7 @@ rather than your session — a config typo can't lock you out.
 
 **Niri binary:** `packages.wrappedNiri` is the wrapper-modules package used as-is. It already carries `passthru.providedSessions = [ "niri" ]` (copied from `pkgs.niri`), which is what the SDDM session entry needs. There used to be a `niri-with-delay` `symlinkJoin` around it whose `bin/niri` just `exec`'d the wrapped binary — a leftover from an old `sleep 2`, which was removed because it applied to `niri msg` too, causing every IPC call and all app launches from Noctalia to take 2 seconds. The wrapper was deleted 2026-10-03.
 
-**What is NOT in niri.nix (since 2026-10-03):** the X server + keymap (SDDM's greeter needs X), `XCURSOR_*` / `NIXOS_OZONE_WL`, Bluetooth and `hardware.graphics` live in `Modules/Desktop/desktop.nix`, shared with Elektra's Hyprland; SDDM itself is `Modules/Boot/sddm.nix`; `videoDrivers = [ "amdgpu" ]` is in `Hosts/Sisyphus/_hardware.nix`; the codium MIME defaults belong to `Modules/Apps/vscodium.nix`. Apollo imports niri.nix but none of those, which is the point — the ISO no longer inherits a desktop's worth of settings through the compositor module.
+**What is NOT in niri.nix (since 2026-10-03):** the X server + keymap (SDDM's greeter needs X), `XCURSOR_*` / `NIXOS_OZONE_WL`, Bluetooth and `hardware.graphics` live in `Modules/Desktop/desktop.nix`, shared with Elektra's Hyprland; SDDM itself is `Modules/Boot/sddm.nix`; `videoDrivers = [ "amdgpu" ]` is in `Hosts/Sisyphus/_hardware.nix`; the codium MIME defaults belong to `Modules/Apps/vscodium.nix`. Apollo imports niri.nix but none of those, which is the point — the stick no longer inherits a desktop's worth of settings through the compositor module.
 
 **Portals:** nothing is configured here. `programs.niri` writes `/etc/xdg/xdg-desktop-portal/niri-portals.conf` (gnome, then gtk; gnome-keyring for Secret) and pulls in both portals. A `xdg.portal.config.common` block used to sit in niri.nix and was dead — under `XDG_CURRENT_DESKTOP=niri` the portal reads `niri-portals.conf` and never falls back to `portals.conf`. `programs.niri.useNautilus = false`: Thunar is the file manager, so the file chooser is the gtk portal's and Nautilus is no longer in the closure just to back one dialog.
 
@@ -149,8 +149,9 @@ rather than your session — a config typo can't lock you out.
 | `Mod+A` | Toggle overview |
 | `Mod+V` | Toggle floating |
 | `Mod+Shift+F` | Fullscreen |
+| `Mod+H` | Clipboard history: noctalia's own panel (`Claude/noctalia.md` → Clipboard history) |
 | `Mod+Shift+Delete` | Noctalia power menu (its Lock is Rainlock on Sisyphus) |
-| `Mod+L` | Lock screen: Rainlock (`rainlock`, Sisyphus only; dead on Apollo, whose live session has no password — `Claude/rainglass.md` → Rainlock) |
+| `Mod+L` | Lock screen: Rainlock (`rainlock`, Sisyphus only; dead on Apollo, which has no Rainlock — `Claude/rainglass.md` → Rainlock) |
 | `Mod+M` | Noctalia desktop widget edit mode |
 | `Mod+R` | The system-rebuild panel (`noctalia msg panel-toggle rock/rebuild:panel`, Sisyphus only; on Apollo noctalia just says there's no such panel — `Claude/deploy.md` → The panel) |
 | `Mod+Shift+R` | Rain on the glass, on from login (`rainglass toggle`, Sisyphus only; dead on Apollo — `Claude/rainglass.md`) |
@@ -161,7 +162,7 @@ rather than your session — a config typo can't lock you out.
 | `Mod+Shift+Left/Right` | Move column left/right |
 | `Mod+Shift+Up/Down`, `Mod+Shift+1`–`5` | Move column to workspace (native `move-column-to-workspace*` actions — they used to `spawn-sh` a `niri msg action …` round-trip) |
 | `Mod+WheelScrollUp/Down` | Scroll columns left/right |
-| `Mod+Shift+S` | Screenshot region to clipboard |
+| `Mod+Shift+S` | Screenshot region: copied, and saved to `~/Pictures/Screenshots` (noctalia's) |
 | `Mod+Shift+Slash` | Niri's native hotkey overlay |
 
 Removed deliberately: `Mod+F11` (duplicate of `Mod+Shift+F`), `Mod+S` (full-screen capture — region only) and the old `Mod+Shift+R` (the rain overlay, retired with `rain-effect.nix`; the key came back in December 2026 for Rainglass, above).
@@ -496,7 +497,7 @@ noctalia msg panel-toggle kenn/keybind-cheatsheet:cheatsheet
 | `Workspace - Navigation` | Moving *focus* — Mod+arrows, Mod+1–5, WheelScroll |
 | `Workspace - Movement` | Moving the *focused column* — Mod+Shift+arrows, Mod+Shift+1–5 |
 | `Workspace - Management` | Column sizing within a workspace — Cycle Width, Reset Height |
-| `Screenshots` | grim region capture |
+| `Screenshots` | region capture (noctalia's) |
 | `Media` | Volume/playback keys |
 
 **Ordering convention inside each category:** plain `Mod` binds first, then `Mod+Shift`, then `Mod+WheelScroll` last. The generator emits binds in list order, so keep `mkKeybinds` sorted that way.
@@ -591,7 +592,7 @@ Two details worth keeping, since they bit us before:
 Two scripts in `environment.systemPackages` — only where Spicetify is imported
 (`spotifyEnabled` in `niri.nix`, i.e. the Home Manager `programs.spicetify.enable`).
 Apollo imports niri without Spicetify, and these launchers plus the `.desktop`
-override used to drag a vanilla `pkgs.spotify` onto the ISO (via the icon's store
+override used to drag a vanilla `pkgs.spotify` onto the stick (via the icon's store
 path). The icon is now the name `spotify-client` from the hicolor theme.
 
 - **`spotify-startup`** — used by niri `spawn-at-startup`. Sleeps 3s, launches with GPU flags + `--uri` for playlist. Also runs `spotify-apply-colors` on boot: background subshell polls CDP port until ready, then injects saved matugen colors.
@@ -605,12 +606,12 @@ The `spotify` binary is never replaced (avoids infinite recursion with spicetify
 
 ## Steam Launcher
 
-Steam has niri spawn issue (niri issue #2463 — apps launched via `niri msg action spawn` fail silently without delay). Fixed with `steam-open` script (installed only when `programs.steam.enable` — the `steam` wrapper interpolates `config.programs.steam.package`, which defaults to `pkgs.steam` even with Steam off, so ungated it put Steam on the Apollo ISO):
+Steam has niri spawn issue (niri issue #2463 — apps launched via `niri msg action spawn` fail silently without delay). Fixed with `steam-open` script (installed only when `programs.steam.enable` — the `steam` wrapper interpolates `config.programs.steam.package`, which defaults to `pkgs.steam` even with Steam off, so ungated it put Steam on Apollo):
 - Checks if steam is already running (`pgrep -x steam`); if so, opens library (`steam steam://open/games`); if not, `sleep 1 && steam "$@"` in background
 - `xdg.desktopEntries.steam` overrides the `.desktop` to call `steam-open %U`
 - Plain `steam` wrapper (with `-no-cef-sandbox`) remains for direct terminal use
 
-## Bluetooth (for RPCS3 / controller)
+## Bluetooth (controllers)
 
 Configured in `Modules/Desktop/desktop.nix` (shared with Elektra's Hyprland; it used to sit in `niri.nix`):
 - `hardware.bluetooth.powerOnBoot = true`

@@ -3,7 +3,7 @@
 **Module:** `Modules/Server/asgard-app.nix` (part of `nixosModules.server`)
 **Server:** `Resources/Asgard-App/asgard-app.py` · unit `asgard-app` · **:8888**, tailnet only
 **Page:** `Resources/Asgard-App/` — `index.html`, `app.js`, `app.css`, `mux.js`, `rain.js` +
-`rain.fs`, `minecraft.js` + `minecraft.css`, `walls/{cove,autumn,jungle}.jpg`, `yggdrasil.png`,
+`rain.fs`, `minecraft.js` + `minecraft.css`, `walls/*.jpg`, `yggdrasil.png`,
 `icon.svg`, `manifest.webmanifest`
 **Shared with MarsBar, loaded unchanged:** `Resources/Glance/{dash.js,lights.js,eclipse.js,
 shopping.js,requests.js,messages.js,cards.css}` — and **the server itself**: MarsBar runs this same
@@ -22,19 +22,39 @@ for now") — a page can't send any without a push service, which would be a new
 
 | Tab | What | Drawn by |
 |---|---|---|
-| **Home** | day and time · the Asgard card (CPU, CPU temp, memory, **Room temp** rings; "N of N up"; opens Server) · **Watching** (Jellyfin streams with posters, Wolf streams; each row leads with **who** is watching in a pill — the Jellyfin user, or Wolf's client — then *on* the device and direct/transcode, then the title and series **in full, wrapping**: rock, 2026-12-11, the name at the end of the line was swallowed by a long series name) · **Network** (live ↓/↑, the last speed test). Then, **only if turned on** in Settings → *Home page* (all off, 2026-12-11 — rock: "give asgard the choice to add more to the home page if wanted off but keep it final like this for now"), in this order: **Lights** (the lounge room and bedroom group switches + All off; a name opens House), **Services** (the logos, without the containers), **Downloads**, **Drives**, **Power**, **Tailnet** — the same cards as Server and House. ⚠ Lights sit in a box of their own, `#home-lights`, built once (`buildHomeLights`): `#home` is morphed on every reading, and a repaint from `st.ha` would flick a just-tapped switch back before Home Assistant answers. The rest go in `#home-more`. Home's Power chart has its own gradient key (`home-power`): one inside the hidden House view doesn't paint | `app.js` |
+| **Home** | day and time · the Asgard card (CPU, CPU temp, memory, **Room temp** rings; "N of N up"; opens Server) · **Watching** (Jellyfin streams with posters, Wolf streams; each row leads with **who** is watching in a pill — the Jellyfin user, or Wolf's client — then *on* the device and direct/transcode (**not started** while it is still at 0, 2026-12-26: until something plays, Jellyfin calls a stuck stream "direct"), then the title and series **in full, wrapping**: rock, 2026-12-11, the name at the end of the line was swallowed by a long series name) · **Network** (live ↓/↑, the last speed test). Then, **only if turned on** in Settings → *Home page* (all off, 2026-12-11 — rock: "give asgard the choice to add more to the home page if wanted off but keep it final like this for now"), in this order: **Lights** (the lounge room and bedroom group switches + All off; a name opens House), **Services** (the logos, without the containers), **Downloads**, **Drives**, **Power**, **Tailnet** — the same cards as Server and House. ⚠ Lights sit in a box of their own, `#home-lights`, built once (`buildHomeLights`): `#home` is morphed on every reading, and a repaint from `st.ha` would flick a just-tapped switch back before Home Assistant answers. The rest go in `#home-more`. Home's Power chart has its own gradient key (`home-power`): one inside the hidden House view doesn't paint | `app.js` |
 | **Server → System** | Right now (three big rings, fans) · CPU (the history since the page opened, per-thread bars) · Memory · Drives (the pool, each disk, SMART, asleep/spinning) · **Services** (two to a row, each with its logo and an up/down dot on it, a link to the service; the podman containers below) · **Downloads** (SABnzbd queue, today/week) · **Minecraft** drop-down, last | `app.js`; the drop-down's inside is `minecraft.js` |
-| **Server → Network** | Traffic (LAN ↓/↑ since the page opened, Tailscale, latency) · Speed tests (Run now; *Past results*: per-day chart, 7 d / 30 d / All, ↓/↑/ping, each day opens into its runs, Export CSV, Clear) · Tailnet (the Yggdrasil banner, every node) | `app.js` |
+| **Server → Network** | Traffic (LAN ↓/↑ since the page opened, Tailscale, latency) · Speed tests (Run now; *Past results*: per-day chart, 7 d / 30 d / All, ↓/↑/ping, each day opens into its tests in full: time, scheduled or by hand, the three figures and everything else recorded, Export CSV, Clear) · Tailnet (the Yggdrasil banner, every node) | `app.js` |
 | **House** | All off · Lounge room (the group switch, each lamp) · Bedroom (one switch for both bulbs — the `light.bedroom_lamps` group — then each) · Colour and brightness (a bulb picker, nine swatches, brightness, *Mix your own*) · Power (now, today, the 24 h chart, per plug, **Cost outlook**) · Plugs (each opens into V, A, Wi-Fi, today, a year at this draw) · the room sensor | `app.js` writes the markup with `lights.js`'s `data-ha-*` contract; `lights.js` owns every control |
 | **Eclipse** | the whole Eclipse panel, the same as MarsBar's | `eclipse.js` |
 | **Lists → Shopping / Requests** | the shared shopping list; *Kit-Kat's requests* with Copy | `shopping.js` (`data-who="Rock"`), `requests.js` (`data-who="Rock"`, `data-admin`) |
 | **Messages** (a bar in the **top bar**, on every view; 2026-12-16, in place of what's playing) | little messages, hearts and emoji to and from Kit-Kat: hold the bar for the circle in the middle (Kit-Kat's design: ✕ on top), tap it for the box; on a narrow phone *Asgard* in the top bar gives way so its name fits whole (`.topbar.ms-tight`, `Claude/messages.md`) (hers is the same since 2026-12-16) | `messages.js` (`data-who="Rock"`, `data-them="Kit-Kat"`, `data-into="tb-msg"`) |
-| **Settings** | picture (Cove · Autumn · Jungle — each brings its colours), glass, text size S/M/L, **rain on/off**, Home's cards on/off (Watching and Network on; Lights, Services, Downloads, Drives, Power and Tailnet off until wanted), °C/°F, Mb/s or MB/s, 12/24 h | `app.js`; kept per phone in `localStorage["asgard-app"]` |
+| **Settings** | picture (twelve, each brings its colours: *The look* below), glass, text size S/M/L, **rain on/off**, Home's cards on/off (Watching and Network on; Lights, Services, Downloads, Drives, Power and Tailnet off until wanted), °C/°F, Mb/s or MB/s, 12/24 h | `app.js`; kept per phone in `localStorage["asgard-app"]` |
 
 The Minecraft drop-down is there **only while a server has `enable = true`**
 (`asgard-app.nix`: `minecraft = lib.any …` decides the `/mc-api` mount, whether
 `minecraft.js` is served, and `config.json`'s `minecraft`). Folded it says how the server is;
 open, it is the old Minecraft page — `Claude/minecraft.md` → The dashboard.
+
+## Needs attention (2026-12-27)
+
+A card at the top of Home, **there only while something is wrong**, worst first; a tap opens the
+page that has it (`attention()` in `app.js`). It lists: a drive failing its SMART check, with
+unreadable sectors or not mounted; the pool or the system drive over 90 %; drive health not read
+for 30 minutes; a service that doesn't answer; any systemd unit that has **failed** (backups
+among them: `failed` in `/app-api/services`); speed tests that failed or are over 13 hours old; a
+Tailscale sign-in that runs out within 14 days, or did in the last 14 (older ones are dead
+devices, left alone); Tailscale not answering. It only shows: no phone alerts (see the top).
+
+- ⛔ In `stats.nix`'s jq, never write `.passed // null`: jq's `//` replaces **false** too, so a
+  failed drive read as unknown and the card said *SMART ok*. *SMART ok* now needs every drive to
+  have said so.
+- "Nothing" and "no answer" are different: `streams: null` with `media: true` is Jellyfin not
+  answering. A failed fetch counts against a backend only when Asgard itself replied with an
+  error (`poll()`), so a phone with no signal raises nothing.
+- The nightly shopping, requests and messages backups end cleanly when the data drive is missing
+  or the file doesn't parse, so those don't show as failed (the missing drive itself does).
+- **The mux carries at most 8 streams** (`MUX_MAX`) and the app uses all 8 with Minecraft on.
 
 ## How it is built
 
@@ -115,9 +135,17 @@ repainted (`updateHouse`).
 
 ### The look
 
-- **Three pictures** in `walls/` — `cove.jpg` (the default), `autumn.jpg`, `jungle.jpg` — and
-  their colours in `THEMES` in `app.js` (primary, secondary, tertiary, text, surface, base, and
-  where to crop). ⚠ The repo is public, and so are these pictures.
+- **Twelve pictures** in `walls/`: `cove.jpg` (the default), `autumn.jpg`, `jungle.jpg`, and since
+  2026-12-27 (rock: "some more themes or like background combos") Aurora, Lavender, Sunset,
+  Starry, Neon, Jellyfish, Snow, Pines and Clouds, cropped from his own `Resources/Wallpapers`.
+  Each brings its colours. ⚠ The repo is public, and so are these pictures.
+- **Adding one** takes three things under one name: `walls/<name>.jpg` (780×1440, upright; darken
+  a bright one until its mean brightness is about 115 of 255 or less, since the headings sit right
+  on it), a line in `THEMES` in `app.js` (what the Settings tile shows, and `pos`, where the tile
+  crops) and a `.th-<name>` block in `app.css` (the colours the page uses). The nix module links
+  the folder whole.
+- The rain loads a picture only when it is picked. It used to load all three at the start, but
+  twelve is about 50 MB of a phone's memory; the Settings tiles have already fetched the files.
 - **Rain on the glass** — `rain.js` runs Rainglass's shader (`rain.fs`, a WebGL2 port of
   `Resources/Rainglass/rain.frag`) over the picture on one canvas behind the cards, with
   Rainglass's defaults and no lightning; one switch, on or off. Off dries the glass and stops
@@ -152,7 +180,7 @@ The build, the signing on Asgard and updates: `Claude/phone-apps.md`.
 
 - **Notifications** ("Tell me when") — see the top.
 - **The admin Glance's extras** — the HUD, the colour picker and skins, the ravens and the
-  garden skin, the fun themes; the app's look is its three pictures.
+  garden skin, the fun themes; the app's look is its pictures.
 - **The Terminal page** — ttyd in an iframe; now a tile on Services that opens `:7681`.
 - **What no backend can give it yet**: following Sisyphus's wallpaper, starting/stopping
   containers, the LAN device list, HA automations, range chips (1 h / 24 h / 7 d) and a long

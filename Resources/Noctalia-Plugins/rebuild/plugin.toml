@@ -1,17 +1,17 @@
 # system-rebuild in noctalia: a bar button and a window. Packaged and turned on by
 # Modules/Desktop/rebuild-panel.nix (Sisyphus only); see Claude/deploy.md → The panel.
 #
-# plugin_api 48: onResume (sleep-callbacks) is the newest thing it uses. It also
-# leans on closures in ui callbacks (9), nowMs (12), ui.markdown (21), require (22),
-# argv runAsync (24) and the container colour roles (43).
+# plugin_api 52: moving and turning pieces (translateX/Y, rotation: the constellations)
+# is the newest thing it uses. It also leans on closures in ui callbacks (9), nowMs
+# (12), frame ticks in a panel (18), require (22), argv runAsync (24) and onResume (48).
 id = "rock/rebuild"
 name = "Rebuild"
-version = "1.0.0"
-plugin_api = 48
+version = "2.0.0"
+plugin_api = 52
 author = "rock"
 license = "MIT"
 icon = "hammer"
-description = "system-rebuild in a window: build a machine, read every change, then switch."
+description = "system-rebuild in a window: what every machine is doing, and everything that can be done to it."
 tags = ["nixos"]
 dependencies = ["system-rebuild-tui"]
 

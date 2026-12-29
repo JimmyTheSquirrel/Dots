@@ -1,70 +1,36 @@
-# Apollo — the rescue + deploy stick.
+# Apollo — the USB stick you boot when a machine won't, or has nothing on it yet.
 #
-# NixOS installed straight onto a USB drive (./_stick.nix: the layout, the
-# boot loader, the RAM root). Nothing is kept from one boot to the next except
-# what is saved on purpose to the stick's drive part. It boots into niri +
-# noctalia, with:
+# A full NixOS installed on the stick, not an ISO (it was one until 2026-12-26).
+# It boots into the usual niri + noctalia desktop, signed in from the repo's
+# secrets, on the tailnet, with this repo in ~/Dots. Everything done in it is
+# wiped at shutdown: only the system itself stays on the stick (./_disko.nix).
 #
-#   - the tailnet in the bar: a dot that opens a drop-down (connected or not,
-#     the machines, connect/disconnect) — noctalia's community Tailscale plugin;
-#   - Moonlight, to reach Sisyphus's real desktop over the tailnet (Sunshine
-#     wakes on Sisyphus when Moonlight looks for it — Modules/Gaming/sunshine.nix);
-#   - a terminal with the dots, git + gh, Claude Code, and the disk and network
-#     tools a Claude session needs to fix a machine or look at a network.
+# Its two jobs:
+#   1. Fix a machine by hand: `apollo-rescue` opens the NixOS on its disk and
+#      gives you a shell in it, or rebuilds it from ~/Dots.
+#   2. Install one from Sisyphus. It joins the tailnet by itself at boot, then
+#        apollo-connect                     -> a shell on the stick
+#        apollo-deploy <attr> <target>      -> nixos-anywhere installs that host
 #
-# And it is the deployment target the ISO was. It joins the tailnet by itself
-# at boot, then waits. Everything after that is initiated from Sisyphus:
-#   apollo-connect                     -> a shell on the stick
-#   apollo-deploy <attr> <target>      -> nixos-anywhere installs that host
-#
-# Why nixos-anywhere works against it over the tailnet: nixos-anywhere looks
-# for VARIANT_ID=installer in /etc/os-release (src/get-facts.sh) and, when it
-# finds it, SKIPS the kexec phase. `system.nixos.variant_id` below sets it, so
-# nothing re-boots mid-install and the SSH session (and the tailnet link
-# carrying it) survives from start to finish.
-#
-# Write or refresh the stick, from Sisyphus:  apollo-stick
-# Put the tailnet key on it:                  apollo-key
-{ self, inputs, lib, ... }:
+# Put it on the stick, or update the stick:  apollo-install   (Claude/deploy.md)
+{ self, inputs, ... }:
 let
   # The tailnet node name. On the tailnet it shows up as the stick it lives on,
   # which is what you type: `ssh rock@apollo`.
   tailnetName = "apollo";
-
-  # The stick's layout. `apollo-stick` (Modules/Shell/deploy-tools.nix) reads
-  # these through flake.lib.apolloStick and partitions the drive from them;
-  # ./_stick.nix mounts the same labels. One definition, two readers.
-  stick = {
-    efi = { label = "apollo-efi"; fsLabel = "APOLLO-EFI"; size = "1G"; };
-    system = { label = "apollo-system"; fsLabel = "apollo-nix"; size = "50G"; };
-    # fsLabel "Apollo" is what Sisyphus mounts it as (/run/media/rock/Apollo)
-    # and what apollo-key looks for — the same name the Ventoy stick had.
-    data = { label = "apollo-data"; fsLabel = "Apollo"; };
-    # Where the drive part is mounted on the stick itself (and ~/Stick).
-    mount = "/stick";
-  };
-
-  # The stick's own commands: plain bash in Resources/Apollo/, shellchecked at
-  # build time like deploy-tools. Plain ANSI colours only — they also run on a
-  # bare Linux console, which has no Nerd Font and no gum.
-  stickScript = pkgs: name: runtimeInputs: pkgs.writeShellApplication {
-    inherit name runtimeInputs;
-    text = builtins.readFile ../../Resources/Apollo/${name}.sh;
-    # SC2088: "~/Stick", "~/Dots" — the scripts print those names on purpose.
-    excludeShellChecks = [ "SC2088" ];
-  };
 in {
-  flake.lib.apolloStick = stick;
-
   flake.nixosConfigurations.rock-Apollo = self.lib.mkHost {
     activeUser = "rock";
     hostName = "Apollo";
     stateVersion = "25.05";
 
     modules = [
-      (import ./_stick.nix stick)
+      ./_hardware.nix
+      ./_disko.nix
 
-      # Your actual modules — keybinds, shell, browser, all work
+      self.nixosModules.base
+      self.nixosModules.sops
+      self.nixosModules.tailscale
       self.nixosModules.niri
       self.nixosModules.noctalia
       self.nixosModules.helium
@@ -77,126 +43,233 @@ in {
       self.nixosModules.fastfetch
       self.nixosModules.btop
       self.nixosModules.polkit
-      self.nixosModules.tailscale
+      self.nixosModules.deploy-tools
 
-      ({ config, pkgs, lib, activeUser, ... }:
+      ({ config, pkgs, pkgs-unstable, lib, activeUser, ... }:
       let
-        status = stickScript pkgs "apollo-status" (with pkgs; [
-          coreutils gawk gnugrep gnused jq util-linux pciutils git tailscale
-        ]);
-        dots = stickScript pkgs "dots" (with pkgs; [ coreutils git gnugrep ]);
+        # Two logins that work once they are in Secrets/secrets.yaml, and are
+        # skipped until then. sops leaves the names readable, so Nix can look.
+        # (Declaring a secret that isn't in the file fails the build.)
+        #   claude-oauth-token   from `claude setup-token`: your subscription
+        #   apollo-ssh-key       a private key the other machines and GitHub accept
+        secretsFile = "\n" + builtins.readFile ../../Secrets/secrets.yaml;
+        hasSecret = name: lib.hasInfix "\n${name}:" secretsFile;
+        secretPath = name: config.sops.secrets.${name}.path;
 
-        # noctalia's community Tailscale plugin (davemhammer/tailscale 1.1.3,
-        # MIT), pinned to the commit it was read at: it only runs `tailscale`,
-        # `jq` and `xdg-open`, every argument quoted. A `path` source needs a
-        # directory of plugin folders named after the id's last part.
-        tailscalePlugin = pkgs.runCommandLocal "noctalia-plugins-apollo" { } ''
-          mkdir -p $out
-          cp -r ${pkgs.fetchFromGitHub {
-            owner = "noctalia-dev";
-            repo = "community-plugins";
-            rev = "2aa247e8fcfee57e520048e02eca3e33dfebfe67";
-            sparseCheckout = [ "tailscale" ];
-            hash = "sha256-jxaidA5AX/QHlprQLoKIR9CES+3/sNo7ClGJJs9yU9Y=";
-          }}/tailscale $out/tailscale
-        '';
-
-        # Sisyphus's real desktop over the tailnet: Sunshine on its own port
-        # base, which wakes when Moonlight looks for it (Modules/Gaming/
-        # sunshine.nix). The address+port must be what Moonlight saved the PC
-        # as — `stream` matches a saved PC by it, and adds it when it isn't one.
-        sisyphusDesktop = pkgs.writeShellScriptBin "sisyphus-desktop" ''
-          exec ${lib.getExe pkgs.moonlight-qt} stream ${self.lib.tailnet.sisyphus}:48989 Desktop
-        '';
-      in {
-        networking.hostName = tailnetName;
-        nixpkgs.config.allowUnfree = true;
-        nix.settings.experimental-features = [ "nix-command" "flakes" ];
-        networking.networkmanager.enable = true;
-
-        # nixos-anywhere's "already in an installer, skip kexec" marker (header).
-        system.nixos.variant_id = "installer";
-
-        # ── Keep nouveau away from the console ────────────────────────────────
-        #
-        # On an Ampere card (tested: RTX 3070 / GA104) nouveau loads its GSP
-        # firmware, deactivates the VGA console, then reports
-        #   [drm] Cannot find any crtc or sizes
-        # and owns fb0 with no working output. The machine boots fine and is
-        # reachable over SSH the whole time — the screens just go black about ten
-        # seconds in, after the firmware and the boot menu displayed perfectly.
-        # Measured on her machine from the kernel log:
-        #   [ 0.52] Initialized simpledrm ... fb0: simpledrmdrmfb   <- console OK
-        #   [ 7.52] nouveau: vgaarb: deactivate vga console
-        #   [ 9.15] nouveau: [drm] Cannot find any crtc or sizes
-        #   [10.10] fbcon: nouveaudrmfb (fb0) is primary device     <- console dies
-        #
-        # A rescue stick needs no GPU acceleration on NVIDIA, so the simplest
-        # correct answer is to leave the EFI framebuffer (simpledrm) in charge.
-        # AMD and Intel keep their own drivers (Sisyphus's RX 9060 XT included).
-        # Anything else that fails to light up: the "console" boot entry.
-        #
-        # Her INSTALLED system is unaffected: it uses the proprietary driver, and
-        # the nixpkgs nvidia module blacklists nouveau itself.
-        boot.blacklistedKernelModules = [ "nouveau" ];
-        boot.kernelParams = [ "nouveau.modeset=0" ];
-
-        # ── Into the desktop, with the console under it ───────────────────────
-        #
-        # getty autologins rock on tty1 and that login shell starts niri (and
-        # with it noctalia) once per boot. If niri fails or exits, the same shell
-        # carries on to the status page, so a GPU that won't draw ends at a text
-        # console, not a black screen; `desktop` tries again. The other ttys
-        # (Ctrl-Alt-F2) autologin to the console only, and the boot menu's
-        # "console" entry (./_stick.nix) skips the desktop altogether, on the
-        # firmware's framebuffer (nomodeset).
-        #
-        # Why the console stays the floor: the ISO once autostarted niri through
-        # greetd and, on her RTX 3070, gave a BLACK SCREEN with no way to tell
-        # whether the machine was alive, still booting, or wedged.
-        #
-        # Nothing here turns the X server or a display manager on (Apollo
-        # imports neither desktop.nix nor sddm.nix). The mkForces stay as a
-        # guard: services.displayManager CLAIMS tty1 when it is on, so the
-        # failure mode is no console login at all and a black screen with no
-        # clue as to why. Diagnosed on her RTX 3070, on the ISO.
-        services.xserver.enable = lib.mkForce false;
-        services.displayManager.enable = lib.mkForce false;
-        services.displayManager.sddm.enable = lib.mkForce false;
-        services.greetd.enable = lib.mkForce false;
-        services.getty.autologinUser = lib.mkForce activeUser;
-
-        # Belt and braces from the ISO, where the autovt@tty1 want did not
-        # materialise and the console stayed dead even with the display manager
-        # off: wire the tty1 getty explicitly.
-        systemd.services."getty@tty1" = {
-          enable = true;
-          wantedBy = [ "getty.target" ];
+        # Is there a screen niri can draw on? It needs a card with a render node
+        # and a monitor on it; the firmware's own framebuffer (all there is when a
+        # card has no driver here, ./_hardware.nix) has none. Waits for the driver,
+        # as tty1 can log in before it has loaded.
+        apollo-gpu = pkgs.writeShellApplication {
+          name = "apollo-gpu";
+          runtimeInputs = [ pkgs.coreutils pkgs.gnugrep ];
+          text = ''
+            # The boot menu's text-only line.
+            if grep -qw nomodeset /proc/cmdline; then exit 1; fi
+            for _ in $(seq 20); do
+              for out in /sys/class/drm/card[0-9]*-*; do
+                [[ -e "$out/status" && "$(cat "$out/status")" == connected ]] || continue
+                [[ -n "$(ls -d "$out"/device/device/drm/renderD* 2>/dev/null)" ]] && exit 0
+              done
+              sleep 0.5
+            done
+            exit 1
+          '';
         };
 
-        # tty1: the desktop, once per boot. Then, and on every other login
-        # (the other ttys, ssh), the status page.
-        programs.zsh.loginShellInit = ''
-          if [ "$(tty)" = /dev/tty1 ] && [ -z "''${WAYLAND_DISPLAY:-}" ] \
-             && ! grep -qw apollo.console /proc/cmdline \
-             && [ ! -e "$XDG_RUNTIME_DIR/apollo-desktop-tried" ]; then
-            touch "$XDG_RUNTIME_DIR/apollo-desktop-tried"
-            desktop
-          fi
-          apollo-status
-        '';
+        # Starts niri, and stops it again if it gets nothing onto a screen. On a
+        # card it can't draw with it doesn't exit, it runs on with the last text
+        # frozen on the monitor and the keyboard taken, which looks like a crash.
+        # Once it is gone tty1 is a console again.
+        desktop = pkgs.writeShellApplication {
+          name = "desktop";
+          runtimeInputs = [ pkgs.coreutils pkgs.jq ];
+          text = ''
+            drawing() {
+              local sock n
+              for sock in "$XDG_RUNTIME_DIR"/niri.*.sock; do
+                n=$(NIRI_SOCKET=$sock timeout 3 niri msg --json outputs 2>/dev/null | jq length) || continue
+                (( ''${n:-0} > 0 )) && return 0
+              done
+              return 1
+            }
+            (
+              for _ in $(seq 30); do
+                sleep 1
+                drawing && exit 0
+              done
+              systemctl --user stop niri.service
+              exit 1
+            ) &
+            watch=$!
+            APOLLO_DESKTOP=1 niri-session || true
+            kill "$watch" 2>/dev/null || true
+            wait "$watch" 2>/dev/null || {
+              echo
+              echo "   niri couldn't draw on this screen, so here is the console instead."
+              echo "   why:        journalctl -b _UID=$UID | grep niri"
+              echo "   try again:  desktop"
+            }
+          '';
+        };
 
-        # ── SSH: keys only ────────────────────────────────────────────────────
+        # Claude Code with nothing in the home folder: signed in from the
+        # secrets, and past the first-run questions it would ask at every boot.
+        # The subscription token if there is one, else the API key (which bills
+        # the API account, and Claude asks before it uses it). `/login` inside a
+        # session still wins, until the shutdown.
+        claude = pkgs.writeShellApplication {
+          name = "claude";
+          runtimeInputs = [ pkgs.jq ];
+          text = ''
+            if [[ -z "''${CLAUDE_CODE_OAUTH_TOKEN:-}''${ANTHROPIC_API_KEY:-}" && ! -e "$HOME/.claude/.credentials.json" ]]; then
+              if [[ -r /run/secrets/claude-oauth-token ]]; then
+                CLAUDE_CODE_OAUTH_TOKEN=$(< /run/secrets/claude-oauth-token)
+                export CLAUDE_CODE_OAUTH_TOKEN
+              elif [[ -r /run/secrets/anthropic-api-key ]]; then
+                ANTHROPIC_API_KEY=$(< /run/secrets/anthropic-api-key)
+                export ANTHROPIC_API_KEY
+              fi
+              if [[ ! -e "$HOME/.claude.json" && -n "''${CLAUDE_CODE_OAUTH_TOKEN:-}''${ANTHROPIC_API_KEY:-}" ]]; then
+                jq -n --arg dots "$HOME/Dots" \
+                  '{ hasCompletedOnboarding: true, projects: { ($dots): { hasTrustDialogAccepted: true } } }' \
+                  > "$HOME/.claude.json"
+              fi
+            fi
+            exec ${lib.getExe pkgs-unstable.claude-code} "$@"
+          '';
+        };
+
+        apollo-rescue = pkgs.writeShellApplication {
+          name = "apollo-rescue";
+          runtimeInputs = with pkgs; [ coreutils gawk gnugrep gnused util-linux jq ];
+          text = builtins.readFile ../../Resources/Scripts/apollo-rescue.sh;
+        };
+
+        # Printed on every login (console and ssh). Answers, without typing
+        # anything: is it on the tailnet, what do I type from Sisyphus, and what
+        # hardware is this (the disk name is what Hosts/<Host>/_disko.nix needs,
+        # the GPU what NVIDIA's `open` setting does).
+        apollo-status = pkgs.writeShellApplication {
+          name = "apollo-status";
+          runtimeInputs = with pkgs; [ coreutils gawk gnugrep gnused jq pciutils util-linux config.services.tailscale.package ];
+          text = ''
+            c() { printf '\033[%sm%s\033[0m' "$1" "$2"; }
+
+            echo
+            c "1;36" "  ╭───────────────────────────────────────────────────────────╮"; echo
+            c "1;36" "  │  APOLLO · everything here is wiped at shutdown            │"; echo
+            c "1;36" "  ╰───────────────────────────────────────────────────────────╯"; echo
+            echo
+
+            state=$(tailscale status --json 2>/dev/null | jq -r '.BackendState' 2>/dev/null || echo Unknown)
+            ip=$(tailscale ip -4 2>/dev/null | head -1 || true)
+            if [[ "$state" == Running && -n "$ip" ]]; then
+              printf "   tailnet   "; c "1;32" "connected"; printf "  %s  (as '%s')\n" "$ip" "$(uname -n)"
+              printf "   from Sisyphus: "; c "1;33" "apollo-connect"; echo
+            else
+              printf "   tailnet   "; c "1;31" "NOT CONNECTED"; printf "  (state: %s)\n" "$state"
+              echo "   Wi-Fi     click the network icon by the clock, or type nmtui"
+              echo "             once it is online it joins the tailnet by itself"
+              echo "   still no  journalctl -u tailscaled-autoconnect --no-pager | tail -20"
+              echo "             sudo tailscale up signs in by hand"
+            fi
+            [[ -d /run/secrets ]] || { printf "   secrets   "; c "1;31" "NOT OPENED"; echo "  (no /nix/keys/age-keys.txt that fits)"; }
+            echo
+
+            echo "   disks     (the name below is what Hosts/<Host>/_disko.nix needs)"
+            lsblk -dno NAME,SIZE,MODEL 2>/dev/null | sed 's/^/     /' || true
+            echo
+
+            gpu=$(lspci 2>/dev/null | grep -iE 'vga|3d controller' | sed 's/^[^ ]* //' | head -2 || true)
+            [[ -n "$gpu" ]] && { echo "   gpu"; printf '%s\n' "$gpu" | sed 's/^/     /'; echo; }
+
+            printf "   ram       %s\n" "$(awk '/MemTotal/ {printf "%.1f GB", $2/1048576}' /proc/meminfo)"
+            echo
+            echo "   here      apollo-rescue   open or rebuild the NixOS on this machine's disk"
+            echo "             claude          Claude Code, in ~/Dots"
+            echo "             system-rebuild  rebuild the stick, or push to another machine"
+            echo "             desktop         start niri by hand"
+            echo "             apollo-status   reprint this"
+            printf "   "; c "1;33" "push what you change in ~/Dots before you shut down (git-sync)"; echo
+            echo
+          '';
+        };
+      in {
+        networking.hostName = tailnetName;
+
+        # nixos-anywhere looks for VARIANT_ID=installer in /etc/os-release and,
+        # when it finds it, SKIPS the kexec phase. Nothing re-boots mid-install,
+        # so the SSH session (and the tailnet link carrying it) survives from
+        # start to finish. The ISO had this from NixOS's installer profile.
+        system.nixos.variant_id = "installer";
+
+        # ── Signed in from the secrets ────────────────────────────────────────
         #
-        # This user deliberately has NO password. `users.users.*.password` and
-        # `.initialPassword` are written verbatim into /nix/store/*-users-groups.json,
-        # which is mode 0444 — on a stick that means the password is readable off
-        # the drive without even booting it. Combined with sshd, passwordless sudo
-        # below, and this node being on the tailnet, a baked password would hand
-        # root to every tailnet node. Console access doesn't need one: getty
-        # autologins this user on tty1 (services.getty.autologinUser above).
+        # The age key is the stick's own (&apollo in .sops.yaml), planted by
+        # `apollo-install`. It has to be on /nix: the home folder the sops
+        # module expects it in is empty when the secrets are opened. The stick is
+        # the secret, as it always was: whoever holds it can open them.
+        #
+        # ⚠ The Wi-Fi pair is declared here and NOT in Modules/Core/sops.nix on
+        # purpose: that would put it on every host (Claude/secrets.md).
+        sops = {
+          age.keyFile = lib.mkForce "/nix/keys/age-keys.txt";
+          secrets = {
+            tailscale-installer-key = { };
+            wifi-ssid = { };
+            wifi-password = { };
+          }
+          // lib.optionalAttrs (hasSecret "claude-oauth-token") { claude-oauth-token.owner = activeUser; }
+          // lib.optionalAttrs (hasSecret "apollo-ssh-key") { apollo-ssh-key.owner = activeUser; };
+          templates."wifi.env".content = ''
+            WIFI_SSID=${config.sops.placeholder.wifi-ssid}
+            WIFI_PASSWORD=${config.sops.placeholder.wifi-password}
+          '';
+        };
+        environment.sessionVariables.SOPS_AGE_KEY_FILE = "/nix/keys/age-keys.txt";
+
+        networking.networkmanager.ensureProfiles = {
+          environmentFiles = [ config.sops.templates."wifi.env".path ];
+          profiles.home = {
+            connection = { id = "home"; type = "wifi"; };
+            wifi = { mode = "infrastructure"; ssid = "$WIFI_SSID"; };
+            wifi-security = { key-mgmt = "wpa-psk"; psk = "$WIFI_PASSWORD"; };
+          };
+        };
+
+        # Joins the tailnet by itself, as an ephemeral node. Upstream's unit
+        # tries once; here the network may turn up late (Wi-Fi picked by hand),
+        # so it keeps trying.
+        #
+        # ⛔ No --ssh in extraUpFlags. Tailscale SSH takes over port 22 ON THE
+        # TAILSCALE IP, so tailscaled, not OpenSSH, answers `ssh rock@apollo`: a
+        # plain ssh client gets a TCP accept and no banner, and hangs;
+        # nixos-anywhere and apollo-connect both break (Claude/deploy.md).
+        services.tailscale.authKeyFile = secretPath "tailscale-installer-key";
+        systemd.services.tailscaled-autoconnect = {
+          wants = [ "network-online.target" ];
+          after = [ "network-online.target" ];
+          unitConfig.StartLimitIntervalSec = 0;
+          serviceConfig = { Restart = "on-failure"; RestartSec = 20; };
+        };
+
+        programs.ssh.extraConfig = lib.mkIf (hasSecret "apollo-ssh-key") ''
+          Host *
+            IdentityFile ${secretPath "apollo-ssh-key"}
+        '';
+        # git push goes over ssh with it (below). GitHub's own host key is spelled
+        # out because known_hosts starts empty at every boot.
+        programs.ssh.knownHosts."github.com".publicKey =
+          "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
+
+        # ── SSH in: keys only ─────────────────────────────────────────────────
+        #
+        # A new host key at every boot, which is why the apollo-* tools don't
+        # check it. ed25519 only: an RSA key takes seconds to make each time.
         services.openssh = {
           enable = true;
+          hostKeys = [{ type = "ed25519"; path = "/etc/ssh/ssh_host_ed25519_key"; }];
           settings = {
             PasswordAuthentication = false;
             KbdInteractiveAuthentication = false;
@@ -204,343 +277,172 @@ in {
           };
         };
 
-        users.users.${activeUser} = {
-          isNormalUser = true;
-          # Pinned: the drive part is exFAT, mounted with uid=1000
-          # (./_stick.nix), and a machine being rescued has its own rock at
-          # 1000 too.
-          uid = 1000;
-          extraGroups = [ "networkmanager" "wheel" "video" "render" "input" "wireshark" ];
-          openssh.authorizedKeys.keys = [ self.lib.sshKeys.jimmy ];
-          shell = pkgs.zsh;
-        };
-        programs.zsh.enable = true;
-        # Same as Modules/Core/base.nix: Home Manager's zsh already runs compinit.
-        programs.zsh.enableGlobalCompInit = false;
-        programs.dconf.enable = true;
+        # ── The user ──────────────────────────────────────────────────────────
+        # The uid is spelled out because the age key on the stick is owned by it.
+        users.users.${activeUser}.uid = 1000;
+        # Whoever is at the keyboard is logged in already, so a sudo password
+        # would guard nothing, and nixos-anywhere needs sudo without one.
         security.sudo.wheelNeedsPassword = false;
-
-        # ~/Stick → the drive part. tmpfiles runs after activation has made the
-        # (fresh, RAM) home directory, every boot.
-        systemd.tmpfiles.rules = [
-          "L+ /home/${activeUser}/Stick - - - - ${stick.mount}"
-        ];
-
-        # Helium (Chromium) on native Wayland under the rescue niri session.
-        # Desktop hosts get this from Modules/Desktop/desktop.nix, which the
-        # stick does not import.
-        environment.sessionVariables.NIXOS_OZONE_WL = "1";
-
         # nixos-anywhere --build-on local builds the target's closure on Sisyphus
         # and `nix copy`s it here, which the receiving user must be trusted to
-        # accept. Without this the push fails on the copy with "cannot add path
-        # ... untrusted user".
+        # accept ("cannot add path ... untrusted user").
         nix.settings.trusted-users = [ activeUser ];
+        # rock's own deployer tools (writing the stick, requests) stay on Sisyphus.
+        my.deploy-tools.admin = false;
 
-        # ── The network toolkit's services ────────────────────────────────────
+        # ── Console first, then the desktop ───────────────────────────────────
         #
-        # No firewall. This stick is for looking at networks, and the NixOS
-        # firewall drops exactly the packets that needs: the UNICAST replies to
-        # a multicast search (SSDP — how Sonos, TVs and routers answer "who's
-        # there?" — comes back from the device's address, which conntrack never
-        # saw a request go to), soco's event listener, an `iperf3 -s`. What it
-        # would be guarding: sshd, keys only. Same trust as every node on the
-        # tailnet that can already reach it.
-        networking.firewall.enable = false;
-
-        # mDNS: `avahi-browse -a`, and `ping living-room.local` resolving.
-        services.avahi = {
-          enable = true;
-          nssmdns4 = true;
-        };
-
-        # Which switch port the cable is in, on a network with a managed switch
-        # (`lldpcli show neighbors`).
-        services.lldpd.enable = true;
-
-        # dumpcap with its capabilities, for the wireshark group: tshark and
-        # termshark capture without sudo.
-        programs.wireshark = {
-          enable = true;
-          package = pkgs.wireshark-cli;
-        };
-
-        # `git push` after one `gh auth login` (each boot — nothing is kept).
-        programs.git = {
-          enable = true;
-          config.credential."https://github.com".helper = "!${lib.getExe pkgs.gh} auth git-credential";
-        };
-
-        # ── The tailnet, in the bar ────────────────────────────────────────────
+        # tty1 logs in and starts niri if there is a screen it can draw on, so
+        # whatever goes wrong ends at a console that says what machine this is.
+        # Ctrl+Alt+F2 is always another one, logged in.
         #
-        # A dot first in the bar's end section; clicking it drops down whether
-        # the stick is connected, its address, the machines (online or not,
-        # ping, copy an address), Connect / Disconnect and exit nodes. The
-        # plugin is pinned in the store (tailscalePlugin, above), so it is there
-        # with no network; noctalia keeps the LAST source's copy of an id, so it
-        # also beats the community repo's, which the shared lock lists for the
-        # keybind cheatsheet (Modules/Desktop/noctalia.nix).
-        my.noctalia.plugins = {
-          enabled = [ "davemhammer/tailscale" ];
-          sources = [{ kind = "path"; name = "apollo"; location = "${tailscalePlugin}"; }];
-        };
-        my.noctalia.barEndFirst = [ "tailscale" ];
-        my.noctalia.lockedSettingsExtra.widget.tailscale.type = "davemhammer/tailscale:status";
+        # Not a display manager: on unknown hardware the graphical session is the
+        # most likely thing to fail, and then a greeter leaves a BLACK SCREEN with
+        # no way to tell a dead machine from a booting one (her RTX 3070, twice).
+        # ⚠ services.xserver.enable alone turns the display-manager framework on,
+        # and that CLAIMS tty1, so no console appears either. Nothing here sets
+        # it; the mkForces are a guard. Claude/deploy.md -> The blank screen.
+        services.xserver.enable = lib.mkForce false;
+        services.displayManager.enable = lib.mkForce false;
+        services.greetd.enable = lib.mkForce false;
+        services.getty.autologinUser = activeUser;
 
-        # Connect / Disconnect run `tailscale up` / `down` as rock, which needs
-        # him to be the daemon's operator. A bare `tailscale up` run by the
-        # operator keeps the operator setting and, once logged in, changes
-        # nothing else (cmd/tailscale/cli/up.go), so the drop-down's Connect
-        # never trips "requires mentioning all non-default flags".
-        # ⚠ A `tailscale up` WITH flags replaces every setting, the operator
-        # included, unless it names it — so the join below passes --operator
-        # too: this `set` and that `up` run in either order.
-        services.tailscale.extraSetFlags = [ "--operator=${activeUser}" ];
+        # niri-session starts itself again through a login shell, which reads
+        # this too: APOLLO_DESKTOP (set by `desktop`) is what stops that going
+        # round for ever.
+        programs.zsh.loginShellInit = ''
+          if [[ "$(tty)" == /dev/tty1 && -z "$APOLLO_DESKTOP" ]] && ${lib.getExe apollo-gpu}; then
+            ${lib.getExe desktop}
+          fi
+          [[ -n "$APOLLO_DESKTOP" ]] || apollo-status
+        '';
 
-        # ── Moonlight, paired once, kept on the drive part ─────────────────────
-        #
-        # Moonlight keeps its PCs and its pairing (its client certificate) in
-        # ~/.config/Moonlight Game Streaming Project/, which a RAM home loses at
-        # every reboot. So that folder is a link to the drive part: pair once
-        # and it holds through reboots and `apollo-stick` refreshes (which never
-        # touch partition 3). Physical possession of the stick is the control,
-        # as for the tailnet key next to it. Runs before the tty1 login, which
-        # starts the desktop, so Moonlight can't start first and make a folder
-        # of its own there.
-        systemd.services.apollo-moonlight = {
-          description = "Keep Moonlight's PCs and pairing on the stick's drive part";
-          wantedBy = [ "multi-user.target" ];
-          after = [ "home-manager-${activeUser}.service" "stick.mount" ];
-          before = [ "getty@tty1.service" ];
-          path = with pkgs; [ coreutils util-linux ];
-          serviceConfig = {
-            Type = "oneshot";
-            User = activeUser;
-          };
-          script = ''
-            mountpoint -q ${stick.mount} || { echo "no drive part: Moonlight's pairing won't be kept"; exit 0; }
-            mkdir -p ${stick.mount}/moonlight "$HOME/.config"
-            ln -sfn ${stick.mount}/moonlight "$HOME/.config/Moonlight Game Streaming Project"
-          '';
-        };
-
-        # ── Join the tailnet with a key carried on the stick ───────────────────
-        #
-        # The key is NOT in the system. The Nix store is world-readable and this
-        # repo is public, so the key lives as a plain file (`keys/ts-authkey`) on
-        # the stick's drive part and is read at boot. The stick is the secret,
-        # not the image — which also means rotating the 90-day key is editing one
-        # file (`apollo-key`) rather than rewriting the stick.
-        #
-        # Modelled on marsbar-tailscale-up (Modules/Server/marsbar.nix) — the only
-        # other non-interactive tailnet join in this repo. The root is RAM, so the
-        # node is new every boot: what the ephemeral key expects.
-        systemd.services.apollo-tailscale-up = {
-          description = "Join the tailnet using the auth key on the Apollo stick";
+        # ── ~/Dots, fresh from GitHub ─────────────────────────────────────────
+        systemd.services.apollo-dots = {
+          description = "Clone the Dots repo into the empty home folder";
           wantedBy = [ "multi-user.target" ];
           wants = [ "network-online.target" ];
-          after = [ "tailscaled.service" "network-online.target" "stick.mount" ];
-          requires = [ "tailscaled.service" ];
+          after = [ "network-online.target" ];
+          unitConfig.StartLimitIntervalSec = 0;
           serviceConfig = {
             Type = "oneshot";
             RemainAfterExit = true;
+            User = activeUser;
+            Restart = "on-failure";
+            RestartSec = 15;
           };
-          path = with pkgs; [ tailscale jq coreutils gnugrep ];
+          path = [ pkgs.git pkgs.openssh ];
           script = ''
-            set -u
-
-            # tailscaled creates its socket a beat after the unit starts.
-            for _ in $(seq 1 60); do
-              [ -S /run/tailscale/tailscaled.sock ] && break
-              sleep 1
-            done
-
-            state=$(tailscale status --json 2>/dev/null | jq -r '.BackendState' 2>/dev/null || echo Unknown)
-            if [ "$state" = "Running" ]; then
-              echo "already on the tailnet — nothing to do"
-              exit 0
-            fi
-
-            keyfile=/run/apollo-authkey
-            found=""
-            for cand in ${stick.mount}/keys/ts-authkey ${stick.mount}/ts-authkey; do
-              [ -f "$cand" ] || continue
-              # Skip comment lines before matching, and require a real body after
-              # "tskey-". Both matter: the placeholder template shipped on the
-              # stick EXPLAINS the format, so it contains the literal string
-              # "tskey-" in its own comments — a bare `grep -m1 tskey-` matches
-              # that comment and yields a 6-character "key" that fails at
-              # `tailscale up` with a useless error. Found exactly that way; do
-              # not simplify this.
-              grep -v '^[[:space:]]*#' "$cand" \
-                | grep -m1 -oE 'tskey-[A-Za-z0-9._-]{8,}' > "$keyfile" || true
-              if [ -s "$keyfile" ]; then
-                chmod 600 "$keyfile"
-                found="$cand"
-                break
-              fi
-            done
-
-            if [ -z "$found" ]; then
-              echo "no ts-authkey on the stick."
-              echo "expected at ${stick.mount}/keys/ts-authkey, containing a line starting"
-              echo "tskey-. Write one with 'apollo-key' from Sisyphus, or just run"
-              echo "'sudo tailscale up --operator=${activeUser}' here."
-              exit 0
-            fi
-            echo "found ts-authkey at $found"
-
-            # NO --ssh. Tailscale SSH takes over port 22 ON THE TAILSCALE IP, so
-            # enabling it means tailscaled — not OpenSSH — answers `ssh rock@apollo`.
-            # A plain ssh client then gets a TCP accept and no banner at all, and
-            # hangs; `nixos-anywhere` and `apollo-connect` both break. Cost an evening
-            # to find: the node looked perfectly healthy (tailscale ping fine, port 22
-            # "open") while being completely unreachable. OpenSSH + the authorized key
-            # is the way in here.
-            tailscale up --authkey="file:$keyfile" --hostname=${tailnetName} --operator=${activeUser}
-
-            rm -f "$keyfile"
+            [ -e "$HOME/Dots" ] || git clone https://github.com/JimmyTheSquirrel/Dots "$HOME/Dots"
           '';
         };
 
-        # ── ~/Dots ─────────────────────────────────────────────────────────────
+        # ── The store is the one thing that could pile up ─────────────────────
         #
-        # The repo as it was when the stick was written, baked in, so there is a
-        # copy with no network at all. At boot it is laid down as ~/Dots (a git
-        # repo on a `snapshot` branch); once the network is up, and if nothing in
-        # it has been touched, it becomes a real clone of GitHub's main. `dots`
-        # says which, and does the swap by hand. Resources/Apollo/dots.sh.
-        environment.etc."apollo/dots".source = self.outPath;
-        environment.etc."apollo/dots.json".text = builtins.toJSON {
-          rev = self.rev or self.dirtyRev or "unknown";
-          date = self.lastModifiedDate or "";
-        };
-
-        systemd.services.apollo-dots = {
-          description = "Lay the stick's copy of the dots down as ~/Dots";
+        # Whatever the last session built or `nix shell`ed is still in the store,
+        # with nothing pointing at it now. Swept as the stick boots, before
+        # anything new is built: base.nix's weekly timer could fire in the middle
+        # of an install and take a system that is only half copied.
+        nix.gc.automatic = lib.mkForce false;
+        nix.optimise.automatic = lib.mkForce false;
+        systemd.services.apollo-tidy = {
+          description = "Sweep what the last session left in the Nix store";
           wantedBy = [ "multi-user.target" ];
-          after = [ "home-manager-${activeUser}.service" ];
-          serviceConfig = {
-            Type = "oneshot";
-            User = activeUser;
-            ExecStart = "${lib.getExe dots} snapshot";
+          serviceConfig = { Type = "oneshot"; Nice = 19; IOSchedulingClass = "idle"; };
+          path = [ config.nix.package ];
+          script = ''
+            nix-env -p /nix/var/nix/profiles/system --delete-generations +2
+            nix-store --gc
+          '';
+        };
+        services.journald.storage = "volatile";
+
+        # ── The usual desktop, without the rest of Modules/Desktop/desktop.nix ─
+        # (LibreOffice, Prism, four JDKs, printing, and the X server above.)
+        programs.dconf.enable = true;
+        services.upower.enable = true;
+        hardware.bluetooth.enable = true;
+        environment.sessionVariables = {
+          NIXOS_OZONE_WL = "1"; # Helium on native Wayland
+          XCURSOR_THEME = "Bibata-Modern-Classic";
+          XCURSOR_SIZE = "24";
+        };
+        # The home folder is empty at every boot, so anything that greets a new
+        # user would greet this one every time: noctalia's welcome window here,
+        # and the keyring below. There is no skwd to draw a wallpaper, so noctalia
+        # shows the one it comes with.
+        my.noctalia.lockedSettingsExtra = {
+          shell.setup_wizard_enabled = false;
+          wallpaper.enabled = true;
+        };
+        home-manager.users.${activeUser} = {
+          dconf.settings."org/gnome/desktop/interface".color-scheme = "prefer-dark";
+          # A keyring with no password. Without one the first program to look (and
+          # noctalia looks at once) gets a "choose a password for the new keyring"
+          # window. It is in RAM like the rest of the home folder.
+          home.activation.openKeyring = {
+            after = [ "writeBoundary" ];
+            before = [ ];
+            data = ''
+              rings="$HOME/.local/share/keyrings"
+              if [ ! -e "$rings/login.keyring" ]; then
+                run mkdir -p -m 700 "$rings"
+                run install -m 600 ${pkgs.writeText "login.keyring" ''
+                  [keyring]
+                  display-name=Login
+                  ctime=0
+                  mtime=0
+                  lock-on-idle=false
+                  lock-after=false
+                ''} "$rings/login.keyring"
+                run install -m 600 ${pkgs.writeText "keyring-default" "login"} "$rings/default"
+              fi
+            '';
+          };
+          # ~/Dots is cloned over https, which needs no login to read. Pushing
+          # does, so that half goes over ssh, with apollo-ssh-key.
+          programs.git.settings = lib.mkIf (hasSecret "apollo-ssh-key") {
+            url."git@github.com:".pushInsteadOf = "https://github.com/";
           };
         };
-        systemd.services.apollo-dots-sync = {
-          description = "Swap the untouched ~/Dots snapshot for a clone of GitHub's main";
-          wantedBy = [ "multi-user.target" ];
-          wants = [ "network-online.target" ];
-          after = [ "apollo-dots.service" "network-online.target" ];
-          serviceConfig = {
-            Type = "oneshot";
-            User = activeUser;
-            ExecStart = "${lib.getExe dots} boot-sync";
-            TimeoutStartSec = "3min";
-          };
-        };
+        fonts.packages = [ pkgs.nerd-fonts.fantasque-sans-mono ];
 
-        environment.systemPackages = [ status dots ] ++ (with pkgs; [
+        environment.systemPackages = with pkgs; [
+          (lib.hiPrio claude)
+          apollo-status
+          apollo-rescue
+          desktop
+
           # Mod+E. The niri binds are baked into one wrapped package shared with
           # Sisyphus, so they spawn a bare `file-manager` and each host says what
-          # that is (see Modules/Desktop/niri.nix). Sisyphus points it at Luciole;
-          # the stick keeps Thunar, which is what it has always had. Luciole is a
-          # from-source C++/Rust build that would add a long compile and real
-          # weight to a rescue image.
+          # that is (see Modules/Desktop/niri.nix). Sisyphus points it at Luciole,
+          # a from-source C++/Rust build; Thunar is plenty on a rescue stick.
           (writeShellScriptBin "file-manager" ''
             exec ${lib.getExe thunar} "$@"
           '')
 
-          # niri + noctalia. tty1's login starts it once per boot (above); this
-          # is also how to get it back after it exits.
-          (writeShellScriptBin "desktop" ''
-            echo "starting the desktop — if the screen stays black: Ctrl-Alt-F2 for a console"
-            niri-session
-            echo "the desktop has exited — 'desktop' starts it again"
-          '')
-
-          # ── Sisyphus's desktop: the launcher's "Sisyphus desktop", and Moonlight ──
-          moonlight-qt
-          sisyphusDesktop
-          (makeDesktopItem {
-            name = "sisyphus-desktop";
-            desktopName = "Sisyphus desktop";
-            comment = "Sisyphus's real desktop, over the tailnet (Moonlight → Sunshine)";
-            exec = "sisyphus-desktop";
-            icon = "com.moonlight_stream.Moonlight";
-            categories = [ "Network" "RemoteAccess" ];
-          })
-          xdg-utils         # xdg-open: the tailnet drop-down's admin-console button
-
-          # ── rescue ──
-          vim
-          tmux
-          home-manager
-          gparted
-          parted
-          nix-output-monitor
-          claude-code
-          gh
-          git
-          jq
-          rsync
+          # the desktop
+          bibata-cursors
+          adwaita-icon-theme
+          hicolor-icon-theme
+          xdg-utils
           wl-clipboard
-          grim
-          slurp
-          smartmontools
-          nvme-cli
-          hdparm
-          ddrescue
-          testdisk          # testdisk + photorec: lost partitions, deleted files
-          efibootmgr
-          pciutils
-          usbutils
-          lshw
-          dmidecode
-          lsof
-          pv
-          file
-          unzip
-          p7zip
-          # ── deploy (nixos-anywhere onto the PC it's plugged into) ──
+          # rescue
+          pciutils # the Rebuild panel asks it with lspci which graphics card this PC has
+          gparted
+          ntfs3g
+          exfatprogs
+          nix-output-monitor
+          rsync
+          tmux
+          # deploy
+          jq
           nixos-anywhere
           nixos-facter
           ssh-to-age
-          sops
-          age
           mkpasswd
           inputs.disko.packages.${pkgs.stdenv.hostPlatform.system}.disko
-          # ── network ──
-          nmap              # also ncat, and the broadcast-* discovery scripts
-          arp-scan
-          netdiscover
-          avahi
-          gupnp-tools
-          miniupnpc         # upnpc -l: the router's UPnP port forwards
-          soco-cli          # Sonos: sonos-discover, sonos <room> info
-          tcpdump
-          wireshark-cli     # tshark (dumpcap comes with programs.wireshark)
-          termshark         # Wireshark in the terminal
-          iperf3
-          mtr
-          trippy
-          ookla-speedtest
-          dig
-          whois
-          traceroute
-          curl
-          wget
-          bandwhich
-          nethogs
-          ethtool
-          iw
-        ]);
-
-        fonts = {
-          fontconfig.enable = true;
-          packages = with pkgs; [
-            nerd-fonts.fantasque-sans-mono
-          ];
-        };
+        ];
       })
     ];
   };

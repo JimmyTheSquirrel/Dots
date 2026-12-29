@@ -4,10 +4,15 @@
 -- part that talks to system-rebuild-tui about jobs:
 --
 --   status  `system-rebuild-tui --json status` every minute while the panel is
---           open, every ten otherwise, and after every job → state "status"
+--           open, every ten otherwise, after every job, and as soon as the
+--           checkout moves (a pull, a commit) → state "status"
+--   needs   `--json needs HOST…` for the machines that look couldn't say need a
+--           rebuild or not, all at once → folded into "status"
 --   jobs    `--json --detach VERB…` starts one in a session of its own; its
 --           events go to a log file, which this follows with `tail -F --pid`
 --           and folds into one table → state "job"
+--   link    `--json link FILE` while Apollo's page is open: the PC booted from the
+--           stick, once a second → states "link" and "pc"
 --
 -- The panel and the bar only read those two keys and write "cmd". A password
 -- never comes through here: the panel writes it into the job's answer file
@@ -28,9 +33,12 @@ local dirty, urgent = false, false
 local lastPublish = 0
 local refreshing, refreshAgain = false, false
 local lastRefresh = 0
+local asking = false -- some machines are being worked out ("does it need a rebuild?")
+local asked = {} -- the ones asked about since the last look
 -- The panel says whether it's open in shared state rather than a command, so a
 -- reloaded service still knows (and doesn't notify over an open panel).
 local panelOpen = noctalia.state.get("panel_open") == true
+local ref, moved = nil, nil -- the commit the checkout is on, and one it has just moved to
 local quiet = 0 -- ticks since the followed job's process went away without an "end"
 
 local IDLE_MS, BUSY_MS = 2000, 250
@@ -89,6 +97,7 @@ local function onEvent(d)
     job.stages = d.stages
     job.here = d["local"]
     job.usual = d.usual
+    job.drive = d.drive
     job.kept = d.kept
   elseif ev == "step" then
     local s = F.find(job.steps, function(x)
@@ -130,7 +139,7 @@ local function onEvent(d)
       job.ask = nil
     end
     if d.timeout then
-      push(job.notes, { kind = "warn", text = "Nobody answered for 15 minutes, so it stopped asking." }, 60)
+      push(job.notes, { kind = "warn", text = `Nobody answered for {F.about((d.patience or 15) * 60)}, so it stopped asking.` }, 60)
     end
     urgent = true
   elseif ev == "review" then
@@ -149,6 +158,69 @@ end
 
 -- ── status ──────────────────────────────────────────────────────────────────
 local follow -- below
+
+-- Does a machine need a rebuild? The look only says what's known already, because
+-- finding out takes Nix ten seconds or so a machine (deploy.py's check()). So
+-- whatever it calls "checking" is asked for afterwards, all together and once a look:
+-- the answer is kept until the repo changes, so most looks ask about nothing.
+--
+-- ⚠ A stream, because noctalia stops a runAsync after a minute whatever it's told,
+-- and the first check after an input update downloads the new inputs. A stream
+-- doesn't say when it's over, so the shell does, with a line of its own.
+local function ask()
+  if asking then
+    return
+  end
+  local left, args = {}, ""
+  for _, h in ipairs(status and status.hosts or {}) do
+    if h.needs == "checking" and not asked[h.name] then
+      left[h.name] = true
+      args ..= " " .. F.sh(h.name)
+    end
+  end
+  if args == "" then
+    return
+  end
+  for name in pairs(left) do
+    asked[name] = true
+  end
+  asking = true
+  local said = "" -- the last thing it printed that wasn't an answer: why it died, if it did
+  local function answer(name, needs, why)
+    left[name] = nil
+    local h = F.find(status and status.hosts, function(x)
+      return x.name == name
+    end)
+    if h then
+      h.needs, h.why = needs, why
+      noctalia.state.set("status", status)
+    end
+  end
+  local function over()
+    asking = false
+    for name in pairs(table.clone(left)) do
+      answer(name, "unsure", said ~= "" and said or "It stopped without an answer.")
+    end
+    ask() -- a look since then may have found the checkout somewhere else
+  end
+  local cmd = `{F.sh(CFG.tui)} --json needs{args} 2>&1; echo; echo '\{"ev":"over"}'`
+  local ok = noctalia.runStream(cmd, function(line)
+    local d = noctalia.json.decode(line)
+    if type(d) ~= "table" then
+      if string.find(line, "%S") then
+        said = line
+      end
+    elseif d.ev == "needs" then
+      answer(d.host, d.needs, d.why)
+    elseif d.ev == "over" then
+      over()
+    end
+  end)
+  if not ok then
+    said = `couldn't run {CFG.tui}`
+    over()
+  end
+end
 
 local function refresh()
   if refreshing then
@@ -172,6 +244,8 @@ local function refresh()
       status = got
       noctalia.state.set("status", status)
       noctalia.state.set("status_error", nil)
+      asked = {}
+      ask()
       if got.job and got.job.id ~= following and not (job and job.pending) then
         follow(got.job)
       end
@@ -191,6 +265,72 @@ local function refresh()
     noctalia.state.set("refreshing", false)
     noctalia.state.set("status_error", `couldn't run {CFG.tui}`)
   end
+end
+
+-- ── the PC booted from the stick ────────────────────────────────────────────
+-- Watched only while Apollo's page is up. A stream can't be stopped from here, so
+-- it goes on for as long as a file of ours is there, and says when it's over.
+local WATCH = RUN .. "/apollo-page"
+local wanted, linking = false, false
+
+local function watchLink()
+  local on = noctalia.state.get("apollo_page") == true
+  if on ~= wanted then
+    wanted = on
+    if on then
+      noctalia.mkdirAll(RUN)
+      noctalia.writeFile(WATCH, "")
+    else
+      noctalia.removeFile(WATCH)
+    end
+  end
+  if not on or linking then
+    return
+  end
+  noctalia.state.set("link", nil) -- what it was a while ago says nothing about now
+  noctalia.state.set("pc", nil)
+  linking = noctalia.runStream(`{F.sh(CFG.tui)} --json link {F.sh(WATCH)} 2>/dev/null; echo; echo '\{"ev":"over"}'`, function(line)
+    local d = noctalia.json.decode(line)
+    if type(d) ~= "table" then
+      return
+    elseif d.ev == "link" then
+      noctalia.state.set("link", d)
+      if not d.online then
+        noctalia.state.set("pc", nil)
+      end
+      local h = F.find(status and status.hosts, function(x)
+        return x.mode == "stick"
+      end)
+      if h and h.online ~= d.online and not refreshing then
+        h.online = d.online -- so this look is asked for once
+        refresh()
+      end
+    elseif d.ev == "pc" then
+      noctalia.state.set("pc", d.pc)
+    elseif d.ev == "over" then
+      linking = false -- update() starts it again if the page is still up
+    end
+  end) == true
+end
+
+-- True once a drive was plugged in or taken out, and has settled for a tick.
+local disks, changed = nil, nil
+local function disksMoved(): boolean
+  local list = noctalia.listDir("/sys/block")
+  if not list then
+    return false
+  end
+  table.sort(list)
+  local now = table.concat(list, " ") .. (noctalia.fileExists("/dev/disk/by-partlabel/disk-apollo-nix") and " apollo" or "")
+  if not disks or now == disks then
+    disks, changed = now, nil
+    return false
+  elseif now ~= changed then
+    changed = now
+    return false
+  end
+  disks, changed = now, nil
+  return true
 end
 
 -- ── following a job ─────────────────────────────────────────────────────────
@@ -290,7 +430,7 @@ local function finished()
   if not panelOpen and job and job.fin then
     local f = job.fin
     local next = f.next and f.next ~= "" and f.next ~= "review" and f.next ~= "done" and f.next or nil
-    if f.ok then
+    if f.ok or f.stopped then
       noctalia.notify(F.title(f.title or "Done"), next)
     else
       noctalia.notifyError(F.title(f.title or "That didn't work"), next)
@@ -298,6 +438,43 @@ local function finished()
   end
   noctalia.setUpdateInterval(IDLE_MS)
   refresh()
+end
+
+-- The commit the checkout is on, read straight from .git: two small files, so it
+-- can be asked on every idle tick. nil when it can't be read, and then the regular
+-- look is what notices. deploy.py's repo_ref() does the same: keep them in step.
+local function repoRef(): string?
+  local path = status and status.repo and status.repo.path
+  if not path or path == "" then
+    return nil
+  end
+  local function read(name)
+    local text = noctalia.readFile(`{path}/.git/{name}`)
+    return text and string.match(text, "^%s*(.-)%s*$")
+  end
+  local head = read("HEAD")
+  local branch = head and string.match(head, "^ref: (.+)$")
+  return branch and read(branch) or not branch and head or nil
+end
+
+-- True once the checkout has moved and stayed put for a tick (a rebase moves it
+-- many times over).
+local function repoMoved(): boolean
+  local now = repoRef()
+  if not now or now == ref then
+    moved = nil
+    return false
+  end
+  if not ref then
+    ref = now
+    return false
+  end
+  if now ~= moved then
+    moved = now
+    return false
+  end
+  ref, moved = now, nil
+  return true
 end
 
 -- ── the loop ────────────────────────────────────────────────────────────────
@@ -331,6 +508,7 @@ function update()
       notified = key
       noctalia.notify(job.title ~= "" and F.title(job.title) or "system-rebuild",
         job.ask.kind == "password" and "Needs your password: open the panel to type it."
+          or job.ask.kind == "word" and "Needs your word before it erases the drive."
           or (job.ask.prompt or "Needs an answer"))
     end
   end
@@ -339,9 +517,10 @@ function update()
     finished()
   end
   wasRunning = running
+  watchLink()
   if not refreshing and not running then
     local age = now - lastRefresh
-    if (panelOpen and age > 60) or age > 600 then
+    if repoMoved() or panelOpen and disksMoved() or (panelOpen and age > 60) or age > 600 then
       refresh()
     end
   end
@@ -366,6 +545,8 @@ noctalia.state.watch("cmd", function(c)
   end
 end)
 
+noctalia.state.watch("apollo_page", watchLink)
+
 noctalia.state.watch("panel_open", function(v)
   panelOpen = v == true
   if panelOpen and not refreshing and F.now() - lastRefresh > 15 then
@@ -379,6 +560,7 @@ end
 
 -- ── start-up: pick up a job that runs already (noctalia restarted mid-build) ──
 noctalia.setUpdateInterval(IDLE_MS)
+noctalia.removeFile(WATCH)
 do
   local raw = noctalia.readFile(RUN .. "/current.json")
   local meta = raw and noctalia.json.decode(raw)

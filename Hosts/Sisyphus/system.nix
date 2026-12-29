@@ -44,15 +44,23 @@
       self.nixosModules.discord
       self.nixosModules.tailscale
       self.nixosModules.sunshine
-      # Wolf is the live Moonlight host and autostarts. Sunshine stays installed
-      # with autoStart = false — the two bind the same Moonlight ports, so at most
-      # one may run. See Modules/Gaming/wolf.nix.
+      # Two Moonlight hosts, both always on: Wolf is games on the TV, Sunshine is
+      # this desktop on rock's phone, moved to port 48989 to stay clear of Wolf.
       self.nixosModules.wolf
-      self.nixosModules.rpcs3
+      self.nixosModules.ryubing
       # Battle.net under Proton with no Steam client in the loop (umu-run).
       # Modules/Gaming/battlenet.nix has the two things about it that are not
       # declarative, and why they cannot be.
       self.nixosModules.battlenet
+      # Meitou — the open-source Kenshi engine, reading the Steam copy of Kenshi
+      # directly (no Proton). Pinned to an upstream release zip, not the
+      # self-updating Meitou Launcher: Modules/Gaming/meitou.nix says why.
+      self.nixosModules.meitou
+      # R.E.P.O.'s ultrawide fix, and the BepInEx it loads through. Gives the
+      # `repo-mods` command; it installs nothing by itself, because Steam owns
+      # the game folder and restores it on a verify. ⚠️ The launch option it
+      # needs cannot be set from Nix — Modules/Gaming/repo-mods.nix says why.
+      self.nixosModules.repo-mods
       # Odysseus — the self-hosted AI workspace. Trialled 2026-11-11 and taken
       # back out; the module stays in the tree (inert while unlisted) so it is
       # one line to bring back. Modules/Apps/odysseus.nix has the full story.
@@ -61,7 +69,7 @@
       # The other boot look, one change away: the Rainglass GRUB menu and a
       # splash that is the menu's own picture (the Rainglass still, with its
       # shade), so GRUB → Plymouth is one picture, not a cut to black. It
-      # replaces the contents page + constellation below: set
+      # replaces the constellation menu + splash below: set
       # my.grub.theme = "rainglass", drop my.plymouth.theme, and uncomment
       # this (a function module because it reads the built GRUB theme from
       # config). Modules/Boot/plymouth.nix.
@@ -76,12 +84,26 @@
         # it on SDDM's theme path). The NieR: Automata greeter it replaced is
         # still one line away: my.sddm.theme = "nier-automata".
         my.sddm.theme = "rainglass";
-        # The boot: the constellation splash, then the menu as a contents
-        # page, both on black in the lock screen's type (rock picked the pair
-        # on the "Boot looks" page, 2026-12-15). The rain-frame menu that came
-        # before is still one word away: my.grub.theme = "rainglass".
+        # The boot: a menu with seven joined stars large in a sky of small ones
+        # (rock, 2026-12-25), then the splash: the same seven over a nebula, the
+        # lines between them drawn again and again (rock, 2026-12-27). The menus
+        # before it are one word away: my.grub.theme = "contents" (the same column
+        # with no stars) or "rainglass" (a frame of the rain).
         my.plymouth.theme = "constellation";
-        my.grub.theme = "contents";
+        my.grub.theme = "constellation";
+
+        # Mod+H: noctalia's clipboard as a small popup (Claude/noctalia.md).
+        my.noctalia.clipboardPopup = true;
+
+        # Notifications with no empty space (rock): tighter cards, no grey
+        # outline, narrower, and no line at the bottom naming the app, as the
+        # icon already says whose it is.
+        my.noctalia.compactNotifications = true;
+        my.noctalia.lockedSettingsExtra = {
+          notification = { show_app_name = false; border = false; width = 320; };
+          # So the file's name fits on one line there.
+          shell.screenshot.append_mode_suffix = false;
+        };
 
         my.rainglass.greeter = {
           enable = true;

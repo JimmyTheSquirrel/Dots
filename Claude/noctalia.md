@@ -1,7 +1,7 @@
 # Noctalia — Desktop Shell
 
 **Module:** `Modules/Desktop/noctalia.nix`
-**Used on:** Sisyphus (Niri), Elektra (Hyprland), and the Apollo stick's niri session (which adds the community Tailscale drop-down, `Claude/deploy.md`)
+**Used on:** Sisyphus (Niri), Elektra (Hyprland), and Apollo's rescue niri session
 
 ## Architecture (v5)
 
@@ -111,9 +111,9 @@ A host adds plugins through two options. Both **append** to the shared lists in 
 
 A plugin that lives in this repo uses `{ kind = "path"; name = "dots"; location = "${pkg}"; }`, where `pkg` is a store directory holding one subdirectory per plugin, named after the part of the id after the slash (`rock/rebuild` → `rebuild/`). Unlike the GitHub sources it is **pinned** like everything else, and a rebuild that changes it changes the store path, which makes noctalia reload the plugin. Today the only one is `rock/rebuild`, the system-rebuild panel. It is Sisyphus only, wired by `Modules/Desktop/rebuild-panel.nix` and described in `Claude/deploy.md` → The panel.
 
-`my.noctalia.barEndFirst` puts widgets **first** in `bar.main.end`, ahead of the shared ones (the rebuild hammer sits before volume). A plugin's bar widget also needs a `[widget.<name>] type = "<id>:<entry>"` table, which goes in `my.noctalia.lockedSettingsExtra`.
+`my.noctalia.barEndFirst` puts widgets **first** in `bar.main.end`, ahead of the shared ones (the rebuild panel's constellation sits before volume). A plugin's bar widget also needs a `[widget.<name>] type = "<id>:<entry>"` table, which goes in `my.noctalia.lockedSettingsExtra`.
 
-⚠ **Writing a plugin's UI:** noctalia's reconciler keeps a prop you **stop passing** at its old value. A fill, border or `selected` set in one render and left out of the next stays on screen. The rebuild panel fixes this with `U.settle` in its `lib/ui.luau`, which states every prop on every render; copy it for any new plugin with a UI that changes. Details are in `Claude/deploy.md` → The panel.
+⚠ **Writing a plugin's UI:** noctalia's reconciler keeps some of the props you **stop passing** at their old value (`opacity`, `flexGrow`, `visible`, `enabled`, a turn or a shift, a label's limits, a button's look; since 5.6 a fill, a border or a size goes back to its default by itself). The rebuild panel fixes this with `U.settle` in its `lib/ui.luau`, which states them on every render; copy it for any new plugin with a UI that changes. Details are in `Claude/deploy.md` → The panel, along with what moving pictures cost in a panel: every `panel.render` lays the whole tree out again on the shell's own thread.
 
 ⚠ **Layout in a plugin's UI.** Learned on 2026-12-03, when the rebuild panel's buttons fell out of their cards on Sisyphus. The rules are in `lib/ui/controls/flex.cpp` and `label.cpp` in noctalia's source:
 - A row measures a child that doesn't grow at its natural width and **never shrinks it**. So a row of buttons wider than its card runs straight out of the card. Only a `flexGrow` child is handed an exact share of the space, so only a growing label can wrap or elide.
@@ -387,7 +387,7 @@ Three traps, all of which fail *silently* because each output file still exists 
 |---|---|
 | `builtin_ids` | **empty on purpose.** 20 available; the kitty / starship / btop ones write a theme file then run an `apply.sh` that appends an include to the app's main config — but `kitty.conf`, `starship.toml` and `btop.conf` are read-only Nix store symlinks here, so the append cannot land. btop is already covered by skwd's own integration, which renders the `Modules/Shell/btop.nix` mapping into the `dots` theme `btop.conf` actually selects. |
 | `community_ids` | **empty too.** The `discord` community template was enabled on 2026-09-15 and pulled the same day: a full opaque redesign layered under Vesktop's transparency quickCss made Discord glitch. Discord gets a colours-only file from skwd instead (`Modules/Apps/discord.nix`). Community templates are fetched from git at runtime into `~/.local/state/noctalia/community-templates` (same trust model as plugin sources; not pinned by the flake). |
-| `user.<name>` | **One live entry: `luciole`** (added 2026-11-20). A user template is `{ input_path, output_path }` and is how an app that ships its OWN noctalia template gets wired — Luciole does, so there is no template of ours to maintain and no reload hook (it watches the rendered file). ⚠️ **It is set in `my.noctalia.lockedSettingsExtra` from `Modules/Desktop/luciole.nix`, NOT in the shared `lockedSettings` here** — `input_path` is a store path, and this module is imported by Elektra and Apollo, so the shared lock would drag a from-source C++ build into her closure and the rescue ISO's. Any future per-host template goes the same way. See `Claude/luciole.md` → Colours. |
+| `user.<name>` | **One live entry: `luciole`** (added 2026-11-20). A user template is `{ input_path, output_path }` and is how an app that ships its OWN noctalia template gets wired — Luciole does, so there is no template of ours to maintain and no reload hook (it watches the rendered file). ⚠️ **It is set in `my.noctalia.lockedSettingsExtra` from `Modules/Desktop/luciole.nix`, NOT in the shared `lockedSettings` here** — `input_path` is a store path, and this module is imported by Elektra and Apollo, so the shared lock would drag a from-source C++ build into her closure and the rescue stick's. Any future per-host template goes the same way. See `Claude/luciole.md` → Colours. |
 
 Entry keys beyond the two above (all optional): `output_path` also takes an
 **array**, plus `output_path_dynamic`, `input_path_modes` (per dark/light),
@@ -443,6 +443,63 @@ Retired on Sisyphus 2026-09-15 along with `wallpaper-restore` and the `^wallpape
 The skwd daemon runs reload commands with a trimmed PATH covering `/etc/profiles/per-user/$USER/bin` and `/run/current-system/sw/bin` (so `noctalia` and the `home.packages` scripts resolve), but `pkgs.writeShellScriptBin` sets no PATH of its own — so anything less common (`jq`, `pgrep`, `ps`, `sleep`, `tr`) must be referenced by full store path. Scripts in `~/.local/bin` are not on PATH at all (exit 127); use `home.packages` so the script itself is found, as with `spotify-apply-colors`.
 
 **On v2 that PATH is ours, not upstream's.** NixOS renders `systemd.user.services.<n>.path` as `Environment=PATH=…`, which **replaces** the inherited PATH — upstream's module lists only its own renderer packages, which would drop the user profile entirely and make every reload exit 127. `Modules/Desktop/skwd.nix` re-adds both dirs. See `Claude/skwd-wall.md`.
+
+## Screenshots (Mod+Shift+S)
+
+noctalia's own since 2026-12-26 (`noctalia msg screenshot-region`, 5.8.0 or newer), in place
+of `grim` + `slurp`, which only copied. Drag a region: it is copied, saved to
+`~/Pictures/Screenshots`, and shown in a notification with a preview and four buttons (open,
+show the folder, draw on it, delete). The bind is niri's, so Apollo has it too. Elektra is on
+Hyprland and keeps `grim`/`slurp` (`Modules/Desktop/screenshot.nix`); Sisyphus no longer has
+them, so `nix shell nixpkgs#grim` for a one-off.
+
+## Notifications
+
+rock, 2026-12-26: *"so much free space … the gray border is killing me"*. On Sisyphus they are
+redrawn (`my.noctalia.compactNotifications`), a two-line one from 84 to 55 px:
+
+- **Settings** (`Hosts/Sisyphus/system.nix`): `show_app_name`, `border` and
+  `append_mode_suffix` off, `width = 320`. The app's name had a line of its own at the bottom;
+  the icon says whose it is, and one sent without an icon shows a bell.
+- **A patch**, `Resources/Noctalia-Patches/compact-notifications.patch`, all in
+  `src/shell/notification/notification_toast.cpp`: less padding, a 36 px icon, a preview
+  picture across the whole card (cropped at 200 px tall, never past twice its size) with its
+  buttons underneath, and buttons with no box until hovered.
+- ⚠️ A card is laid out **twice** there, once to measure it (`measureToastCardHeight`) and once
+  to draw it. Change both or the card is cut off.
+- Same as the clipboard patch: a noctalia update can stop it applying, and turning the option
+  off gets a build at once.
+
+## Clipboard history (Mod+H)
+
+noctalia's own (2026-12-26), `noctalia msg panel-toggle clipboard`: not a plugin, and on by
+default. 100 unpinned entries, encrypted at rest. Settings are the `clipboard_*` keys under
+`[shell]`.
+
+**On Sisyphus it is a small popup** (`my.noctalia.clipboardPopup`), redrawn after Stashd's:
+a search line, then one line per clip with an icon for text, links, pictures and colours.
+`1`-`9` paste a row (until something is typed), arrows and Enter do too, typing filters,
+the pin keeps the selected clip, the bin clears the history, Delete removes one. No setting
+changes that panel's layout, so it is a patch: `Resources/Noctalia-Patches/clipboard-popup.patch`,
+all of it in `src/shell/clipboard/clipboard_panel.{cpp,h}`. The large preview is still built,
+only hidden, so most of the file stays upstream's.
+
+- ⚠️ **A noctalia update can stop the patch applying**, and then the build fails at
+  `patchPhase`. Turn `clipboardPopup` off to get a build at once (the stock panel comes back,
+  Mod+H still works), or redo the patch against the new version.
+- It adds no compile: noctalia is built from source here either way.
+- Text is pasted with **Ctrl+Shift+V** (`clipboard_auto_paste = "auto"`), pictures with
+  Ctrl+V: right for kitty. An app that doesn't paste on Ctrl+Shift+V still has the entry on
+  the clipboard, so Ctrl+V finishes it.
+- Copies with the password-manager hint are skipped, but a browser extension can't set that
+  hint: a password copied from Bitwarden in Helium is recorded like any other text.
+- Looks that were tried with settings alone (glass, no borders, rounder, Inter): rock could
+  not tell them apart from the stock panel.
+
+**Stashd was built and tested first, then dropped** (rock: likes its look, but *"let's not
+put bloat on"*): a second recorder beside this one, a from-source Go + Qt build, an
+unencrypted history, and a patch to open on the right monitor under niri. All of it is in
+git at `67340b1` (`Modules/Desktop/stashd.nix`) if it is ever wanted.
 
 ## Desktop Clock Plugin — removed
 

@@ -258,6 +258,38 @@ let
     install -m 0644 ${index}    "$out/.millennium/Dist/index.js"
   '';
 
+  # ============================================================
+  # STEAM NOTIFICATIONS PLUGIN
+  # ============================================================
+  # Steam's desktop pop-ups (a friend online, a message, a controller) go to
+  # noctalia as ordinary notifications instead of Steam's own windows. Steam has
+  # no setting for this and a niri rule can't reach those windows, so a second
+  # small plugin takes each one just before Steam shows it. The files say how:
+  # Resources/Steam-Notifications/, and Claude/steam.md -> Notifications.
+  notifyPluginName = "steam-notifications";
+
+  mkNotifyPlugin = pkgs:
+  let
+    src = ../../Resources/Steam-Notifications;
+    manifest = pkgs.writeText "plugin.json" (builtins.toJSON {
+      name = notifyPluginName;
+      common_name = "Steam Notifications";
+      description = "Sends Steam's desktop pop-ups to the desktop's own notifications. Managed by Modules/Gaming/steam.nix.";
+      useBackend = true;
+      backendType = "lua";
+    });
+  in pkgs.runCommand "millennium-${notifyPluginName}" { } ''
+    mkdir -p "$out/.millennium/Dist" "$out/backend"
+    install -m 0644 ${manifest}     "$out/plugin.json"
+    install -m 0644 ${src}/index.js "$out/.millennium/Dist/index.js"
+    install -m 0644 ${src}/LICENSE  "$out/LICENSE"
+    # One file out of the icon theme, by path: an icon name would depend on the theme.
+    install -m 0644 ${pkgs.papirus-icon-theme}/share/icons/Papirus/64x64/apps/steam.svg "$out/steam.svg"
+    substitute ${src}/main.lua "$out/backend/main.lua" \
+      --replace-fail '@notifySend@' '${pkgs.libnotify}/bin/notify-send' \
+      --replace-fail '@steamLogo@' "$out/steam.svg"
+  '';
+
   # Fallback for hosts with no skwd, and for first boot. Same ramp shape,
   # rendered from the Material You palette of #80d5d3.
   fallbackAccent = {
@@ -297,7 +329,7 @@ in {
     quickCssPath = ".config/millennium/quick.css";
   };
 
-  flake.nixosModules.steam = { pkgs, lib, config, activeUser, ... }:
+  flake.nixosModules.steam = { pkgs, lib, config, activeUser, hostName, ... }:
   let
     # Captured here because `config` is SHADOWED inside the
     # home-manager.users.<name> submodule below — in there it refers to the
@@ -421,7 +453,73 @@ in {
     # the audio libraries too. The pkgs.steam-run that used to be listed was a
     # second, plain build of the same command, and the two collided in the
     # system profile.
-    programs.gamemode.enable = true;
+    # GameMode. The daemon was already on here for Steam's sake, but with no
+    # settings it ran on upstream's defaults: the CPU governor and nothing
+    # else — no renice, no I/O priority, no GPU performance level. Filled in
+    # 2026-12-19 for Meitou (Modules/Gaming/meitou.nix).
+    #
+    # ⚠️⚠️ NONE OF IT APPLIED until `gamemode` was in the user's groups (added
+    # below, 2026-12-19, after measuring): gamemode's privileged helpers go
+    # through pkexec, and the polkit RULE that lets them through — shipped by
+    # the package itself, at share/polkit-1/rules.d/gamemode.rules — grants the
+    # four com.feralinteractive.GameMode.* actions only to
+    # `subject.isInGroup("gamemode")`. The NixOS module CREATES that group and
+    # puts nobody in it, and each action's own policy defaults are
+    # `allow_active: no`, so from an ordinary account the daemon registers the
+    # game, answers "gamemode is active", and is then refused everything:
+    # `pkexec ... Not authorized` → `Failed to update cpu governor policy` in
+    # the journal, while /sys still reads `powersave` and `auto`.
+    # ⭐ `gamemoded -s` saying *active* proves only that a client registered.
+    # Read scaling_governor and power_dpm_force_performance_level instead —
+    # the daemon's own word for it is worthless.
+    #
+    # ⚠️ `renice` is NEGATED by gamemode — 10 here means nice -10. Deliberately
+    # not higher: niri and noctalia both run at nice 0, and a game at -15 can
+    # starve the compositor under load, which looks exactly like the stutter
+    # this is meant to cure. `programs.gamemode.enableRenice` (default true) is
+    # what wraps gamemoded with cap_sys_nice so it can do it at all.
+    #
+    # ⚠️ No `ioprio`. It is inverted (0 is the HIGHEST, upstream's default 4)
+    # and it LOOKS right for an engine that streams assets off disk, but
+    # gamemode refuses to touch a process whose I/O priority is still unset:
+    # `Skipping ioprio on client [...]: ioprio was (0) but we expected (4)`.
+    # Class "none" reads back as 0 and never as the 4 it insists on, so the key
+    # is dead for anything launched normally and only buys an ERROR per launch.
+    #
+    # ⚠️⚠️ THIS MODULE IS ON BOTH DESKTOPS, and the gpu block is AMD-specific:
+    # `amd_performance_level` means nothing on Elektra's NVIDIA card (gamemode
+    # spells that one `nv_powermizer_mode`) and `gpu_device` is a DRM card
+    # index that need not agree across machines. So the CPU half is shared and
+    # the GPU half is Sisyphus-only — do not lift it out of the guard.
+    #
+    # ⚠️ The gpu block is ignored WHOLESALE unless `apply_gpu_optimisations` is
+    # the literal string "accept-responsibility". card1 is the RX 9060 XT
+    # (0000:03:00.0), card0 the iGPU.
+    # ⚠️ Writing `power_dpm_force_performance_level` needs root and gamemoded
+    # is a USER unit — it goes out through the same pkexec as the governor, so
+    # it needs the group above too. Check with `journalctl --user -u gamemoded`.
+    # ⭐ But expect little from it on THIS machine: measured 2026-12-19 while
+    # Meitou ran, the card boosted to 2.8–3.3 GHz at 106 W of its own accord at
+    # 82–91% busy, and the CPU sat at 5.33 of 5.49 GHz under amd-pstate-epp in
+    # `active` mode. Nothing was being held back by a clock floor. This makes
+    # GameMode behave as it is written to, it does not make a game faster.
+    programs.gamemode = {
+      enable = true;
+      settings = {
+        general.renice = 10;
+      } // lib.optionalAttrs (hostName == "Sisyphus") {
+        gpu = {
+          apply_gpu_optimisations = "accept-responsibility";
+          gpu_device = 1;
+          amd_performance_level = "high";
+        };
+      };
+    };
+
+    # What the package's own polkit rule asks for by name; without it every
+    # setting above is refused (the ⚠️⚠️ note). The NixOS module declares the
+    # group, so this is safe on both desktops.
+    users.users.${activeUser}.extraGroups = [ "gamemode" ];
 
     environment.systemPackages = with pkgs; [
       vulkan-loader
@@ -527,8 +625,11 @@ in {
       quickCssSeedMarker = "${config.xdg.configHome}/millennium/.quick.css.seed";
       # Plugins live under XDG_DATA_HOME, unlike themes (Steam dir) and config
       # (XDG_CONFIG_HOME). Three different roots — see Claude/steam.md.
-      pluginDir = "${config.xdg.dataHome}/millennium/plugins/${pluginName}";
-      watcherPlugin = mkQuickCssWatcherPlugin pkgs;
+      pluginsRoot = "${config.xdg.dataHome}/millennium/plugins";
+      plugins = {
+        ${pluginName} = mkQuickCssWatcherPlugin pkgs;
+        ${notifyPluginName} = mkNotifyPlugin pkgs;
+      };
 
       quickCssSeed = pkgs.writeText "millennium-quick.css" (mkQuickCss fallbackAccent);
 
@@ -562,6 +663,7 @@ in {
           fi
         '';
       installTheme = name: src: installDir "${themesRoot}/${name}" src;
+      installPlugin = name: src: installDir "${pluginsRoot}/${name}" src;
     in {
       # Skipped entirely when Millennium is off — it installs themes into
       # ~/.steam/.../millennium/themes and patches Millennium's own settings JSON,
@@ -580,8 +682,9 @@ in {
         fi
         run install -m 0644 ${quickCssSeed} "${quickCssSeedMarker}"
 
-        # Quick CSS watcher plugin — see the long comment in this module.
-        ${installDir pluginDir watcherPlugin}
+        # The Quick CSS watcher and the notifications plugin — see the long
+        # comments in this module.
+        ${lib.concatStrings (lib.mapAttrsToList installPlugin plugins)}
         ${lib.concatStrings (lib.mapAttrsToList installTheme themes)}
         # Millennium fills in every other key from its own defaults on first
         # start, so a partial config here is safe.
@@ -597,17 +700,18 @@ in {
         # INTO the file), so this write is guarded by hand — the same DRY_RUN
         # idiom Home Manager's own modules use.
         if [[ -v DRY_RUN ]]; then
-          echo "would patch ${configFile}: activeTheme, forced conditions, ${pluginName}"
+          echo "would patch ${configFile}: activeTheme, forced conditions, ${toString (lib.attrNames plugins)}"
         else
           [ -f "${configFile}" ] || echo '{}' > "${configFile}"
-          ${pkgs.jq}/bin/jq --argjson forced ${lib.escapeShellArg (builtins.toJSON conditionsForced)} '
+          ${pkgs.jq}/bin/jq --argjson forced ${lib.escapeShellArg (builtins.toJSON conditionsForced)} \
+            --argjson plugins ${lib.escapeShellArg (builtins.toJSON (lib.attrNames plugins))} '
             .themes = (.themes // {}) |
             .themes.activeTheme = "${activeTheme}" |
             .themes.conditions = (.themes.conditions // {}) |
             reduce ($forced | keys[]) as $t (.;
               .themes.conditions[$t] = ((.themes.conditions[$t] // {}) + $forced[$t])) |
             .plugins = (.plugins // {}) |
-            .plugins.enabledPlugins = (((.plugins.enabledPlugins // []) + ["${pluginName}"]) | unique)
+            .plugins.enabledPlugins = (((.plugins.enabledPlugins // []) + $plugins) | unique)
           ' "${configFile}" > "${configFile}.tmp" && mv "${configFile}.tmp" "${configFile}"
         fi
       '');

@@ -1,32 +1,22 @@
-# Deploying — the Apollo stick
+# Deploying — the Apollo USB
 
-**Apollo is NixOS installed straight onto a USB drive** (rebuilt 2026-12-27; it was
-a live ISO on a Ventoy stick until then). It boots any UEFI PC from the firmware's
-one-time boot menu — even one whose own drives are dead — and **forgets everything
-at every reboot**. It boots straight into **niri + noctalia**, with:
+A full NixOS **installed on a USB stick**: boot any computer from it to fix the system on
+its disk, or to install one from Sisyphus. It comes up in the usual niri + noctalia
+desktop, signed in from the repo's secrets, on the tailnet, with this repo in `~/Dots` —
+and **forgets everything at shutdown**.
 
-1. **The tailnet in the bar** — noctalia's community Tailscale drop-down: connected
-   or not, the stick's address, the machines, Connect / Disconnect (below).
-2. **Sisyphus's real desktop** — *Sisyphus desktop* in the launcher (Moonlight →
-   Sunshine over the tailnet; Sunshine wakes on Sisyphus when it is looked for).
-3. **A terminal with everything** — the dots, git + `gh`, **Claude Code**, the disk,
-   boot and network tools. There are **no fix-it commands of our own** (rock,
-   2026-12-27: *"I can ask a Claude session"*) — `rescue`, `netcheck` and `capture`
-   were written that day and dropped the same day; the tools they drove are all
-   still on the stick for a Claude session to use (below).
-4. **The deployment target** — it joins the tailnet by itself and waits;
-   everything is initiated from Sisyphus, exactly as with the ISO.
-
-Built from `Hosts/Apollo/system.nix` (the host) + `Hosts/Apollo/_stick.nix` (the
-layout, the boot loader, the RAM root). The stick's own scripts (`apollo-status`,
-`dots`) are plain bash in `Resources/Apollo/`.
+Built from `Hosts/Apollo/`: `system.nix` (what's on it), `_disko.nix` (the layout),
+`_hardware.nix` (every machine's hardware). Until 2026-12-26 it was an ISO on a Ventoy
+stick; rock asked for *"a full system just ready to go … returns to its boot state every
+time I shut down"* and for the ISO route to go.
 
 ## The whole workflow
 
 ```bash
-apollo-stick                      # write the stick (or refresh it — keeps its drive part)
-apollo-key                        # put the tailnet auth key on it
-# boot the stick on the target machine (F8 / F11 / F12; Secure Boot off)
+apollo-install                    # put Apollo on the USB stick, or update the one it's on
+# boot the stick on the target machine, then either fix it there:
+apollo-rescue                     # (on the stick) open the NixOS on its disk
+# or install it from Sisyphus:
 apollo-connect                    # waits for it to appear, then SSHes in
 apollo-deploy --vm-test kitkat-Elektra    # prove the disk layout, touch nothing
 apollo-deploy kitkat-Elektra              # install (ERASES the target's disks)
@@ -39,251 +29,159 @@ system-rebuild kitkat Elektra     # from Sisyphus: nixos-rebuild --target-host k
                                   # on Elektra itself: the same command rebuilds in place
 ```
 
-## The stick
+## How it wipes itself
 
-### The layout
+**`/` is a tmpfs** (`_disko.nix`): it lives in RAM, so it is empty at every boot and gone
+at every shutdown. This is what people call *impermanence*, or "erase your darlings". NixOS
+needs only `/nix` and `/boot` to start and makes the rest again: `/etc`, the users, and the
+home folder through Home Manager. There is no list of things to clean, and no
+`impermanence` flake input, because there is nothing to persist by path.
 
-| # | partlabel | fs label | size | what |
-|---|-----------|----------|------|------|
-| 1 | `apollo-efi` | `APOLLO-EFI` | 1G | FAT32 ESP: systemd-boot + kernels |
-| 2 | `apollo-system` | `apollo-nix` | 50G | ext4, mounted as **`/nix`** — the system, nothing else |
-| 3 | `apollo-data` | **`Apollo`** | the rest | exFAT: an ordinary drive for any PC, and `~/Stick` on the stick |
-
-One definition, `stick` in `Hosts/Apollo/system.nix`, exported as
-**`flake.lib.apolloStick`**: `_stick.nix` mounts by those partlabels and
-`apollo-stick` partitions from them (deploy-tools puts them in front of its text as
-`APOLLO_*`). Partition 3 is type `0700` (Microsoft basic data) so Windows and macOS
-show it as a normal drive, and its fs label is `Apollo` — the Ventoy stick's name —
-so on Sisyphus it still mounts at `/run/media/rock/Apollo` and `apollo-key` finds it
-unchanged. The partlabels are `apollo-*`, never disko's `disk-main-*`, so booting
-the stick on Elektra can't pick up her partitions by mistake.
-
-### Wiped at every boot
-
-`/` is a **tmpfs** (`size=50%` — a ceiling, not a reservation): home, `/etc`,
-`/var`, the logs, the tailnet node, every login. Only `/nix` is on the drive, so a
-reboot is a clean stick. What does persist:
-
-- **the Nix store** — something fetched with `nix shell` stays cached until the next
-  refresh reformats partition 2;
-- **`/stick` (`~/Stick`)** — what you save there on purpose, plus `keys/` (the
-  tailnet key, the age backup) and `moonlight/` (Moonlight's PCs and its pairing).
-
-`users.mutableUsers = false` (a RAM root would rerun the uid allocator every boot),
-rock is **uid 1000** (the exFAT part is mounted `uid=1000`), `zramSwap` for low-RAM
-PCs. Logins — `gh auth login`, `claude`, Wi-Fi in `nmtui` — last until the reboot.
-
-### Booting on anything
-
-- **systemd-boot**, `canTouchEfiVariables = false`: `bootctl` also writes the
-  fallback `EFI/BOOT/BOOTX64.EFI`, which is what a firmware boot menu boots, so the
-  stick needs **no NVRAM entry** — and writing it from Sisyphus adds none to
-  Sisyphus. Entries: the system, **console** (a specialisation: `nomodeset`, the
-  firmware framebuffer only, and no desktop — for a GPU nothing else lights) and
-  **memtest86+**.
-- **systemd initrd**, USB/storage modules for any controller,
-  `hardware.enableAllHardware`, redistributable firmware. Default kernel — the one
-  Sisyphus runs, so its RX 9060 XT is known to work.
-- nouveau stays blacklisted (the RTX 3070 black screen, in the host file);
-  `system.nixos.variant_id = "installer"` is the nixos-anywhere marker (below).
-- **Secure Boot must be off** — the stick isn't signed. ⚠ On a **Windows 11 PC with
-  BitLocker** (most of them), turning Secure Boot off can make Windows ask for the
-  BitLocker **recovery key** on its next start: have it first (the owner's Microsoft
-  account), or boot the stick on a laptop you brought.
-
-### `apollo-stick` — writing it
-
-`Resources/Scripts/apollo-stick.sh`, packaged in `Modules/Shell/deploy-tools.nix`.
-
-1. **Builds `rock-Apollo` first** — no drive is touched if that fails.
-2. **Picks the drive: USB only** (`lsblk` TRAN `usb`), never a disk this machine
-   runs from; one is used, several are offered. `apollo-stick /dev/sdX` names it.
-3. **A drive that is already an Apollo stick is refreshed**: partitions 1 and 2 are
-   reformatted and the system written fresh (nothing piles up); **partition 3 is not
-   touched**. Asks y/N.
-4. **Any other drive is started over** (also `--new`): every partition is looked
-   into first, what's on them is listed, and a **`keys/` folder is copied off** to
-   `~/.local/share/apollo/stick-keys-<date>/` and put back on the new drive part —
-   that is the age key backup and the tailnet key, if this is the old Ventoy stick.
-   You type `erase` to go on.
-5. `nixos-install --root <tmpfs> --system <built>`, with partition 2 at `<root>/nix`
-   and 1 at `<root>/boot`. The rest of what nixos-install writes lands in the
-   throwaway tmpfs — exactly what the stick's RAM root will be.
-
-A drive under ~56 G gets a smaller system partition (never under 16 G).
-`APOLLO_STICK_ALLOW=/dev/loopN` lets exactly one non-USB device through: how the
-whole write was tested, on a loop device.
-
-**Why not disko** (`_stick.nix` header): `disko-install` forces
-`boot.loader.grub.devices` to the raw device — a BIOS GRUB install on a stick with no
-BIOS boot partition — and a refresh must reformat 1 and 2 while keeping 3, which
-disko's format step can't do.
-
-### On the stick: what you get
-
-**The desktop starts by itself.** rock logs in on tty1 with no password, and the
-login shell runs `desktop` (`niri-session`) once — only on tty1, never under the
-**console** boot entry (`apollo.console` on the kernel command line), and only the
-first time (a marker in `$XDG_RUNTIME_DIR`), so leaving niri drops to the console
-instead of starting it again. `desktop` starts it again; **Ctrl-Alt-F2** is a
-console behind it, and the status page (`apollo-status`) prints at every login:
-tailnet (connected / joining / no key / logged out), this network, the drive
-part's free space, where `~/Dots` came from, GPU and RAM.
-
-| | what |
+| Stays on the stick | |
 |---|---|
-| the **Tailscale dot** first in the bar's end | drops down the tailnet (below) |
-| **Sisyphus desktop** in the launcher | Moonlight into Sisyphus's own desktop (below) |
-| `claude` | Claude Code, in `~/Dots` — the way to fix or check anything |
-| `dots` / `dots sync` | where `~/Dots` came from; make it a clone of GitHub's main |
-| `desktop` | the niri desktop again, after leaving it |
+| `/boot` | the boot menu and its kernels |
+| `/nix/store`, `/nix/var` | the system and the version before it. A rebuild made on the stick is kept |
+| `/nix/keys/age-keys.txt` | the age key that opens `Secrets/secrets.yaml` |
+| `/mnt/storage` | **Apollo - Storage**: all of the stick past the first 33 GiB (1 for `/boot`, 32 for `/nix`), an ordinary exFAT USB drive that Windows and macOS open too. About 220 GB on a 256 GB stick |
 
-What a Claude session finds there: `smartctl`, `nvme`, `parted`/`gparted`, `ddrescue`,
-`testdisk`, `efibootmgr`, `nixos-enter`/`nixos-install`, `nixos-anywhere`; and for a
-network `nmap`, `arp-scan`, `mtr`, `iperf3`, `tshark`/`termshark` (the wireshark
-group: no sudo), `soco-cli` (Sonos), `miniupnpc` (`upnpc -l`: the router's
-forwards), `speedtest` (Ookla), `ethtool`, `lldpd`, avahi. rock has passwordless
-sudo. The RAM root means anything a Claude session saves is gone at the reboot —
-**`~/Stick`** is the place for what should outlive it.
+**The two parts by name** (rock, 2026-12-28): *Apollo - System* and *Apollo - Storage*, in the panel
+and in our file managers. The file manager's come from a udev rule (`UDISKS_NAME`,
+`Modules/Core/polkit.nix`), so any stick has them without being touched. On other computers the
+label on the stick shows, and exFAT's holds only 11 characters, so Storage is *Apollo Data* there. An
+update sets both labels on an older stick.
 
-⚠ **Fixing a machine from the stick** (what `rescue` did): Nix refuses a git repo
-owned by another user, so build a copy of the machine's tracked files with
-`path:`; build into its store with `--store /mnt --eval-store auto`; give
-`nixos-enter --system` a generation that still exists (Sisyphus's `system` profile
-is stale — its profile is `system-profiles/sisyphus`); and finish with
-`NIXOS_INSTALL_BOOTLOADER=1 <system>/bin/switch-to-configuration boot` inside
-`nixos-enter`. The whole script is in git at `323b0c3` (`Resources/Apollo/rescue.sh`),
-as are `netcheck.sh` and `capture.sh`.
+**Why 32 GiB for a system of about 11**: none of it is for temporary files, which are in RAM. It's
+two versions, and most of a third while an update copies in: after a big `nix flake update` they
+share almost nothing. `apollo-install` clears out all but the newest version before it updates, and
+`apollo-tidy` all but two when the stick boots. The size can only change with a wipe.
 
-### The tailnet drop-down
+- ⚠️ **`~/Dots` goes too.** It is cloned fresh from GitHub at boot (`apollo-dots.service`),
+  so a change made on the stick is lost unless it is pushed before the shutdown.
+  `apollo-status` says so every time.
+- What a session built or `nix shell`ed is still in the store afterwards, with nothing
+  pointing at it. `apollo-tidy.service` sweeps it **as the stick next boots**. ⛔ Don't turn
+  `nix.gc.automatic` back on there: a sweep in the middle of an install could take a system
+  that is only half copied.
+- ⚠️ **Every boot is a first run.** Anything that greets a new user greets this one every time,
+  so what does is answered in `Hosts/Apollo/system.nix`: noctalia's welcome window
+  (`shell.setup_wizard_enabled`), Claude Code's first questions, and gnome-keyring's
+  "choose a password for the new keyring" (a keyring with no password is laid down at boot).
+  A new app on the stick may need the same.
+- The home folder can use half the RAM at most (`size=50%`). Builds don't count: Nix does
+  them in `/nix/var/nix/builds`, on the stick.
 
-noctalia's community plugin **`davemhammer/tailscale`** (1.1.3, MIT), pinned to a
-commit of `noctalia-dev/community-plugins` in `Hosts/Apollo/system.nix`
-(`tailscalePlugin`, a sparse `fetchFromGitHub` of its folder — in the store, so it
-is there offline) and wired as a `path` source the way the rebuild panel is
-(`my.noctalia.plugins`, `barEndFirst = [ "tailscale" ]`,
-`lockedSettingsExtra.widget.tailscale.type = "davemhammer/tailscale:status"`).
-Read before it was pinned: it runs only `tailscale`, `jq` and `xdg-open`, every
-argument shell-quoted. noctalia keeps the **last** source's copy of an id, so the
-pinned one wins over the community repo's (which the shared lock lists for the
-keybind cheatsheet).
+## Signed in from the secrets
 
-The dot is green when connected; the drop-down has the address, every machine
-(online, ping, copy an address), Connect / Disconnect and exit nodes. Connect and
-Disconnect are a plain `tailscale up` / `down` run as rock, so **rock is the
-daemon's operator** (`services.tailscale.extraSetFlags = [ "--operator=rock" ]`).
-A bare `tailscale up` from the operator, once logged in, changes nothing else
-(`cmd/tailscale/cli/up.go`), so it never trips *"requires mentioning all
-non-default flags"* against the boot unit's `--hostname=apollo`. ⚠ A `tailscale up`
-**with** flags replaces every setting, the operator too, unless it names it: that is
-why the boot unit passes `--operator=rock` as well — it and `tailscale set` aren't
-ordered. And after a long Disconnect the ephemeral node may have been removed, so
-Connect has nothing to log in with: `sudo systemctl restart apollo-tailscale-up`
-joins again with the key.
+The stick opens `Secrets/secrets.yaml` with **its own age key** (`&apollo` in `.sops.yaml`),
+which `apollo-install` carries over from the old stick's `keys/` folder, and gets:
 
-### Moonlight into Sisyphus's desktop
+| From the secrets | For |
+|---|---|
+| `tailscale-installer-key` | joining the tailnet by itself (`tailscaled-autoconnect`) |
+| `wifi-ssid`, `wifi-password` | the house Wi-Fi |
+| `user-password-hash` | rock's password, for the lock screen |
+| `anthropic-api-key` | Claude Code, until there is a `claude-oauth-token`. ⚠️ This bills the API account, and Claude asks before using it |
+| `claude-oauth-token` (optional) | Claude Code on the subscription. From `claude setup-token`, good for a year |
+| `apollo-ssh-key` (optional) | a private key the other machines and GitHub accept: to deploy to them **from** the stick, and for `git-sync` to push. `~/Dots` is cloned over https and pushed over ssh |
 
-*Sisyphus desktop* in the launcher (`sisyphus-desktop`) is
-`moonlight stream 100.70.29.3:48989 Desktop`: the address Sisyphus has on the
-tailnet (`flake.lib.tailnet.sisyphus`), and **Sunshine's** port — Sisyphus's own
-desktop, not Wolf (Wolf streams its own sessions; `Claude/streaming.md`). Sunshine
-is asleep on Sisyphus until something knocks on that port, starts in a few seconds
-and stops itself 10 minutes after the stream ends (`Modules/Gaming/sunshine.nix`).
-⚠ Give Moonlight an **address**, never a bare name: its `stream` matches a saved PC
-by name, UUID or address and *adds* one it doesn't know, so the address+port has to
-be exactly what the PC was saved as.
+The two optional ones are looked for by name (`hasSecret` in `system.nix`), so the stick
+builds without them and picks them up at the next `apollo-install` once they are there.
 
-**Pair once, at home** — the pairing is a client certificate, kept on the drive
-part: `apollo-moonlight` (a boot unit) links `~/.config/Moonlight Game Streaming
-Project` to `~/Stick/moonlight/`, so it survives reboots and refreshes.
+⚠️ **Whoever holds the stick can open every one of rock's secrets.** That was already true of
+the Ventoy stick, which carried the same key: possession of the stick is the control. The
+key is a file on it, mode 0600, and never in the Nix store.
 
-1. On the stick, open Moonlight, add a PC by hand: `100.70.29.3:48989`.
-2. It shows a PIN. On Sisyphus open **https://localhost:48990** (Sunshine's web UI;
-   it is awake — the knock woke it), the first visit sets its admin login, then
-   *PIN* → type it in.
-3. *Desktop* streams DP-2, the 2560x1080 screen. Ctrl+Alt+Shift+Q leaves the stream.
+⚠️ **The tailnet key lasts 90 days at most.** A stick older than that boots fine but doesn't
+join by itself; `apollo-status` says *NOT CONNECTED*, and `sudo tailscale up` signs it in by
+hand. To renew: mint one **ephemeral + reusable + pre-approved + tagged `tag:installer`**,
+`sops set` it as `tailscale-installer-key`, then `apollo-install`.
 
-⚠ **The tailnet's policy decides whether the stick may reach Sisyphus at all** — it
-joins as `tag:installer`, and the policy lives in the Tailscale admin console, not in
-this repo. The grant set up for deploying is the other way round (rock's devices →
-`tag:installer`, `Claude/next-up.md`); a stream is the stick connecting to Sisyphus, so
-unless the policy allows everything it needs a grant **from `tag:installer` to
-Sisyphus** on TCP 48984, 48989, 48990, 49010 and UDP 48998–49010.
+## Getting it online
 
-### `~/Dots` on the stick
+It joins the house Wi-Fi by itself, and any cable. Anywhere else:
 
-The repo's tracked files as they were when the stick was written are baked in
-(`/etc/apollo/dots`, with `dots.json` for the rev). At boot `apollo-dots` lays them
-down as `~/Dots`, a git repo on a branch called **`snapshot`**; once the network is
-up `apollo-dots-sync` makes it **a clone of GitHub's main** — only if the snapshot is
-untouched. `dots sync` does it by hand and carries changes over (a stash whose base is
-the snapshot commit, so it applies onto main despite the unrelated histories). The
-`snapshot` branch is never deleted: a stick written from unpushed work keeps it.
-`git push` works after `gh auth login` (the credential helper is set in
-`/etc/gitconfig`).
+- **On the desktop:** click the network icon by the clock. It lists the networks in range;
+  pick one, type its password. A wrong password brings the box back.
+- **On a text console:** `nmtui`, *Activate a connection*, arrow down to
+  the network, Enter.
 
-## Why this works at all
+Once it is online it joins the tailnet by itself (it keeps trying), so `apollo-connect` works
+from there on. A network typed in by hand is forgotten at shutdown like everything else; one
+that should stay belongs in `Hosts/Apollo/system.nix`, next to `home`.
+
+Both ways were tried in a VM with a simulated Wi-Fi card and access point (2026-12-26). The
+firmware for Intel, Realtek, MediaTek, Broadcom and Qualcomm cards is on the stick.
+
+## `apollo-install`
+
+Finds the USB drive, and:
+
+- **Apollo is on it already** → updates it in place (`disko-install --mode mount`). Nothing is
+  wiped, Storage included, and the version it had stays in its boot menu. (Tried 2026-12-28: a
+  file in Storage came through an update unchanged. A stick from before Storage updates as well,
+  and gets one only when it's wiped.)
+- **Anything else, or `--wipe`** → shows what's on it, copies its `keys/` folder to
+  `~/.local/share/apollo/Apollo/keys`, checks that a key there really opens the secrets, and
+  only then asks you to type `apollo` before it erases the drive. ⚠️ That erases Storage as well.
+
+It refuses anything that isn't a USB drive, one too small for the layout (the sizes are read out
+of `_disko.nix`, here and in `stick.py`: keep them as `size = "32G";` on a line of their own),
+the drive the machine is running from, and to run
+with **two Apollo sticks plugged in**: disko finds partitions by name, theirs are the same, and
+it could write to the wrong one. On the stick itself, `system-rebuild rock Apollo` rebuilds it in place like any other machine.
+
+⛔ **The disk is called `apollo` in `_disko.nix`, not `main`.** disko labels partitions
+`disk-<name>-<partition>` and Elektra's disk is `main`: with the stick in her machine there
+would be two `disk-main-ESP`, and each system could mount the other's as its `/boot`.
+
+Two flags are for whoever already chose the drive (the panel): **`--update`** refuses to do
+anything else, so a stick that lost its Apollo is never wiped by an update, and **`--is ID`** (its
+serial, size, vendor and model) refuses a drive that isn't the one that was picked, looked at again
+after `apollo` is typed, since `/dev/sda` can be another drive a minute later. The password is
+asked for before anything is looked at. With `APOLLO_STEPS=1` it prints `::step` and `::found`
+lines for the panel.
+
+## `apollo-rescue` — fixing a machine that won't boot
+
+On the stick. It looks through the machine's own disks for a NixOS, mounts it at `/mnt` with
+its `/boot`, and offers a **shell inside it** or a **rebuild from `~/Dots`**
+(`nixos-install`, so its files stay and its old version is still in its boot menu). Then
+`apollo-rescue close` and reboot. It never formats anything.
+
+- The system it opens is the one the machine **last switched to**, whichever profile that is
+  in. `profiles/system` alone would be wrong for Sisyphus, whose builds go in
+  `system-profiles/sisyphus`.
+- A rebuild lands in the default profile, so on Sisyphus it shows as a low version number in
+  the menu until the next `system-rebuild` there.
+- An encrypted disk has to be opened first (`cryptsetup open`). None of ours are.
+
+## Why deploying from Sisyphus works
 
 `nixos-anywhere` checks the target's `/etc/os-release` for `VARIANT_ID=installer`
-(`src/get-facts.sh`) and, when it finds it, **skips the kexec phase**. The stick sets
-it with **`system.nixos.variant_id = "installer"`** (the ISO had it from the
-installer profile), so nothing re-boots mid-install and the SSH session — along with
-the tailnet link carrying it — survives from start to finish. Without that, kexec
-would drop the connection the moment the install began.
+and, when it finds it, **skips the kexec phase**. Apollo sets that marker
+(`system.nixos.variant_id`), so nothing re-boots mid-install and the SSH session — along
+with the tailnet link carrying it — survives from start to finish. Without that, kexec would
+drop the connection the moment the install began.
 
-`nixos-anywhere` is already in `Modules/Desktop/desktop.nix` (Sisyphus, Elektra) and on the
-stick, so it needs no flake input.
+Tried end to end on the installed stick (2026-12-26, in a VM): the real `apollo-deploy`, with
+Elektra's disk layout, onto an empty NVMe disk. It then started on its own, with the planted
+ssh host key.
 
-## The auth key lives on the stick, not in the system
-
-The key file lives at **`<stick>/keys/ts-authkey`** on the drive part (next to the age
-backup), and the boot unit also accepts it at that partition's root.
-
-`apollo-tailscale-up` (in `Hosts/Apollo/system.nix`, modelled on
-`marsbar-tailscale-up` in `Modules/Server/marsbar.nix`) reads it from `/stick` —
-**skipping comment lines, and requiring at least 8 characters after `tskey-`** — and
-runs `tailscale up --authkey=file:… --hostname=apollo --operator=rock` (never `--ssh`, below).
-
-Both of those guards are load-bearing, and the second was found the hard way. The
-placeholder template shipped on the stick *explains the key format*, so it contains
-the literal string `tskey-` in its own comments. A plain `grep -m1 -o tskey-…`
-matched that comment instead of the pasted key and produced a 6-character "key",
-which would have failed at `tailscale up` with a thoroughly unhelpful error. Skipping
-`^#` lines also means a **commented placeholder is safe**: until the template is
-filled in the unit finds nothing, logs, and exits 0.
-
-Three reasons it is not baked into the system:
-
-1. The Nix store is world-readable and **this repo is public** — a key in the
-   store is a key on GitHub's doorstep.
-2. It keeps the repo's eval pure. There is no `builtins.getEnv` anywhere in this
-   tree and no `--impure` build.
-3. Auth keys expire at 90 days max. Rotating means re-running `apollo-key`, not
-   rewriting the stick.
-
-exFAT has no Unix permissions, so **physical possession of the stick is the
-control** — the same trust model as the age key already kept on it.
-
-If the key is missing the unit logs and exits 0. It never fails the boot; you can
-always `sudo tailscale up --operator=rock` at the console (without `--operator` the
-bar's Connect / Disconnect are refused). The root is RAM, so the node is new every
-boot — which is what an ephemeral key expects.
-
-Source of record: sops `tailscale-installer-key`. Mint it
-**ephemeral + reusable + pre-approved + tagged `tag:installer`** so each boot is a
-throwaway node that self-removes when it goes offline.
+`nixos-anywhere` is already in `Modules/Desktop/desktop.nix` (Sisyphus, Elektra) and on
+Apollo, so it needs no flake input.
 
 ## Things that will bite
 
-- **The stick regenerates its SSH host key on every boot** (RAM root). A plain
+- **Secure Boot must be off** on the machine you boot. The stick's boot loader isn't signed.
+- **UEFI only.** Every machine here is; a BIOS-only one won't see the stick.
+- **The stick makes a new SSH host key on every boot** (it starts empty). A plain
   `ssh rock@apollo` therefore trips `REMOTE HOST IDENTIFICATION HAS CHANGED` every
   single time. `apollo-connect` and `apollo-deploy` pass
   `StrictHostKeyChecking=no` + `UserKnownHostsFile=/dev/null` for exactly this
   reason — a new identity each boot is expected, and the tailnet already
   authenticates the node.
-- **`nix.settings.trusted-users` must include `rock` on the stick**, or
-  `--build-on local` (build on Sisyphus, `nix copy` over) fails on the copy with
-  *"cannot add path … untrusted user"*.
+- **`nix.settings.trusted-users` must include `rock` on the stick**, or `--build-on local`
+  (build on Sisyphus, `nix copy` over) fails on the copy.
 - **`nixos-rebuild --store-path` dies on `<nixpkgs/nixos>` — ✅ FIXED 2026-10-04 (`--no-reexec`).**
   A remote switch to Elektra, and then a local one on Sisyphus, failed during
   *activation*, after a clean build, with
@@ -310,16 +208,9 @@ throwaway node that self-removes when it goes offline.
   `ssh -t` so sudo has a TTY to prompt on; the second `sudo` reuses the cached
   timestamp, so it is one password entry. (Sisyphus's profile is
   `/nix/var/nix/profiles/system-profiles/sisyphus`, not `system`.)
-- **No password on the stick, by design.** `users.users.*.password` is written
-  verbatim into `/nix/store/*-users-groups.json` (mode 0444), so it is readable off the
-  drive without booting it. Combined with sshd, passwordless sudo, and a tailnet join,
-  a baked password hands root to every tailnet node. Console access does not need
-  one: getty autologins rock on tty1.
-- **The Ventoy stick, retired.** NixOS-ISO-under-Ventoy is a known-flaky combination
-  (nixpkgs#245101, still open; "Find NixOS closure" stage-1 failures) — the reason
-  the stick is an installed system now. If an ISO is ever wanted again it is in git
-  (`installation-cd-minimal.nix`, before 2026-12-27); `dd` it to a stick of its own
-  rather than going back to Ventoy.
+- **No password in the config, by design.** `users.users.*.password` is written verbatim into
+  `/nix/store/*-users-groups.json` (mode 0444). The stick's comes from sops, as on the other
+  machines, and SSH takes keys only.
 
 ## `--build-on local` vs `remote`
 
@@ -509,17 +400,36 @@ time does not catch it — only running the job does.
 
 ### Garbage collect on another machine
 
-Remote → *(machine)* → **Garbage collect** runs the same three steps as `nix-gc` on that
-machine and reports what it freed there. It is sent over ssh rather than calling `nix-gc`
-remotely, because `nix-gc` is a deploy-tools command and **Asgard has no deploy-tools**
-(only Sisyphus and Elektra import that module). So the steps live twice — in
-`Resources/Scripts/nix-gc.sh` and as `REMOTE_GC` in `Resources/Rebuild/rebuild/jobs.py`
-— and must be changed together.
+Remote → *(machine)* → **Garbage collect** runs `nix-gc` on that machine and reports what
+it freed there. **Asgard has no deploy-tools** (only Sisyphus and Elektra import that
+module), so the app sends the packaged script's own text over ssh (`remote_gc()` in
+`Resources/Rebuild/rebuild/jobs.py`) rather than calling it there. ⚠️ So
+`Resources/Scripts/nix-gc.sh` may need nothing but bash, coreutils, nix and sudo. Until
+2026-12-25 the steps lived twice, the second time as a string in `jobs.py`.
 
-Two details that are load-bearing: it is **one** ssh carrying all three steps, because
-sudo caches its timestamp per tty and three separate ssh calls would ask three times;
-and the steps are joined with `;` with each setting `rc` on failure, never `&&`, which
-would stop at the first failure and silently skip the rest.
+It is **one** ssh, because sudo caches its timestamp per tty and separate ones would each
+ask; and a step that fails sets `rc` and lets the rest run.
+
+### What Clean up deletes, and what it leaves
+
+rock noticed old versions still there after a garbage collect (2026-12-25). It was
+`nix-collect-garbage -d`, which leaves more than it sounds like:
+
+| Left behind | Why | Now |
+|---|---|---|
+| Home Manager's old versions (Sisyphus, from before 25.11) | root's `-d` never looks in a home directory | deleted |
+| The boot menu's lines for deleted versions, and their kernels on `/boot` | only the bootloader's installer clears those, so the menu offered versions that couldn't start until the next rebuild | the menu is written again before the store is collected. The weekly collection does it too, right after (`Modules/Core/base.nix`) |
+| The newest version of **every** profile, used or not | `-d` keeps each profile's current one | listed at the end, with the line that lets go of it |
+| Builds waiting at their review, `./result` links | they are GC roots | listed, the same way |
+
+It keeps the newest version and, if that's another, the one the machine was **started
+from**: after a *Next boot* that is the last one known to start.
+
+- ⚠️ The menu is written from the profile that was set **last**, never from
+  `/run/current-system`, which would undo a *Next boot*.
+- ⚠️ GRUB's installer copies new kernels to `/boot` before it deletes old ones, so on a full
+  `/boot` it fails, and so does every rebuild. The script then clears the kernels whose
+  store path is gone and writes the menu again.
 
 ### A retired **named profile** is invisible to GC — and it owns boot entries
 
@@ -527,10 +437,10 @@ Asgard still carries `/nix/var/nix/profiles/system-profiles/asgard → asgard-21
 closure from **2026-07-27**, left over from the retired self-managed mode (`H_MODE=managed`, dropped
 2026-09-12). Found during the 2026-11-13 audit.
 
-⚠️ **`nix-collect-garbage -d` will never remove it.** `-d` deletes *old* generations but keeps the
-**current** generation of **every** profile, and generation 21 is that profile's current one. So the
-closure is pinned forever by a profile nothing writes to any more, and no amount of GC touches it.
-Only deleting the profile links does:
+⚠️ **No garbage collection will ever remove it.** Each profile keeps its **current** generation, and
+generation 21 is that profile's current one. So the closure is pinned forever by a profile nothing
+writes to any more. *Clean up* lists it at the end (since 2026-12-25); only deleting the profile links
+lets go of it:
 
 ```bash
 sudo rm /nix/var/nix/profiles/system-profiles/asgard \
@@ -542,11 +452,12 @@ on its own — `get_profiles()` iterates `/nix/var/nix/profiles/system-profiles/
 name that doesn't end in `-link`, and `generation_dir()` resolves `{profile}-{generation}-link` — so
 it writes `… [asgard] - Configuration 21` entries just like the default profile's. Therefore:
 
-> **delete the profile → rebuild → *then* GC.**
+> **delete the profile → write the boot menu → *then* GC.**
 
-The rebuild's `remove_old_entries()` drops the `[asgard]` entries once `get_profiles()` stops
+The installer's `remove_old_entries()` drops the `[asgard]` entries once `get_profiles()` stops
 returning that name. **GC first and you get a menu entry pointing at a deleted store path** — an
-option that fails to boot.
+option that fails to boot. *Clean up* goes in that order by itself, so it needs no rebuild in between
+(tried 2026-12-25 with Asgard's own installer on a pretend Asgard).
 
 Read the builder rather than guessing; it is world-readable, and this was got wrong twice before
 checking it:
@@ -623,35 +534,39 @@ tailscale ssh rock@apollo                              # "requires an additional
 ```
 
 It was added here as a belt-and-braces "second way in" and was precisely what removed
-the first way in. The stick runs plain
-`tailscale up --authkey=file:… --hostname=apollo`, and access is OpenSSH plus the
+the first way in. Apollo runs a plain `tailscale up`, and access is OpenSSH plus the
 authorized key from `Modules/Core/base.nix`.
 
-## The console is text, deliberately
+## Console first, then the desktop
 
-The ISO once greetd-autologged straight into niri. On unknown hardware a graphical
+The ISO used to greetd-autologin straight into niri. On unknown hardware a graphical
 session is the most fragile thing you can autostart, and when it fails you get black
 screens and no way to tell whether the machine is alive, still booting, or wedged —
 which is exactly what happened on the first real boot.
 
-The stick autologins and prints `apollo-status` (`Resources/Apollo/apollo-status.sh`)
-before the desktop starts — so it is what the console shows behind niri, and what an
-ssh login shows: tailnet state and IP, this network, the drive part, `~/Dots`, the
-disk list (which is what `installDisk` in `Hosts/<Host>/_disko.nix` needs — the
-stick's own disk is marked), the GPU (which is what `hardware.nvidia.open` needs),
-RAM, and the commands. If the tailnet is down it says so in red along with the
-`journalctl` command and the fix. Plain ANSI colours only: a bare Linux console has
-no Nerd Font and no gum.
+So there is still no greeter. tty1 logs in by itself, and its login shell starts niri **only
+if `apollo-gpu` finds a screen niri can draw on**: a graphics card with a render node and a
+monitor on it. Quit niri, or have no such screen, and you are at a console showing
+`apollo-status`: tailnet state and IP, the command for Sisyphus, the disk list (which is what
+`installDisk` in `Hosts/<Host>/_disko.nix` needs), the GPU (which is what
+`hardware.nvidia.open` needs) and RAM. It prints on ssh login too.
 
-Since 2026-12-27 the stick goes on into the desktop by itself (*On the stick: what
-you get*, above); the **console** boot entry is the old text-only stick.
-
-## Ventoy scans the whole partition, including the trash (retired)
-
-Only while Apollo was an ISO on Ventoy (until 2026-12-27): deleting an old ISO in a
-file manager moved it to `.Trash-1000/files/` on the same stick, and Ventoy listed
-it still — two `apollo-deployer.iso` entries and no telling them apart. Irrelevant
-to the installed stick; kept in case Ventoy is ever used again.
+- **Ctrl+Alt+F2 is always a logged-in console**, whatever the desktop is doing.
+- ⚠️ niri doesn't exit on a card it can't draw with. It runs on with the last text frozen on
+  the monitor, which looks like a crash. `desktop` (what tty1 runs, and what you type to
+  start niri by hand) gives it 30 tries to get a picture out, then stops it and says so.
+- **AMD, Intel and NVIDIA** (since 2026-12-26). NVIDIA's own driver is on the stick, the same
+  version as Elektra's, and loads only when there is an NVIDIA card in the machine
+  (`_hardware.nix`: a udev rule, because NixOS loads `nvidia-drm` by itself only with X on).
+  - ⛔ Don't import `Modules/Core/nvidia.nix` for it: its environment variables (`GBM_BACKEND`,
+    `__GLX_VENDOR_LIBRARY_NAME`, …) send every program to NVIDIA, on an AMD machine too.
+  - ⛔ And don't let nouveau back in: it blacked out her card.
+  - It covers RTX 20 / GTX 16 and newer. An older NVIDIA card gets the console.
+  - ⚠️ **Not yet seen on a real NVIDIA card.**
+- **`text-only` in the boot menu** loads no graphics driver at all. For a card that shows a
+  black screen with its own.
+- ⚠️ `niri-session` starts itself again through a login shell, which reads the same lines.
+  `APOLLO_DESKTOP` is what stops that going round for ever.
 
 ## One command, not six
 
@@ -673,7 +588,7 @@ MACHINES panel: this machine's generation, every other machine's tailnet state
                 every machine         Switch · Boot · Build · Garbage collect · SSH
   Utilities   Git sync · Reset to GitHub · Update inputs (changelog, then offers a
               rebuild) · Garbage collect · Check hosts (the four-host drvPath eval)
-  Apollo      Deploy (host → Dry run / VM test / INSTALL) · SSH · Write stick · Tailnet key
+  Apollo      Deploy (host → Dry run / VM test / INSTALL) · SSH · Put it on the stick
   Help        a page per section — what every row does — plus Getting around (the
               home screen, keys, colours), The machines, Command line and Words
 ```
@@ -774,14 +689,55 @@ booted somewhere and on the tailnet. The panel adds amber for *Online · no ssh*
 alone.
 
 **A machine's box:** online/asleep, its generation and when it was made, NixOS
-and kernel, failed units, a kernel waiting for a reboot; *waiting* — the commits
-on top of what it runs (known once it has been deployed from here: each deploy
-writes the commit it was built from to `deployed/<Host>.json`); *usually* — how
-long its builds take, with a sparkline. Other machines are looked at over ssh
+and kernel, failed units, a kernel waiting for a reboot; *needs* — a rebuild, a
+reboot or nothing (below), with the commits since it was last switched under it
+(known once it has been deployed from here: each deploy writes the commit it was
+built from to `deployed/<Host>.json`); *usually* — how long its builds take, with
+a sparkline. Other machines are looked at over ssh
 (batch mode) every 3 min, this one every 30 s. Buttons: ⏎ **Build & review**
 (*Review the changes* when a build is kept) · g **Generations** (⏎ on an older
 one makes it the one the next boot starts — the way back from a bad deploy; asks
 the password) · x **Clean up** · s **SSH** (other machines).
+
+**Does a machine need a rebuild?** Both front ends say so in a word, and it is
+**worked out, never counted** (2026-12-26). They used to put the number of commits
+since the last switch beside the machine, bare and amber. rock couldn't tell what
+it counted, and it wasn't worth telling: most commits are notes or another
+machine's, so it asked for rebuilds that change nothing, and it showed one for a
+change that had been switched to first and committed after.
+
+- `deploy.py`'s **`check()`** asks Nix which system the checkout makes for that
+  machine, uncommitted changes included: `nix eval --raw --read-only
+  --no-eval-cache .#nixosConfigurations.<attr>.config.system.build.toplevel`. The
+  path it names is the one a build would make, so if the machine runs it, a rebuild
+  would change nothing. `--read-only` means nothing is built **and nothing is
+  written to the store**, not even the `.drv` files.
+- **A pull or a commit is noticed within a few seconds** (2026-12-27): both front
+  ends read the checkout's commit straight from `.git` every 2 s (`repo_ref()` in
+  `deploy.py`, `repoRef()` in `service.luau`, keep them in step). An edit that
+  isn't committed waits for the regular look (30 s in the terminal, a minute with the
+  panel open, ten with it closed).
+- It takes ten seconds or so a machine, so it runs behind the screen, **all of them
+  at once** (2026-12-27; one after another, Asgard always came last). The answer is kept in `target/<Host>.json` under the checkout's
+  `tree_key()` (the commit, plus a hash of whatever isn't committed) and is only
+  worked out again when that moves. A finished build writes it too. It runs at
+  `nice 5`; ⚠ at 19, a build on every core starved it past its limit. The limit is
+  4 minutes, for the inputs Nix downloads first after an update; ⚠ the panel runs it
+  with `runStream`, since noctalia stops a `runAsync` after 60 s whatever it's told.
+- ⛔ **Never `builtins.readFile "${src}/x"` in a module**, where `src` is a folder of
+  this repo: it needs the folder in the store, and `--read-only` puts nothing there, so
+  the check fails (*path … is not valid*) after any change in that folder. Write
+  `src + "/x"`. Rainglass did this until 2026-12-27.
+- **`verdict()`** turns it into the word: `rebuild`, `reboot` (what it boots next
+  is the new build, or its new kernel waits), `fine`, `checking`, `unsure` (the
+  checkout doesn't evaluate: it shows Nix's reason, and tries again when the
+  checkout changes or after half an hour; if it only ran out of time, after five
+  minutes), or nothing for a machine nobody could look at. It's decided there and
+  nowhere else, so the two can't disagree.
+- ⛔ **Don't put a bare number beside a machine again.** The commits themselves are
+  on its own page, under *New since its last switch*. Every number in the panel
+  says what it counts: *3 files not committed*, *2 to rebuild*, *6 packages, 2
+  rebuilt*.
 
 **Deploying happens in the box, in three steps** — `deploy.py`, the one pipeline
 both front ends drive:
@@ -789,6 +745,10 @@ both front ends drive:
 1. **Build** — `nix build …toplevel --out-link ~/.local/state/system-rebuild/kept/<Host>`,
    here, as you. No password, and nothing changes anywhere. Drawn live by
    `nixmon.py` (every running derivation, every download). esc stops it.
+   When it fails, both front ends name the package that broke and show the end of
+   its log. Nix says *1 dependency failed* again for everything above that package,
+   up to the system itself, so the first errors are the ones that count, not the
+   last: `NixLog.root_errors()`.
 2. **Review** — `dix <what it runs> <the build>`: every package that changes,
    whether **Next boot is safer this time** (below), the closure's size and how
    much it moved, and the commits it was built from (or "+ N uncommitted
@@ -806,11 +766,17 @@ both front ends drive:
    So the review also runs **`rebuilt()`** (`deploy.py`): the store paths the
    build has that the running system doesn't, by name, the toplevel dropped and
    the always-changes plumbing (`etc`, `system-path`, `system-units`,
-   `user-units`, `dbus-1`, `sw` — `PLUMBING`) sorted last. They show as
-   **Rebuilt, no version moved**, and when no package moved at all they are
-   what the *Changes* tile counts and what "N changes to read" means. ⚠ In
-   **three** places — `deploy.py`/`home.py` (the app), `panel.luau` and
-   `model.luau`'s `M.changes` (the panel); keep them in step.
+   `user-units`, `dbus-1`, `sw` — `PLUMBING`) sorted last, and whatever moved
+   version left out, since dix has it already (`linux` used to be in both lists).
+   The app shows them as *Rebuilt with no version change*; the panel has them in
+   the one list with the rest, marked *rebuilt*, with a filter of their own, and
+   says both counts wherever it counts: *6 packages, 2 rebuilt*. After an input
+   update that's thousands of things, so the panel is sent how many (`config_n`)
+   and the first 300 by name. ⚠ In **three** places — `deploy.py`/`home.py` (the
+   app), `panel.luau`'s `changeRows` and `model.luau`'s `M.changed` (the panel);
+   keep them in step.
+   When the two systems can't be compared at all (the machine is asleep, or what it
+   runs isn't on this disk), it says that, never *nothing* or *0*.
 3. **Switch now** (⏎ or s) or **Next boot** (b) — only now does sudo ask, in a
    password box of its own: yours here, the machine's own user's over ssh
    (`--ask-sudo-password`). The password goes from the box into that one
@@ -875,9 +841,9 @@ review stop**: they diff and activate in one go, as before.
   1–4 the presets (drizzle · rain · downpour · storm — on Control the digits pick
   presets, not machines), l lightning, d drift (the slow wander behind the glass),
   f flash (`rainglass …`). **Wallpaper**: w
-  opens skwd's picker. **Streaming**: t swaps Wolf ⇄ Sunshine — it asks the
-  password (Wolf is a system unit) and lasts until the next boot, when Wolf is
-  back. **No lights and no Eclipse/Kodi**, on purpose (2026-12-03): those belong
+  opens skwd's picker. **Streaming**: Wolf and Sunshine, each its
+  own switch — T for Wolf (asks the password, a system unit), t for Sunshine (a
+  user unit, no password). Off lasts until the next boot. **No lights and no Eclipse/Kodi**, on purpose (2026-12-03): those belong
   to the Asgard dashboards, and rock doesn't want them here.
 - **Maintain** — g Git sync · u Update inputs · x Clean up (this machine) · c
   Check hosts · k Sync books (Sisyphus) · R Reset to GitHub; with no `~/Dots`, c
@@ -902,7 +868,7 @@ review stop**: they diff and activate in one go, as before.
   Maintain, Apollo, The panel, The machines, Command line, Words. `?` opens it
   from anywhere. **A new key or button needs a line on its page.**
 - **Apollo** (last in the machine list) — d deploy a machine from the stick, s
-  SSH into it (`apollo-connect`), w write or refresh the stick, k a fresh tailnet key. Its
+  SSH into it (`apollo-connect`), i put it on the stick (`apollo-install`). Its
   deploy menus keep a preview beside them (`panels.py`, the only previews left).
 
 **Questions are boxes** (`ui.ChoiceModal`). One that could hurt — reboot, clean
@@ -922,10 +888,13 @@ run with the app stepped aside.
 **JSON mode** (`jsonmode.py`) is the app with no screen, for the panel:
 `system-rebuild-tui --json VERB …` prints one JSON object per line, its `"ev"`
 saying what it is. Verbs: `status [--local]` (everything the panel shows;
-`--local` skips the ssh looks), `build | review | discard | generations <Host>`,
+`--local` skips the ssh looks), `needs <Host>` (whether it needs a rebuild,
+worked out if `status` had to say `checking`), `build | review | discard | generations <Host>`,
 `activate <Host> switch|boot` (the only one that asks for a password), `bootgen
-<Host> <N>`, `reboot <Host>`, `stream wolf|sunshine`, `gc [Host]`, `sync`,
-`update`, `check`, `books`, `reset`, and `stop` (refused mid-activation).
+<Host> <N>`, `reboot <Host>`, `stream wolf|sunshine on|off`, `gc [Host]`, `sync`,
+`update`, `check`, `books`, `reset`, `stick update|wipe <drive id>` (Apollo onto a USB drive),
+`link <file>` (watches the PC booted from it, until the file goes), and `stop` (refused
+mid-activation, and once a stick is being written).
 `--detach` runs the job in a session of its own and returns at once with
 `{"ev":"detached","pid":…,"log":…}`; `current.json` names the running job, and
 there is one at a time (a second gets `{"ev":"busy"}`). Handy by hand too:
@@ -955,38 +924,153 @@ widget's own field with one of those names breaks it. Test headless with
 the `<text>` runs out of `export_screenshot()`'s SVG: the box draws with the line
 API, so there are no widgets in it to query.
 
-### The panel (noctalia — Sisyphus, 2026-12-03)
+### The panel (noctalia — Sisyphus, 2026-12-03, redrawn 2026-12-26)
 
 The same jobs in a window: `Resources/Noctalia-Plugins/rebuild/` (Luau, plugin
-`rock/rebuild`, `plugin_api = 48`), packaged and turned on by
-`Modules/Desktop/rebuild-panel.nix`, Sisyphus only. It has three parts:
+`rock/rebuild`, `plugin_api = 52`), packaged and turned on by
+`Modules/Desktop/rebuild-panel.nix`, Sisyphus only. **Mod+R** toggles it
+(`Modules/Desktop/niri.nix`; Reset Height moved from Mod+R to Mod+Ctrl+R, niri's
+own default for it). 1240×820, floating, mid-screen, with the keyboard (exclusive
+focus), so a password can be typed the moment it's asked for. Esc, ✕ or a click
+outside shuts it, and nothing that runs stops with it.
 
-- **bar** (`bar.luau`) — first in the bar's end section, ahead of volume: a
-  hammer that turns into the job's progress, a lock when a password is wanted,
-  an eye when a build waits for review. A click opens the window.
-- **panel** (`panel.luau`) — 1240×820, floating, mid-screen, with the keyboard
-  (exclusive focus), so a password can be typed the moment it's asked for.
-  **Mod+R** toggles it (`Modules/Desktop/niri.nix`; Reset Height moved from Mod+R
-  to Mod+Ctrl+R, niri's own default for it). It was 1080×720 until the real
-  font, wider than the one it was drawn with, pushed buttons out of their cards.
-  The sidebar is Overview · the machines · Control · Maintenance · History, and
-  Help is the ? at the top. A machine's page is the terminal's three steps, with
-  *Switch now* / *At next boot* / *Not now* at the review (*At next boot* is the
-  filled one, under a warning box, when it's the safer choice: `U.risks`), and
-  *Forget it* for a kept build. Esc, ✕ or a click outside shuts it, and nothing that runs stops
-  with it. While a job runs, the card at the bottom of the sidebar and the
-  Overview's banner both say what it's doing this second (`jobNow`): a flake
-  update's input or download, else the step it is on and its clock, else the
-  last line it printed.
+**Every machine is a constellation**, and its lines travel from star to star.
+rock picked this one ("The machines are the menu") from three layouts, 2026-12-26,
+after asking for the look of one and the information of the panel before it. What
+he asked for, to keep to: no information lost against the old panel, a side panel
+to swap between menus, a Home that shows what every machine is doing, everything
+about one machine on its own page, and **no sentences explaining the screen**.
+
+- **The side panel is the machines**: Home, then a card each with its figure, online
+  or not, and what it's doing in a word or two (`doing()`). Repo, History and Help
+  are at the foot, under the repo's state and when everything was last looked at.
+  While a job runs that isn't any machine's (new inputs, a sync), the foot says so
+  instead.
+- **Home**: whatever wants doing, drawn large. A build that runs: its figure with the
+  lines travelling through it, the percent, the time, what it's building, *Stop* and
+  *Open*. Else the machines that need something, each with its button. Else all
+  three. Under it a table of every machine (version, switched, kernel, up, services,
+  disk), the last things done, and the repo with *Git sync* and *Update inputs*.
+- **A machine**: its name, its figure and its facts along the top; then what can be
+  done with it on the left (*Rebuild* · *Older versions* · *SSH* · *Clean up* ·
+  *Reboot* · *Books* on Asgard · *Desktop* on this one · *History*), and the one
+  picked beside it. The first is where a build shows: its stages and log, then **What
+  changes** with *Switch now* / *Switch at next boot* / *Build again* / *Forget it*
+  (*at next boot* is the filled one, under an amber box, when that's safer), then what
+  the switch did. *In this build* is its commits.
+- **Apollo**'s page is the stick, and the PC booted from it (below).
+- **Repo**: the branch, the inputs one by one with their dates, and *Git sync*, *Update
+  inputs*, *Check every machine*, *Reset to GitHub*.
+
+**Apollo's page** (`lib/apollo.luau`, 2026-12-27: *"it just felt like having to open a termainl
+outside to do everytthing"*). Behind it is `stick.py`.
+
+- **USB stick**: a card for each USB drive plugged in, with what's on it, *Update Apollo* or *Put
+  Apollo on it*, its two parts and how full they are.
+  How full the system is was read as it was written, and Storage says only while it's mounted. One plugged in while the page is open shows up by itself. Writing is a job like a
+  build (`stick update|wipe <drive id>`): build, check the drive, erase or open it, copy, boot menu,
+  finish writing, with how much is copied, how fast and how long is left. The panel can be shut at
+  any point: the job goes on, the bar says *Apollo 62%*, and the page picks it up where it is.
+- ⛔ **`apollo-install` still does the writing, and every check in it stands** (above): USB only,
+  not the running drive, not with two sticks in, the keys saved and tried first, and `apollo` typed
+  after seeing what's on the drive. The panel only draws its question, and names the drive by its id.
+  From the moment it starts on the drive it **can't be stopped**, since half a system doesn't boot.
+- How much is copied is `statvfs` of the stick's `/nix` against the size of what's missing.
+  *Finish writing* is what is still in memory (`Dirty` + `Writeback`): a slow stick spends minutes
+  there with nothing printed.
+- **Connected PC**: which PC it is, its processor, graphics, memory, network, battery and disks with
+  what's on them, asked over ssh (`ASK` in `stick.py`); files changed in its `~/Dots`, which are gone
+  at shutdown; and the **connection**: a ping a second for the last minute, one bar each, a lost one
+  red, with one word for it (`Trace`: *Steady*, *Uneven*, *Slow*, *Dropping out*, *Not answering*) and
+  whether it's direct or through a Tailscale relay. The service runs that (`link <file>`) only while
+  the page is open.
+- *Install a machine* and *Terminal on it* open a terminal.
+- noctalia measures wrapped text inside nested columns as one line, and draws the next row over it: long
+  values go in one plain list, only short ones in two columns.
+- **To try it without a stick**: a loop device, with an `lsblk` first on PATH that calls it `usb`.
+  ⚠ `lsblk -J` nests partitions under their disk only when `NAME` is among the columns.
+
+**The figures** are points and paths in `stars/figures.py`. `stars/draw.py` makes pictures of
+them while the panel is built (`rebuild-panel.nix` runs it; none is in the repo), along with
+`lib/figures.luau`, which tells `lib/stars.luau` where the lines go. White: nothing to do.
+Amber: it needs something. Hollow: it's off. From numbered drawings on 2026-12-26 rock picked
+**Elektra** as a cat that has nearly caught a star (Kit-Kat wanted a more detailed cat) and
+**Apollo** as a key with a sun for its bow.
+
+**Sisyphus** is a stag with a star between its antlers (*"Ok love the dear lock it in"*).
+It was the boot splash's seven stars until rock wanted something cooler, and not the man
+with his rock: *"more fantasy constalation I like the Egypt theme"*. Of the first six, all
+Egyptian, rock hated the winged scarab (no beetles) and asked for *"a few random options"*,
+and the stag was one of those. The others (a dragon, a nine-tailed fox, an endless snake, an
+anglerfish, a d20, and five of the Egyptian ones) are in git at `59c85f9`,
+`stars/sisyphus.py`. The boot menu and the boot splash have the seven stars; the splash
+was a stag too, for a day (`Claude/architecture.md` → Plymouth boot splash).
+
+**Asgard** is a tree that holds a star in its crown, 23 stars and 20 lines (2026-12-27). The one
+before it was a picture of a tree, a trunk of six lines side by side and 51 loose stars for
+leaves, and rock: *"need it to be more costalation like … not multiple connections … its missing
+the charm of the original Plymouth"*. Of about twenty drawn after that, this was the one that is
+a tree at any size and still only stars and the lines between them.
+
+**In the bar and beside the panel's name** it's the same stag drawn again with fewer lines,
+24 × 24 (`ICON` in `figures.py`): the real one would be a smudge there. It's all in boxes
+(`S.icon`), its dots too, because noctalia can't tint a picture, and it has to turn amber. Each
+runs a little over its ends, or the lines come apart at the bends. ⛔ The antlers alone,
+34 × 16, read as a squiggle.
+
+- **Bold, simple, and the same drawing at every size.** The first detailed ones had thin
+  lines and many faint dots once they were large, and rock liked the small ones in the
+  menu better. So each is one drawing made to work 76 px high, scaled up as it is: a star
+  on every corner, and no dot that isn't one of its stars. Only the lines get relatively
+  thinner as a figure grows, to about what they are on the boot splash.
+- **The stars stay put and the lines travel**, out of one star and on to the next, from left to
+  right, on a loop (2026-12-27: *"really just want the lines of the constellations to literally
+  travel along the path connecting the stars like the original Plymouth img. And same thing for
+  the imgs in the rebuild menu"*). A line that has got where it's going stays, and later they fade
+  the way they came. While something is being done to a machine it's quick and never rests, 3.6 s
+  a round, and only the percent counts up; on a machine's own page it's slow, 10 s, with a rest
+  while the figure is whole (`PACE` in `stars.luau`). In the bar they run over faint lines, or at
+  that size there would be too little left to know it by.
+- What rock turned down on the way there, so don't go back to it: a band that sweeps across
+  ("looked wrong"); a figure joined up piece by piece as far as its build was (*"i dont think it
+  should like load in segments just a steady left to right trigger on a loop"*); and stars that
+  flare one after another as a light gets to them.
+- **When a line sets off** follows from the paths (`travel()` in `figures.py`): one steady speed,
+  out from the first star. A branch that only joins the way starts so that both get to the joint
+  together. So a path is written from left to right, and nothing is timed by hand.
+- A figure that keeps still is one picture. One that moves is a picture of its stars over a box for
+  every line, turned the line's way and stretched with `scaleX` to as much of it as is there. The
+  page is built once, when something changes; between those, `S.frame()` only writes how long and
+  how bright each box is into the tree that's already there. `S.every()` says how often: 13 ms for
+  quick ones, 20 for slow.
+- **To change one**, move its points in `figures.py`: a star is `name: (x, y, size)`. To look
+  at it without building: `mkdir -p /tmp/p/stars /tmp/p/lib`, `python3 -B draw.py /tmp/p`,
+  and open `/tmp/p/stars/Elektra-fine.svg`.
+- The stars behind a page are drawn there too, a sky for each page, and keep clear of the
+  figure and the words on it. They know where those are: move a figure in `panel.luau` and
+  move its room in `skies()`.
+- ⚠ **Every step of the lines lays the whole panel out again** (`panel.render` takes the
+  tree entire, and noctalia remembers nothing between two layouts). Measured on
+  2026-12-27: 1.0 to 1.4 ms a step for an ordinary page, and 0.5 to 0.8 for the script; 6.7 with
+  a hundred rows in the list (2026-12-26). So the changes go **50 to a page** (*Back* / *More*),
+  and nothing moves on a page without a figure. Don't put a long list on a page with one.
+- A script gets 25 ms a callback before noctalia stops it (100 while it loads).
+
+The three parts:
+
+- **bar** (`bar.luau`) — first in the bar's end section, ahead of volume: Sisyphus's
+  constellation. Plain when all is quiet; amber with words when something wants doing
+  (*Rebuild Asgard*, *2 to rebuild*, *Reboot Sisyphus*, *Sisyphus built*, *Password*);
+  its lines travelling while a machine builds (*Sisyphus 44%*); red for
+  *Sisyphus failed*; green for five minutes after a job went well. A build you stop
+  yourself hasn't failed (`M.stopped`): no red, and the bar goes back to what else is
+  waiting. A click opens the window, a right click looks at everything again.
+- **panel** (`panel.luau`) — the window.
 - **service** (`service.luau`) — follows the running job's log (`tail -F --pid`)
-  even with the window shut, keeps the status fresh, sends a notification when a
+  even with the window shut, keeps the status fresh, asks (`needs <Host>`) about
+  whichever machines the look couldn't settle, one at a time, sends a notification when a
   job wants you, and picks a running job up again after a shell reload
   (`current.json`) or a sleep (`onResume`).
-
-A machine's **Housekeeping** card is a list of chores, beside *Generations*. Each
-row says what the chore does and has its own button: *A shell on it* (`ssh` in a
-terminal), *Clean up* (old generations, then the store) and *Reboot*. They used
-to be one row of buttons, and the last ones fell off the card's right edge.
 
 **Nothing in it ends in "…"** (2026-12-04): not a button (*Reboot*, *Sync*,
 *Clean up*), not a status word, not a line cut to a length. rock reads an
@@ -1000,9 +1084,16 @@ It does nothing itself: every action is `system-rebuild-tui --json --detach VERB
 (JSON mode, above). Kept builds, the history and `deployed/<Host>.json` are
 shared with the terminal, so a build made in one is reviewed in the other.
 
+⚠ **A kept build's changes are read once** (`reviewTried` in `panel.luau`). Whatever uses
+the build lets go of them with `drop()`, which forgets that they were read as well. Without
+that, a switch that failed left *The changes couldn't be read* on the page when you closed
+it, and nobody had tried (2026-12-26).
+
 **To open it on a page:** `noctalia msg panel-open rock/rebuild:panel <page>`,
-where the page is a host name (`Asgard`), `control`, `maint`, `history` or
-`help`. With no page it keeps the last one.
+where the page is `home`, a machine (`Asgard`, or one of its tabs: `Asgard/gc`,
+`Asgard/versions`), `repo`, `history` or `help`. With none it's where it was left if
+that was under a minute ago, else Home; a job that runs or waits for an answer is
+shown first.
 
 **Passwords.** A question arrives as `{"ev":"ask", …, "answer": <path>}`. The
 panel writes `{"answer": …}` (or `{"cancel": true}`) to `<path>.tmp` and renames
@@ -1014,8 +1105,8 @@ noctalia's state.
 **How it gets in.** A `path` plugin source: noctalia scans a read-only directory
 for subdirectories named after the id (`rock/rebuild` → `rebuild/`).
 `rebuild-panel.nix` builds that directory, `noctalia-plugins-dots`: a copy of
-the plugin plus a generated `config.luau` holding the store paths of
-`system-rebuild-tui` (which isn't on PATH) and `tail`. It then adds the
+the plugin, its pictures (above), and a generated `config.luau` holding the store
+paths of `system-rebuild-tui` (which isn't on PATH) and `tail`. It then adds the
 directory through `my.noctalia.plugins.sources`, enables the id through
 `my.noctalia.plugins.enabled`, and puts the widget first via
 `my.noctalia.barEndFirst` + `lockedSettingsExtra.widget.rebuild.type =
@@ -1024,25 +1115,46 @@ directory through `my.noctalia.plugins.sources`, enables the id through
 the plugin. The GUI can disable it or move the button; the next rebuild puts
 both back. The manifest's `dependencies` is display-only.
 
-⚠⚠ **noctalia keeps props you stop passing.** Its reconciler
-(`src/scripting/ui/ui_tree_reconciler.cpp` in noctalia's source) applies only
-the props present in a render. A prop that was set once and is then left out
-**keeps its old value**. That holds for `visible`, `opacity`, `flexGrow`, every
-frame prop of a row, column, scroll or box (fill, radius, border, gap, padding,
-align, justify, min sizes), and a button's glyph, variant, enabled and selected.
-Label colour, size and weight, glyph colour, tooltips and callbacks do reset.
-On top of that, a child pairs with the first unused old sibling of the same type
-(and key), so unkeyed nodes pair in order, and a card from one page is reused
-for the next page's card. When this bit, the sidebar's old page stayed lit after
+⚠⚠ **noctalia keeps some of the props you stop passing.** Its reconciler
+(`src/scripting/ui/ui_tree_reconciler.cpp` in noctalia's source) applies only what a
+render gives it. Since 5.6, a fill, a border, a gap, padding and sizes go back to their
+defaults by themselves when they're left out; `opacity`, `flexGrow`, `visible`,
+`enabled`, `translateX/Y`, `rotation`, a label's limits and a button's look don't, and
+**keep the old value**. On top of that, a child pairs with the first unused old sibling
+of the same type (and key), so unkeyed nodes pair in order, and a card from one page is
+reused for the next page's card. When this bit, the sidebar's old page stayed lit after
 moving, and cards inherited each other's borders.
 
 **The fix is `U.settle(tree)`** (`lib/ui.luau`), run on the whole tree right
-before `panel.render`. It fills every absent prop with what noctalia gives a
-fresh node, so every render states everything. So write `nil` freely
-(`fill = sel and … or nil`). A new kind of node, or a prop that can come and go,
-needs its default in `DEFAULTS` there. `settle` never touches `visible`, because
-a glyph's `suppress()` uses it. There is no "none" colour token: `U.CLEAR` is
-`#00000000`.
+before `panel.render`. It writes noctalia's own default for each of those into every
+node that leaves one out. So write `nil` freely (`fill = sel and … or nil`). A new kind
+of node, or a prop that can come and go, needs its default in `DEFAULTS` there.
+`settle` never touches `visible`, because a glyph's `suppress()` uses it.
+
+More about a panel's UI, learned drawing the constellations (5.6.0; every page was tried
+again in 5.8.0, and nothing had moved):
+
+- `ui.box`'s `softness` is for shadows only: a fill's edge is always sharp. Anything soft
+  is a picture.
+- An image in a row is squeezed to the row's height. To lay one over a page, give it a
+  row of its own with its real size, and move that (`under()` in `panel.luau`).
+- An image at opacity 0 is still drawn. Move one that's dark most of the time outside the
+  window as well.
+- An image is kept on whole pixels, which shows when a small one moves slowly. A turned one
+  isn't, and nor is a box.
+- `scaleX` stretches a piece along its own length first, then `rotation` turns it, both round its
+  middle. So a line that grows from one end also has to move by half of what is missing (`run()`
+  in `lib/stars.luau`).
+- Pictures are kept by path and size. A file that changes under the same path isn't read
+  again (in the store the path changes with it).
+- `ui.scroll` keeps 4 px at the sides and 8 above and below; `pane()` makes up for it.
+- **`update()` in a panel runs only after `panel.setWantsSecondTicks(true)`**, once a
+  second. `noctalia.setUpdateInterval` is for the bar and the service: in a panel it
+  does nothing, which is why the old panel's clocks only moved when the job spoke.
+- `panel.setNeedsFrameTick(true)` calls the global `onFrameTick(ms)`, with ms as text. A
+  bar widget has no such thing: `bar.luau` draws its icon again every 50 ms.
+- A panel can't choose its own glass: noctalia's `shell.panel.transparency_mode` sets it
+  for all of them (`soft` here, 0.80 solid, with niri blurring the wallpaper behind).
 
 **Testing it:**
 - `noctalia plugins lint <dir>` on the built package should report 0 errors.
@@ -1051,10 +1163,12 @@ a glyph's `suppress()` uses it. There is no "none" colour token: `U.CLEAR` is
   - Run sway with `WLR_BACKENDS=headless WLR_RENDERER=pixman
     WLR_LIBINPUT_NO_DEVICES=1` and a **short `XDG_RUNTIME_DIR`**: sway's IPC
     socket path has to fit in 108 bytes, or sway segfaults.
-  - Start `dbus-daemon --session --config-file=<dbus>/share/dbus-1/session.conf`.
+  - Start `dbus-daemon --config-file=<dbus>/share/dbus-1/session.conf` (⚠ without
+    `--session`: with both it stops at once, "configuration file already requested").
   - Start noctalia on Mesa's software EGL (`__EGL_VENDOR_LIBRARY_DIRS=<mesa>/share/glvnd/egl_vendor.d`,
     `LD_LIBRARY_PATH=<mesa>/lib`, `LIBGL_ALWAYS_SOFTWARE=1`), with Sisyphus's
     `noctalia-settings-lock.toml` copied to `$XDG_STATE_HOME/noctalia/settings.toml`.
+    Blank its `[location]` first, or noctalia looks the address up over the network.
   - Open pages with `panel-open … <page>` and grab them with
     `grim -g "660,130 1240x820"` (the window, on a 2560×1080 output).
   - **Use Sisyphus's font.** noctalia's own UI asks fontconfig for `sans-serif`
@@ -1067,20 +1181,28 @@ a glyph's `suppress()` uses it. There is no "none" colour token: `U.CLEAR` is
     online, load a copy of the plugin whose `config.luau` points `tui` at a
     wrapper with stand-ins first on PATH.
   - There is no hot reload. To pick up an edited copy, run `noctalia msg plugins
-    disable rock/rebuild`, then `enable` it again.
-  - The headless seat has no pointer, so clicks can't be tested this way. Drive
-    the jobs from the command line instead (`--json --detach build <Host>`, then
-    open the page).
+    disable rock/rebuild`, then `enable` it again. A copy of the repo's folder has no
+    pictures: run `stars/draw.py` into it, and give `stars/` a new name each time.
+  - The headless seat has no pointer and no keyboard. A client that keeps one plugged in
+    through `zwlr_virtual_pointer_manager_v1` and `zwp_virtual_keyboard_manager_v1` gives
+    it both, so clicks, hover and passwords can be tried (2026-12-26). `wlrctl` unplugs
+    its pointer after each command and the click is lost.
+  - Better still, run niri inside that sway and noctalia inside niri, with skwd's palette
+    and a wallpaper: that's the real glass. A bigger sway output with `niri msg output
+    winit scale 2` gives pictures at double size.
+  - For a real build without building a system: point `DOTS_DIR` at a small flake with the
+    same `nixosConfigurations.<attr>.config.system.build.toplevel`, made of a few
+    `runCommand`s that sleep and print. The app, the service and the panel all run for
+    real, review included.
   - Look over every page for a "…" (above). noctalia draws it only when a label
     runs out of lines, so a test of the tree won't find it: the screenshot will.
 
 ## The blank screen on a booted stick — two separate causes
 
-Both hit on her RTX 3070 the first time the stick (then the ISO) was used on real
-hardware, and both looked identical from the outside: monitors dark, machine
-apparently dead. The installed stick keeps both fixes.
+Both hit on her RTX 3070 the first time the stick was used on real hardware, and
+both looked identical from the outside: monitors dark, machine apparently dead.
 
-**1. The ISO autostarted a graphical session.** Fixed by booting to a text console
+**1. The ISO autostarted a graphical session.** Fixed by booting to a text console first
 (see above). But fixing that alone was not enough.
 
 **2. The display-manager framework claimed tty1 and then had nothing to run.**
@@ -1096,21 +1218,16 @@ The fix needs all of:
 ```nix
 services.xserver.enable            = lib.mkForce false;
 services.displayManager.enable     = lib.mkForce false;
-services.displayManager.sddm.enable = lib.mkForce false;
 services.greetd.enable             = lib.mkForce false;
-services.getty.autologinUser       = lib.mkForce activeUser;
-systemd.services."getty@tty1" = { enable = true; wantedBy = [ "getty.target" ]; };
+services.getty.autologinUser       = activeUser;
 ```
 
-That last block is not redundant. `services.getty` only adds `autovt@tty1` to
-`getty.target.wants` when `displayManager.enable` is false — and on the ISO that
-want **still did not materialise**: `getty.target` came out as a bare symlink to
-systemd's upstream unit with nothing wanting a getty on it. Verified by checking for
-the symlink in the built system:
+With those, NixOS wires tty1 itself, through a drop-in (checked 2026-12-26; the ISO needed
+it done by hand):
 
 ```bash
-ls $(nix eval --raw .#nixosConfigurations.rock-Apollo.config.system.build.toplevel)/etc/systemd/system/getty.target.wants/
-# must list getty@tty1.service
+cat $(nix eval --raw .#nixosConfigurations.rock-Apollo.config.system.build.toplevel)/etc/systemd/system/getty.target.d/*
+# must say Wants=autovt@tty1.service
 ```
 
 Check that, not the option value, when the console is dead.

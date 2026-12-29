@@ -61,8 +61,8 @@
       # These binds are baked into the wrapped niri package at `perSystem` (see
       # the header of this file), and that single package is shared by Sisyphus
       # and Apollo. A store path here lands in BOTH closures, so pointing this
-      # at Luciole directly would make `apollo-stick` compile a C++ file manager
-      # plus its Rust librsvg rebuild into a rescue stick that has no use for one.
+      # at Luciole directly would make Apollo compile a C++ file manager plus its
+      # Rust librsvg rebuild into a rescue stick that has no use for one.
       #
       # So each host that imports this module says what `file-manager` is:
       #   Sisyphus -> Luciole      (Modules/Desktop/luciole.nix)
@@ -114,14 +114,21 @@
       action.spawn-sh = "noctalia msg panel-toggle rock/rebuild:panel";
     }
     {
+      key = "Mod+H";
+      title = "Clipboard History";
+      category = "Applications";
+      # noctalia's own, built in and on by default (Claude/noctalia.md).
+      action.spawn-sh = "noctalia msg panel-toggle clipboard";
+    }
+    {
       key = "Mod+L";
       title = "Lock Screen";
       category = "Applications";
       # Rainlock, the rain lock screen (Modules/Desktop/rainglass.nix, Sisyphus
       # only). A bare command like Mod+Shift+R's, so nothing lands in Apollo's
-      # closure, where this bind does nothing: the live ISO has no password to
-      # unlock with. The power menu's Lock (Mod+Shift+Delete, then 1) runs the
-      # same command, through my.noctalia.lockCommand.
+      # closure, where this bind does nothing. The power menu's Lock
+      # (Mod+Shift+Delete, then 1) runs the same command, through
+      # my.noctalia.lockCommand.
       action.spawn-sh = "rainlock";
     }
     {
@@ -130,7 +137,7 @@
       category = "Applications";
       # A bare command for the same reason as Mod+E's `file-manager`: these binds
       # are baked into the niri package Apollo shares, so a store path here would
-      # drag Quickshell into the rescue ISO. `rainglass` exists on Sisyphus only
+      # drag Quickshell into the rescue stick. `rainglass` exists on Sisyphus only
       # (Modules/Desktop/rainglass.nix); on Apollo this bind does nothing.
       action.spawn-sh = "rainglass toggle";
     }
@@ -317,15 +324,13 @@
     }
 
     # ── Screenshots ──
-    # `grim` needs the `-` operand to write to stdout, and `$(slurp)` must stay
-    # quoted: slurp prints "x,y WxH", so an unquoted expansion word-splits and
-    # grim reads the "WxH" half as an output filename instead.
-    # Full-screen capture (was Mod+S) removed — region capture only.
+    # noctalia's: drag a region, and it is copied, saved to ~/Pictures/Screenshots
+    # and shown in a notification with a preview (Claude/noctalia.md). Region only.
     {
       key = "Mod+Shift+S";
       title = "Screenshot Region";
       category = "Screenshots";
-      action.spawn-sh = "grim -g \"$(slurp)\" - | wl-copy";
+      action.spawn-sh = "noctalia msg screenshot-region --directory ~/Pictures/Screenshots";
     }
 
     # ── Media ──
@@ -460,7 +465,7 @@ in {
     # Ungated, the steam wrapper's `config.programs.steam.package` (which
     # defaults to pkgs.steam whether or not Steam is enabled) and the Spotify
     # .desktop icon's `pkgs.spotify` store path dragged BOTH clients into the
-    # deployer ISO, behind launchers for programs it does not have.
+    # rescue stick, behind launchers for programs it does not have.
     steamEnabled = config.programs.steam.enable;
     # programs.spicetify is a Home Manager option, declared only when
     # Modules/Apps/spicetify.nix is imported — hence `or false`.
@@ -794,7 +799,7 @@ in {
 
         # Shared by every host that runs niri, and this package is per-system, not
         # per-host — so Apollo's config spawns spotify-startup too, finds no such
-        # command (Modules/Apps/spicetify.nix is not on the ISO), and niri just
+        # command (Modules/Apps/spicetify.nix is not on Apollo), and niri just
         # logs it. Harmless.
         spawn-at-startup = [
           # Before anything can draw: on a machine that boots straight into its
@@ -946,6 +951,15 @@ in {
             // 144 Hz is DTD 5, off in the CTA-861 extension block. Without this line niri
             // correctly honours the preferred flag and the monitor runs at 60 Hz.
             mode "2560x1080@144.001"
+            // VRR, but ON DEMAND (2026-12-19). The panel supports it and it was off, so a
+            // game whose frame time wobbles — Meitou most of all, which is bound to ONE
+            // simulation thread — judders against the fixed 144 Hz clock however fast it
+            // runs: frames land between refreshes. `on-demand` means the panel only
+            // follows the client while a window that ASKS for it is on screen (the
+            // `variable-refresh-rate true` window rules below). Always-on VRR would also
+            // drive the desktop, where a near-static picture swinging the refresh rate is
+            // what makes some panels flicker — hence on-demand rather than plain.
+            variable-refresh-rate on-demand=true
             position x=0 y=1080
           }
 
@@ -962,7 +976,7 @@ in {
           // Sisyphus runs Luciole now (Modules/Desktop/luciole.nix) and no
           // longer imports Modules/Desktop/thunar.nix at all, so on this
           // machine the rule below is dead config. It stays because the rescue
-          // ISO still resolves `file-manager` to Thunar — and because the two
+          // stick still resolves `file-manager` to Thunar — and because the two
           // ⚠️s under it are the kind of thing that costs an afternoon twice.
           //
           // There is deliberately NO rule for ^dev\.noctalia\.luciole$.
@@ -1067,15 +1081,10 @@ in {
           // to pin.
           //
           // ⚠️ THAT HAS NOW HAPPENED, and this rule was NOT harmless: Wolf is the
-          // live Moonlight host and autostarts (Hosts/Sisyphus/system.nix), while
-          // Sunshine sits at `autoStart = false` since 2026-09-28 — they bind the
-          // same Moonlight ports, so at most one may run. Every session since has
-          // therefore been Wolf, on its own virtual display, with nothing to pin —
-          // and this rule went on dragging every LOCAL game onto the 1080p panel
-          // for no benefit at all. Repointed to DP-2 on 2026-11-07.
-          // (Since 2026-12-27 Sunshine runs beside Wolf on its own ports, woken on
-          // demand, and captures DP-2 — the real desktop from the Apollo stick — so
-          // DP-2 is also where a game started inside that stream must land.)
+          // host games are streamed from (Hosts/Sisyphus/system.nix), on its own
+          // virtual display, with nothing to pin — and this rule went on dragging
+          // every LOCAL game onto the 1080p panel for no benefit at all. Repointed
+          // to DP-2 on 2026-11-07.
           //
           // ⚠️ KEEP THE RULE — do not delete it. Two reasons:
           //   1. `focus-follows-mouse` is on (input.focus-follows-mouse, above), so
@@ -1087,9 +1096,8 @@ in {
           //      HDMI-A-1). Pointed at DP-2, that same mechanism now HOLDS the game
           //      on the ultrawide instead of stealing it away.
           //
-          // To stream with Sunshine again: stop Wolf, flip this and the Cult of the
-          // Lamb rule back to HDMI-A-1, rebuild, and re-login — niri reads only the
-          // baked store config.
+          // Sunshine is back since 2026-12-25, but for the DESKTOP on rock's phone,
+          // not games: it shows HDMI-A-1, so a game started here isn't in it.
           window-rule {
             match app-id="^steam_app_"
             open-on-output "DP-2"
@@ -1140,6 +1148,29 @@ in {
             match title="^BLACK DESERT"
             open-on-output "DP-2"
             open-fullscreen true
+          }
+          // ---- Meitou, the Kenshi engine (Modules/Gaming/meitou.nix) ----
+          //
+          // It is NOT a Steam app: it is a native binary that READS the Steam
+          // copy of Kenshi, so the generic `^steam_app_` rule above cannot
+          // match it, and with no rule of its own `focus-follows-mouse` would
+          // decide which output it opens on — the nondeterminism the games
+          // rule above exists to avoid.
+          //
+          // ⚠️ VERIFIED 2026-12-18 under a HEADLESS sway (rock's live session
+          // was never touched, and the game rendered on the RX 9060 XT there):
+          // app-id `wiki.kenshi.meitou`, title "MeitouClient", xdg_shell.
+          // Only the game was checked — meitou-viewer may differ.
+          //
+          // ⚠️ The dots are deliberately UNESCAPED. `\.` is not a valid KDL
+          // string escape, and a config niri cannot parse is far worse than a
+          // regex that would also match "wikiXkenshiYmeitou".
+          window-rule {
+            match app-id="^wiki.kenshi.meitou$"
+            open-on-output "DP-2"
+            open-fullscreen true
+            // Asks DP-2's on-demand VRR to engage while this window is up (above).
+            variable-refresh-rate true
           }
           window-rule {
             match app-id="^pavucontrol$"

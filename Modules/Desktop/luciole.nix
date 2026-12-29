@@ -40,7 +40,7 @@
 # Modules/Desktop/niri.nix — the baked store config is the ONLY keybind file the
 # compositor reads), and that one package is shared by Sisyphus AND Apollo. A
 # `lib.getExe pkgs.luciole` in there would put Luciole in the rescue stick's
-# closure and make `apollo-stick` compile a C++ file manager and a Rust librsvg it
+# closure and make Apollo compile a C++ file manager and a Rust librsvg it
 # has no use for. So niri spawns a bare `file-manager`, and each host that
 # imports niri says what that is: this module on Sisyphus, Thunar on Apollo.
 # ============================================================================
@@ -201,7 +201,7 @@ in
     # Luciole template in the shared lock is at best dead weight in her
     # settings.toml. It mattered more when input_path pointed INTO the Luciole
     # package — that would have dragged the whole from-source build into her
-    # closure and the rescue ISO's, exactly the Mod+E trap above. It now points
+    # closure and the rescue stick's, exactly the Mod+E trap above. It now points
     # at our own small TOML, so the closure risk is gone, but the rule stands:
     # a per-host template belongs in lockedSettingsExtra.
     #

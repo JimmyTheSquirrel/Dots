@@ -1862,6 +1862,42 @@ def tv_playing():
     return out
 
 
+_tv_lock = threading.Lock()
+
+
+def _tv_set(paused):
+    """Pause or resume what is on the TV. Kodi only has a toggle, so look first:
+    a tap on a page that is a few seconds behind must not do the opposite. And
+    kodi-send says only that the message left, so wait for Jellyfin to see it."""
+    word = "Paused" if paused else "Playing"
+    if not _tv_lock.acquire(blocking=False):
+        return False, "The TV is still answering the last tap"
+    try:
+        tv = tv_playing()
+        if tv is None:
+            return False, "Jellyfin isn't answering"
+        if not tv:
+            return False, "Nothing is playing on the TV"
+        if tv[0]["paused"] != paused:
+            ok, out = ssh(KODI_SEND + ' --action="PlayerControl(Play)"', timeout=12)
+            if not ok:
+                return False, "Couldn't reach the TV box: " + _last_meaningful(out)
+            for _ in range(12):
+                time.sleep(0.5)
+                tv = tv_playing()
+                if tv is not None and (not tv or tv[0]["paused"] == paused):
+                    break
+            else:
+                return False, "The TV didn't answer"
+            if not tv:
+                HUB.publish("tv", {"ok": True, "playing": []})
+                return False, "It stopped playing"
+        HUB.publish("tv", {"ok": True, "playing": tv})
+        return True, word + " " + tv[0]["title"]
+    finally:
+        _tv_lock.release()
+
+
 def act_sync_library():
     """Both libraries, one after the other (syncs must not overlap anyway).
     The dashboard's one Sync button: new films and new episodes are almost
@@ -1950,6 +1986,9 @@ ACTIONS = {
     # the /ctl/ routes instead, which validate against MAC_RE and the Pi's own
     # device list (_ctl_guard). Searching is /ctl/scan, in the background.
     "bt-on": ("Turn Bluetooth on", lambda: ssh("bluetoothctl power on 2>&1 | tail -1", timeout=12)),
+    # Home's On the TV on MarsBar. Two verbs, not a toggle: see _tv_set().
+    "tv-pause": ("Pause", lambda: _tv_set(True)),
+    "tv-play": ("Play", lambda: _tv_set(False)),
     "subs-on": ("Subtitles on", act_subs_on),
     "subs-off": ("Subtitles off", act_subs_off),
     # The one action that changes the Pi's filesystem rather than a setting:

@@ -1,9 +1,9 @@
 # system-rebuild in noctalia: a window and a bar button. Sisyphus only.
 #
 # The plugin is Resources/Noctalia-Plugins/rebuild (Luau): a service that follows
-# the job that runs, a panel (the window, mid-screen), and a bar widget (a hammer
-# that turns into a percentage, a lock, an eye…). It does nothing itself: every
-# job is `system-rebuild-tui --json --detach VERB…` (Resources/Rebuild/rebuild/
+# the job that runs, a panel (the window, mid-screen), and a bar widget (Sisyphus's
+# constellation, its lines travelling as a machine builds). It does nothing
+# itself: every job is `system-rebuild-tui --json --detach VERB…` (Resources/Rebuild/rebuild/
 # jsonmode.py), the same jobs as the terminal app, sharing its history and its
 # kept builds. A password goes from the panel's field straight into the job's
 # answer file and on to sudo; it never passes through noctalia's state.
@@ -17,9 +17,10 @@
 # my.noctalia.barEndFirst, which ADD to the shared lock in noctalia.nix instead of
 # restating its lists.
 #
-# config.luau is the one file written here, not copied: it holds the store paths
-# of system-rebuild-tui (which is not on PATH: only system-rebuild's wrapper puts
-# it on its own) and of `tail`, which the service follows a job's log with.
+# Not copied but made here: config.luau, which holds the store paths of
+# system-rebuild-tui (which is not on PATH: only system-rebuild's wrapper puts it on
+# its own) and of `tail`, which the service follows a job's log with; and every
+# picture, with lib/figures.luau that goes with them, by the plugin's stars/draw.py.
 #
 # ⚠ The noctalia GUI can disable the plugin or move the button, and the next
 # rebuild puts both back: the plugins list and the bar are part of the lock.
@@ -28,10 +29,12 @@
   let
     tui = config.my.deploy-tools.tui;
 
-    plugins = pkgs.runCommandLocal "noctalia-plugins-dots" { } ''
+    plugins = pkgs.runCommandLocal "noctalia-plugins-dots" { nativeBuildInputs = [ pkgs.python3 ]; } ''
       mkdir -p $out
       cp -r ${../../Resources/Noctalia-Plugins/rebuild} $out/rebuild
       chmod -R u+w $out/rebuild
+      python3 -B $out/rebuild/stars/draw.py $out/rebuild
+      rm $out/rebuild/stars/*.py
       cat > $out/rebuild/config.luau <<'EOF'
       --!nonstrict
       -- Written by Modules/Desktop/rebuild-panel.nix: the programs, by store path.

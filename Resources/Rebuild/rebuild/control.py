@@ -1,16 +1,15 @@
-"""The Control tab: the rain on the glass, the wallpaper picker, and which
-game-streaming server runs — Wolf or Sunshine. Each part shows only where its
-command or unit exists, which today means Sisyphus.
+"""The Control tab: the rain on the glass, the wallpaper picker, and the two
+streaming servers, Wolf and Sunshine, each its own switch. Each part shows only
+where its command or unit exists, which today means Sisyphus.
 
   rain       `rainglass status|toggle|preset NAME|set lightning on|set drift on|flash`
              (Modules/Desktop/rainglass.nix, Claude/rainglass.md)
   wallpaper  `skwd-wall-v2` opens skwd's picker (Claude/skwd-wall.md)
   streaming  Wolf is the SYSTEM unit docker-wolf.service, Sunshine the USER
-             unit sunshine.service. Both implement Moonlight on the same ports,
-             so one runs at a time (Claude/wolf.md): a switch stops one and
-             starts the other. Wolf needs sudo, so the switch asks for a
-             password; it lasts until the next boot, when Wolf (autoStart) is
-             back and Sunshine (autoStart = false) is not.
+             unit sunshine.service. They run side by side on their own ports
+             (Claude/wolf.md). Wolf needs sudo, so its switch asks for a
+             password; Sunshine's doesn't. Off lasts until the next boot (or,
+             for Sunshine, the next login): both start by themselves.
 """
 from __future__ import annotations
 
@@ -68,18 +67,13 @@ async def status() -> dict:
     return {"rain": r, "wallpaper": have_wallpaper(), "stream": s}
 
 
-async def switch_stream(sink, to: str) -> bool:
-    """Make TO ("wolf" or "sunshine") the one streaming server that runs."""
-    if to == "sunshine":
-        steps = [("stopping Wolf", ["sudo", "systemctl", "stop", WOLF]),
-                 ("starting Sunshine", ["systemctl", "--user", "start", SUNSHINE])]
-    else:
-        steps = [("stopping Sunshine", ["systemctl", "--user", "stop", SUNSHINE]),
-                 ("starting Wolf", ["sudo", "systemctl", "start", WOLF])]
-    for what, argv in steps:
-        sink.step(what, "running")
-        rc = await PtyRun(argv, on_line=sink.line, on_partial=sink.partial, ask=sink.ask).run()
-        sink.step(what, "done" if rc == 0 else "failed")
-        if rc != 0:
-            return False
-    return True
+async def set_stream(sink, which: str, on: bool) -> bool:
+    """Start or stop one streaming server ("wolf" or "sunshine")."""
+    verb = "start" if on else "stop"
+    argv = (["sudo", "systemctl", verb, WOLF] if which == "wolf"
+            else ["systemctl", "--user", verb, SUNSHINE])
+    what = f"{'starting' if on else 'stopping'} {which.title()}"
+    sink.step(what, "running")
+    rc = await PtyRun(argv, on_line=sink.line, on_partial=sink.partial, ask=sink.ask).run()
+    sink.step(what, "done" if rc == 0 else "failed")
+    return rc == 0

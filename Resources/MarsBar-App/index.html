@@ -20,15 +20,37 @@
 <script src="mux.js" data-mounts="/ha /eclipse-api /net-api /shop-api /req-api /msg-api"></script>
 <script>
   // Her picks before the first paint, so the page never flashes the wrong
-  // colours, font or garden. In the phone app, also how far down to keep
+  // colours, font, text size or garden. In the phone app, also how far down to keep
   // clear of the camera (the status bar is hidden there; app.css → --top).
+  // Her own photo is kept as text (a data: URL); a short blob: one stands in
+  // for it in the CSS.
+  window.photoUrl = function (data) {
+    var b = atob(data.slice(data.indexOf(",") + 1)), a = new Uint8Array(b.length);
+    for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i);
+    return URL.createObjectURL(new Blob([a], { type: "image/jpeg" }));
+  };
   (function () {
     var r = document.documentElement;
     if (window.AsgardPhone && AsgardPhone.insetTop) r.style.setProperty("--app-top", AsgardPhone.insetTop() + "px");
     try {
       var s = JSON.parse(localStorage.getItem("marsbar-app") || "{}");
-      r.className = "g-" + (s.theme || "lavender") + " hf-" + (s.font || "plain") +
-        (s.bfly === false ? " no-bfly" : "") + (s.ff === false ? " no-ff" : "") + (s.sway === false ? " no-sway" : "");
+      var mine = s.photo && localStorage.getItem("marsbar-photo");
+      if (mine) {
+        window.photoNow = window.photoUrl(mine);
+        r.style.setProperty("--photo", "url(" + window.photoNow + ")");
+        r.style.setProperty("--photo-pos", (s.photoPos == null ? 50 : s.photoPos) + "%");
+        r.style.setProperty("--dim", s.photoDim || 0);
+      }
+      r.className = (mine ? "own-photo " : "") + "g-" + (s.look && s.look.k || mine && s.tint || s.theme || "lavender") + " hf-" + (s.font || "plain") +
+        (s.bfly === false ? " no-bfly" : "") + (s.ff === false ? " no-ff" : "") + (s.sway === false ? " no-sway" : "") + (s.vine === false ? " no-vine" : "");
+      // Colours that aren't the background's own (app.js, applyLook). Ones no
+      // theme has need their vine recoloured first, so it comes a moment later.
+      var set = s.look && s.look.set || {};
+      Object.keys(set).forEach(function (n) { r.style.setProperty(n, set[n]); });
+      if (set["--pri"]) { r.style.setProperty("--frame", "none"); r.style.setProperty("--bloom", "none"); }
+      else if (s.look && s.vineStyle && s.vineStyle !== "classic") r.style.setProperty("--frame", "url(garden/vine-" + s.vineStyle + "-" + s.look.k + ".svg)");
+      if (s.text) r.setAttribute("data-text", s.text);
+      if (s.glass != null) r.style.setProperty("--glass", s.glass);
     } catch (e) { /* private window */ }
   })();
 </script>

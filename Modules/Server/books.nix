@@ -31,7 +31,7 @@
       # the pin changed nothing at the time it was made. That is the whole point:
       # a tag is resolved once on first pull and podman never re-checks it, so
       # `:latest` here meant "whatever was pulled months ago" with no version in
-      # the config and no way back. See `Claude/next-up.md` → image pinning.
+      # the config and no way back. See `Claude/next-up-notes.md` → image pinning.
       #
       # ⚠️ This image was already ~5 months old when pinned, so the staleness is
       # now explicit rather than fixed. Shelfarr proved what that costs: a frozen

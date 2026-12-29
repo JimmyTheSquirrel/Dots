@@ -28,7 +28,7 @@ def path() -> Path:
 
 @dataclass
 class Run:
-    kind: str                 # switch / boot / build / update / sync / gc / check / clone
+    kind: str                 # switch / boot / build / update / sync / gc / check / clone / stick
     host: str = ""            # the machine it was for ("" for repo/store jobs)
     ok: bool = False
     t: float = 0.0            # when it started (epoch)

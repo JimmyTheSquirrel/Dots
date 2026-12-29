@@ -1,10 +1,8 @@
 # GRUB with the CelesteGRUB theme — Elektra only.
 #
-# Deliberately separate from Modules/Boot/grub.nix, which is the multi-profile
-# bootloader for THIS machine: it hardcodes Sisyphus's rootFsUuid and generates a
-# "System Select" submenu from /nix/var/nix/profiles/system-profiles/*. Her
-# machine is single-boot, so none of that applies and importing it would emit menu
-# entries for profiles that do not exist on her disk.
+# Deliberately separate from Modules/Boot/grub.nix, which is Sisyphus's: its
+# themes are drawn for that machine's screen. What the lines SAY is shared by
+# both, in ./_name-menu.nix.
 #
 # Theme: https://github.com/suilven641/CelesteGRUB (catalogued by
 # jacksaur/Gorgeous-GRUB, which is an index rather than the source).
@@ -40,6 +38,17 @@
         # "No such file or directory" from inside it.
         mkdir -p $out/share/grub/themes/CelesteGRUB
         cp -r . $out/share/grub/themes/CelesteGRUB/
+
+        # Upstream gives the menu no width, and GRUB then cuts every line at the
+        # length of the words "Typical OS": hers read "NixOS - All c". The
+        # ticket's two ends take about 370 px and the text gets the rest,
+        # enough for "Version 1234 - Sisyphus". No icon column either: the
+        # theme has no NixOS icon, so it was 70 px of nothing.
+        substituteInPlace $out/share/grub/themes/CelesteGRUB/theme.txt \
+          --replace-fail "  top = 150" "  top = 150
+          width = 640" \
+          --replace-fail "icon_width = 64" "icon_width = 0" \
+          --replace-fail "item_icon_space = 6" "item_icon_space = 0"
         runHook postInstall
       '';
 
@@ -74,6 +83,9 @@
         useOSProber = false;
 
         theme = "${celesteTheme}/share/grub/themes/CelesteGRUB";
+
+        # "Version 40 - Elektra" rather than "NixOS", as on Sisyphus.
+        extraInstallCommands = "${import ./_name-menu.nix { inherit pkgs lib; }}\n";
 
         # The theme is drawn at a fixed 1080p. Without pinning the mode GRUB often
         # picks whatever EFI hands it (commonly 800x600 or 1024x768) and the

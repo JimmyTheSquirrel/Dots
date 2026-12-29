@@ -100,6 +100,9 @@
       magick -size 8x8 xc:none PNG32:$out/sel_c.png
     '';
 
+    # Seven joined stars in a sky of small ones: what Sisyphus boots.
+    constellation-grub-theme = import ./_grub-constellation.nix { inherit pkgs lib; };
+
     yorha-grub-theme = pkgs.stdenvNoCC.mkDerivation {
       name = "yorha-grub-theme";
       src = pkgs.fetchFromGitHub {
@@ -119,59 +122,12 @@
       '';
     };
 
-    # Root filesystem UUID ÃÂ¢ÃÂÃÂ fileSystems."/" in Hosts/Sisyphus/_hardware.nix.
-    # Change both together.
-    rootFsUuid = "ee6c7638-4daf-4f37-aa05-bd6068c113f1";
-
-    # Script to generate GRUB entries for named profiles
-    generateProfileEntries = pkgs.writeShellScript "generate-grub-profiles" ''
-      PROFILES_DIR="/nix/var/nix/profiles/system-profiles"
-      OUTPUT_FILE="/boot/grub/custom-profiles.cfg"
-
-      # Create empty file if no profiles exist yet
-      echo "# Auto-generated NixOS profile entries" > "$OUTPUT_FILE"
-      # --class: the theme picks an entry's icon by it (icons/<class>.png),
-      # and an entry with none gets no icon at all.
-      echo 'submenu "NixOS - System Select" --class submenu {' >> "$OUTPUT_FILE"
-
-      generate_entry() {
-        local profile_name="$1"
-        local display_name="$2"
-        local profile_path="$PROFILES_DIR/$profile_name"
-
-        if [ -L "$profile_path" ]; then
-          # Resolve symlink to actual store path
-          local real_path=$(readlink -f "$profile_path")
-
-          # Read kernel params
-          local params=""
-          if [ -f "$real_path/kernel-params" ]; then
-            params=$(cat "$real_path/kernel-params")
-          fi
-
-          cat >> "$OUTPUT_FILE" << ENTRY
-  menuentry "$display_name" --class nixos {
-    search --set=nixos --fs-uuid ${rootFsUuid}
-    linux (\$nixos)$real_path/kernel init=$real_path/init $params
-    initrd (\$nixos)$real_path/initrd
-  }
-ENTRY
-        fi
-      }
-
-      generate_entry "sisyphus" "Sisyphus (Niri)"
-      # Sisyphus is the only local boot profile now. Elektra (KDE) and Odysseus
-      # (Hyprland) used to have entries here as well; both are retired, and
-      # Elektra (her machine, once Kit-Kat ÃÂ¢ÃÂÃÂ what the old Elektra's slot became) is separate hardware with its own
-      # GRUB (Modules/Boot/grub-celeste.nix). An entry for a profile nothing
-      # builds any more would only advertise a stale generation.
-
-      echo '}' >> "$OUTPUT_FILE"
-    '';
+    # Every line of the menu says which version of which system it boots.
+    nameMenu = import ./_name-menu.nix { inherit pkgs lib; };
 
   in {
     options.my.grub.theme = lib.mkOption {
-      type = lib.types.enum [ "yorha" "rainglass" "contents" ];
+      type = lib.types.enum [ "yorha" "rainglass" "contents" "constellation" ];
       default = "yorha";
       description = ''
         Which theme the GRUB menu wears. "rainglass" is the rain on the glass,
@@ -181,6 +137,9 @@ ENTRY
         "yorha" is the NieR: Automata theme this machine booted with before.
         "contents" is black and left-aligned like a book's contents page, the
         name in Anurati over the entries in Orbitron; it has no picture.
+        "constellation" is that column beside seven joined stars, large in a
+        sky of small ones. (The boot splash has the same seven,
+        my.plymouth.theme.)
       '';
     };
 
@@ -201,8 +160,17 @@ ENTRY
         theme = {
           rainglass = rainglass-grub-theme;
           contents = contents-grub-theme;
+          constellation = constellation-grub-theme;
           yorha = yorha-grub-theme;
         }.${config.my.grub.theme};
+
+        # What GRUB shows from Enter until the kernel draws something. NixOS's
+        # default is a grey picture with its logo, which cut in between the
+        # menu and the splash; here it is the menu's own sky without the words.
+        splashImage = lib.mkIf (config.my.grub.theme == "constellation")
+          "${constellation-grub-theme}/sky.png";
+        splashMode = lib.mkIf (config.my.grub.theme == "constellation") "stretch";
+        backgroundColor = lib.mkIf (config.my.grub.theme == "constellation") "#000000";
 
         # DP-2's own size first, which is what the themes are laid out at:
         # left to the firmware ("auto"), it may hand GRUB a smaller mode, and
@@ -210,18 +178,15 @@ ENTRY
         # ",auto" is the fallback if the firmware's GOP does not offer it.
         gfxmodeEfi = "2560x1080,auto";
 
-        # Include the generated profile entries
-        extraConfig = ''
-          if [ -f /boot/grub/custom-profiles.cfg ]; then
-            source /boot/grub/custom-profiles.cfg
-          fi
+        # Runs right after the installer has written grub.cfg. The file it
+        # removes is the old "System Select" (gone 2026-12-25), which GRUB
+        # couldn't show: it looked for it on the boot partition under the path
+        # it has on the running system.
+        extraInstallCommands = ''
+          ${nameMenu}
+          ${pkgs.coreutils}/bin/rm -f /boot/grub/custom-profiles.cfg
         '';
       };
-
-      # Generate profile entries on system activation
-      system.activationScripts.generateGrubProfiles = lib.stringAfter [ "etc" ] ''
-        ${generateProfileEntries}
-      '';
 
       # No `environment.systemPackages = [ pkgs.os-prober ]`: with useOSProber on,
       # nixpkgs' grub module puts os-prober (and busybox) on install-grub's own
