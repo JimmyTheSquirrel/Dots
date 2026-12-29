@@ -62,6 +62,9 @@ Nobody is waiting for any of these. Each has its story under the heading named b
 - **Sisyphus's games:** a limit on frames per second, like Elektra has (*Elektra: Bluetooth*, 5).
 - **Luciole:** as the Open and Save window of every app, its font, and thumbnails for Asgard's drives
   (*Luciole*, *Open, deliberately not done*).
+- **RomM**, old consoles' games in the browser: built, tested, and taken out again before it ever ran on
+  Asgard (rock, 2026-12-29: *"for now"*). All of it is in git at `30cabe8` (`Modules/Server/roms.nix`,
+  `Claude/roms.md`).
 - **Books:** Komga, for native Mihon on the tablet (*4*). A Hardcover key for Shelfarr, if its
   search ever looks thin (`Claude/server-info.md` → *Books*).
 - **Secrets:** rock's machines opening them with their own ssh key, as Elektra does, instead of a key

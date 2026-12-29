@@ -15,7 +15,7 @@ by area, every file defining that same module and flake-parts merging them. Host
 | `recyclarr.nix` | Recyclarr config + sync, and the Seerr-after-sync ordering |
 | `jellyfin.nix` | Jellyfin + Jellyseerr (nixflix), `seerr-library-setup`, `jellyfin-providers`, QSV graphics |
 | `downloads.nix` | SABnzbd (nixflix) + the Mullvad namespace, Decluttarr |
-| `subtitles.nix` / `music.nix` / `roms.nix` / `free-games.nix` | Bazarr (*Subtitles* below) / Aurral (`Claude/music.md`) / RomM (`Claude/roms.md`) / the free games claimer (*Free games* below) |
+| `subtitles.nix` / `music.nix` / `free-games.nix` | Bazarr (*Subtitles* below) / Aurral (`Claude/music.md`) / the free games claimer (*Free games* below) |
 | `before-upgrade.nix` | a copy of an app's data before its first start on a new version (*Going back after an upgrade*) |
 | `books.nix` / `manga.nix` / `photos.nix` / `files.nix` | ABS + Shelfarr + `books-setup` / Suwayomi + FlareSolverr (native) / Immich / FileBrowser |
 | `network.nix` | Tailscale, status proxy, speed test, network panel, Cloudflare tunnel, WAN shaping |
@@ -133,7 +133,6 @@ temperatures could not be read at all.
 | Radarr             | 7878 | Tailscale only | |
 | **Bazarr**         | 6767 | Tailscale only | Subtitles for Sonarr's and Radarr's files. See *Subtitles* |
 | **Aurral**         | 3001 | Tailscale only | Music requests and library. See `Claude/music.md` |
-| **RomM**           | 8085 | Tailscale only | The retro games library (nginx; RomM itself is on 8086, loopback). See `Claude/roms.md` |
 | **Free games**     | 7080 | Tailscale only | The claimer, a podman container published on loopback and the tailnet address only. See *Free games* |
 | Prowlarr           | 9696 | Tailscale only | |
 | SABnzbd            | 8080 | Tailscale only | Inside Mullvad VPN namespace. socat proxy from host. Dark theme: `web_color = "Night"` |
@@ -1794,7 +1793,7 @@ zlibrary-email                     # Z-Library account for Shelfarr — books.ni
 `grafana-admin-password` (Grafana removed), `kavita-token-key` (Kavita removed),
 `lidarr-api-key` (Lidarr removed).
 
-The shop logins, opensubtitles.com and RomM's optional keys are in a file of their own,
+The shop logins and the one for opensubtitles.com are in a file of their own,
 `Secrets/logins.yaml` (`Claude/secrets.md`).
 
 **Cloudflare tunnel UUID:** `804d54a8-e7ad-4f34-812d-3052cf862c47` (in `network.nix`)
@@ -1988,7 +1987,7 @@ failed, and it dropped to **emergency mode, which runs before networking**. No S
   running against an empty library.
 
 Guarded units (`Modules/Server/storage.nix`, plus the missing-search units and `books-setup` in
-their own files): `sonarr`, `radarr`, `bazarr`, `aurral`, the `romm` units, `jellyfin`, the two
+their own files): `sonarr`, `radarr`, `bazarr`, `aurral`, `jellyfin`, the two
 `*-rootfolders`, `jellyfin-libraries`, `podman-{audiobookshelf,shelfarr,filebrowser}`,
 `immich-server`, and critically **`sonarr-missing-search` / `radarr-missing-search`** — those two
 would otherwise see an empty `/data/media`, conclude the whole library was missing, and trigger a
@@ -2010,7 +2009,7 @@ the letters shuffle between boots.
 ```
 /data/                       # plain dir on the NVMe root, NOT a mountpoint
   media/                     # ← mergerfs pool of /mnt/disk{1,2}/media (~19 TB)
-    tv/        movies/        music/        books/        audiobooks/        roms/
+    tv/        movies/        music/        books/        audiobooks/
   photos/                    # ← bind mount of /mnt/disk1/photos (Immich)
   .state/services/           # ← bind mount of /mnt/disk1/.state (nixflix state, arr SQLite)
 

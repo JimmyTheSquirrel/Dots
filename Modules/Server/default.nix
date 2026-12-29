@@ -12,7 +12,6 @@
   #   downloads.nix  SABnzbd in the Mullvad namespace, Decluttarr
   #   music.nix      Aurral: ask for music, played from Jellyfin
   #   subtitles.nix  Bazarr
-  #   roms.nix       RomM, the old-console library
   #   free-games.nix claims the free games on Epic, Amazon, GOG and Steam
   #   before-upgrade.nix  copies an app's data before its first start on a new
   #                  version

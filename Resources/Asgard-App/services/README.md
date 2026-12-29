@@ -7,7 +7,7 @@ to their projects.
 
 | File | From | Licence |
 |---|---|---|
-| audiobookshelf, aurral, bazarr, home-assistant, immich, jellyfin, jellyseerr, prowlarr, radarr, romm, sabnzbd, sonarr, suwayomi `.svg` | [selfh.st icons](https://github.com/selfhst/icons) at `190a571a30c931422e0b09c19b635ecee53bbacf`, unchanged | CC BY 4.0 |
+| audiobookshelf, aurral, bazarr, home-assistant, immich, jellyfin, jellyseerr, prowlarr, radarr, sabnzbd, sonarr, suwayomi `.svg` | [selfh.st icons](https://github.com/selfhst/icons) at `190a571a30c931422e0b09c19b635ecee53bbacf`, unchanged | CC BY 4.0 |
 | `shelfarr.png` | the same set's `webp/shelfarr.webp` (no SVG there), scaled to 96 px and reduced to 128 colours | CC BY 4.0 |
 | `filebrowser.svg` | [dashboard-icons](https://github.com/homarr-labs/dashboard-icons) at `a3b1928ca23eb004d33577c7473474aeb0d58bef`, unchanged (not in selfh.st's set) | Apache 2.0 |
 | `terminal.svg`, `free-games.svg` | drawn for this repo (neither has a logo in either set) | the repo's |

@@ -65,7 +65,6 @@
       { title = "Audiobookshelf"; port = 13378; icon = "audiobookshelf.svg"; tab = "Media"; }
       { title = "Suwayomi";       port = 4567;  icon = "suwayomi.svg";       tab = "Media"; }
       { title = "Aurral";         port = config.services.aurral.port; icon = "aurral.svg"; tab = "Media"; }
-      { title = "RomM";           port = 8085;  icon = "romm.svg";           tab = "Media"; }
       { title = "SABnzbd";        port = sabPort; icon = "sabnzbd.svg";      tab = "Downloads"; }
       { title = "Prowlarr";       port = 9696;  icon = "prowlarr.svg";       tab = "Downloads"; }
       { title = "Sonarr";         port = 8989;  icon = "sonarr.svg";         tab = "Arr"; }

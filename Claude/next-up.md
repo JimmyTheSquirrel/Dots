@@ -295,14 +295,13 @@ It has to be on Sisyphus itself: a session in the cloud can't reach your machine
     the shop asks for a six-digit code from an app: it's the long *secret key* the shop shows when you
     set that app up, not the six digits.
   - **opensubtitles:** a free account at opensubtitles.com. Subtitles work without it, just fewer.
-  - **romm:** optional, for nicer covers. `Claude/roms.md` says where the keys come from.
 
   Claude never opens this file. `git-sync "logins"` afterwards.
 
 - [ ] **13. Make those changes and rebuild. ⚠️ This is the big one.** *(Claude, then rock)*
 
   It moves Asgard to **NixOS 26.11** (2026-12-29): Jellyfin 12, Sonarr 5, Radarr 7, Home Assistant
-  2026.11, and Bazarr, RomM, Aurral and the free games claimer are new. Tested on a copy, fresh and as an
+  2026.11, and Bazarr, Aurral and the free games claimer are new. Tested on a copy, fresh and as an
   upgrade. Pick an evening nobody is watching.
 
   1. **Was anything added by hand?** Whatever Nix doesn't know in Jellyfin's *libraries*, or in Sonarr's
@@ -351,7 +350,7 @@ It has to be on Sisyphus itself: a session in the cloud can't reach your machine
   goes by itself, every evening around 18:30. Never run with the real shops yet, so look at it again the
   next day: `ssh asgard systemctl status podman-free-games`, and the page shows what it claimed.
 
-- [ ] **46. Music, subtitles and the old games.** *(rock)*
+- [ ] **46. Music and subtitles.** *(rock)*
   1. **Ask for a song:** `http://asgard:3001` on Sisyphus, the usual login. Search, add, and see it land
      in Jellyfin's Music. A real download has never been tried yet.
   2. **On the phones:** **Finamp** from the Play Store, server `https://jellyfin.bifrost-vault.com`, and
@@ -359,9 +358,8 @@ It has to be on Sisyphus itself: a session in the cloud can't reach your machine
   3. **On Sisyphus:** Feishin, server `http://asgard:8096`.
   4. **On the TV:** the Jellyfin addon in Kodi → add the *Music* library.
   5. **Subtitles:** `http://asgard:6767`. The list of missing ones should be getting shorter.
-  6. **Old games:** put one in `/data/media/roms/<console>/`, wait five minutes, `http://asgard:8085`.
 
-  `Claude/music.md`, `Claude/roms.md`, and `Claude/server-info.md` → *Subtitles*, *Free games*.
+  `Claude/music.md`, and `Claude/server-info.md` → *Subtitles*, *Free games*.
 
 - [ ] **14. Clear out Asgard.** *(rock, in `ssh asgard`, in this order)*
 
