@@ -240,6 +240,11 @@ or set `auto_approve_requests` to true in `books-setup.service`. Otherwise her r
 silently and look identical to every other "stuck on pending" fault.
 
 
+## Music on her dashboard (added 2026-12-30)
+
+**Music** in the same card opens **Aurral** (`asgard:3001`), with her own login, `kitkat` (`Claude/music.md`).
+⚠️ As with Shelfarr the button isn't the gate: **`tcp:3001` has to be in her grant**.
+
 ## Why a second tailnet node, not a page or a path on Asgard
 
 (This is why `marsbar` shows up in the tailnet as a device of its own.)
@@ -248,7 +253,7 @@ silently and look identical to every other "stuck on pending" fault.
   path. Neither app has logins. So a page or path on `asgard:8888`
   (`asgard:8888/her`) would need her granted `asgard:8888`, and then all of rock's dashboard
   — the power relays, the Minecraft console, all of it — is one URL edit away. A separate node lets her
-  grant be `marsbar:1111` (+ Jellyfin, Jellyseerr and Shelfarr): she cannot open a single
+  grant be `marsbar:1111` (+ Jellyfin, Jellyseerr, Shelfarr and the music): she cannot open a single
   other Asgard port, and the ACL's `tests` block asserts that on every policy edit.
 - **The name.** MagicDNS names come from **machines**, not services, so a URL like
   `marsbar:1111` needs a machine called `marsbar`.
@@ -387,7 +392,7 @@ Asgard, so she never needs (or gets) anything on Sisyphus. Not hers: the network
   grants her everything and silently defeats the design. The policy uses the literal
   login `JimmyTheSquirrel@github`, because Owner and Admin are distinct roles and it
   was not worth betting admin access on whether Owner counts as `autogroup:admin`.
-- Her grant needs `marsbar:1111` **plus `asgard:8096` + `asgard:5055`**. A dashboard
+- Her grant needs `marsbar:1111` **plus `asgard:8096` + `asgard:5055` + `asgard:3001`** (music, 2026-12-30). A dashboard
   *link* is just a URL the browser opens — it does **not** route through marsbar.
 - Use a **`tests` block**. Tailscale runs it on every save and refuses to save on
   failure, which keeps the isolation asserted on every future policy edit.

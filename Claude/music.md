@@ -6,9 +6,9 @@
 one page. Not in Jellyfin (rock, 2026-12-30: *"another app to store it and play it"*), and **Tailscale only**: no
 public address.
 
-## The login
+## The logins
 
-The same one as Sonarr and Radarr: `admin-username` and `admin-password` from `Secrets/secrets.yaml`. To see it,
+**rock's** is the same one as Sonarr and Radarr: `admin-username` and `admin-password` from `Secrets/secrets.yaml`. To see it,
 on Sisyphus in `~/Dots`:
 
 ```bash
@@ -17,8 +17,18 @@ sops -d --extract '["admin-password"]' Secrets/secrets.yaml; echo
 ```
 
 ⚠️ Aurral wants at least 8 characters. `aurral-setup` makes the account on the first start only and signs in with
-that login on every boot, so a password changed in one place has to be changed in the other. Someone else gets
-their own login in Aurral → Settings → Users.
+that login on every boot, so a password changed in one place has to be changed in the other.
+
+**Kit-Kat's** is `kitkat` (rock, 2026-12-30: *"kitkat should have full music access"*): search, add, delete, playlists
+and Spotify of their own; only Aurral's settings are rock's. The password it starts with is in a file of its own:
+
+```bash
+sops -d --extract '["kit-kat"]' Secrets/music.yaml; echo
+```
+
+It is made once. After that a password changed in Aurral counts, and this file doesn't.
+⚠️ **Tailscale has to let Kit-Kat's phone in too**: port 3001 in the grant, on Tailscale's website (*Isolation* in
+`Claude/marsbar.md`). Without it the button in MarsBar opens nothing.
 
 ## Asking
 
@@ -37,10 +47,12 @@ songs taken off it in Spotify stay is a switch there. The sign-in goes through t
 | Where | With what |
 |---|---|
 | Sisyphus | Aurral's own page, or **Feishin** (installed): server type **OpenSubsonic**, `http://asgard:3001`, the same login |
-| A phone or another machine on Tailscale | the page in its browser, or any Subsonic app with the same address and login |
+| rock's phone | the *Aurral* tile in the **Asgard app**, which opens it inside itself (from version 1.7, `Claude/phone-apps.md`). Music plays on when you go back, leave the app or lock the phone |
+| Kit-Kat's phone | **Music** in MarsBar, which opens the browser; or any Subsonic app with the same address and login |
+| Another machine on Tailscale | the page in its browser |
 | The TV | nothing yet: it only had Jellyfin's |
 
-⚠️ On rock's phone only the Asgard app is on Tailscale, and it stays that way, so Aurral doesn't open there.
+⚠️ Connect Spotify on a computer: its sign-in is a window of its own, which the Asgard app can't give it.
 
 ## Lidarr is gone
 

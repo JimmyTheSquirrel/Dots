@@ -339,7 +339,7 @@ It has to be on Sisyphus itself: a session in the cloud can't reach your machine
 
   Something broken? The old version is still in its boot menu, and how to put the apps' data back with it
   is in `Claude/server-info.md` → *Going back after an upgrade*. The rebuild also brings what has been
-  waiting on `main`: version 1.6 of the phone apps, *not started* on the Watching card, the weekly
+  waiting on `main`: version 1.7 of the phone apps, *not started* on the Watching card, the weekly
   clean-up, and at most ten lines in its boot menu.
 
 - [ ] **45. The free games claimer's first sign-in.** *(rock, on Sisyphus)*
@@ -358,7 +358,15 @@ It has to be on Sisyphus itself: a session in the cloud can't reach your machine
      Start with a short one: never tried with a real account.
   4. **Feishin**, if you'd rather have a program than a page: server type *OpenSubsonic*,
      `http://asgard:3001`, the same login.
-  5. **Subtitles:** `http://asgard:6767`. The list of missing ones should be getting shorter.
+  5. **Kit-Kat's music.** Two things, once:
+     - [Tailscale's website](https://login.tailscale.com/admin/acls) → **Access controls**. In Kit-Kat's
+       grant, the one with `tcp:8096` and `tcp:5055` in it, add `"tcp:3001"` beside them. In `tests`, add
+       `asgard:3001` beside `asgard:8096`. **Save**; it refuses by itself if something is off.
+     - The login is `kitkat`, and this shows the password, in `~/Dots`:
+       `sops -d --extract '["kit-kat"]' Secrets/music.yaml; echo`
+
+     Then **Music** on MarsBar's Home opens it.
+  6. **Subtitles:** `http://asgard:6767`. The list of missing ones should be getting shorter.
 
   `Claude/music.md`, and `Claude/server-info.md` → *Subtitles*, *Free games*.
 
@@ -416,12 +424,15 @@ It has to be on Sisyphus itself: a session in the cloud can't reach your machine
 
 ## Part 4 · The phones *(after step 13)*
 
-- [ ] **17. Version 1.6 of both apps.** *(rock and Kit-Kat, each on their own phone)*
+- [ ] **17. Version 1.7 of both apps.** *(rock and Kit-Kat, each on their own phone)*
 
   In the app: Settings → **A new version of the app** → download, tap the notification, **Update**.
   Then look for:
   - *Ready for messages* can go for good: tap it, and turn off the one switch that opens.
   - A message from the other phone arrives while the app is shut, and *Reply* on it works.
+  - **Yours only:** Server → System → *Aurral* opens inside the app, and so do the others. Play a song and
+    lock the phone: it should play on, and the next one should start by itself. Only tried on a pretend
+    phone so far.
   - **Kit-Kat's only:** Settings → *Your colours* → **Choose a photo** opens her photos, and the one
     she picks becomes the background.
 

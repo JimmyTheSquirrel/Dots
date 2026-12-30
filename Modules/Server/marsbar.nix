@@ -80,10 +80,12 @@
     phone = import ./_phone-app.nix { inherit pkgs lib; };
     appConfig = pkgs.writeText "marsbar-app-config.json" (builtins.toJSON {
       phoneApp = { file = "marsbar.apk"; inherit (phone) version code; };
-      # Her ACL grant reaches these three on Asgard (see the Shelfarr note).
+      # Her ACL grant has to reach these on Asgard (see the Shelfarr note).
       links = {
         jellyfin = "http://asgard:8096";
         jellyseerr = "http://asgard:5055";
+        # Music (Claude/music.md), added 2026-12-30: port 3001, and her own login.
+        aurral = "http://asgard:3001";
         # Books, added 2026-11-14. Shelfarr is the Jellyseerr-for-books: she
         # searches a title, requests it, Prowlarr finds it, SABnzbd fetches
         # it and Audiobookshelf serves it.

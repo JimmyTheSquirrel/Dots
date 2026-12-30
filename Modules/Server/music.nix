@@ -5,7 +5,8 @@
   #   a song, an album, an artist   Aurral -> Usenet first, YouTube's sound for
   #   or a Spotify playlist         what Usenet hasn't got -> /data/media/music
   #
-  # The login is the usual one (admin-username / admin-password in sops).
+  # rock's login is the usual one (admin-username / admin-password in sops),
+  # Kit-Kat's is `kitkat` (Secrets/music.yaml).
   # Claude/music.md.
   #
   # Part of `flake.nixosModules.server`: every Modules/Server/*.nix file except
@@ -57,6 +58,7 @@
         LoadCredential = lib.mapAttrsToList (n: s: "${n}:${config.sops.secrets.${s}.path}") {
           user = "admin-username";
           pass = "admin-password";
+          kitkat = "music-kit-kat";
           prowlarr = "prowlarr-api-key";
           sabnzbd = "sabnzbd-api-key";
         };
@@ -68,7 +70,7 @@
         # Every body is built by jq from the environment and piped, and the header
         # sits in a file only this unit can see: nothing secret is ever on a
         # command line.
-        for c in user pass prowlarr sabnzbd; do
+        for c in user pass kitkat prowlarr sabnzbd; do
           export "S_$c=$(cat "$CREDENTIALS_DIRECTORY/$c")"
         done
         head=$(mktemp)
@@ -88,6 +90,16 @@
         token=$(jq -n '{username: $ENV.S_user, password: $ENV.S_pass}' | post "${url}/auth/login" | jq -r .token)
         printf 'header = "Authorization: Bearer %s"\n' "$token" > "$head"
 
+        # Kit-Kat's: everything that has to do with the music, and none of Aurral's
+        # settings. Made once, so a password changed there stays changed.
+        if ! curl -sS --fail-with-body --max-time 60 -K "$head" "${url}/users" | jq -e 'any(.[]; .username == "kitkat")' > /dev/null; then
+          jq -n '{username: "kitkat", password: $ENV.S_kitkat, role: "user", permissions: {
+            accessPlaylists: true, addArtist: true, addAlbum: true, changeMonitoring: true,
+            deleteArtist: true, deleteAlbum: true, deleteTrack: true
+          }}' | post -K "$head" "${url}/users" > /dev/null
+          echo "made Kit-Kat's account"
+        fi
+
         jq -n '{integrations: {
           prowlarr: { enabled: true, url: "http://127.0.0.1:9696", apiKey: $ENV.S_prowlarr },
           sabnzbd: { enabled: true, url: "http://127.0.0.1:${toString config.nixflix.usenetClients.sabnzbd.settings.misc.port}",
@@ -95,6 +107,11 @@
         }}' | post -K "$head" "${url}/settings" > /dev/null
         echo "Aurral is set up"
       '';
+    };
+
+    sops.secrets."music-kit-kat" = {
+      sopsFile = ../../Secrets/music.yaml;
+      key = "kit-kat";
     };
   };
 }

@@ -59,7 +59,8 @@ import java.util.concurrent.Executors;
  * The page itself is loaded live from Asgard, so a deploy reaches the phone
  * with no new APK. What this adds over a browser tab:
  *  - its own icon, name and window: no address bar, no tabs
- *  - links to anywhere else (Jellyfin, Seerr, …) open in the phone's browser
+ *  - Asgard's other services (Aurral, Sonarr, …) open over it, in here
+ *    (Side.java); links to anywhere else open in the phone's browser
  *  - downloads (the mods zip, a CSV, a new copy of this app) go to Downloads
  *  - no status bar (clock, signal, battery): the page runs to the top edge,
  *    under the camera, and pads itself by the camera's height (--app-top);
@@ -98,7 +99,7 @@ public class Main extends Activity {
         + "new MutationObserver(s).observe(m,{attributes:true,attributeFilter:['content']})})()";
 
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private final ExecutorService bg = Executors.newSingleThreadExecutor();
+    private final ExecutorService ask = Executors.newSingleThreadExecutor();
     private final Properties cfg = new Properties();
 
     private FrameLayout root;
@@ -119,6 +120,9 @@ public class Main extends Activity {
     private boolean dead;         // the renderer died: this WebView may only be destroyed
     private boolean chat;         // opened from a message notification: show it once the page is up
     private volatile float top;   // the camera's height in CSS px: the page pads itself by it (--app-top)
+    private Side side;            // one of Asgard's other services, over the page or waiting behind it (Side.java)
+    private int bg;               // the page's colour
+    private int topPx;            // the camera's height in real px
     private ConnectivityManager.NetworkCallback net;
     private ValueCallback<Uri[]> picking;  // the page is waiting for a file (MarsBar's own photo)
 
@@ -155,7 +159,7 @@ public class Main extends Activity {
         home = Uri.parse(Reach.base(this, cfg));
         place = cfg.getProperty("place", Reach.host(Reach.url(cfg)));
         code = Integer.parseInt(cfg.getProperty("code", "1"));
-        int bgColour = colour(cfg.getProperty("bg"), Color.BLACK);
+        int bgColour = bg = colour(cfg.getProperty("bg"), Color.BLACK);
 
         root = new FrameLayout(this);
         root.setBackgroundColor(bgColour);
@@ -200,6 +204,7 @@ public class Main extends Activity {
         setIntent(i);
         if (i.getBooleanExtra(Notify.EXTRA_CHAT, false)) {
             chat = true;
+            leaveSide();
             if (shown && !offline && !failed) openChat();
         }
     }
@@ -349,6 +354,8 @@ public class Main extends Activity {
      * first paint (AsgardPhone.insetTop) and is told again whenever it changes.
      */
     private void setTop(int px) {
+        topPx = px;
+        if (side != null) side.top(px);
         float css = px / getResources().getDisplayMetrics().density;
         if (css == top) return;
         top = css;
@@ -362,6 +369,8 @@ public class Main extends Activity {
 
     @SuppressWarnings("deprecation")
     private void setColour(int c) {
+        bg = c;
+        if (side != null) side.colour(c);
         root.setBackgroundColor(c);
         web.setBackgroundColor(c);
         connecting.setBackgroundColor(c);
@@ -423,7 +432,7 @@ public class Main extends Activity {
         probing = true;
         say("trying", null, null);
         final Set<String> not = new HashSet<>(avoid);
-        bg.execute(() -> {
+        ask.execute(() -> {
             final Reach.Way way = Reach.find(Main.this, cfg, not);
             ui.post(() -> {
                 probing = false;
@@ -491,7 +500,8 @@ public class Main extends Activity {
     private final class Client extends WebViewClient {
         @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
             if (ours(r.getUrl())) return false;
-            open(r.getUrl());
+            if (service(r.getUrl())) showSide(r.getUrl());
+            else open(r.getUrl());
             return true;
         }
 
@@ -536,9 +546,60 @@ public class Main extends Activity {
             // WebView can't be used again; start over with a fresh one.
             dead = true;
             ui.removeCallbacksAndMessages(null);
+            if (side != null) dropSide(side);
             recreate();
             return true;
         }
+    }
+
+    // ── Asgard's other services, in here (Side.java) ─────────────────────────
+
+    /** The same machine, by any of its names, at another port. MarsBar's is a
+     *  machine of its own, so its links to Asgard go to the browser, which on
+     *  Kit-Kat's phone is on Tailscale too. */
+    private boolean service(Uri u) {
+        String h = u == null ? null : u.getHost();
+        if (h == null || !home.getScheme().equalsIgnoreCase(String.valueOf(u.getScheme())) || Reach.port(u) == Reach.port(home)) return false;
+        for (String mine : new String[] { home.getHost(), Reach.host(Reach.url(cfg)), cfg.getProperty("name"), cfg.getProperty("address") })
+            if (h.equalsIgnoreCase(mine)) return true;
+        return false;
+    }
+
+    /** By the name that got this page here: the phone may not know the others (Reach.java). */
+    private Uri sameWay(Uri u) {
+        return u.buildUpon().encodedAuthority(home.getHost() + ":" + Reach.port(u)).build();
+    }
+
+    private void showSide(Uri u) {
+        Uri to = sameWay(u);
+        if (side != null && side.port != Reach.port(to)) dropSide(side);
+        if (side == null) {
+            side = new Side(this, place, bg, topPx, to);
+            root.addView(side, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        side.setVisibility(View.VISIBLE);       // still playing behind the page: as it was left
+    }
+
+    /** Where a link on a service's page goes, when it isn't that page's own affair. */
+    boolean elsewhere(Uri u) {
+        if (ours(u)) { leaveSide(); return true; }
+        if (!service(u)) { open(u); return true; }
+        if (u.getHost().equalsIgnoreCase(home.getHost())) return false;
+        ui.post(() -> { if (side != null) side.go(sameWay(u)); });
+        return true;
+    }
+
+    /** Back to the dashboard. Music plays on behind it. */
+    void leaveSide() {
+        if (side == null) return;
+        if (side.playing()) side.setVisibility(View.GONE);
+        else dropSide(side);
+    }
+
+    void dropSide(Side s) {
+        root.removeView(s);
+        s.destroy();
+        if (side == s) side = null;
     }
 
     // ── a file for the page: Kit-Kat's own photo as MarsBar's background ─────
@@ -547,16 +608,20 @@ public class Main extends Activity {
 
     private final class Chrome extends WebChromeClient {
         @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
-            picked(null);           // one at a time: the page must hear about each
-            try {
-                startActivityForResult(p.createIntent(), PICK_FILE);
-            } catch (ActivityNotFoundException e) {
-                Toast.makeText(Main.this, "Nothing on this phone can pick a photo", Toast.LENGTH_SHORT).show();
-                return false;
-            }
-            picking = cb;
-            return true;
+            return pick(cb, p);
         }
+    }
+
+    boolean pick(ValueCallback<Uri[]> cb, WebChromeClient.FileChooserParams p) {
+        picked(null);               // one at a time: the page must hear about each
+        try {
+            startActivityForResult(p.createIntent(), PICK_FILE);
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, "Nothing on this phone can pick a file", Toast.LENGTH_SHORT).show();
+            return false;
+        }
+        picking = cb;
+        return true;
     }
 
     private void picked(Uri[] files) {
@@ -582,7 +647,7 @@ public class Main extends Activity {
         }
     }
 
-    private void download(String url, String agent, String disposition, String mime) {
+    void download(String url, String agent, String disposition, String mime) {
         Uri u = Uri.parse(url);
         String scheme = String.valueOf(u.getScheme());
         if (!scheme.equals("http") && !scheme.equals("https")) return; // blob:/data: — nothing to hand on
@@ -618,7 +683,8 @@ public class Main extends Activity {
 
     @SuppressWarnings("deprecation") // still delivered: predictive Back is not opted into
     @Override public void onBackPressed() {
-        if (!dead && !offline && web.canGoBack()) web.goBack();
+        if (side != null && side.getVisibility() == View.VISIBLE) side.back();
+        else if (!dead && !offline && web.canGoBack()) web.goBack();
         else super.onBackPressed();
     }
 
@@ -629,6 +695,7 @@ public class Main extends Activity {
         pageNotifyChanged();        // back from Android's settings: the message box looks again
         if (dead) return;
         web.onResume();
+        if (side != null) side.resume();
         if (Build.VERSION.SDK_INT >= 24) {
             ConnectivityManager cm = getSystemService(ConnectivityManager.class);
             net = new ConnectivityManager.NetworkCallback() {
@@ -643,6 +710,7 @@ public class Main extends Activity {
     @Override protected void onPause() {
         Notify.onScreen(this, false);
         if (!dead) web.onPause();
+        if (side != null) side.pause();         // not while music plays
         ui.removeCallbacks(retry);
         if (net != null) {
             try { getSystemService(ConnectivityManager.class).unregisterNetworkCallback(net); } catch (RuntimeException e) { /* gone */ }
@@ -653,7 +721,8 @@ public class Main extends Activity {
 
     @Override protected void onDestroy() {
         ui.removeCallbacksAndMessages(null);
-        bg.shutdownNow();
+        ask.shutdownNow();
+        if (side != null) dropSide(side);
         root.removeView(web);
         web.destroy();
         super.onDestroy();

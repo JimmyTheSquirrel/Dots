@@ -25,8 +25,8 @@
 # ══════════════════════════════════════════════════════════════════════════════
 { pkgs, lib }:
 let
-  version = "1.6";   # 1.1: message notifications (Notify.java). 1.2: I love you on them, and vibration. 1.3: no status bar. 1.4: "Ready for messages" hides (a tap, "Hide it", a swipe that sticks). 1.5: finds its dashboard when the phone can't look its name up (Reach.java), and says exactly why when it can't. 1.6: opens the photo picker (MarsBar's own background)
-  code = 7;
+  version = "1.7";   # 1.1: message notifications (Notify.java). 1.2: I love you on them, and vibration. 1.3: no status bar. 1.4: "Ready for messages" hides (a tap, "Hide it", a swipe that sticks). 1.5: finds its dashboard when the phone can't look its name up (Reach.java), and says exactly why when it can't. 1.6: opens the photo picker (MarsBar's own background). 1.7: Asgard's other services open inside it (Side.java)
+  code = 8;
   minSdk = 26;    # Android 8
   targetSdk = 35; # Android 15
 
@@ -60,8 +60,8 @@ let
   #   id     the Android package id (never change it: a new id is a new app,
   #          installed beside the old one, with none of its settings)
   #   label  the name under the icon
-  #   url    the dashboard it opens; anything off this host and port opens in
-  #          the phone's browser instead
+  #   url    the dashboard it opens; the same machine's other ports open over it
+  #          (Side.java), anything else in the phone's browser
   #   place  "Can't reach <place>"
   #   hint   the line under that (plain text: no <, &)
   #   bg     the window and bars before the page says otherwise (its theme-color)

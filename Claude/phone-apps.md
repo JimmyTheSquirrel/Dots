@@ -31,6 +31,8 @@ found it permanent). A tap on it opens the switch that turns it off, the message
 (`onShowFileChooser`): MarsBar's *Your photo* (`Claude/marsbar.md`). A WebView does nothing with
 `<input type="file">` by itself, so MarsBar asks for the update first on an older build.
 ⚠ Compiled, but **not yet run on a phone**.
+**Version 1.7 (code 8, 2026-12-30):** **Asgard's other services open inside the Asgard app**
+(`Side.java`, *Services inside it*, below). MarsBar takes the same build and nothing changes in it.
 **Version 1.5 (code 6, 2026-12-24):** **finds its dashboard when the phone can't look its name
 up**, and says exactly why when it can't (*Finding the dashboard*, below). rock's Asgard app sat
 on *Your phone can't find asgard* with Tailscale on and `asgard:8888` open in the browser. The
@@ -66,8 +68,8 @@ with `phoneApp.code` in `config.json`. Download, tap the notification, *Update*;
 ## What the app does (Main.java)
 
 - **One WebView**, JavaScript and localStorage on, user agent + ` AsgardPhoneApp/<code>`.
-- **Links off its own host and port open in the phone's browser** (Jellyfin, Seerr, Shelfarr,
-  SABnzbd, ttyd…) — `shouldOverrideUrlLoading`, with multiple windows off so `target=_blank`
+- **Links off its own host open in the phone's browser**; the same machine's other ports open over
+  the page (*Services inside it*, below) — `shouldOverrideUrlLoading`, with multiple windows off so `target=_blank`
   comes through there too. `intent:`/`javascript:`/`file:`/`content:` links are dropped.
 - **Downloads** (the Minecraft mods zip, a CSV, a new copy of itself) go to *Downloads*
   through `DownloadManager` with a notification; below Android 10 they go to the browser.
@@ -151,8 +153,8 @@ on each lookup for half a minute, so the app waits 4 s for one and then stops tr
   asgard app routed through the vpn"*). That list works either way round: *include*, only the
   ticked apps are on Tailscale; *exclude*, the ticked ones are not. So Asgard is **ticked** on
   rock's phone, and the offline screen says both. ⚠ Don't tell rock to let other apps in. What
-  it means there: links out to Jellyfin, Seerr and the rest don't open (the browser isn't on
-  Tailscale), nor does `asgard:8888` in the browser. A new version still downloads **from inside
+  it means there: the browser isn't on Tailscale, so `asgard:8888` doesn't open in it, and Jellyfin,
+  Sonarr, Aurral and the rest only open **inside the app** (1.7). A new version still downloads **from inside
   the app**: `DownloadManager` fetches over the network of the app that asked (Android 10, seen
   on the VPN with tcpdump). The author of an include mode for Tailscale (tailscale-android pull
   request 724, open when read) saw lookups fail in it with Tailscale's DNS on; that is the case
@@ -162,6 +164,29 @@ on each lookup for half a minute, so the app waits 4 s for one and then stops tr
   names; nothing answering.
   Under it a small line has the facts (*Tailscale for this app: on · DNS: … · Private DNS:
   …*): **ask for a screenshot of that first**.
+
+### Services inside it (Side.java, 1.7)
+
+A link to **the same machine at another port** (every tile on *Services*) opens over the dashboard, in a
+second WebView with a strip on top: *‹ Asgard*, and the page's title. Anything else still goes to the
+browser. MarsBar is a machine of its own, so its links to `asgard:…` are not "the same machine" and open
+in Kit-Kat's browser as before; that phone has all of it on Tailscale.
+
+- It asks for the service **by whatever name got the dashboard here** (`sameWay`): with dead lookups
+  that is the address.
+- **Back** goes back a page, then to the dashboard. *‹ Asgard* goes straight there. A link to the dashboard
+  on a service's page does the same.
+- **Music plays on**: while anything plays (`AudioManager.isMusicActive`), going back only hides the page,
+  and leaving the app or locking the phone doesn't pause it. The same tile brings it back as it was. Nothing
+  playing: it is closed, and paused in the background like the dashboard. What keeps the app alive then is the
+  messages' foreground service, so with notifications off Android may stop the music.
+- The service's page gets none of ours: no `AsgardPhone`.
+- Run on the Android 9 emulator with stand-in pages (2026-12-30): opening, both ways back, a second name for the
+  same machine, links out, picking a file, and music through Back, Home and a locked screen into the next songs.
+  ⚠ Not yet: a real phone, the real Aurral in it, full-screen video, Samsung's battery saving.
+- Pages made for a desk are shown whole and can be pinched. Full-screen video, downloads and picking a file work
+  as in a browser. ⚠ A second window doesn't (`window.open`): Aurral's *Connect Spotify* has to be done on a
+  computer.
 
 ## The build
 
@@ -266,6 +291,10 @@ change recolour the bars; no status bar (1.3), the picture runs up behind the ca
 top bar sits just below it, and a swipe down from the top shows the bar for a moment; the keyboard doesn't cover the shopping box; Jellyfin opens in the
 browser; Tailscale off → the offline screen, and turning it back on brings the page back by
 itself; the requests list's Copy works.
+
+**Services inside it (1.7), on rock's:** Server → System → a tile opens under the strip; Back and
+*‹ Asgard* come back; sign in once, close the app, open the tile again and it is still signed in. A song in
+Aurral plays on with the screen locked, and the next one starts by itself. A film in Jellyfin goes full screen.
 
 **The photo picker (1.6), on Kit-Kat's:** Settings → Your colours → *Choose a photo* opens
 Android's picker, the photo becomes the background, and it is still there after closing the app.
