@@ -1315,7 +1315,70 @@ curl -s -X POST http://localhost:8191/v1 -H 'Content-Type: application/json' \
 engaged and those extensions are broken for their own reasons. `comick.io` now redirects to
 `comick.dev`, and Manganato's domain has churned repeatedly. **Treat those two as stale
 extensions, not a Cloudflare problem — do not re-debug FlareSolverr for them.** MangaDex
-and MangaFire both work.
+works. **MangaFire is dead here since 2026-12 — see the next section.** Comick and
+Manganato both came back to life on 2026-12-28 simply by **updating the extension**;
+their entries above were stale builds, not broken sites.
+
+### ⛔ MangaFire died 2026-12-17 — the source list is now Weeb Central first
+
+**Nothing on this box is wrong. MangaFire went browser-only.** Every URL on
+`mangafire.to` now answers `200` with the **same 4751-byte JavaScript shell**; the real
+page only exists after JS runs. The chain, in the order it was hit on 2026-12-28:
+
+1. Extension **1.6.40** → `HTTP error 404` on *every* MangaFire entry **and on search**,
+   so it is the source, not a slug. ⚠️ A plain `curl` with a browser UA returns **200**,
+   which makes the site look healthy — **compare the byte count, not the status code.**
+2. Updating to **1.6.45** (keiyoushi PR #22118, "MangaFire: fix API", 2026-12-18) replaces
+   the 404 with
+   `UnsatisfiedLinkError: …/bin/kcef/libcef.so: libglib-2.0.so.0: cannot open shared object file`.
+   The fixed extension passes MangaFire's anti-bot through a **WebView (KCEF)**, and
+   Suwayomi's KCEF is an unpatched prebuilt Chromium that cannot load on NixOS.
+3. FlareSolverr **does** reach the site (34 KB vs 4.7 KB) but is never engaged: Suwayomi
+   only falls back to it on a Cloudflare *challenge*, and a 200-with-a-shell is not one.
+
+**Reviving it was considered and rejected (rock, 2026-12-28):** it needs Suwayomi 2.3 →
+2.4 (`server.kcefEnabled`, the KCEF start-up fix landed in v2.4.2366), Xvfb, a pile of X11
+libs and ~600 MB RAM — **and KCEF downloads Chromium at runtime into the state dir**,
+which breaks this repo's reproducible-from-scratch rule for no gain, because:
+
+**Weeb Central (EN) is equal or newer than MangaFire was on every one of rock's titles,**
+with 1:1 chapter lists (no duplicate-group inflation) and byte-identical scans — measured,
+not assumed: Wistoria ch 71 is **46 pages at 960x1378** on both, where Manganato's copy of
+the same chapter carries **47** (an extra banner strip).
+
+| title | was (MangaFire) | now (Weeb Central) |
+|---|---|---|
+| The Exiled Heavy Knight… | 189, 12-15 | 189, 12-16 |
+| Solo Leveling: Ragnarok | 77 | **78**, 12-23 |
+| *Chiyu Mahou…* → **The Wrong Way to use Healing Magic** | 93.1, 12-15 | **95**, 12-27 |
+| Tsue to Tsurugi no Wistoria → **Wistoria - Wand and Sword** | 71, 12-09 | 71, 12-09 |
+| Frieren | 147 | 147 (series on hiatus since 2025-10) |
+
+⭐ **Search the ENGLISH title as well as the romaji.** *Chiyu Mahou no Machigatta
+Tsukaikata* on Weeb Central/Manganato is listed as *The Wrong Way to use Healing Magic*
+and is **two chapters ahead**; the romaji entry is a different, staler listing.
+
+`Solo Leveling` (id 99) is deliberately **left on the dead MangaFire entry**: it is
+COMPLETED, so the updater skips it anyway, and all 217 chapters are already downloaded
+under `MangaFire (EN)/`. Don't "fix" it — re-pointing would orphan those files.
+
+### Migrating a library entry between sources
+
+There is **no migrate mutation and no in-place URL edit** — `UpdateMangaPatchInput`
+accepts exactly one field, `inLibrary`. The steps (scripted on 2026-12-28 for five
+series) are: add the new entry → bulk `updateChapters(patch: {isRead: true})` for every
+chapter at or below the old `lastReadChapter` → fix the resume pointer → drop the old
+entry with `inLibrary: false` (which deletes **no** files).
+
+⭐⭐ **`isRead` alone does NOT set `lastReadAt`, so every migrated series reports
+`lastReadChapter` = Ch. 1.** Toggling `isRead` false→true does not fix it either — an
+already-read chapter is a no-op. **The field that moves the clock is `lastPageRead`:**
+
+```
+updateChapter(input: {id: N, patch: {lastPageRead: 1, isRead: true}})
+```
+
+That, on the one chapter he actually finished, is what restores Resume.
 
 ### Repo URL
 
