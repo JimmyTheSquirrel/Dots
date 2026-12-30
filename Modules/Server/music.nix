@@ -1,12 +1,11 @@
 { ... }: {
-  # Asgard — music: ask for it in Aurral (port 3001), play it from Jellyfin.
+  # Asgard — music, all of it in Aurral (port 3001): it finds, downloads, keeps
+  # and plays it. Not in Jellyfin, and Tailscale only (rock, 2026-12-30).
   #
-  #   a song, an album or an artist   Aurral -> Usenet first, YouTube's sound for
-  #                                   what Usenet hasn't got -> /data/media/music
+  #   a song, an album, an artist   Aurral -> Usenet first, YouTube's sound for
+  #   or a Spotify playlist         what Usenet hasn't got -> /data/media/music
   #
-  # That folder is Jellyfin's Music library, so anything that plays Jellyfin has
-  # all of it: Finamp on the phones, Feishin on Sisyphus, the TV, a browser.
-  # Aurral 3 looks after the folder itself and has no use for Lidarr.
+  # The login is the usual one (admin-username / admin-password in sops).
   # Claude/music.md.
   #
   # Part of `flake.nixosModules.server`: every Modules/Server/*.nix file except
@@ -32,11 +31,6 @@
     };
 
     systemd.tmpfiles.rules = [ "d ${cfg.dataDir} 0750 ${cfg.user} media -" ];
-
-    nixflix.jellyfin.libraries.Music = {
-      collectionType = "music";
-      paths = [ music ];
-    };
 
     systemd.services.aurral.unitConfig.RequiresMountsFor =
       [ "/data/media" "/data/.state" ];

@@ -1,34 +1,46 @@
-# Music: ask in Aurral, play from Jellyfin (2026-12-29)
+# Music: Aurral (2026-12-30)
 
 `Modules/Server/music.nix` on Asgard, `Modules/Apps/feishin.nix` on Sisyphus.
 
+**`http://asgard:3001`**, or the *Aurral* tile. It finds the music, downloads it, keeps it and plays it, all in
+one page. Not in Jellyfin (rock, 2026-12-30: *"another app to store it and play it"*), and **Tailscale only**: no
+public address.
+
+## The login
+
+The same one as Sonarr and Radarr: `admin-username` and `admin-password` from `Secrets/secrets.yaml`. To see it,
+on Sisyphus in `~/Dots`:
+
+```bash
+sops -d --extract '["admin-username"]' Secrets/secrets.yaml; echo
+sops -d --extract '["admin-password"]' Secrets/secrets.yaml; echo
 ```
-Aurral (asgard:3001)  →  Usenet, then YouTube's sound for what it hasn't got
-                      →  /data/media/music  =  Jellyfin's Music library
-                      →  every Jellyfin player
-```
+
+⚠️ Aurral wants at least 8 characters. `aurral-setup` makes the account on the first start only and signs in with
+that login on every boot, so a password changed in one place has to be changed in the other. Someone else gets
+their own login in Aurral → Settings → Users.
 
 ## Asking
 
-**`http://asgard:3001`**, or the *Aurral* tile. The usual name and password. Search for a **song, an album or
-an artist** and add it. It looks on Usenet first (through Prowlarr and SABnzbd, so inside the VPN like the
-rest), and takes the sound off YouTube with yt-dlp when Usenet has nothing.
+Search for a **song, an album or an artist** and add it. It looks on Usenet first (through Prowlarr and SABnzbd,
+so inside the VPN like the rest), and takes the sound off YouTube with yt-dlp when Usenet has nothing.
 
-On rock's phone the tile doesn't open: only the Asgard app is on Tailscale there.
+## Spotify playlists
+
+*Create playlist → Import → Spotify → Connect Spotify*, sign in, and pick a playlist or your Liked Songs. Nothing
+to export. A playlist that is kept in step is looked at again every day, and what's missing gets downloaded; whether
+songs taken off it in Spotify stay is a switch there. The sign-in goes through the Lidarr project's page
+(`spotify.lidarr.audio`). Playlists Spotify makes for you may not come through. An M3U file can be imported as well.
 
 ## Playing
 
-One Jellyfin login everywhere; what's played, liked and put in a playlist follows along.
+| Where | With what |
+|---|---|
+| Sisyphus | Aurral's own page, or **Feishin** (installed): server type **OpenSubsonic**, `http://asgard:3001`, the same login |
+| A phone or another machine on Tailscale | the page in its browser, or any Subsonic app with the same address and login |
+| The TV | nothing yet: it only had Jellyfin's |
 
-| Where | With what | Server address |
-|---|---|---|
-| Phones | **Finamp** (free, Play Store and App Store); downloads for offline | `https://jellyfin.bifrost-vault.com` |
-| Sisyphus | **Feishin** (installed) | `http://asgard:8096` |
-| The TV | Kodi's Jellyfin addon: add the Music library in it | as it is |
-| Anything else | a browser on Jellyfin | either |
-
-⚠️ The public address on the phones, never the tailnet one: only the Asgard app is on Tailscale on
-rock's phone, and it stays that way.
+⚠️ On rock's phone only the Asgard app is on Tailscale, and it stays that way, so Aurral doesn't open there.
 
 ## Lidarr is gone
 
@@ -42,6 +54,13 @@ where it is, and Aurral takes it in.
 - `aurral-setup` fills in Aurral's first-run page, Prowlarr and SABnzbd from sops on every boot.
 - Aurral may only see its own data, the music folder and `/downloads`. ⚠️ SABnzbd needs its `aurral`
   category (in `music.nix`): nixflix deletes any it doesn't know.
+- nixflix takes Jellyfin's Music library away at the next rebuild, since it isn't declared any more. The files in
+  `/data/media/music` stay.
 - ⚠️ In `/api/health/bootstrap`, `ssoOnly: true` means nothing here; the page still asks for a password.
-- Tested on a copy of Asgard: the setup, and real FLAC files through to a phone-style player, original and
-  as MP3. ⚠️ **Not tested: a real download**, which needs Usenet.
+- ⛔ Not without an account: with none, Aurral refuses its settings, Spotify and Subsonic apps. If the login ever
+  has to go, a proxy in front can sign visitors in (`AUTH_PROXY_ENABLED`, `AUTH_PROXY_HEADER`).
+- ⛔ Not on the internet as it is: Subsonic's address (`/rest`) doesn't limit wrong passwords, and until
+  `aurral-setup` has run, whoever opens the page can make the account.
+- Tested on a copy of Asgard: the setup, and made-up songs through to its own player. In Feishin the library and
+  playlists showed, but no song played (that machine has no sound). ⚠️ **Not tested: a real download, and a real
+  Spotify account.**

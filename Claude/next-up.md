@@ -276,8 +276,7 @@ It has to be on Sisyphus itself: a session in the cloud can't reach your machine
      can do the same.
   3. **Immich**, for photos, has been empty since it was set up and takes about 730 MB of memory. Use
      it, or turn it off? (`Modules/Server/photos.nix`.)
-  4. ~~Music~~: answered. rock wants music, so the library fills up, and Lidarr made way for Aurral
-     (step 46).
+  4. ~~Music~~: answered. rock wants music, in Aurral and not in Jellyfin (step 46).
   5. ***Anchorman 2*:** 5 GB in the downloads folder, and not in the library. Add it, or delete it?
   6. **The books' setup script:** a stray quote mark in it broke a rebuild on 23 November. Add a check
      that catches that while building? (`next-up-notes.md` →
@@ -317,7 +316,7 @@ It has to be on Sisyphus itself: a session in the cloud can't reach your machine
      done; done
      ```
 
-     Expected: *Movies, Shows, Music* · *Emby / Jellyfin* for both · Sonarr's three *Asgard - …* release
+     Expected: *Movies, Shows, Music* (Music goes on purpose: it's Aurral's now, and the files stay) · *Emby / Jellyfin* for both · Sonarr's three *Asgard - …* release
      profiles · `/data/media/tv`, `/data/media/movies` · *SABnzbd*. **Anything else goes into the repo
      first**, or it's gone.
   2. Two small things go in with it:
@@ -351,12 +350,14 @@ It has to be on Sisyphus itself: a session in the cloud can't reach your machine
   next day: `ssh asgard systemctl status podman-free-games`, and the page shows what it claimed.
 
 - [ ] **46. Music and subtitles.** *(rock)*
-  1. **Ask for a song:** `http://asgard:3001` on Sisyphus, the usual login. Search, add, and see it land
-     in Jellyfin's Music. A real download has never been tried yet.
-  2. **On the phones:** **Finamp** from the Play Store, server `https://jellyfin.bifrost-vault.com`, and
-     your own Jellyfin login. Kit-Kat's the same with hers.
-  3. **On Sisyphus:** Feishin, server `http://asgard:8096`.
-  4. **On the TV:** the Jellyfin addon in Kodi → add the *Music* library.
+  1. **Open Aurral:** `http://asgard:3001` on Sisyphus, with the same login as Sonarr and Radarr
+     (`Claude/music.md` says how to look it up).
+  2. **Ask for a song:** search, add, and play it there once it's in. A real download has never been
+     tried yet.
+  3. **Your Spotify playlists:** *Create playlist → Import → Spotify → Connect Spotify*, then pick them.
+     Start with a short one: never tried with a real account.
+  4. **Feishin**, if you'd rather have a program than a page: server type *OpenSubsonic*,
+     `http://asgard:3001`, the same login.
   5. **Subtitles:** `http://asgard:6767`. The list of missing ones should be getting shorter.
 
   `Claude/music.md`, and `Claude/server-info.md` → *Subtitles*, *Free games*.

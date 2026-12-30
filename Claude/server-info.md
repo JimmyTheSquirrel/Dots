@@ -132,7 +132,7 @@ temperatures could not be read at all.
 | Sonarr             | 8989 | Tailscale only | |
 | Radarr             | 7878 | Tailscale only | |
 | **Bazarr**         | 6767 | Tailscale only | Subtitles for Sonarr's and Radarr's files. See *Subtitles* |
-| **Aurral**         | 3001 | Tailscale only | Music requests and library. See `Claude/music.md` |
+| **Aurral**         | 3001 | Tailscale only | Music: finds, keeps and plays it. See `Claude/music.md` |
 | **Free games**     | 7080 | Tailscale only | The claimer, a podman container published on loopback and the tailnet address only. See *Free games* |
 | Prowlarr           | 9696 | Tailscale only | |
 | SABnzbd            | 8080 | Tailscale only | Inside Mullvad VPN namespace. socat proxy from host. Dark theme: `web_color = "Night"` |
@@ -1570,7 +1570,7 @@ settings they now insist on), so nixflix had to come along.
 - ⚠️ **Anything not declared is deleted**, at every start of the app: Jellyfin libraries, root folders,
   download clients, notifications, release profiles, import lists, SABnzbd categories. Never users,
   plugins or media files. So something added in the app's own pages has to go into Nix to stay.
-  Jellyfin's libraries here are **Movies, Shows and Music**.
+  Jellyfin's libraries here are **Movies and Shows** (music is Aurral's, `Claude/music.md`).
 - It listens on loopback only unless told otherwise; `default.nix` sets `0.0.0.0` for all six (the
   firewall is what keeps the LAN out).
 - Services were renamed: `sonarr-config` is `sonarr-setup`, `jellyfin-users-config` is

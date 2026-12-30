@@ -838,7 +838,8 @@ Offered, not yet authorised.
 - ⚠️ **Sonarr's `recycleBin` is empty**, so every delete through Sonarr is **permanent**.
   Setting it would make this class of mistake recoverable. Until then, move files aside with a
   changed extension — Sonarr drops them on rescan.
-- **`/data/media/music` logs as inaccessible or empty on every Jellyfin scan.** A configured
+- ~~**`/data/media/music` logs as inaccessible or empty on every Jellyfin scan.**~~ Settled 2026-12-30: the
+  library is out of Jellyfin, music is Aurral's (`Claude/music.md`). A configured
   library with nothing in it. Either populate it or remove the library so the warning stops
   being noise ([[eclipse-litebox-not-harmless-noise]] — quantify before dismissing).
 

@@ -10,7 +10,7 @@
   #   recyclarr.nix  quality profiles (TRaSH) + the Seerr-after-sync ordering
   #   jellyfin.nix   Jellyfin + Jellyseerr, provider order, QSV graphics
   #   downloads.nix  SABnzbd in the Mullvad namespace, Decluttarr
-  #   music.nix      Aurral: ask for music, played from Jellyfin
+  #   music.nix      Aurral: finds, keeps and plays the music
   #   subtitles.nix  Bazarr
   #   free-games.nix claims the free games on Epic, Amazon, GOG and Steam
   #   before-upgrade.nix  copies an app's data before its first start on a new
