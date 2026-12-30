@@ -90,6 +90,34 @@
     # sonarr-missing-search is guarded against.
     systemd.services.suwayomi-server.unitConfig.RequiresMountsFor     = [ "/data/media" ];
     systemd.services.podman-filebrowser.unitConfig.RequiresMountsFor  = [ "/data/media" "/data/photos" ];
+
+    # systemd-tmpfiles-setup must not run before the pool is mounted.
+    #
+    # It is ordered After=local-fs.target, but every mount above is `nofail`, and
+    # nofail drops a mount out of local-fs.target's ordering — so tmpfiles can and
+    # does win the race. On 2026-12-30 it finished at 14:55:15 and the journal
+    # logged, one second later:
+    #   data-.state.mount: Directory /data/.state to mount over is not empty,
+    #                      mounting anyway
+    # Every `d /data/.state/services/<x>` rule had been created on the NVMe root and
+    # was then hidden under the bind mount. aurral died with
+    # "Failed to set up mount namespacing: /data/.state/services/aurral: No such
+    # file or directory" and podman-free-games with "statfs …/free-games: no such
+    # file or directory", while the older services survived only because their
+    # directories already existed on the real filesystem from an earlier boot.
+    # The rules were right; they ran too early. Nothing in the services was wrong —
+    # both already carry RequiresMountsFor, which is why they waited correctly and
+    # then found an empty mount.
+    #
+    # Ordering only — deliberately NOT RequiresMountsFor. tmpfiles sits before
+    # sysinit.target, so a hard requirement would let an absent pool fail it and
+    # cascade through the rest of the boot; plain After= still orders correctly
+    # when the mount is in the transaction (it is, via local-fs.target) and a
+    # failed mount simply satisfies the ordering and lets boot continue.
+    systemd.services.systemd-tmpfiles-setup.after = [
+      "data-.state.mount"
+      "data-media.mount"
+    ];
     systemd.services.immich-server.unitConfig.RequiresMountsFor       = [ "/data/photos" ];
 
     # --- Data directories ---

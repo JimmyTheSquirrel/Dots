@@ -34,6 +34,18 @@
   # else from autoloading the in-tree one first and squatting on the module name
   # (blacklist affects modprobe only — it does not block the insmod below).
   #
+  # ⚠ 2026-12-30: that two-copies picture no longer matches the tree, and the hardcoded
+  # path below broke silently because of it. The out-of-tree module now installs to
+  # `updates/it87.ko.xz` — a different directory AND xz-compressed — and the in-tree
+  # copy is gone, so `modules.dep` carries exactly one hwmon it87 and `modinfo it87`
+  # already resolves to the right driver. The unit died with
+  #   insmod: ERROR: could not load module …/kernel/drivers/hwmon/it87.ko: No such file
+  # and the box booted with no fan readings at all — the exact "ZERO fans" symptom at
+  # the top of this comment, from a stale path rather than the wrong driver.
+  # The fix is to STOP HARDCODING THE LOCATION (see ExecStart); insmod-by-path is kept
+  # because it is still the only form that cannot be re-pointed by depmod if a future
+  # kernel reintroduces the in-tree copy.
+  #
   # MONITORING ONLY. BIOS Smart Fan 6 still drives the curves (pwm*_enable=2 = auto).
   # Do NOT also enable `fancontrol` — two controllers fighting over the same PWM
   # registers makes the fans oscillate.
@@ -61,7 +73,26 @@
         # over from debugging) does not fail the unit with "File exists".
         "-${pkgs.kmod}/bin/rmmod it87"
       ];
-      ExecStart = "${pkgs.kmod}/bin/insmod ${config.boot.kernelPackages.it87}/lib/modules/${config.boot.kernelPackages.kernel.modDirVersion}/kernel/drivers/hwmon/it87.ko ignore_resource_conflict=1";
+      # Glob for the module rather than naming its path. `updates/` is listed first
+      # because that is where it lives now and depmod ranks it above `kernel/`; the
+      # second pattern keeps the old location working. The extension is matched as
+      # ?(.xz|.zst|.gz) so the module may be plain or compressed — this kmod is built
+      # +XZ +ZSTD and insmod loads a compressed module directly.
+      # ⚠ NOT a bare `it87.ko*`: the package also ships `it87.ko.cer` (the signing
+      # certificate) beside the module, and `.cer` sorts BEFORE `.xz`, so a trailing
+      # wildcard picks the certificate and insmod rejects it. Failing loudly on no
+      # match beats insmod's bare "No such file or directory".
+      ExecStart = pkgs.writeShellScript "it87-insmod" ''
+        shopt -s nullglob extglob
+        set -- ${config.boot.kernelPackages.it87}/lib/modules/*/updates/it87.ko?(.xz|.zst|.gz) \
+               ${config.boot.kernelPackages.it87}/lib/modules/*/kernel/drivers/hwmon/it87.ko?(.xz|.zst|.gz)
+        if [ "$#" -eq 0 ]; then
+          echo "it87: no it87.ko* under ${config.boot.kernelPackages.it87}/lib/modules — the package moved it again" >&2
+          exit 1
+        fi
+        echo "it87: loading $1"
+        exec ${pkgs.kmod}/bin/insmod "$1" ignore_resource_conflict=1
+      '';
       ExecStop = "${pkgs.kmod}/bin/rmmod it87";
     };
   };

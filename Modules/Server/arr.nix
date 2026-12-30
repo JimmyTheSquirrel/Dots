@@ -389,6 +389,43 @@
       '';
     };
 
+    # nixflix's *-metadata units are ordered after <arr>-api-ready.target, which is
+    # reached when systemd calls the arr "started" — i.e. when the socket is open,
+    # not when the API will answer. Radarr opens 7878 about 13 seconds before it
+    # serves. Measured on the 2026-12-30 boot:
+    #   14:55:29  radarr: "Now listening on: http://0.0.0.0:7878"
+    #   14:55:30  systemd: "Started Radarr"  -> radarr-api-ready.target
+    #   14:55:30  radarr-metadata: "Fetching current metadata consumers..." -> exit 22
+    #   14:55:43  radarr: "Application started"        <- the API works from here
+    # curl exit 22 is `-f` on HTTP >= 400, so the script dies on its first call and
+    # the consumers are never applied. Sonarr does the same, 24 s later.
+    #
+    # These are Type=oneshot, so `Restart=` is rejected outright and a retry loop is
+    # not an option — the unit instead refuses to begin until the API really
+    # answers, with the same helper radarr-missing-search above already uses. They
+    # run as root (User= is empty), so reading the key directly is fine.
+    systemd.services.radarr-metadata.serviceConfig.ExecStartPre =
+      "${pkgs.writeShellScript "radarr-metadata-wait" ''
+        set -eu
+        RADARR_KEY=$(${pkgs.coreutils}/bin/cat /run/secrets/radarr-api-key)
+        ${waitForHttp {
+          name = "Radarr API";
+          url = "http://127.0.0.1:7878/api/v3/system/status";
+          curlArgs = ''-H "X-Api-Key: $RADARR_KEY"'';
+        }}
+      ''}";
+
+    systemd.services.sonarr-metadata.serviceConfig.ExecStartPre =
+      "${pkgs.writeShellScript "sonarr-metadata-wait" ''
+        set -eu
+        SONARR_KEY=$(${pkgs.coreutils}/bin/cat /run/secrets/sonarr-api-key)
+        ${waitForHttp {
+          name = "Sonarr API";
+          url = "http://127.0.0.1:8989/api/v3/system/status";
+          curlArgs = ''-H "X-Api-Key: $SONARR_KEY"'';
+        }}
+      ''}";
+
     sops.secrets."sonarr-api-key"           = {};
     sops.secrets."radarr-api-key"           = {};
     sops.secrets."prowlarr-api-key"         = {};
