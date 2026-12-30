@@ -48,11 +48,15 @@ songs taken off it in Spotify stay is a switch there. The sign-in goes through t
 |---|---|
 | Sisyphus | Aurral's own page, or **Feishin** (installed): server type **OpenSubsonic**, `http://asgard:3001`, the same login |
 | rock's phone | the *Aurral* tile in the **Asgard app**, which opens it inside itself (from version 1.7, `Claude/phone-apps.md`). Music plays on when you go back, leave the app or lock the phone |
-| Kit-Kat's phone | **Music** in MarsBar, which opens the browser; or any Subsonic app with the same address and login |
+| Kit-Kat's phone | **Music** in **MarsBar**, the same way; or any Subsonic app with the same address and login |
 | Another machine on Tailscale | the page in its browser |
 | The TV | nothing yet: it only had Jellyfin's |
 
-⚠️ Connect Spotify on a computer: its sign-in is a window of its own, which the Asgard app can't give it.
+⚠️ Connect Spotify in a browser, not in the two apps: its sign-in is a window of its own, which they can't give it.
+
+It is **dark unless someone picks light** (rock, 2026-12-30), in Aurral → Settings → Appearance. Aurral has no setting
+for the default, so `dark` in `music.nix` puts four lines in front of its `theme.js`. If an update moves that file the
+build stops there and says so.
 
 ## Lidarr is gone
 

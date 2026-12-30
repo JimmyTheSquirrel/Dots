@@ -61,7 +61,7 @@ let
   #          installed beside the old one, with none of its settings)
   #   label  the name under the icon
   #   url    the dashboard it opens; the same machine's other ports open over it
-  #          (Side.java), anything else in the phone's browser
+  #          (Side.java), and so does `beside`; anything else in the phone's browser
   #   place  "Can't reach <place>"
   #   hint   the line under that (plain text: no <, &)
   #   bg     the window and bars before the page says otherwise (its theme-color)
@@ -72,11 +72,13 @@ let
   #            look up the short one in `url` (Reach.java)
   #   address  its tailnet IPv4, the last way in. Only for a server that
   #            doesn't care what name it is asked by: `tailscale serve` does.
+  #   beside, besideName  another machine whose pages open over it too, by its
+  #          short and its full tailnet name: Asgard, for MarsBar
   #   who, them  message notifications (Notify.java): this phone's name and
   #          the other person's, spelt as messages.js has them. Empty: none.
   #   call   what the notifications call the other person ("My Honey ❤️");
   #          empty: `them`. Display only, like messages.js's `call`.
-  build = { name, id, label, url, place, hint, bg, accent, onAccent, icon, tailnetName ? "", address ? "", who ? "", them ? "", call ? "" }:
+  build = { name, id, label, url, place, hint, bg, accent, onAccent, icon, tailnetName ? "", address ? "", beside ? "", besideName ? "", who ? "", them ? "", call ? "" }:
     pkgs.runCommand "${name}-unsigned.apk" {
       nativeBuildInputs = [ jdk pkgs.librsvg pkgs.python3 pkgs.zip ];
       props = ''
@@ -84,6 +86,8 @@ let
         place=${place}
         name=${tailnetName}
         address=${address}
+        beside=${beside}
+        besideName=${besideName}
         bg=${bg}
         accent=${accent}
         who=${who}

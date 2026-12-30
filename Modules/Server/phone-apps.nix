@@ -87,6 +87,9 @@
             # server doesn't mind being asked by number.
             tailnetName = lib.mkOption { type = lib.types.str; default = ""; };
             address = lib.mkOption { type = lib.types.str; default = ""; };
+            # Another machine whose pages open inside the app (Main.java, service()).
+            beside = lib.mkOption { type = lib.types.str; default = ""; };
+            besideName = lib.mkOption { type = lib.types.str; default = ""; };
             # Message notifications (Resources/Phone-App/Notify.java): who this
             # phone is and whose messages it shows, spelt as the page's
             # messages.js has them. Empty: no notifications in this app.

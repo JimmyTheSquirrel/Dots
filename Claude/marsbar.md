@@ -243,6 +243,7 @@ silently and look identical to every other "stuck on pending" fault.
 ## Music on her dashboard (added 2026-12-30)
 
 **Music** in the same card opens **Aurral** (`asgard:3001`), with her own login, `kitkat` (`Claude/music.md`).
+In the phone app (1.7) everything in this card opens inside MarsBar, with **← MarsBar** on top.
 ⚠️ As with Shelfarr the button isn't the gate: **`tcp:3001` has to be in her grant**.
 
 ## Why a second tailnet node, not a page or a path on Asgard

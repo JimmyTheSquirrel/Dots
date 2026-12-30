@@ -2,6 +2,8 @@
 <!-- Android 12+ draws its own launch splash: the icon on this colour. -->
 <resources>
     <style name="Shell" parent="android:Theme.Material.NoActionBar">
+        <!-- pages that have a dark side show it (WebView's prefers-color-scheme) -->
+        <item name="android:isLightTheme">false</item>
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:colorBackground">@color/bg</item>
         <item name="android:statusBarColor">@color/bg</item>

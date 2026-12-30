@@ -430,7 +430,8 @@ It has to be on Sisyphus itself: a session in the cloud can't reach your machine
   Then look for:
   - *Ready for messages* can go for good: tap it, and turn off the one switch that opens.
   - A message from the other phone arrives while the app is shut, and *Reply* on it works.
-  - **Yours only:** Server → System → *Aurral* opens inside the app, and so do the others. Play a song and
+  - **Both:** *Aurral* (Server → System) or *Music* (MarsBar) opens inside the app, and so do the others, with
+    a button back at the top. Each asks for its login once more there. Play a song and
     lock the phone: it should play on, and the next one should start by itself. Only tried on a pretend
     phone so far.
   - **Kit-Kat's only:** Settings → *Your colours* → **Choose a photo** opens her photos, and the one

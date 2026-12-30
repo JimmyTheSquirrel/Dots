@@ -1,8 +1,11 @@
 package home.asgard.shell;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.text.TextUtils;
@@ -26,7 +29,7 @@ import android.widget.TextView;
  * instead of in the phone's browser: on rock's phone only this app is on
  * Tailscale, so the browser can't reach them (Claude/phone-apps.md).
  *
- * A strip with the way back, and the service's own page under it. The page gets
+ * A strip with the button back, and the service's own page under it. The page gets
  * nothing of ours: no AsgardPhone, no theme.
  *
  * Music plays on. Going back while something plays only hides this, and leaving
@@ -50,14 +53,21 @@ final class Side extends LinearLayout {
         setClickable(true);                             // or taps fall through to the dashboard
 
         strip = new LinearLayout(main);
-        TextView back = label("‹  " + place, 0xE6FFFFFF);
+        strip.setGravity(Gravity.CENTER_VERTICAL);
+        TextView back = label("←  " + place, Color.WHITE);
         back.setContentDescription("Back to " + place);
         back.setOnClickListener(v -> main.leaveSide());
-        strip.addView(back, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(44)));
+        GradientDrawable pill = new GradientDrawable();
+        pill.setColor(0x26FFFFFF);
+        pill.setCornerRadius(px(20));
+        back.setBackground(new RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), pill, null));
+        LayoutParams at = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(40));
+        at.setMargins(px(10), px(7), 0, px(7));
+        strip.addView(back, at);
         title = label("", 0x99FFFFFF);
         title.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
         title.setEllipsize(TextUtils.TruncateAt.END);
-        strip.addView(title, new LayoutParams(0, px(44), 1));
+        strip.addView(title, new LayoutParams(0, px(40), 1));
         addView(strip, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         web = new WebView(main);
@@ -156,7 +166,8 @@ final class Side extends LinearLayout {
 
     private final class Chrome extends WebChromeClient {
         @Override public void onReceivedTitle(WebView v, String t) {
-            title.setText(t == null || t.contains("://") ? "" : t);
+            // "Discover - Aurral": the page changes, whose it is is what counts
+            title.setText(t == null || t.contains("://") ? "" : t.substring(t.lastIndexOf(" - ") < 0 ? 0 : t.lastIndexOf(" - ") + 3));
         }
 
         @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {

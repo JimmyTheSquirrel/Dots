@@ -19,10 +19,32 @@
     cfg = config.services.aurral;
     url = "http://127.0.0.1:${toString cfg.port}/api";
     music = "/data/media/music";
+
+    # Dark unless someone picks otherwise (rock, 2026-12-30). Aurral keeps the
+    # choice per browser and starts from the browser's own light or dark, with no
+    # setting for that. theme.js runs before anything else on the page, so there a
+    # browser that has never chosen is given "dark" the way older versions stored
+    # it, which this one takes over. The .br and .gz beside it hold the old text.
+    dark = pkgs.runCommand pkgs.aurral.name { inherit (pkgs.aurral) version meta passthru; } ''
+      cp -r ${pkgs.aurral} $out
+      chmod -R u+w $out
+      substituteInPlace $out/bin/aurral --replace-fail ${pkgs.aurral} $out
+      cd $out/lib/aurral/frontend/dist
+      grep -q '"aurralThemeAppearance:v1"' theme.js
+      rm -f theme.js.br theme.js.gz
+      cat - theme.js > new <<'EOF'
+      try {
+        if (!["aurralTheme:v2", "aurralTheme", "aurralThemeAppearance:v1"].some((k) => localStorage.getItem(k)))
+          localStorage.setItem("aurralThemeAppearance:v1", "dark");
+      } catch {}
+      EOF
+      mv new theme.js
+    '';
   in
   {
     services.aurral = {
       enable = true;
+      package = dark;
       dataDir = "${config.nixflix.stateDir}/aurral";
       group = "media";
       environment.LIBRARY_FOLDER = music;

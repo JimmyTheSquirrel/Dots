@@ -198,6 +198,9 @@
       # Her full name too, for a phone whose lookups miss the short one; no
       # `address`, which serve would not answer to.
       tailnetName = "marsbar.${lib.concatStringsSep "." (lib.tail (lib.splitString "." config.asgard.tailnetFqdn))}";
+      # What Watch links to is on Asgard: it opens inside the app, with a way back.
+      beside = "asgard";
+      besideName = config.asgard.tailnetFqdn;
       place = "MarsBar";
       hint = "MarsBar lives on Asgard at home, and your phone reaches it through Tailscale. Check it's on, then try again.";
       bg = "#121014";      # Lavender, her own (app.js THEMES)

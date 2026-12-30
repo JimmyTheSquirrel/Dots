@@ -554,20 +554,27 @@ public class Main extends Activity {
 
     // ── Asgard's other services, in here (Side.java) ─────────────────────────
 
-    /** The same machine, by any of its names, at another port. MarsBar's is a
-     *  machine of its own, so its links to Asgard go to the browser, which on
-     *  Kit-Kat's phone is on Tailscale too. */
+    /** The same machine at another port, or the one beside it: MarsBar is a
+     *  machine of its own on Tailscale, and what it links to is on Asgard. */
     private boolean service(Uri u) {
-        String h = u == null ? null : u.getHost();
-        if (h == null || !home.getScheme().equalsIgnoreCase(String.valueOf(u.getScheme())) || Reach.port(u) == Reach.port(home)) return false;
-        for (String mine : new String[] { home.getHost(), Reach.host(Reach.url(cfg)), cfg.getProperty("name"), cfg.getProperty("address") })
-            if (h.equalsIgnoreCase(mine)) return true;
+        if (u == null || u.getHost() == null || !home.getScheme().equalsIgnoreCase(String.valueOf(u.getScheme()))) return false;
+        return beside(u) || Reach.port(u) != Reach.port(home)
+            && is(u, home.getHost(), Reach.host(Reach.url(cfg)), cfg.getProperty("name"), cfg.getProperty("address"));
+    }
+
+    private boolean beside(Uri u) { return is(u, cfg.getProperty("beside"), cfg.getProperty("besideName")); }
+
+    private static boolean is(Uri u, String... names) {
+        for (String n : names) if (n != null && !n.isEmpty() && u.getHost().equalsIgnoreCase(n)) return true;
         return false;
     }
 
-    /** By the name that got this page here: the phone may not know the others (Reach.java). */
+    /** By the kind of name that got this page here: the phone may not know the
+     *  others (Reach.java). */
     private Uri sameWay(Uri u) {
-        return u.buildUpon().encodedAuthority(home.getHost() + ":" + Reach.port(u)).build();
+        String h = home.getHost();
+        if (beside(u)) h = cfg.getProperty(h.equalsIgnoreCase(cfg.getProperty("name")) ? "besideName" : "beside");
+        return u.buildUpon().encodedAuthority(h + ":" + Reach.port(u)).build();
     }
 
     private void showSide(Uri u) {
@@ -584,8 +591,9 @@ public class Main extends Activity {
     boolean elsewhere(Uri u) {
         if (ours(u)) { leaveSide(); return true; }
         if (!service(u)) { open(u); return true; }
-        if (u.getHost().equalsIgnoreCase(home.getHost())) return false;
-        ui.post(() -> { if (side != null) side.go(sameWay(u)); });
+        Uri to = sameWay(u);
+        if (is(u, to.getHost())) return false;
+        ui.post(() -> { if (side != null) side.go(to); });
         return true;
     }
 
