@@ -503,10 +503,13 @@ It has to be on Sisyphus itself: a session in the cloud can't reach your machine
   5. Back out of Moonlight with **B** on the controller, past the list of PCs: does it close?
   6. Claude: put the settings lines of the TV's `Moonlight.conf` in `Resources/Eclipse-Box/moonlight/`,
      so a new SD card gets them too. ⚠️ Not the whole file: it holds a private key.
+     ⚠️ **Checked 2027-01-02: there is nothing to copy yet.** The file holds `certificate` and
+     `key` and *no settings at all* — every setting is still at its default, so 6 can only be
+     done after 1 above has been set on the TV.
 
   Background: `Claude/wolf.md`.
 
-- [ ] **23. Doctor Who: *Voyage of the Damned* won't play.** *(Claude)*
+- [x] **23. Doctor Who: *Voyage of the Damned* won't play.** *(fixed 2027-01-02. NOT a codec problem: the file was TWO complete copies of the programme muxed into one — 8 streams, two 1080p h264 + two AAC + four subtitle tracks — with every stream starting at 2595.84 s instead of 0, and no DTS on the opening video packets. 7.33 GiB for a 72-min special was the tell. Re-grabbing the same release gave byte-identical faults at the same offsets, so the RELEASE is bad, not the download; both iP WEB-DL AndreMor posts are now blocklisted. Replaced with Bluray-1080p x264-SHORTBREHD: 2 streams, start 0.000000, 75.1 min. Its audio is DTS where the old one was AAC 2.0 — if the TV has trouble with that, Kodi can be told to decode rather than pass through.)*
 
   Kit-Kat's request, not looked at yet. In this order:
   1. Does Sonarr have a file for it?
@@ -516,7 +519,7 @@ It has to be on Sisyphus itself: a session in the cloud can't reach your machine
 
   Background: `next-up-notes.md` → *Her requests*, 4.
 
-- [ ] **24. Doctor Who: five missing specials.** *(Claude, then rock)*
+- [ ] **24. Doctor Who: five missing specials.** *(2027-01-02: all five were present in Sonarr but UNMONITORED with no file — now monitored, interactive-searched and grabbed. *The Night of the Doctor* does exist on its own, 7 min, 0.15 GiB. Picked BluRay over the iP WEB-DL AndreMor posts where there was a choice, after step 23 showed one of theirs was double-muxed. ⏳ Leave unticked until the five have imported and been looked at on the TV.)*
 
   Kit-Kat's request. *The Day of the Doctor*, *The Night of the Doctor*, *The Doctor, the Widow and the
   Wardrobe*, *The Waters of Mars* and *Planet of the Dead*. In Sonarr → Doctor Who (2005) → Specials:
