@@ -32,18 +32,46 @@
     # the pinned collection provides its 2.1 API", and then rebuilds librsvg on
     # top of that pixbuf. That override is only correct against the glycin in
     # the nixpkgs upstream pins — point it at ours and the image loaders become
-    # a coin toss. Same reasoning as skwd-wall-v2 below.
+    # a coin toss. This is NOT the reasoning skwd-wall-v2 below used to give:
+    # that one had to start following ours, and why is written out there.
     luciole.url = "github:noctalia-dev/luciole";
 
     # --- SKWD Wallpaper Selector (v2 — Rust; Sisyphus, Elektra) ---
     # Upstream's official NixOS support. Ships prebuilt release binaries plus
     # nixosModules.default; consumed by Modules/Desktop/skwd.nix.
     #
-    # Deliberately no `inputs.nixpkgs.follows`: the binaries are autoPatchelf'd
-    # against upstream's pinned nixpkgs, and matching it is what makes our
-    # derivations hash-identical to the store paths upstream publishes in
-    # channel.json. Overriding it turns every build into a local rebuild.
-    skwd-wall-v2.url = "github:liixini/skwd-wall/nix";
+    # ⭐ `inputs.nixpkgs.follows` is REQUIRED here, added 2027-01-02 after the
+    # picker stopped opening at all. It was deliberately absent before: the
+    # binaries are autoPatchelf'd against upstream's pinned nixpkgs, and
+    # matching that pin is what made our derivations hash-identical to the
+    # store paths upstream publishes in channel.json, so every build was a
+    # cache hit. The price of following ours is that each build runs
+    # autoPatchelf locally — patchelf only, nothing is compiled, so it is
+    # seconds, not a rebuild in any real sense.
+    #
+    # Why it has to be ours: these are GUI programs that dlopen the SYSTEM's
+    # Vulkan ICD out of /run/opengl-driver, and that ICD belongs to `nixpkgs`,
+    # never to upstream's pin. Upstream's nixpkgs (Oct 2026) carries glibc
+    # 2.42; ours carries glibc 2.44, and our mesa 26.3.3 pulls in libLLVM
+    # 21.1.8, which needs GLIBC_2.44. So the picker started up on glibc 2.42,
+    # dlopened libvulkan_radeon.so, and the loader refused it —
+    #   libm.so.6: version `GLIBC_2.44' not found (required by libLLVM.so.21.1)
+    # — for every ICD in turn, ending in "Failed to detect any valid GPUs in
+    # the current config". wgpu then had no adapter to give the layer-shell
+    # surface, so `skwd-wall-v2` (Mod+W) exited 1 having drawn nothing, and
+    # `skwd-helm hw-probe` answered `{"adapters":[],"hardware_gpu":false}`.
+    #
+    # ⚠ skwd-walld keeps working right through this — a static wallpaper needs
+    # no Vulkan — so the wallpaper on screen, `skwd-helm current` and the whole
+    # colour pipeline all look perfectly healthy while the picker is dead.
+    # ⚠ Bumping the input does NOT fix it: the 1.0.1 we moved to the same day
+    # pins an even OLDER nixpkgs than beta.29 did, so chasing the version only
+    # widens the skew. With the follows in place upstream's pin stops mattering
+    # and any version builds against our glibc.
+    skwd-wall-v2 = {
+      url = "github:liixini/skwd-wall/nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
 
     # --- Wrapper Modules ---
     wrapper-modules.url = "github:BirdeeHub/nix-wrapper-modules";

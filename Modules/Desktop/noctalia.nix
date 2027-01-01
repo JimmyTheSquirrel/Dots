@@ -90,7 +90,7 @@ in {
           id = "g1";
           enabled = true;
           members = [ "media" "audio_visualizer" ];
-          fill = "surface_variant";
+          fill = "surface_container";
           opacity = 0.45;
           padding = 9.0;
           radius = 7.0;
@@ -125,7 +125,7 @@ in {
             cy = 898.0;
             rotation = 0.0;
             settings = {
-              background_color = "surface_variant";
+              background_color = "surface_container";
               background_opacity = 0.88;
               background_radius = 12.0;
               center_password_text = false;

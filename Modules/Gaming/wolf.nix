@@ -19,7 +19,9 @@
   # whichever starts second fails to bind. Measured 2026-10-05 with `ss -tlnp`/
   # `-ulnp` against a running Wolf: it binds TCP 47984, 47989, 48010 and UDP
   # 47999, 48100, 48200. It does NOT bind 47998, 48000 or 47990 — so the 47998
-  # and 48000 entries in allowedUDPPorts below are dead weight.
+  # and 48000 entries that used to sit in allowedUDPPorts below were dead
+  # weight, and were dropped on 2027-01-02. Don't put them back without
+  # measuring again.
   #
   # Sunshine is the one that moved (base port 48989, Modules/Gaming/sunshine.nix).
   # ⚠️ Keep it that way round: Wolf has the defaults that every already-paired
@@ -518,10 +520,11 @@
       };
     };
 
-    # The Moonlight protocol ports. Same set Sunshine opens in Modules/Gaming/sunshine.nix
-    # — harmless to declare twice since only one daemon runs at a time.
+    # The Moonlight protocol ports — only the ones Wolf was measured to bind
+    # (see the header). Sunshine opens its own, 1000 higher, in
+    # Modules/Gaming/sunshine.nix; both daemons run, on different ports.
     networking.firewall.allowedTCPPorts = [ 47984 47989 48010 ];
-    networking.firewall.allowedUDPPorts = [ 47998 47999 48000 48100 48200 ];
+    networking.firewall.allowedUDPPorts = [ 47999 48100 48200 ];
 
     virtualisation.oci-containers.containers.wolf = {
       image = "ghcr.io/games-on-whales/wolf:stable";

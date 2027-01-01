@@ -1,0 +1,41 @@
+#  Re-apply the jellyfin-kodi patches before every Kodi start
+#  ───────────────────────────────────────────────────────────
+#  Both patches live INSIDE the Jellyfin add-on's own Python, so an add-on
+#  update silently throws them out — the Dolby Vision one was gone for six
+#  weeks once before anyone noticed, and the subtitle one goes the same way.
+#  This unit puts them back before Kodi is allowed to start, so an update that
+#  lands overnight has repaired itself by the next time the TV is switched on.
+#
+#  Both scripts are idempotent: each looks for its own marker and exits 0
+#  without touching the file when it is already there, so this costs nothing
+#  on a normal boot.
+#
+#  ⚠️ NEVER `After=kodi.service`. A unit ordered after kodi.service made the
+#  box skip a unit entirely at every start once — see
+#  Resources/Eclipse-Box/README.md. `Before=` plus `WantedBy=` is the pairing
+#  that works: WantedBy pulls this in whenever Kodi is started, Before orders
+#  it ahead of Kodi.
+#
+#  ⚠️ Every ExecStart carries a `-` so a failing patch can never stop Kodi
+#  from starting. A broken TV is worse than an unpatched one; the dashboards'
+#  "Repair subtitles" button and `Claude/eclipse.md` cover the manual route.
+#
+#  Install (from the repo, which is the authoritative copy of both scripts):
+#    scp Resources/Eclipse-Box/patches/patch_dv.py   root@100.80.62.3:/storage/
+#    scp Resources/Eclipse-Box/patches/patch_subs.py root@100.80.62.3:/storage/
+#    scp Resources/Eclipse-Box/system.d/eclipse-addon-patches.service \
+#        root@100.80.62.3:/storage/.config/system.d/
+#    ssh root@100.80.62.3 'systemctl daemon-reload && systemctl enable eclipse-addon-patches'
+
+[Unit]
+Description=Re-apply the Jellyfin add-on patches (Dolby Vision, subtitles)
+Before=kodi.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=no
+ExecStart=-/usr/bin/python3 /storage/patch_dv.py
+ExecStart=-/usr/bin/python3 /storage/patch_subs.py
+
+[Install]
+WantedBy=kodi.service

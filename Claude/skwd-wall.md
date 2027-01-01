@@ -40,14 +40,67 @@ unit. Packages:
 **These are prebuilt release binaries**, `autoPatchelf`'d — not built from
 source. A rebuild is seconds, not the ~20 min the hand-rolled Rust build took.
 
-### Never add `inputs.nixpkgs.follows` to this input
+### ⭐⭐ This input MUST carry `inputs.nixpkgs.follows = "nixpkgs"` (2027-01-02)
 
-Upstream pins its own nixpkgs, and the binaries are patchelf'd against it.
-Matching that pin is what makes our derivations **hash-identical to the store
-paths upstream publishes in `channel.json`** — verified: `nix build .#…` lands
-on exactly the paths listed there. Override the pin and every build becomes a
-local rebuild instead of a cache hit. (Same rule as the `millennium` input, for
-a different underlying reason.)
+**This reverses the old rule, which said never to add it.** The old reasoning
+still holds as far as it goes: upstream pins its own nixpkgs, the binaries are
+patchelf'd against it, and matching that pin is what made our derivations
+**hash-identical to the store paths upstream publishes in `channel.json`** — so
+every build was a cache hit. Following ours gives that up. The cost turns out
+to be nothing much: the "local rebuild" is **autoPatchelf only, nothing is
+compiled**, and building the whole suite takes seconds.
+
+What the old rule missed is that **these are GUI programs, and a GUI program
+dlopens the *system's* Vulkan ICD out of `/run/opengl-driver`** — which belongs
+to *our* `nixpkgs`, never to upstream's pin. Once the two nixpkgs disagree
+about glibc, the ICD cannot be loaded into the process at all:
+
+| | glibc |
+|---|---|
+| upstream's pin (Oct 2026) | **2.42** |
+| ours (`nixos-26.11`) | **2.44** |
+| our mesa 26.3.3 → libLLVM 21.1.8 | needs **GLIBC_2.44** |
+
+So the picker started on glibc 2.42, dlopened `libvulkan_radeon.so`, and the
+loader refused it:
+
+```
+libm.so.6: version `GLIBC_2.44' not found (required by libLLVM.so.21.1)
+loader_icd_scan: Failed loading library associated with ICD JSON …
+setup_loader_term_phys_devs: Failed to detect any valid GPUs in the current config
+```
+
+…for every ICD in turn. wgpu then had no adapter to give the layer-shell
+surface, and **`skwd-wall-v2` (Mod+W) exited 1 having drawn nothing** —
+`GraphicsAdapterNotFound`.
+
+**How to recognise it:**
+
+```bash
+skwd-helm hw-probe        # {"adapters":[],"hardware_gpu":false,"ok":false}
+```
+
+against a system where `vulkaninfo --summary` happily lists the GPU. One
+process sees the card, the other does not — that gap *is* the glibc skew. For
+the full story run the picker by hand with the loader talking:
+
+```bash
+VK_LOADER_DEBUG=error,warn skwd-wall-v2
+```
+
+⚠️ **The daemon stays perfectly healthy throughout, which is what makes this
+hard to see.** A static wallpaper needs no Vulkan, so `skwd-walld` is `active
+(running)`, the wallpaper is on screen, `skwd-helm current` answers for both
+outputs, pywal runs and the templates render. Nothing in
+`journalctl --user -u skwd-walld` is wrong. Only the picker and `hw-probe` know.
+
+⚠️ **Bumping the input does not fix it, and never would have.** The 1.0.1 we
+moved to the same day pins an *older* nixpkgs than beta.29 did (`lastModified`
+1787736819 vs 1792102657), so chasing the version only widens the skew as ours
+moves on. It is the `follows` or nothing — with it, upstream's own pin stops
+mattering and any version builds against our glibc.
+
+(The `millennium` input's rule is unrelated and still stands.)
 
 ## Updating
 
@@ -58,6 +111,73 @@ nix flake update skwd-wall-v2
 One input, no coordination. (Pre-2026-09-14 this was four `flake = false`
 source trees — `skwd-wall-src` / `skwd-deck-src` / `skwd-lens-src` /
 `skwd-paper-src` — that had to be updated together. All four are gone.)
+
+⚠️ **Release dates are not the commit dates.** Every commit on the `nix` branch
+is stamped `2026-10-15T22:17:3x` by the publish script, whatever it actually
+publishes, so `git log` makes unrelated versions look simultaneous. Go by the
+GitHub **releases** (`/releases`), where beta.29 is 2026-11-10 and 1.0.1 is
+2026-12-30 — seven weeks apart, not one second.
+
+### 1.0.0-beta.29 → 1.0.1 (2027-01-02)
+
+**The first stable release**, and a large one: a Layout screen that changes
+every visual setting live on the picker, settings relaid out into categories,
+three new fullscreen modes (Lighthouse, Crescents, Bias), 12 new transitions,
+touch, a **GPU picker**, software video decode for cards without Vulkan Video,
+crop-and-save in Effects, one row per display, portal file choosers.
+
+Checked before switching, all clear:
+
+- **Upstream's `nix/nixos.nix` barely moved.** `services.skwd-deck` and
+  `services.skwd-walld` both still exist (we only set `skwd-deck.enable`), and
+  the single real change is drawing-model-pack plumbing — now linked through
+  `environment.pathsToLink` + `/run/current-system/sw/share/skwd-deck/models/`
+  instead of a store path. We do not set `drawingModelPackage`, so it is moot.
+- **The layer namespace is unchanged.** `skwd-paper-backdrop` is still in the
+  1.0.1 `skwd-walld` binary, so niri.nix's `^skwd-paper-backdrop$` layer-rule
+  (and the overview backdrop with it) still matches. ⚠️ Worth re-checking on
+  every bump: `grep -ao 'skwd-paper-backdrop' <deck>/bin/skwd-walld`.
+- **Every config.json key we pin still exists** in both `skwd-walld` and
+  `skwd-wall-v2`: `niri.overviewBackdrop`, `niri.backdropFollowWallpaper`,
+  `paths.wallpaper`, `paths.videoWallpaper`, `integrations`.
+- ⚠️ *"Video and Wallpaper Engine wallpapers now go on the **Background** layer
+  by default"* — upstream's own words, and it asks once before moving you off
+  Bottom. This is the same layer question Rainglass was tuned around
+  (`Claude/rainglass.md`). Harmless as things stand: the library is 24 static
+  images and `~/Pictures/Wallpapers/Videos/` is empty, so nothing of skwd's
+  lands on either layer. **Revisit it the first time a video or WE wallpaper is
+  used.**
+- The settings relayout means the **GUI** config moved around; `config.json` is
+  user state apart from the five keys above, so expect the settings UI to look
+  unfamiliar without anything being wrong.
+
+⚠️ **Restart the daemon after switching.** A `switch` does not restart user
+units, so `skwd-walld` keeps running the old build and the picker opens onto a
+version mismatch it reports itself:
+
+```
+WARN Daemon version mismatch: skwd-walld is 1.0.0-beta.29, this app is 1.0.1.
+     Restart the daemon (pkill -x skwd-walld).
+```
+
+`systemctl --user restart skwd-walld` (or a re-login) settles it.
+
+**Testing a picker build without touching the live session** — the picker is
+layer-shell, so it cannot just be run in a window. Run it against a headless
+sway with its own runtime, config and cache dirs, pointed at the real daemon
+socket, then `grim` it:
+
+```bash
+XDG_RUNTIME_DIR=$PWD/xrd WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 sway -c sway.conf &
+XDG_RUNTIME_DIR=$PWD/xrd WAYLAND_DISPLAY=wayland-1 \
+XDG_CONFIG_HOME=$PWD/cfg XDG_CACHE_HOME=$PWD/cache \
+SKWD_WALL_V2_SOCK=/run/user/1000/skwd-wall-v2/wall.sock skwd-wall-v2 &
+```
+
+The isolated `XDG_CONFIG_HOME` is the important part: without it a newer picker
+migrates the real `~/.config/skwd-wall-v2/config.json` before the system has
+been switched. Look for `scene: first frame drawn` in its log — that line is
+the proof the GPU path came up.
 
 If v1 is ever re-added: `liixini/skwd-wall`'s **default branch is `v2`**, so a
 bare `github:liixini/skwd-wall` resolves to the v2 flake. v1 had to be pinned to

@@ -228,7 +228,7 @@ via `perSystem`. See `Claude/architecture.md`.
 - `flake-parts` + `import-tree` Ã¢ÂÂ modular flake organization
 - `wrapper-modules` Ã¢ÂÂ wraps niri with its settings baked in
 - `noctalia` Ã¢ÂÂ desktop shell (follows nixpkgs-unstable)
-- `skwd-wall-v2` Ã¢ÂÂ wallpaper selector v2/Rust (`github:liixini/skwd-wall/nix`), Sisyphus + Elektra. **Never add `nixpkgs.follows`** Ã¢ÂÂ the binaries are autoPatchelf'd against upstream's pinned nixpkgs, and matching it keeps our derivations hash-identical to upstream's published store paths
+- `skwd-wall-v2` Ã¢ÂÂ wallpaper selector v2/Rust (`github:liixini/skwd-wall/nix`), Sisyphus + Elektra. **Needs `nixpkgs.follows = "nixpkgs"`** (2027-01-02, which REVERSES the old rule): the prebuilt GUI binaries dlopen the SYSTEM mesa Vulkan ICD out of /run/opengl-driver, so upstream pinned glibc 2.42 could not load our glibc-2.44 mesa, and the picker (Mod+W) exited with ZERO GPU adapters while skwd-walld stayed perfectly healthy. Giving up cache-identical store paths costs only a local autoPatchelf, which compiles nothing. Recognise it with `skwd-helm hw-probe`; see `Claude/skwd-wall.md`
 - `luciole` Ã¢ÂÂ noctalia-dev's native Wayland file manager, **Sisyphus only** (`Claude/luciole.md`). Not in nixpkgs, so it is a **from-source build with no cache**, and it rebuilds gdk-pixbuf + librsvg on the way. **Never add `nixpkgs.follows`** Ã¢ÂÂ upstream pins gdk-pixbuf to 2.44.6 for the Glycin 2.1 API, and that override is only correct against the glycin in the nixpkgs it pins
 - `qylock` Ã¢ÂÂ SDDM greeter themes (only the one picked by `my.sddm.theme` is copied)
 - `helium` Ã¢ÂÂ browser (github:amaanq/helium-flake, not in nixpkgs)

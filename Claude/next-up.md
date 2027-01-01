@@ -452,7 +452,7 @@ It has to be on Sisyphus itself: a session in the cloud can't reach your machine
 
 ## Part 5 · The TV
 
-- [ ] **19. The next-episode button at 30 seconds.** *(Claude, while nobody's watching)*
+- [x] **19. The next-episode button at 30 seconds.** *(done 2027-01-02 — the box only had `autoPlayMode` and `includeWatched`; `autoPlaySeasonTime` 30 + `customAutoPlayTime` false are on it now, written with Kodi stopped so it could not put its old copy back. Kodi came back up.)*
 
   Kit-Kat's request. It's in the repo, not on the TV box yet. Kodi has to be stopped while it's
   copied, or it writes its old settings back:
@@ -464,7 +464,7 @@ It has to be on Sisyphus itself: a session in the cloud can't reach your machine
   ssh root@100.80.62.3 'systemctl start kodi'
   ```
 
-- [ ] **20. Two safety nets for the TV box.** *(Claude)*
+- [x] **20. Two safety nets for the TV box.** *(done 2027-01-02. 1: both patches were still in place (DV and subs), but the box's `patch_subs.py` was the OLD one, missing the `RESULT=` lines the dashboards' Repair button reads — refreshed from the repo. New unit `Resources/Eclipse-Box/system.d/eclipse-addon-patches.service`, `Before=` + `WantedBy=kodi.service` and never `After=`, runs both scripts before every Kodi start; ran it once live, both said ALREADY PATCHED, exit 0. 2: there is NO systemd unit for Moonlight — it is a Kodi add-on whose hook restarts Kodi from a bare `trap ... EXIT`, and its companion `stop.sh` does an explicit `systemctl stop kodi`, which defeats kodi.service's own `Restart=always`. So a signal death left the TV black with nothing to recover it. The trap now also catches HUP INT TERM, runs once, and checks Kodi really came up. Repo mirror and box are identical.)*
   1. **The green and pink picture.** The fix for it is a change to Kodi's Jellyfin add-on, and an
      update of the add-on throws it out without a word: it was gone for six weeks once. See if it's
      there now:

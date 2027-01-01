@@ -36,6 +36,10 @@
       bibata-cursors
       mesa-demos
       vulkan-tools
+      # Reading CPU/board temperatures. Asgard has had it all along, so only
+      # the server's temperatures could ever be looked at — neither desktop
+      # could report its own (`sensors` simply wasn't there). Added 2027-01-02.
+      lm_sensors
       gparted
       wowup-cf
       # One JDK per era, because Prism picks per instance and a mismatch just

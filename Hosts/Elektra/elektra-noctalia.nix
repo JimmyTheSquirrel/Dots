@@ -50,7 +50,7 @@
           id = "g1";
           enabled = true;
           members = [ "media" "audio_visualizer" ];
-          fill = "surface_variant";
+          fill = "surface_container";
           opacity = 0.45;
           padding = 9.0;
           radius = 0;
