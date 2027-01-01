@@ -696,6 +696,23 @@ the password dissolves it into a desktop that has been coming up behind it
   someone at the machine already had more than that.
 - The login keyring opens through the lock's PAM, not SDDM's. If something asks
   for it before the password, a keyring prompt will be waiting on the desktop.
+  ⚠️ **This is what bit, with noctalia** (found 2027-01-01): noctalia keeps the
+  master key for its clipboard and notification history in the login keyring and
+  asks the Secret Service to unlock it **0.5 s after it starts**, ~14 s before
+  the lock's PAM opens it — and gcr's *"The login keyring did not get unlocked"*
+  dialog **does not withdraw itself** once PAM opens the keyring behind it, so
+  the password was typed twice on every boot. Fixed by taking noctalia's key off
+  the keyring entirely (`[storage] key_source = "file"`, `Claude/noctalia.md` →
+  *Private storage*), **not** by delaying noctalia, which is the bar and has to
+  be up before the lock lifts.
+  ⭐ The tell in the journal is the order: `gkr-pam: gnome-keyring-daemon started
+  properly` (SDDM, no password) → `gcr-prompter … starting password prompt` →
+  `gkr-pam: unlocked login keyring` from **quickshell**, seconds apart. Anything
+  else autostarted that wants a secret will do the same. To find it: list the
+  login keyring's items (`busctl --user get-property org.freedesktop.secrets
+  /org/freedesktop/secrets/collection/login org.freedesktop.Secret.Collection
+  Items`, then each item's `Attributes`) and see which startup process has
+  libsecret mapped (`grep -l libsecret /proc/*/maps`).
 
 Turn it off with `my.rainglass.lock.atBoot = false` in
 `Hosts/Sisyphus/system.nix`: the greeter is back at boot, nothing else changes.

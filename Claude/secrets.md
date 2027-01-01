@@ -109,6 +109,18 @@ disaster.
    ```
 5. Available at `/run/secrets/my-api-key` after rebuild
 
+⚠️ **A secret does not have to be declared in `sops.nix`.** A host-only one is declared in
+its own host file instead, so the other machines never decrypt it —
+`sops.secrets.noctalia-storage-key.owner = activeUser;` in `Hosts/Sisyphus/system.nix`
+(which is why that inline module is `({ config, activeUser, ... }: { … })` and not a bare
+attrset). `defaultSopsFile` comes from `Modules/Core/sops.nix` either way.
+
+⚠️ **`noctalia-storage-key` cannot be rotated**, in the same way `phone-apps.yaml`'s
+`signing-key` cannot: it is the key noctalia's clipboard and notification history are
+encrypted with, so a new value does not re-key anything — it makes the existing history
+unreadable, and the only way forward is noctalia's **Reset Private Storage**, which deletes
+it. Leave it out of the rotation list above. `Claude/noctalia.md` → *Private storage*.
+
 **Editor:** `EDITOR` is `codium --wait` wherever `Modules/Apps/vscodium.nix` is imported
 (Sisyphus, Elektra), so sops opens VSCodium there. Everywhere else it falls back to
 `zsh.nix`'s `lib.mkDefault "nano"`. Asgard edits secrets in nano.

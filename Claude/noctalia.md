@@ -501,6 +501,51 @@ put bloat on"*): a second recorder beside this one, a from-source Go + Qt build,
 unencrypted history, and a patch to open on the right monitor under niri. All of it is in
 git at `67340b1` (`Modules/Desktop/stashd.nix`) if it is ever wanted.
 
+## Private storage — the key is a file on Sisyphus, not the keyring (2027-01-01)
+
+The clipboard history, the **notification history** (`notification_history.enc`) and the
+calendar event cache are one "private storage", encrypted with a single **32-byte master
+key**. Where that key comes from is `[storage]`:
+
+```toml
+[storage]
+key_source = "file"                            # or "secret-service" (the default)
+key_file = "/run/secrets/noctalia-storage-key" # ONE 64-char lowercase hex key, nothing else
+```
+
+Left on `secret-service` noctalia puts the key in the **login keyring** and calls
+`secret_service_unlock_sync` **as it starts**. That is fine anywhere the keyring is opened
+by the login password — but **not on Sisyphus**, which boots straight into Rainlock
+(`my.rainglass.lock.atBoot`): SDDM's autologin has no password, so the keyring is shut, and
+noctalia's request lands **~14 s before** the lock's PAM opens it. gcr draws *"The login
+keyring did not get unlocked when you logged into your computer"* over the desktop — and
+⚠️ **it does not withdraw itself when PAM unlocks the keyring behind it**, so the password
+had to be typed a second time on every boot.
+
+`spotify-startup` (`Modules/Desktop/niri.nix`) waits for the login collection for exactly
+this reason. **noctalia cannot wait** — it is the bar, and the whole point of `atBoot` is a
+desktop that is already up when the lock dissolves. So on Sisyphus it reads the key from a
+file and never talks to the Secret Service at all:
+`my.noctalia.lockedSettingsExtra.storage` + `sops.secrets.noctalia-storage-key` in
+`Hosts/Sisyphus/system.nix`. Elektra is untouched — she logs in at a greeter, so her
+keyring is open before noctalia starts.
+
+- ⚠️ The key in sops is the **same key noctalia had generated**, read out of the keyring
+  with `secret-tool lookup application noctalia name master-key` and hex-encoded, so no
+  history was reset. A **different** key means noctalia reports *"could not be
+  authenticated or is damaged"* and the only way out is **Reset Private Storage**, which
+  deletes the saved clipboard and notification history and the calendar cache.
+- ⚠️ The file must hold the 64 hex characters and **nothing else** — `storage key file has
+  invalid trailing data`. sops writes a plain YAML scalar with no trailing newline, which
+  is why it is stored as a string and not a block scalar.
+- The orphaned *"Noctalia encrypted storage key"* item is still in the login keyring. It is
+  unused now and harmless; it is also what a flip back to `key_source = "secret-service"`
+  would find.
+- `noctalia config validate <file>` checks a candidate `settings.toml` without touching the
+  running shell — it is how the section above was confirmed before any deploy.
+- CalDAV accounts still use the Secret Service for their own credentials; there are none
+  configured here, so nothing else asks at boot.
+
 ## Desktop Clock Plugin — removed
 
 **The plugin's files were deleted** (`Resources/Noctalia-Plugins/desktop-clock/` is gone); what follows describes what it was. The Anurati font it used is still packaged (below) and installed via `home.packages`.

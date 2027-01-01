@@ -78,7 +78,7 @@
       #   my.plymouth.picture = "${config.boot.loader.grub.theme}/background.png";
       # })
 
-      {
+      ({ config, activeUser, ... }: {
         # The greeter is Rainglass: the rain on the glass, over the wallpaper,
         # in the same type as Rainlock, so logging in and unlocking look the
         # same (Modules/Desktop/rainglass.nix builds the theme; sddm.nix puts
@@ -104,7 +104,40 @@
           notification = { show_app_name = false; border = false; width = 320; };
           # So the file's name fits on one line there.
           shell.screenshot.append_mode_suffix = false;
+          # Take the encrypted-storage master key from a file, not the Secret
+          # Service — the boot-time keyring prompt, explained under
+          # sops.secrets.noctalia-storage-key below.
+          storage = {
+            key_source = "file";
+            key_file = config.sops.secrets.noctalia-storage-key.path;
+          };
         };
+
+        # ── noctalia's private storage, off the keyring ───────────────────────
+        # noctalia encrypts its notification history, its clipboard history and
+        # the calendar cache with a 32-byte master key. Left to itself it keeps
+        # that key in the login keyring and asks the Secret Service to unlock it
+        # the moment it starts — and on this machine, which boots straight into
+        # Rainlock (my.rainglass.lock.atBoot above), SDDM's autologin has no
+        # password to open the keyring with, so noctalia's request lands ~14 s
+        # before the lock's PAM opens it. gcr then draws "the login keyring did
+        # not get unlocked" over the desktop, and it does NOT go away when the
+        # keyring is opened behind it — so every boot asked for the password a
+        # second time (rock, 2027-01-01).
+        #
+        # spotify-startup (Modules/Desktop/niri.nix) waits for the login
+        # collection for the same reason; noctalia cannot, because it is the bar
+        # and has to be up before the lock lifts. So it takes the key from a
+        # file instead and never touches the Secret Service at all.
+        #
+        # ⚠ The file must hold ONE 64-character lowercase hex key and nothing
+        # else — no trailing newline (sops writes the scalar bare, which is why
+        # this is a plain string and not a block scalar). Lose it and the
+        # history is unreadable; it is the SAME key noctalia had generated, read
+        # out of the keyring on 2027-01-01 and hex-encoded, so nothing reset.
+        # Now that it lives in sops it also survives a fresh wipe, which the
+        # keyring copy never did.
+        sops.secrets.noctalia-storage-key.owner = activeUser;
 
         my.rainglass.greeter = {
           enable = true;
@@ -158,7 +191,7 @@
           ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="03f0", ATTR{idProduct}=="6341", ATTR{authorized}="0"
           ENV{ID_VENDOR_ID}=="03f0", ENV{ID_MODEL_ID}=="6341", ENV{LIBINPUT_IGNORE_DEVICE}="1"
         '';
-      }
+      })
     ];
   };
 }
