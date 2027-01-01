@@ -519,14 +519,14 @@ It has to be on Sisyphus itself: a session in the cloud can't reach your machine
 
   Background: `next-up-notes.md` → *Her requests*, 4.
 
-- [ ] **24. Doctor Who: five missing specials.** *(2027-01-02: all five were present in Sonarr but UNMONITORED with no file — now monitored, interactive-searched and grabbed. *The Night of the Doctor* does exist on its own, 7 min, 0.15 GiB. Picked BluRay over the iP WEB-DL AndreMor posts where there was a choice, after step 23 showed one of theirs was double-muxed. ⏳ Leave unticked until the five have imported and been looked at on the TV.)*
+- [x] **24. Doctor Who: five missing specials.** *(done 2027-01-02 — all five were in Sonarr but UNMONITORED with no file, which is why nothing ever looked for them. Monitored, interactive-searched, grabbed and all five imported and probed clean. *The Night of the Doctor* does exist on its own (6.8 min). *Widow and the Wardrobe* needed a manual import: the file inside the release has no SxxExx in its name, so Sonarr answered "Invalid season or episode".)*
 
   Kit-Kat's request. *The Day of the Doctor*, *The Night of the Doctor*, *The Doctor, the Widow and the
   Wardrobe*, *The Waters of Mars* and *Planet of the Dead*. In Sonarr → Doctor Who (2005) → Specials:
   each one there and monitored, then an interactive search for each. Read the release's name before
   taking it. *The Night of the Doctor* is seven minutes long and may not exist on its own.
 
-- [ ] **25. Doctor Who: the specials inside their seasons.** *(Claude, after 23 and 24)*
+- [x] **25. Doctor Who: the specials inside their seasons.** *(done 2027-01-02 — all 20 set and locked; seasons 4 and 7 verified, including The Snowmen mid-season. ⚠️ Asgard is already on Jellyfin 12.4.0 and the write is a trap there: the full object 500s, and a minimal one returns 204 while silently wiping Overview/PremiereDate/CommunityRating. The field set that works, and the sixth item Jellyfin had mislabelled, are in `next-up-notes.md`.)*
 
   It's 19 entries set by hand in Jellyfin, through its API. How, and where each one goes, is in
   `next-up-notes.md` → *Her requests*, 2. Do one, look at it on the TV, then the rest.
@@ -537,8 +537,9 @@ It has to be on Sisyphus itself: a session in the cloud can't reach your machine
 - [ ] **26. Three wrong files.** *(Claude, asking before each)*
   1. ***Jujutsu Kaisen* S1E10** plays the film *Jujutsu Kaisen 0*. Move the film out to Radarr's folder,
      then search for the episode.
-  2. ***Sword Art Online* S4E2 and E3** are called "Ripped by KaiDubs". In Sonarr, on the series:
-     **Preview Rename**, then rename.
+  2. ✅ **Done 2027-01-02.** ***Sword Art Online* S4E2 and E3** were called "Ripped by KaiDubs";
+     renamed through Sonarr to `S04E02 - Raids` and `S04E03 - The Final Load Test`. ⚠️ Sonarr
+     offered to rename **96** files in that series, not two — only the two were done.
   3. **`Doctor.Who.2005-2022.S04E00….mkv.DUPLICATE-of-E17`**, about 5.6 GB: a spare copy of the wrong
      half of *The End of Time*. See that both parts play, then delete it.
 

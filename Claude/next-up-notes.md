@@ -1516,6 +1516,37 @@ So the route is **data, set by hand in Jellyfin**, 19 items:
 3. jellyfin-kodi updates Kodi on the server's change event. If a season still lacks them,
    check `c15`/`c16` in Kodi's `MyVideos*.db` on the Pi before anything else.
 
+#### ⭐⭐ Done 2027-01-02 — and the write is a trap on Jellyfin 12
+
+All 20 are set and locked. Asgard is already on **Jellyfin 12.4.0**, which the recipe above
+was not written against, and the write went wrong twice before it went right:
+
+- **The whole object 500s.** `POST /Items/{id}` with the object exactly as
+  `GET /Users/{uid}/Items/{id}` returns it gives `HTTP 500 Error processing request` — no
+  usable detail anywhere.
+- ⛔ **A minimal object returns 204 and silently WIPES every field you left out.** The first
+  write carried only the identity fields plus the three placement ones, came back 204, and
+  blanked `Overview`, `PremiereDate` and `CommunityRating` — *and* `LockData: true` meant no
+  refresh would ever put them back. Caught only by diffing the item before and after. **Always
+  re-read the item and compare after writing.**
+- ✅ What works is an explicit ~25-field subset, each value carried over from the item you just
+  read: `Id, Name, OriginalTitle, ForcedSortName, CommunityRating, CriticRating, IndexNumber,
+  ParentIndexNumber, SortName, ProviderIds, Overview, Taglines, Genres, Studios, Tags, People,
+  PremiereDate, ProductionYear, OfficialRating, CustomRating, LockedFields` plus
+  `AirsBeforeSeasonNumber` / `AirsBeforeEpisodeNumber` / `AirsAfterSeasonNumber` / `LockData`.
+  Send the ones you are not using as `null`, not absent.
+
+⚠️ **Seasons 11, 12 and 13 are not in the library at all** (Sonarr: unmonitored, 0 of 26). So
+*Resolution* (before S12E1) and *Revolution of the Daleks* (before S13E1) are set correctly but
+have no season to appear in yet. They will slot in by themselves if those seasons are ever added.
+
+⭐ **Jellyfin matched one file to the wrong special.** The BluRay of *The Doctor, the Widow and
+the Wardrobe* came in as Sonarr's S00E48, and Jellyfin's TVDB data calls S00E48 *Children in
+Need: The Doctor's Clothes* — a two-minute charity bid clip. A 58-minute runtime on a
+two-minute title is the tell. Name, Overview and PremiereDate were corrected from **Sonarr's**
+copy (authoritative and local) and locked with `LockedFields: ["Name","Overview"]`. This is
+route (a) of *Media stack* 4, applied to a sixth item nobody had counted.
+
 Where they go: the usual broadcast order. ⚠️ **Check every row against the library before
 writing it**, because 5 of the 19 had numbering trouble (*Media stack*, 4):
 
