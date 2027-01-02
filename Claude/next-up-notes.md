@@ -1536,9 +1536,11 @@ was not written against, and the write went wrong twice before it went right:
   `AirsBeforeSeasonNumber` / `AirsBeforeEpisodeNumber` / `AirsAfterSeasonNumber` / `LockData`.
   Send the ones you are not using as `null`, not absent.
 
-⚠️ **Seasons 11, 12 and 13 are not in the library at all** (Sonarr: unmonitored, 0 of 26). So
+⛔ **Seasons 11, 12 and 13 are not in the library and rock does not want them** (asked and
+answered 2027-01-02). Sonarr has all three unmonitored at 0 of 26 — **leave them that way**. So
 *Resolution* (before S12E1) and *Revolution of the Daleks* (before S13E1) are set correctly but
-have no season to appear in yet. They will slot in by themselves if those seasons are ever added.
+have no season to appear in, and stay in Specials. That is the intended end state, **not a gap to
+close**; the `⛔ Never` list in `next-up.md` says the same.
 
 ⭐ **Jellyfin matched one file to the wrong special.** The BluRay of *The Doctor, the Widow and
 the Wardrobe* came in as Sonarr's S00E48, and Jellyfin's TVDB data calls S00E48 *Children in

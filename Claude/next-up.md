@@ -49,6 +49,12 @@ It has to be on Sisyphus itself: a session in the cloud can't reach your machine
 - **Delete `~/Games/Battle.net`** on Sisyphus to make room. That folder *is* the Blizzard games.
 - **Ask rock to let more apps through Tailscale on their phone.** Only the Asgard app goes through
   it, on purpose.
+- **Get *Doctor Who* seasons 11, 12 or 13.** rock doesn't want them (2027-01-02). Sonarr has all
+  three **unmonitored with 0 of 26 episodes** and that is how they stay — leave them unmonitored,
+  don't search them, don't "fix the gap". The library ends at season 10 on purpose. ⚠️ Two specials
+  are placed at the head of seasons that therefore don't exist (*Resolution* before S12E1,
+  *Revolution of the Daleks* before S13E1): they sit in Specials, which is correct, **not a fault
+  to chase**.
 
 ---
 
@@ -535,13 +541,19 @@ It has to be on Sisyphus itself: a session in the cloud can't reach your machine
   Background: `next-up-notes.md` → *Media stack*, 4.
 
 - [ ] **26. Three wrong files.** *(Claude, asking before each)*
-  1. ***Jujutsu Kaisen* S1E10** plays the film *Jujutsu Kaisen 0*. Move the film out to Radarr's folder,
-     then search for the episode.
+  1. ✅ **Done 2027-01-02.** ***Jujutsu Kaisen* S1E10** played the film *Jujutsu Kaisen 0* (1 h 45 m).
+     Radarr had no such movie at all, so it was **added** (id 300, tmdb 810693) and Radarr itself
+     **moved** the file to `/data/media/movies/Jujutsu Kaisen 0 (2021)/` — its own manual import, so
+     the permissions are right. Sonarr rescanned, dropped the stale record, and the real episode was
+     grabbed from the same DSNP dub source as E01/E02: 24 min, 3 streams, English AAC. ⚠️ A dead
+     `…-thumb.jpg` is still in `Season 1/` — Jellyfin made it for the film; harmless, left alone.
   2. ✅ **Done 2027-01-02.** ***Sword Art Online* S4E2 and E3** were called "Ripped by KaiDubs";
      renamed through Sonarr to `S04E02 - Raids` and `S04E03 - The Final Load Test`. ⚠️ Sonarr
      offered to rename **96** files in that series, not two — only the two were done.
   3. **`Doctor.Who.2005-2022.S04E00….mkv.DUPLICATE-of-E17`**, about 5.6 GB: a spare copy of the wrong
      half of *The End of Time*. See that both parts play, then delete it.
+     ✅ **Both parts checked 2027-01-02** and they are fine: clean BluRay-1080p, 3 streams each,
+     start 0, 59.7 min and 72.7 min. So only the delete is left, and it is waiting on rock.
 
   Background: `next-up-notes.md` → *Media stack*, 5 to 7.
 
